@@ -44,23 +44,21 @@ object AppUpdates {
         main.postDelayed(tick, 15_000)
     }
 
-    private const val BRIDGE_CHECK_MS = 6 * 3600_000L
-    @Volatile private var lastBridgeCheck = 0L
+    /** The next look for a newer bridge, on the clock that starts with the screen; 0: at the first tick that may. */
+    @Volatile private var nextBridgeCheck = 0L
 
     /**
-     * The car-data bridge's own update: at most every [BRIDGE_CHECK_MS], in Park (not while driving; an unknown gear
-     * isn't waited on), if the public `app-bridge` channel offers a newer bridge than the one installed, open Android's
-     * install screen for it — the same way the app updates itself. The owner publishes bridge updates to that channel
-     * from Cloudflare. Nothing happens on a car without the bridge.
+     * The car-data bridge's own update: soon after Driftwood starts and then every six hours, in Park (an unknown gear
+     * isn't waited on) and with Driftwood's own screen in front, if the public `app-bridge` channel offers a newer bridge
+     * than the one installed, open Android's install screen for it, the same way the app updates itself. The owner
+     * publishes bridge updates to that channel from Cloudflare. Nothing happens on a car without the bridge.
      */
     private fun bridgeTick(app: Context) {
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastBridgeCheck < BRIDGE_CHECK_MS) return
-        val g = gear()
-        if (g != null && g != org.oceanlive.nova.link.Gear.P && g != org.oceanlive.nova.link.Gear.UNKNOWN) return  // driving: wait for Park
-        lastBridgeCheck = now
+        if (!BridgeSetup.checkDue(android.os.SystemClock.elapsedRealtime(), nextBridgeCheck, gear(), BridgeSetup.mayStartNow())) return
+        nextBridgeCheck = Long.MAX_VALUE                             // one at a time (a download waits up to half an hour for Park)
         kotlin.concurrent.thread(isDaemon = true, name = "bridge-update") {
-            runCatching { BridgeSetup.updateIfNewer(app) { } }
+            val did = runCatching { BridgeSetup.updateIfNewer(app) { } }.getOrDefault(BridgeSetup.Checked.FAILED)
+            nextBridgeCheck = android.os.SystemClock.elapsedRealtime() + BridgeSetup.checkAgainIn(did)
         }
     }
 

@@ -37,6 +37,11 @@ class LocalAdbTest {
         /** How the fake answers a hello: as the ICC's adbd, by asking for a key, or by closing (adbd just restarting). */
         enum class Hello { NORMAL, KEY, CLOSE }
         @Volatile var helloMode = Hello.NORMAL
+        /** The running "follow" command's stream (0: none), and how many the client closed. */
+        @Volatile var followed = 0
+        /** When set, the fake closes the connection the next "follow" comes in on (once): adbd restarted meanwhile. */
+        @Volatile var dropFollow = false
+        val followsClosed = AtomicInteger()
 
         @BeforeClass @JvmStatic fun start() {
             LocalAdb.resetForTest()
@@ -96,8 +101,14 @@ class LocalAdbTest {
                             out.write(packet(0x59414b4f, r, local))
                         } else {
                             val cmd = service.removePrefix("shell:")
+                            if (cmd == "follow" && dropFollow) { dropFollow = false; return }
                             out.write(packet(0x59414b4f, r, local))
                             if (cmd == "hang") continue                         // a command that never answers
+                            if (cmd == "follow") {                              // one that runs on until its stream is closed, and one that is over
+                                out.write(packet(0x45545257, r, local, "one\ntw".toByteArray())); out.write(packet(0x45545257, r, local, "o\n".toByteArray()))
+                                followed = local
+                                continue
+                            }
                             if (cmd == "endless") {                             // one that never stops printing (logcat, top)
                                 runCatching { while (true) { out.write(packet(0x45545257, r, local, "line\n".toByteArray())); Thread.sleep(20) } }
                                 return
@@ -106,6 +117,7 @@ class LocalAdbTest {
                             out.write(packet(0x45534c43, r, local))
                         }
                     }
+                    0x45534c43 -> if (f[1] == followed) { followed = 0; followsClosed.incrementAndGet(); out.write(packet(0x45534c43, 0, f[1])) }
                     0x45545257 -> if (f[2] == syncRemote) {
                         if (d.size > largestWrite) largestWrite = d.size
                         out.write(packet(0x59414b4f, syncRemote, syncLocal))       // ack each WRTE
@@ -340,5 +352,54 @@ class LocalAdbTest {
             LocalAdb.stopReverse()
         }
         assertEquals("one adbd connection for both", before + 1, connections.get())
+    }
+
+    /** The car's key lines (icc/CarKeyLogReader.kt): one command that runs on, and nobody waits for it. */
+    @Test fun aCommandThatRunsOnHasAConnectionOfItsOwn() {
+        LocalAdb.resetForTest()
+        val before = connections.get(); val closed = followsClosed.get()
+        val got = StringBuffer(); val started = AtomicInteger()
+        val go = java.util.concurrent.atomic.AtomicBoolean(true)
+        var began: Boolean? = null
+        val t = thread { began = LocalAdb.follow("follow", { go.get() }, onStart = { started.incrementAndGet() }, lookMs = 50) { got.append(it) } }
+        val until = System.currentTimeMillis() + 5_000
+        while (got.length < 8 && System.currentTimeMillis() < until) Thread.sleep(10)
+        assertEquals("one\ntwo\n", got.toString())
+        assertEquals(1, started.get())
+        // it says nothing now, and everybody else's commands go on at once
+        val from = System.currentTimeMillis()
+        assertEquals("ran: id\n", LocalAdb.exec("id", 5_000)); assertEquals("ran: id\n", LocalAdb.logExec("id", 5_000))
+        assertTrue(System.currentTimeMillis() - from < 3_000)
+        assertTrue(t.isAlive)
+        go.set(false)
+        t.join(5_000)
+        assertFalse(t.isAlive); assertEquals(true, began)
+        // its stream was closed, not its connection (that would restart the car's adbd): the next one uses it again
+        while (followsClosed.get() == closed && System.currentTimeMillis() < until) Thread.sleep(10)
+        assertEquals(closed + 1, followsClosed.get())
+        assertEquals(before + 3, connections.get())
+        // a command that ends by itself ends it too
+        assertEquals(true, LocalAdb.follow("echo hi", { true }, lookMs = 50) { got.append(it) })
+        assertTrue(got.endsWith("ran: echo hi\n"))
+        assertEquals(before + 3, connections.get())
+    }
+
+    /** Nobody read for a while and adbd restarted: the kept connection is dead, and the command starts on a new one at once. */
+    @Test fun aCommandThatRunsOnOutlivesADeadConnection() {
+        LocalAdb.resetForTest()
+        assertTrue(LocalAdb.follow("echo hi", { true }, lookMs = 50) { })
+        val before = connections.get(); val closed = followsClosed.get()
+        dropFollow = true
+        val got = StringBuffer(); val started = AtomicInteger()
+        assertTrue(LocalAdb.follow("follow", { got.length < 8 }, onStart = { started.incrementAndGet() }, lookMs = 50) { got.append(it) })
+        assertEquals("one\ntwo\n", got.toString()); assertEquals(1, started.get())
+        assertEquals(before + 1, connections.get())
+        // a new connection that breaks as well is a failure, not another try
+        LocalAdb.resetForTest(); dropFollow = true
+        val from = connections.get()
+        assertFalse(LocalAdb.follow("follow", { true }, lookMs = 50) { })
+        assertEquals(from + 1, connections.get())
+        val until = System.currentTimeMillis() + 5_000
+        while (followsClosed.get() == closed && System.currentTimeMillis() < until) Thread.sleep(10)
     }
 }

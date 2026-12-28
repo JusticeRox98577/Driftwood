@@ -222,7 +222,9 @@ Android Auto and CarPlay.
   asks which home app to use: Driftwood, then Always. After that Driftwood finds its own updates; the
   owner taps Install. The key never changes the car by itself.
 * **The key does nothing?** First check that it is in the diagnostic USB port in the passenger footwell
-  and, if it's on a cable, that it's a data cable. Then look for Driftwood Shell in the Files app, or
+  and, if it's on a cable, that it's a data cable. With a
+  home-made key, unplug the board from its cable and plug it back in: carried from the computer to
+  the car still joined, it may do nothing. Then look for Driftwood Shell in the Files app, or
   unplug the key, wait 5 seconds and plug it in again. Only if it still does nothing in that port, or
   shows an "open with" window, does it have old firmware: copy driftwood-shell.uf2 onto it again.
 * **Test builds (0.1.x):** owners with an old test build don't need a key: in Park, Driftwood offers
@@ -248,7 +250,7 @@ Android Auto and CarPlay.
   the charging card, Road view, automatic heated seats, the steering wheel position, the windows and
   doors card, the cameras (version 2 of the bridge; not confirmed in a car yet), driver climate profiles,
   dog mode, most of camping mode, the volume slider in quick settings, the car's own buttons and lights,
-  and removing Fisker's launcher. To install it, in Park and online: Settings, About, "Show the tour
+  and hiding Fisker's launcher. To install it, in Park and online: Settings, About, "Show the tour
   again", step Setting up, "Set up" next to Car data bridge, tap Install on Android's screen, come back
   and tap "Set up" again. If that doesn't work, or it already says On but pages still ask for the bridge,
   the owner can reserve a spot for a free remote setup at hardware.oceanlive.org/hand-update.
@@ -268,7 +270,7 @@ Android Auto and CarPlay.
   don't change the car's volume yet. Use the car's own volume control. Voice can't give the outside
   temperature yet either.
 * **Does it change the car?** Mostly only when the owner taps. By itself Driftwood does what the owner
-  switched on (automatic heated seats, climate AUTO at start). If Fisker's launcher was removed, it also
+  switched on (automatic heated seats, climate AUTO at start). If Fisker's launcher was hidden, it also
   turns on the button lights and ambient lighting, which can be switched off in Settings, Car buttons.
   Through the OBD adapter it only asks for readings and never changes anything. It never touches brakes,
   steering while driving, driver assist or airbags, and it never confirms a car notice by itself.

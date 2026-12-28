@@ -34,7 +34,9 @@ import kotlinx.coroutines.launch
  *   and key codes Driftwood acts on now ([claimed]).
  *
  * CoastPlay is told (read both again) whenever one of these settings changes, here or in Driftwood's own Settings, when
- * Fisker's launcher is found shown or hidden, and when Driftwood starts or stops getting the presses ([Reach]). In two
+ * Fisker's launcher is found shown or hidden, and when Driftwood starts or stops getting the presses ([Reach]; with the
+ * car's log read, also when CoastPlay comes on screen or leaves it, or plays behind another app without taking the track
+ * buttons: the track keys are its own then). In two
  * ways for now ([tell]): the broadcast [ACTION_CHANGED] (no data) to the packages that may read, by name, their
  * certificate checked each time ([readersOf]); and ContentResolver.notifyChange on both URIs, for the CoastPlay versions
  * that watch those. Any app may watch an exported provider's URI, and so learns when Driftwood gets or loses the screen
@@ -65,12 +67,15 @@ class SettingsProvider : ContentProvider() {
     override fun onCreate(): Boolean {
         val ctx = context ?: return true
         prefs(ctx).registerOnSharedPreferenceChangeListener(listener)
-        // fiskerLauncherHidden and /claimed follow Fisker's launcher, the poller and the key focus. The short wait: one
-        // notice for a save of several settings, a focus that only moves between Driftwood's own windows, or a bridge that
+        // fiskerLauncherHidden and /claimed follow Fisker's launcher, the poller, the key focus and the car's log. The short
+        // wait: one notice for a save of several settings, a focus that only moves between Driftwood's own windows, or a bridge that
         // misses one answer.
         scope.launch {
-            val reached = combine(ClimateOverlay.launcher, CarButtonsRunner.status, KeyFocus.held) { l, s, k -> Triple(l, s == CarButtonsRunner.LISTENING, k) }
-                .distinctUntilChanged().drop(1).map { }
+            val log = combine(CarKeyLogReader.state, BackButtonService.frontApp, BackButtonService.coastUp, org.oceanlive.nova.media.Media.last,
+                org.oceanlive.nova.media.Media.besidesCoast) { _, _, _, _, _ -> }
+            val reached = combine(ClimateOverlay.launcher, CarButtonsRunner.status, KeyFocus.held, log) { l, s, k, _ ->
+                listOf(l, s == CarButtonsRunner.LISTENING, k, CarKeyLogReader.claims(ctx))
+            }.distinctUntilChanged().drop(1).map { }
             merge(edited.receiveAsFlow(), reached).collectLatest { delay(NOTIFY_AFTER_MS); tell(ctx) }
         }
         return true
@@ -89,8 +94,8 @@ class SettingsProvider : ContentProvider() {
 
     private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
 
-    private fun reach() = Reach(CarButtonsRunner.status.value == CarButtonsRunner.LISTENING, KeyFocus.held.value,
-        VhalBridge.availableCached() == true)
+    private fun reach(c: Context) = Reach(CarButtonsRunner.status.value == CarButtonsRunner.LISTENING, KeyFocus.held.value,
+        VhalBridge.lately(), CarKeyLogReader.claims(c))
 
     private fun current(c: Context) = State(CarButtonsRunner.enabled(c), CarButtonsRunner.load(c), CarButtonsRunner.loadKeys(c),
         AmbientLightRunner.load(c))
@@ -105,7 +110,9 @@ class SettingsProvider : ContentProvider() {
                 for (r in rows(s, launcher)) addRow(arrayOf<Any?>(r.key, r.value, r.type))
             }
             PATH_CLAIMED -> MatrixCursor(arrayOf("kind", "id", "action", "long")).apply {
-                for (c in claimed(s, prefs(ctx).contains(CarButtons.ENABLED_KEY), launcher, reach())) addRow(arrayOf<Any?>(c.kind, c.id, c.action, c.long))
+                val now = claimed(s, prefs(ctx).contains(CarButtons.ENABLED_KEY), launcher, reach(ctx))
+                CarKeyLogReader.listed = now.mapNotNullTo(HashSet()) { c -> c.id.toIntOrNull()?.takeIf { c.kind == "key" } }
+                for (c in now) addRow(arrayOf<Any?>(c.kind, c.id, c.action, c.long))
             }
             else -> throw IllegalArgumentException("unknown path: $uri")
         }
@@ -145,9 +152,10 @@ class SettingsProvider : ContentProvider() {
     /**
      * Whether presses reach Driftwood now: [buttons] the poller reads them (CarButtonsRunner: the service runs, the
      * vehicle-data bridge answers); [keys] one of Driftwood's windows has the key focus ([KeyFocus]: the car sends its
-     * keys to the focused window only); [bridge] it can change the volume (CarKeys.volumeNeedsBridge).
+     * keys to the focused window only); [bridge] it can change the volume (CarKeys.volumeNeedsBridge); [log] what it takes
+     * from the car's log, whichever app is in front (CarKeyLog.Scope: not the tracks while they are CoastPlay's).
      */
-    data class Reach(val buttons: Boolean, val keys: Boolean, val bridge: Boolean)
+    data class Reach(val buttons: Boolean, val keys: Boolean, val bridge: Boolean, val log: CarKeyLog.Scope = CarKeyLog.Scope.NONE)
 
     data class Row(val key: String, val value: String?, val type: String)
 
@@ -312,9 +320,10 @@ class SettingsProvider : ContentProvider() {
          * CoastPlay, so one Driftwood never sees must not be. Nothing while "Use the car's buttons" is off. The buttons
          * (read through the vehicle-data bridge) only while Driftwood may act on them ([FiskerLauncher.defaultMayAct]:
          * [ownerSaved] the switch was saved, else Fisker's launcher not shown); a rocker unless set to NOTHING, a push
-         * button with a press or hold action. The keys whose press Driftwood takes ([CarKeys.decide]), not while
-         * Fisker's launcher is shown (its input service gets the keys before any window); a media key doing its own
-         * thing (next, previous, play/pause) goes on to the media session and isn't listed.
+         * button with a press or hold action. The keys whose press Driftwood takes ([CarKeys.decide]), from its own window
+         * or from the car's log ([CarKeyLog.takes]), not while Fisker's launcher is shown (its input service gets the keys
+         * before any window); a media key doing its own thing (next, previous, play/pause) goes on to the media session and
+         * isn't listed.
          */
         fun claimed(s: State, ownerSaved: Boolean, launcher: FiskerLauncher.State?, reach: Reach): List<Claim> = buildList {
             if (!s.on) return@buildList
@@ -327,7 +336,8 @@ class SettingsProvider : ContentProvider() {
                     if (press != CarButtons.Action.NOTHING || hold != null) add(Claim("button", b.name, press.name, hold?.name))
                 }
             }
-            if (reach.keys && launcher != FiskerLauncher.State.INSTALLED) for (code in (s.keys.codes() + CarKeys.DEFAULTS.keys).distinct().sorted()) {
+            if (launcher != FiskerLauncher.State.INSTALLED) for (code in (s.keys.codes() + CarKeys.DEFAULTS.keys).distinct().sorted()) {
+                if (!reach.keys && !CarKeyLog.takes(reach.log, code, s.keys.action(code))) continue
                 if (CarKeys.decide(code, s.keys, mediaToInApp = false) == CarKeys.Decision.CONSUME &&
                     !CarKeys.volumeNeedsBridge(s.keys.action(code), reach.bridge))
                     add(Claim("key", code.toString(), s.keys.action(code)!!.name, null))

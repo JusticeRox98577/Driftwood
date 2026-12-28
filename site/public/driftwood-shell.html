@@ -78,6 +78,8 @@
 
   <div class="callout"><p><strong>Already have a test build (0.1.x)?</strong> You don't need a key: Driftwood shows "Move to the regular Driftwood" in Park. <a href="/driftwood-guide#test-builds">How the move works</a>.</p></div>
 
+  <div class="callout"><p><strong>Read this first: take the board off its cable before you go to the car.</strong> Don't carry the board and cable from the computer to the car still joined: one owner found that nothing happened that way, and it worked once the board was unplugged from the cable and plugged back in. Unplug both ends, then connect them again at the car.</p></div>
+
   <h2>What you need</h2>
   <ul>
     <li>A <strong>Waveshare RP2040-Zero</strong>, the board the firmware is built for. A Raspberry Pi Pico should also work but hasn't been tested yet.</li>
@@ -92,7 +94,7 @@
     <li><span>Download <strong>driftwood-shell.uf2</strong> with the button above.</span></li>
     <li><span>Hold the <strong>BOOT</strong> button on the board, plug it into the computer, then let go.</span></li>
     <li><span>A drive called <strong>RPI-RP2</strong> appears. Drag <strong>driftwood-shell.uf2</strong> onto it.</span></li>
-    <li><span>The drive disappears by itself: the board has restarted as the install key. Unplug it. About 30 seconds in all.</span></li>
+    <li><span>The drive disappears by itself: the board has restarted as the install key. Unplug the cable from the computer, <strong>and the board from the cable</strong>. About 30 seconds in all.</span></li>
   </ol>
 
   <figure class="diagram">
@@ -145,7 +147,7 @@
 
   <h2>Part 2: install Driftwood in the car</h2>
   <ol class="steps">
-    <li><span>Plug the key, with its data cable, into the diagnostic USB port in the passenger footwell, a normal full-size USB-A socket. The other USB ports won't work.</span></li>
+    <li><span>Plug the data cable into the diagnostic USB port in the passenger footwell, a normal full-size USB-A socket. Then plug the board into the cable. If they were still joined, take the board off and put it back on. The other USB ports won't work.</span></li>
     <li><span><strong>Files</strong> opens by itself on the key (no "open with" window). Give it a few seconds.</span></li>
     <li><span>Files shows the setup app, <strong>Driftwood Setup.apk</strong>. Press and hold it, open the ⋮ menu, choose <strong>Copy to…</strong>, pick the car's storage, open <strong>Manual</strong> and tap <strong>Copy</strong>. Android won't install straight from the key.</span></li>
     <li><span>Open <strong>Manual</strong>, tap the file, then <strong>Install</strong>. If Android says it isn't allowed to install apps from this source, tap <strong>Settings</strong>, switch it on, go back and tap <strong>Install</strong>.</span></li>
@@ -198,7 +200,7 @@
     </figure>
   </div>
 
-  <div class="callout"><p><strong>Nothing opens when you plug the key in?</strong> First check that it's in the diagnostic USB port in the passenger footwell: in the other USB ports nothing happens. Check too that the cable is a data cable. Then open the <strong>Files</strong> app by hand and look for <strong>Driftwood Shell</strong> under the drives. If it isn't there, or won't open, unplug it, wait 5 seconds and plug it in again. If it still does nothing in the diagnostic port, or shows an "open with" window, it has old firmware: put <strong>driftwood-shell.uf2</strong> on it again (Part 1).</p><p><strong>Download fails?</strong> Check the car is online, then tap <strong>Try again</strong>. The newest Driftwood is also at <a href="https://oceanlive.org/latest">oceanlive.org/latest</a>, if you'd like to download the file yourself on another device.</p></div>
+  <div class="callout"><p><strong>Nothing opens when you plug the key in?</strong> First check that it's in the diagnostic USB port in the passenger footwell: in the other USB ports nothing happens. Next, unplug the board from its cable and plug it back in, with the cable still in the car. Check too that the cable is a data cable. Then open the <strong>Files</strong> app by hand and look for <strong>Driftwood Shell</strong> under the drives. If it isn't there, or won't open, unplug it, wait 5 seconds and plug it in again. If it still does nothing in the diagnostic port, or shows an "open with" window, it has old firmware: put <strong>driftwood-shell.uf2</strong> on it again (Part 1).</p><p><strong>Download fails?</strong> Check the car is online, then tap <strong>Try again</strong>. The newest Driftwood is also at <a href="https://oceanlive.org/latest">oceanlive.org/latest</a>, if you'd like to download the file yourself on another device.</p></div>
   <p class="note-hand">The key only holds the small setup app (about 80 KB). It never writes anything and never changes the car by itself. It's still an early test: please <a href="/driftwood/report">tell us how it went</a>.</p>
 </div></section>
 </main>

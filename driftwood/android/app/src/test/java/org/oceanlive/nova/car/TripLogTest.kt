@@ -420,4 +420,146 @@ class TripLogTest {
             assertFalse(f.exists())
         } finally { f.delete() }
     }
+
+    // ---- with the bridge's readings (icc/BackgroundCar.kt): no adapter
+
+    /** The car as the bridge reads it, standing at [odo] with [soc] %. */
+    private fun still(at: Long, soc: Double, kw: Double = -0.4, charging: Boolean = false, count: Double = 20.0, odo: Double = 1000.0, mono: Long = at) =
+        TripSample(at, mono = mono, gear = Gear.P, speedKmh = 0.0, powerKw = kw, odometerKm = odo, soc = soc, charging = charging, driveState = 0, chargerKwh = count)
+    /** The head unit alone, the bridge asleep: gear and odometer, nothing of the battery. */
+    private fun dark(at: Long) = TripSample(at, gear = Gear.P, speedKmh = 0.0, odometerKm = 1000.0, driveState = 0)
+
+    private fun Rec.grows(): Rec = apply { det.onChargeGrown = { old, c -> assertEquals(charges.last(), old); charges[charges.lastIndex] = c }; det.pricePerKwh = .5 }
+
+    @Test fun thePowersMarkTellsThePackFromAChargeRate() {
+        val from = mapOf(CarKeys.POWER_KW to org.oceanlive.nova.FieldSource.HEAD_UNIT)
+        val pack = mapOf(CarKeys.POWER_KW to -15.0, CarKeys.POWER_IS_PACK to 1.0)
+        for (source in listOf(org.oceanlive.nova.Source.HEAD_UNIT, org.oceanlive.nova.Source.HEAD_UNIT_OBD)) {
+            assertTrue(TripLog.powerIsChargeRate(source, from, mapOf(CarKeys.POWER_KW to 11.0)))
+            assertFalse(TripLog.powerIsChargeRate(source, from, pack))
+        }
+        assertFalse(TripLog.powerIsChargeRate(org.oceanlive.nova.Source.HEAD_UNIT_OBD, mapOf(CarKeys.POWER_KW to org.oceanlive.nova.FieldSource.OBD), mapOf(CarKeys.POWER_KW to -9.0)))
+        val s = TripLog.sampleOf(pack + (CarKeys.CHARGER_KWH to 4.5), null, null, chargeRate = false, at = 1, mono = 1)
+        assertEquals(-15.0, s.powerKw!!, 0.0); assertNull(s.chargeRateKw); assertEquals(4.5, s.chargerKwh!!, 0.0)
+    }
+
+    @Test fun aCountsGrowth() {
+        val c = GrowingCount()
+        assertNull(c.grown)
+        c.add(null); c.add(Double.NaN); c.add(-1.0); assertNull(c.grown)
+        c.add(20.0); assertEquals(0.0, c.grown!!, 0.0)
+        c.add(21.5); assertEquals(1.5, c.grown!!, 1e-9)
+        // the car starts it anew with the session
+        c.add(0.0); c.add(2.0); assertEquals(3.5, c.grown!!, 1e-9)
+    }
+
+    @Test fun theChargersOwnCountOnlyWhenItMakesSense() {
+        fun charged(count: (Double) -> Double): ChargeSession {
+            val r = Rec().grows()
+            r.run(0, 60 * min) { still(it, 50.0 + it / 60_000.0 / 60 * 10, 10.0, true, count(it / 3_600_000.0)) }
+            r.run(60 * min, 65 * min) { still(it, 60.0, count = count(1.0)) }
+            return r.charges.single()
+        }
+        val good = charged { 20.0 + 11.5 * it }
+        assertEquals(10.0, good.addedKwh, .05); assertEquals(11.5, good.takenKwh!!, .05); assertEquals(5.75, good.cost!!, .05)
+        // a count that stands still, or runs away, isn't one of kWh from the charger
+        for (bad in listOf(charged { 20.0 }, charged { 20.0 + 400 * it })) { assertNull(bad.takenKwh); assertEquals(5.0, bad.cost!!, .05) }
+    }
+
+    /** The screen sleeps in the locked car while it charges at home all night: one charge, roughly, with what was seen of it. */
+    @Test fun aChargeWhileTheScreenSleptIsWrittenDown() {
+        val r = Rec().grows()
+        r.run(0, 5 * min) { still(it, 50.0, 7.0, true, 20.0 + it / 3_600_000.0 * 7) }
+        // seven hours without a word; then still charging, and unplugged a while later
+        r.run(425 * min, 435 * min) { still(it, 80.0, 7.0, true, 50.0 + (it - 425 * min) / 3_600_000.0 * 7) }
+        r.run(435 * min, 440 * min) { still(it, 81.0, count = 51.2) }
+        assertEquals(1, r.charges.size)
+        val c = r.charges[0]
+        assertEquals(0L, c.start); assertEquals(435 * min, c.end, 10 * sec)
+        assertEquals(50.0, c.socStart!!, 0.0); assertEquals(81.0, c.socEnd!!, 0.0)
+        assertEquals("30 % of 100 kWh, and what was measured", 31.7, c.addedKwh, .3)
+        assertTrue(c.estimated && c.unseen); assertEquals(7.0, c.peakKw, 0.0); assertNull(c.takenKwh)
+        assertTrue("no curve with a hole in it", c.curveKw.isEmpty())
+        assertEquals(c.addedKwh * .5, c.cost!!, .15)
+    }
+
+    @Test fun pluggedInAfterTheScreenWentDark() {
+        val r = Rec().grows()
+        r.run(0, 5 * min) { still(it, 50.0) }
+        r.run(5 * min, 300 * min, step = 60 * sec) { dark(it) }          // awake enough for the gear, the bridge isn't asked
+        assertTrue(r.charges.isEmpty())
+        r.run(300 * min, 305 * min) { still(it, 78.0) }
+        val c = r.charges.single()
+        assertEquals(28.0, c.addedKwh, .01); assertTrue(c.unseen); assertEquals(0.0, c.peakKw, 0.0)
+        assertEquals(300 * min, c.end); assertNull(r.det.live())
+    }
+
+    @Test fun nothingIsMadeUp() {
+        fun after(soc: Double, odo: Double = 1000.0, bridge: Boolean = true): Int {
+            val r = Rec().grows()
+            r.run(0, 5 * min) { still(it, 50.0) }
+            r.run(300 * min, 305 * min) { t -> still(t, soc, odo = odo).let { if (bridge) it else it.copy(chargerKwh = null) } }
+            return r.charges.size
+        }
+        assertEquals(1, after(60.0))
+        assertEquals("the battery settled", 0, after(52.0))
+        assertEquals("emptier", 0, after(48.0))
+        assertEquals("somebody drove it meanwhile", 0, after(60.0, odo = 1008.0))
+        assertEquals("another source, a few percent apart", 0, after(60.0, bridge = false))
+        // the bridge read a drive in between: what was before it doesn't count any more
+        val r = Rec().grows()
+        r.run(0, 5 * min) { still(it, 50.0) }
+        r.run(5 * min, 6 * min) { still(it, 50.0, -9.0).copy(gear = Gear.D, speedKmh = 30.0) }
+        assertNull(r.det.rest)
+        r.run(6 * min, 8 * min) { dark(it) }; r.run(8 * min, 20 * min) { still(it, 60.0) }
+        assertTrue(r.charges.isEmpty())
+    }
+
+    /** Off in the morning before the bridge is up: the night's charge ends where the drive begins. */
+    @Test fun aChargeTheDriverDroveOffFrom() {
+        val r = Rec().grows()
+        r.run(0, 5 * min) { still(it, 50.0) }
+        r.run(600 * min, 603 * min) { TripSample(it, gear = Gear.D, speedKmh = 40.0, odometerKm = 1000.0 + (it - 600 * min) / 90_000.0, driveState = 1) }
+        assertTrue(r.charges.isEmpty())
+        r.run(603 * min, 615 * min) { still(it, 79.0, -9.0, odo = 1002.0 + (it - 603 * min) / 90_000.0).copy(gear = Gear.D, speedKmh = 40.0) }
+        val c = r.charges.single()
+        assertEquals(29.0, c.addedKwh, .01); assertEquals(600 * min, c.end); assertTrue(c.unseen)
+        assertNotNull("the drive goes on", r.det.live()); assertTrue(r.det.live()!!.trip)
+    }
+
+    /** The head unit restarts between the two: what it last read is kept with the open state, also when nothing is open. */
+    @Test fun aChargeAcrossARestart() {
+        val r = Rec().grows()
+        r.run(0, 5 * min) { still(it, 50.0) }
+        val saved = org.json.JSONObject(r.det.openToJson()!!.toString())
+        assertFalse(saved.has("trip") || saved.has("charge"))
+        val kept = TripStore.withoutFinished(saved, TripStore.Data())!!
+        val r2 = Rec().grows()
+        r2.det.restoreOpen(kept, now = 400 * min)
+        r2.run(400 * min, 401 * min) { dark(it).copy(mono = it - 399 * min, soc = null) }          // the bridge isn't up yet
+        r2.run(401 * min, 405 * min) { still(it, 70.0, mono = it - 399 * min) }
+        assertEquals(20.0, r2.charges.single().addedKwh, .01)
+        // cut off on the way home: the trip's own last readings stand for it
+        val r3 = Rec()
+        r3.run(0, 5 * min) { TripSample(it, gear = Gear.D, speedKmh = 60.0, powerKw = -12.0, odometerKm = 995.0 + it / 60_000.0, soc = 50.0, chargerKwh = 20.0) }
+        val r4 = Rec().grows()
+        r4.det.restoreOpen(org.json.JSONObject(r3.det.openToJson()!!.toString()), now = 400 * min)
+        r4.run(400 * min, 402 * min) { still(it, 75.0, odo = 1000.0) }
+        assertEquals(1, r4.trips.size); assertEquals(25.0, r4.charges.single().addedKwh, .01)
+    }
+
+    @Test fun theNewFieldsAreKeptAndOldFilesStillRead() {
+        val c = ChargeSession(1_000, 5_000, 30.5, true, 50.0, 80.0, 0.0, emptyList(), 4.5, takenKwh = 33.25, unseen = true)
+        assertEquals(listOf(c), TripStore.decode(TripStore.encode(TripStore.Data(charges = listOf(c)))).charges)
+        val old = TripStore.decode("""{"v":1,"charges":[{"s":1,"e":2,"kwh":3.0,"est":false,"pk":7.2,"c":[]}]}""").charges.single()
+        assertNull(old.takenKwh); assertFalse(old.unseen)
+        // a charge that runs keeps its count over a restart
+        val r = Rec(); r.run(0, 30 * min) { still(it, 50.0, 10.0, true, 20.0 + it / 3_600_000.0 * 11) }
+        assertEquals(5.5, r.det.live()!!.takenKwh!!, .1)
+        val r2 = Rec(); r2.det.restoreOpen(org.json.JSONObject(r.det.openToJson()!!.toString()), now = 30 * min)
+        r2.run(30 * min, 40 * min) { still(it, 55.0, 10.0, true, 20.0 + it / 3_600_000.0 * 11) }
+        assertEquals(20 * 11 / 30.0, r2.det.live()!!.takenKwh!!, .1)
+    }
+
+    private fun assertEquals(want: Long, got: Long, off: Long) = assertTrue("$got, not $want", kotlin.math.abs(got - want) <= off)
 }

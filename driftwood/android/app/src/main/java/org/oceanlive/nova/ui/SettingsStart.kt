@@ -14,129 +14,109 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * Where Settings is: its start page ([page] null), one category's page, or Help or the Drive check over them. One at a
- * time; Back closes the top one.
+/*
+ * Settings' start page: one row for each category, which opens on a page of its own. In OV Oops the categories are its nine
+ * names (StockName, ui/StockSettings.kt); in every other look they are the ones here. Which page is open is one saved word,
+ * the title of the first section on it (null: the start page), so that it stays the same page when another look is chosen on it.
  */
-@Stable
-class SettingsPlace internal constructor(private val open: MutableState<String?>, private val helpShown: MutableState<Boolean>, private val driveShown: MutableState<Boolean>) {
-    val page: SettingsCategory? get() = SettingsCategory.of(open.value)
-    val help: Boolean get() = helpShown.value
-    val driveCheck: Boolean get() = driveShown.value
 
-    /** [c]'s page; null: the start page. */
-    fun show(c: SettingsCategory?) { open.value = c?.id; helpShown.value = false; driveShown.value = false }
+/** The pages of Settings in every look but OV Oops, and which section is on which, in the order they stand there. SettingsStartTest fails when a section isn't on exactly one. */
+enum class SettingsCategory(val label: String, val icon: NovaIcon, vararg val groups: String) {
+    LOOK("Look, screen and sound", NovaIcon.LOOK, "Theme", "Motion effects", "Screen sleep time", "Road view", "Media", "Sound", "Map"),
+    DOCK("Dock and car buttons", NovaIcon.DOCK, "Car buttons", "Quick settings", "Driving side", "Dock position", "Dock tabs", "Dock shortcuts"),
+    CLIMATE("Climate and comfort", NovaIcon.SEAT, "Automatic heated seats", "Camping mode"),
+    DRIVING("Driving and start-up", NovaIcon.WHEEL, "Screen", "Driftwood while driving", "Driver warnings", "Side camera with the turn signal", "Start with the car",
+        "Close apps in the background", "Fisker's launcher"),
+    NAVIGATION("Navigation and charging", NovaIcon.ROUTE_CHARGE, "Driver display", "Charging", "ABRP live data", "Trips", "Chargers", "Route planner"),
+    VOICE("Voice and copilot", NovaIcon.VOICE, "Voice", "Copilot"),
+    DRIVERS("Drivers", NovaIcon.PERSON, "Profiles"),
+    CAR("Car and connections", NovaIcon.CAR_SIGNAL, "Demo", "Driftwood link", "This Driftwood", "Car data", "Fault code descriptions", "Tires", "Show on the car's screen",
+        "Wi-Fi", "Phone", "12 V battery", "Car health", "Tell me what's open", "Dashcam (test)"),
+    UPDATES("Updates and about", NovaIcon.UPDATE, "Updates", "About", "Developer tools");
 
-    /** The page [section] is on, when it is one of [pages], the categories this Nova has; otherwise the start page. */
-    fun show(section: SettingsSection, dev: Boolean, pages: Collection<SettingsCategory>) =
-        show(SettingsSections.page(section, dev).takeIf { it in pages })
-
-    /** Help and the Drive check lie over the page they were opened from, and go back to it. */
-    fun showHelp() { helpShown.value = true; driveShown.value = false }
-    fun showDriveCheck() { driveShown.value = true; helpShown.value = false }
-
-    /** One step back; false on the start page, where Back isn't ours. */
-    fun back(): Boolean {
-        when {
-            help -> helpShown.value = false
-            driveCheck -> driveShown.value = false
-            page != null -> open.value = null
-            else -> return false
-        }
-        return true
-    }
-}
-
-/**
- * Saveable: the floating Driftwood, made again after a hide, comes back on the same page. [first]: the page a link that
- * opened Settings asks for, so the start page doesn't show for a moment before it.
- */
-@Composable
-fun rememberSettingsPlace(first: () -> SettingsCategory?): SettingsPlace {
-    val open = rememberSaveable { mutableStateOf(first()?.id) }
-    val help = rememberSaveable { mutableStateOf(false) }
-    val drive = rememberSaveable { mutableStateOf(false) }
-    return remember { SettingsPlace(open, help, drive) }
-}
-
-private val SettingsCategory.icon: NovaIcon get() = when (this) {
-    SettingsCategory.LOOK -> NovaIcon.LOOK
-    SettingsCategory.DOCK -> NovaIcon.DOCK
-    SettingsCategory.CLIMATE -> NovaIcon.SEAT
-    SettingsCategory.DRIVING -> NovaIcon.WHEEL
-    SettingsCategory.NAVIGATION -> NovaIcon.ROUTE_CHARGE
-    SettingsCategory.VOICE -> NovaIcon.VOICE
-    SettingsCategory.DRIVERS -> NovaIcon.PERSON
-    SettingsCategory.CAR -> NovaIcon.CAR_SIGNAL
-    SettingsCategory.UPDATES -> NovaIcon.UPDATE
-    SettingsCategory.DEVELOPER -> NovaIcon.WRENCH
-}
-
-/** A row's sizes. The Ocean's screen draws 0.8 px for 1 dp, so [Car]'s row is 134 px there, its title 24 px, its line 18 px. */
-private class StartSize(val row: Dp, val box: Dp, val icon: Dp, val corner: Dp, val side: Dp, val gap: Dp, val title: TextUnit, val line: TextUnit) {
     companion object {
-        val Car = StartSize(row = 167.dp, box = 80.dp, icon = 40.dp, corner = 28.dp, side = 28.dp, gap = 28.dp, title = 30.sp, line = 22.5.sp)
-        /** The small screens of AI boxes. */
-        val Small = StartSize(row = 92.dp, box = 52.dp, icon = 26.dp, corner = 18.dp, side = 18.dp, gap = 18.dp, title = 22.sp, line = 16.sp)
+        /** Pure: the page a section is on (one nobody listed yet: with the car, so it is never lost). */
+        fun of(group: String): SettingsCategory = entries.firstOrNull { c -> c.groups.any { it.equals(group, ignoreCase = true) } } ?: CAR
+
+        /** Pure: the open page's word for a link to a section: the first section there, as a tap on its row has it. */
+        fun asked(r: SettingsFocus.Request): String = of(r.outer ?: r.group).groups.first()
+
+        /** Pure: the pages with something on them [here], each with its sections there. */
+        fun listed(here: SettingsHere): Map<SettingsCategory, List<String>> {
+            val sections = SettingsIndex.entries.filter { it.row == null && it.outer == null && !it.dev && it.page == null && it.offered(here) }.map { it.section }
+            return entries.associateWith { c -> c.groups.filter { it in sections } }.filterValues { it.isNotEmpty() }
+        }
     }
 }
 
-/**
- * Settings' start page: Help, then a row for each of [categories] with the line that says what is in it. Two columns
- * where the page is wider than it is tall ([height]: what is seen of it) and has the room, read down the first one, then the second.
- */
+/** The page of Settings being drawn: a [Group] of another one isn't built. Null in OV Oops, on Developer tools and outside Settings. */
+internal val LocalSettingsCategory = staticCompositionLocalOf<SettingsCategory?> { null }
+
+/** One row of the start page. */
+internal class StartRow(val icon: NovaIcon, val title: String, val line: String, val onClick: () -> Unit)
+
+/** Pure: the line that says what a page has: the first of [names] that fit in [most] letters, none of them cut. */
+internal fun startLine(names: List<String>, most: Int): String {
+    val all = names.joinToString(", ")
+    if (all.length <= most) return all
+    val end = ", and more"
+    var n = names.size - 1
+    while (n > 1 && names.take(n).joinToString(", ").length + end.length > most) n--
+    return names.take(n).joinToString(", ") + end
+}
+
+internal const val DEVELOPER_LINE = "ADB tools, car checks, tests and uploads"
+
+/** The rows as every look but OV Oops has them: one card, on a wide screen two, read down the first one and then the second. */
 @Composable
-fun SettingsStart(categories: List<Pair<SettingsCategory, String>>, height: Dp, onHelp: () -> Unit, onOpen: (SettingsCategory) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val two = maxWidth >= 1000.dp && maxWidth > height
-        val lists = if (two) categories.chunked((categories.size + 1) / 2) else listOf(categories)
-        // the rows shrink a little before the page has to scroll (Developer tools as an eleventh row, or turned)
-        val fit = (height - 40.dp) / (lists.maxOf { it.size } + 1)
-        val size = if (maxWidth / lists.size >= 640.dp && fit >= 120.dp) StartSize.Car else StartSize.Small
-        val row = if (size === StartSize.Car) minOf(size.row, fit) else size.row
-        Column {
-            Column(Modifier.fillMaxWidth().padding(top = 8.dp).glass(rounded(22.dp), CardFill)) {
-                StartRow(NovaIcon.HELP, "Help", "The guide: every tab, voice command and setting. Or say \"help\".", size, row, onHelp)
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (rows in lists)
-                    Column(Modifier.weight(1f).glass(rounded(22.dp), CardFill)) {
-                        rows.forEachIndexed { i, (c, says) ->
-                            if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = size.side).height(1.dp).background(NovaColors.Edge))
-                            StartRow(c.icon, c.title, says, size, row) { onOpen(c) }
-                        }
+internal fun SettingsStart(rows: List<StartRow>) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val two = maxWidth >= 1400.dp
+    val small = maxWidth < 900.dp
+    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (part in if (two) rows.chunked((rows.size + 1) / 2) else listOf(rows)) Column(Modifier.weight(1f).glass(rounded(22.dp), CardFill)) {
+            part.forEachIndexed { i, r ->
+                if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(NovaColors.Edge))
+                Row(Modifier.fillMaxWidth().press(onClick = r.onClick).heightIn(min = if (small) 84.dp else 128.dp).padding(horizontal = if (small) 16.dp else 24.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (small) 16.dp else 24.dp)) {
+                    Box(Modifier.size(if (small) 48.dp else 72.dp).background(NovaColors.CyanSoft, rounded(if (small) 16.dp else 24.dp)), contentAlignment = Alignment.Center) {
+                        Icon(r.icon, NovaColors.Cyan, if (small) 26.dp else 38.dp)
                     }
+                    Column(Modifier.weight(1f)) {
+                        Text(r.title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = if (small) 20.sp else 26.sp, color = NovaColors.Ink,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(r.line, color = NovaColors.Muted, fontSize = if (small) NovaType.Secondary else 20.sp, lineHeight = if (small) 20.sp else 26.sp)
+                    }
+                    Icon(NovaIcon.CHEVRON_RIGHT, NovaColors.Cyan, if (small) 20.dp else 28.dp)
+                }
             }
-            Spacer(Modifier.height(16.dp))
         }
     }
 }
 
+/** The same in OV Oops: its big name over the page, and the rows in its ink and type. */
 @Composable
-private fun StartRow(icon: NovaIcon, title: String, line: String, size: StartSize, height: Dp, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = height).press(onClick = onClick).padding(horizontal = size.side, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(size.gap)) {
-        Box(Modifier.size(size.box).background(NovaColors.CyanSoft, rounded(size.corner)), contentAlignment = Alignment.Center) {
-            Icon(icon, NovaColors.Cyan, size.icon)
-        }
+internal fun StockSettingsStart(rows: List<StartRow>) {
+    val c = Stock.colours
+    val small = LocalStockNarrow.current
+    StockHeading("Settings", Modifier.padding(start = 10.dp, bottom = if (small) 8.dp else 20.dp).semantics { heading() }, page = true)
+    for (r in rows) Row(Modifier.fillMaxWidth().stockTap(onClick = r.onClick).heightIn(min = if (small) 64.dp else 90.dp).padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (small) 18.dp else 32.dp)) {
+        Icon(r.icon, c.ink, if (small) 30.dp else 46.dp)
         Column(Modifier.weight(1f)) {
-            Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = size.title, color = NovaColors.Ink,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(line, fontFamily = Body, fontSize = size.line, lineHeight = size.line * 1.25f, color = NovaColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(r.title, color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = stockHeading(if (small) StockType.Body else StockType.Title))
+            StockLine(r.line, color = NovaColors.Muted, small = small)
         }
-        Icon(NovaIcon.CHEVRON_RIGHT, NovaColors.Cyan, size.icon * .75f)
+        Icon(NovaIcon.CHEVRON_RIGHT, c.ink, if (small) 22.dp else 30.dp)
     }
+    Spacer(Modifier.height(10.dp))
+}

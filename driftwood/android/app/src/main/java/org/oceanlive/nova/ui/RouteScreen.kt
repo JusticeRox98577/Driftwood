@@ -53,6 +53,8 @@ import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.cluster.ClusterConfig
 import org.oceanlive.nova.cluster.Units
+import org.oceanlive.nova.nav.GoKind
+import org.oceanlive.nova.nav.GoWays
 import org.oceanlive.nova.route.Place
 import org.oceanlive.nova.route.PlanResult
 import org.oceanlive.nova.route.PlannerState
@@ -67,7 +69,8 @@ import kotlin.math.roundToInt
 /**
  * The energy-aware route planner (route/RoutePlanner.kt): search a destination (typed only in Park; recents and
  * favourites work any time), then a result card with arrival battery, drive and charge time, the charging stops,
- * a battery-along-the-route strip, and Navigate (a geo: link to the installed maps app, within the driving allow-list).
+ * a battery-along-the-route strip, and Go (Driftwood's own navigation; the installed maps app, within the driving
+ * allow-list, is the second button, or the only one where Navigate can't work: [RouteText.buttons]).
  * The copilot's plan_route plans quietly (no progress here, no recent added); its finished plan is shown here only
  * when the screen has nothing of its own.
  */
@@ -138,17 +141,25 @@ fun RouteScreen(modifier: Modifier = Modifier) {
     fun go(p: Place) { results = emptyList(); RoutePlanner.planAsync(context, p) }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Label("Plan a trip", Modifier.weight(1f))
+        val stop: @Composable () -> Unit = {
             if (st !is PlannerState.Idle) RouteButton(if (st is PlannerState.Working) "Cancel" else "Clear", false) {
                 if (st is PlannerState.Working) RoutePlanner.cancel() else RoutePlanner.clear()
             }
         }
-        Spacer(Modifier.height(10.dp))
+        // on Stock the header over the page has its name already
+        if (!Stock.on) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Label("Plan a trip", Modifier.weight(1f))
+                stop()
+            }
+            Spacer(Modifier.height(10.dp))
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(query, { query = it.take(200) }, Modifier.weight(1f), singleLine = true, enabled = parked,
-                label = { Text(if (parked) "Destination: a place, address or lat, lon"
-                               else if (copilotReady) "Type a destination in Park, or ask Driftwood" else "Type a destination in Park") },
+            val hint = if (parked) (if (Stock.on) "A place, address or lat, lon" else "Destination: a place, address or lat, lon")
+                else if (copilotReady) "Type a destination in Park, or ask Driftwood" else "Type a destination in Park"
+            if (Stock.on) StockSearch(query, { query = it.take(200) }, hint, Modifier.weight(1f), enabled = parked) { submit() }
+            else OutlinedTextField(query, { query = it.take(200) }, Modifier.weight(1f), singleLine = true, enabled = parked,
+                label = { Text(hint) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { submit() }))
             RouteButton(if (searching) org.oceanlive.nova.nav.PlaceList.searchingLabel(searchedFor, searchMs) else "Search", true) {
@@ -156,6 +167,7 @@ fun RouteScreen(modifier: Modifier = Modifier) {
                 else toast(if (copilotReady) "Type in Park, or tap the mic and ask \"plan a trip to…\""
                            else "Pick a favourite or recent, or type in Park")
             }
+            if (Stock.on) stop()
         }
         if (searching && org.oceanlive.nova.nav.PlaceList.likelyWeb(searchedFor) && searchMs >= org.oceanlive.nova.nav.PlaceList.WEB_AFTER_MS)
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -212,6 +224,12 @@ fun RouteScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+        // Stock: nothing planned yet, so the choices a plan is made with stand here instead of an empty card
+        if (Stock.on && results.isEmpty() && st is PlannerState.Idle) {
+            if (favs.isEmpty() && recents.isEmpty()) StockBlank(StockPic.NAV, "Where to?", "Type a place in Park, or say \"plan a trip to\" and its name. Places you go to stay here.",
+                Modifier.padding(top = 36.dp, bottom = 10.dp))
+            RoutePlannerSettings()
+        }
         Text("Routes © OpenStreetMap contributors (ODbL), FOSSGIS Valhalla; weather Open-Meteo; chargers OpenStreetMap",
             color = NovaColors.Dim, fontFamily = Body, fontSize = NovaType.Caption, modifier = Modifier.padding(top = 20.dp))
     }
@@ -221,10 +239,13 @@ fun RouteScreen(modifier: Modifier = Modifier) {
  * The plan, built for a glance: the three big numbers, then (when it can't be done) why, in warn colour, then the
  * main button, then the details. While driving the planning details (energy, confidence, leaving with) are hidden.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ResultCard(r: PlanResult, units: Units, parked: Boolean) {
+internal fun ResultCard(r: PlanResult, units: Units, parked: Boolean) {
     val context = LocalContext.current
     val toast = LocalToast.current
+    val ways = rememberGoWays()
+    val goTo = rememberGoTo()
     val metric = units == Units.KM
     GlassCard(Modifier.fillMaxWidth()) {
         Column {
@@ -239,22 +260,18 @@ private fun ResultCard(r: PlanResult, units: Units, parked: Boolean) {
             // Not feasible: the reason right under the numbers (PlanBuilder puts it first in the notes).
             val reason = if (!r.feasible) r.notes.firstOrNull() else null
             reason?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Lead, modifier = Modifier.padding(top = 6.dp)) }
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val first = r.stops.firstOrNull()?.charger?.charger
-                if (!r.feasible) {
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val to = r.destination
+                for (b in RouteText.buttons(ways, r.feasible, r.stops.isNotEmpty())) when (b.act) {
                     // Never lead the driver into a trip the battery can't finish: the charger list instead.
-                    RouteButton("Find a fast charger", true) { org.oceanlive.nova.voice.VoiceActions.openTab(context, Tab.CHARGE, dcFast = true) }
-                } else {
-                    RouteButton(if (first != null) "Navigate to stop 1" else "Navigate", true) {
-                        val msg = if (first != null) openMaps(context, first.lat, first.lon, first.name)
-                                  else openMaps(context, r.destination.lat, r.destination.lon, r.destination.name)
-                        msg?.let(toast)
-                    }
-                    if (first != null) RouteButton("Navigate to destination", false) {
-                        openMaps(context, r.destination.lat, r.destination.lon, r.destination.name)?.let(toast)
-                    }
+                    RouteText.Act.CHARGERS -> RouteButton(b.text, b.main) { org.oceanlive.nova.voice.VoiceActions.openTab(context, Tab.CHARGE, dcFast = true) }
+                    RouteText.Act.STOP -> r.stops.first().charger.charger.let { c -> RouteButton(b.text, b.main) { openMaps(context, c.lat, c.lon, c.name)?.let(toast) } }
+                    RouteText.Act.WAY -> RouteButton(b.text, b.main) { goTo(b.kind!!, to.name, to.lat, to.lon) }
                 }
             }
+            if (ways.own && r.feasible && r.stops.isNotEmpty())
+                Note("Go looks for the charging stops itself and shows them, so they may be other ones")
             Spacer(Modifier.height(10.dp))
             Fact("Driving", RouteText.duration(r.driveMinutes + r.detourMinutes))
             if (r.stops.isNotEmpty()) Fact("Charging", RouteText.duration(r.chargeMinutes + r.stops.size * StopPlanner.STOP_OVERHEAD_MIN) +
@@ -275,8 +292,12 @@ private fun ResultCard(r: PlanResult, units: Units, parked: Boolean) {
                 Text(RouteText.distance(s.charger.kmAlong, metric) + " in · " + (c.maxKw?.let { "${it.roundToInt()} kW" } ?: "DC") +
                     " · arrive ${s.arriveSocPct.roundToInt()} % → ${s.departSocPct.roundToInt()} % · ${RouteText.duration(s.chargeMinutes)}",
                     color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
-                Row(Modifier.padding(top = 6.dp)) {
-                    RouteButton("Navigate here", false) { openMaps(context, c.lat, c.lon, c.name)?.let(toast) }
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (b in ways.buttons()) when (b.kind) {
+                        GoKind.GO -> RouteButton("Go here", false) { goTo(b.kind, c.name, c.lat, c.lon) }
+                        GoKind.MAPS -> RouteButton(if (ways.own) b.text else "Navigate here", false) { goTo(b.kind, c.name, c.lat, c.lon) }
+                        else -> {}
+                    }
                 }
             }
             for (n in r.notes) if (n !== reason) Note(n)
@@ -341,6 +362,7 @@ private fun PlaceRow(p: Place, units: Units, fav: Boolean?, onFav: (() -> Unit)?
 
 @Composable
 private fun RouteButton(text: String, on: Boolean, onClick: () -> Unit) {
+    if (Stock.on) { StockButton(text, filled = on, slim = text.length < 2, onClick = onClick); return }
     Row(Modifier.press(onClick = onClick).glass(PillShape, if (on) NovaColors.CyanSoft else NovaColors.Glass)
         .padding(horizontal = 22.dp, vertical = 12.dp)) {
         Text(text, color = if (on) NovaColors.Ink else NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary, fontWeight = FontWeight.Medium)
@@ -369,6 +391,23 @@ internal fun openMaps(context: Context, lat: Double, lon: Double, name: String):
 
 /** The route screen's text, apart from Compose (unit-tested). */
 object RouteText {
+    /** What a button under the plan does: the fast chargers, the first charging stop in the maps app, or the way to the destination. */
+    enum class Act { CHARGERS, STOP, WAY }
+    /** [kind]: which way, for [Act.WAY]. */
+    data class PlanButton(val act: Act, val text: String, val main: Boolean, val kind: GoKind? = null)
+
+    /**
+     * Pure: the buttons under a plan, by what leads to a place here ([ways]). A plan the battery can't finish has the
+     * chargers only. A maps app knows nothing of the plan's charging stops, so there the first stop comes first.
+     */
+    fun buttons(ways: GoWays, feasible: Boolean, stops: Boolean): List<PlanButton> = when {
+        !feasible -> listOf(PlanButton(Act.CHARGERS, "Find a fast charger", true))
+        ways.own || ways.maps == null -> ways.buttons().map { PlanButton(Act.WAY, it.text, it.main, it.kind) }
+        stops -> listOf(PlanButton(Act.STOP, "Navigate to stop 1", true),
+            PlanButton(Act.WAY, "Navigate to destination", false, GoKind.MAPS))
+        else -> listOf(PlanButton(Act.WAY, "Navigate", true, GoKind.MAPS))
+    }
+
     fun duration(min: Double): String {
         val m = max(0, min.roundToInt())
         return if (m < 60) "$m min" else "${m / 60} h " + String.format(Locale.US, "%02d", m % 60)

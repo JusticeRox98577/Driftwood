@@ -11,7 +11,7 @@ class RoadDecodeTest {
     private val s1 = RoadProps.slot(1)
     private val sc = RoadProps.Scene
 
-    private fun slot(long: String? = "20.0", lat: String? = "1.5", longSign: String? = "0", latSign: String? = "0",
+    private fun slot(long: String? = "20.0", lat: String? = "1.5", longSign: String? = "0", latSign: String? = "1",
                      width: String? = "1.8", length: String? = "4.5", conf: String? = "90", cls: String? = "1",
                      brake: String? = "0", height: String? = null, id: String? = "7", heading: String? = null): Map<String, String> {
         val m = HashMap<String, String>()
@@ -29,7 +29,7 @@ class RoadDecodeTest {
         assertEquals(1, o.slot)
         assertEquals(7, o.id)
         assertEquals(20f, o.longM, 1e-4f)
-        assertEquals(1.5f, o.latM, 1e-4f)          // + = to the left
+        assertEquals(1.5f, o.latM, 1e-4f)          // sign code 1: to the left, + in Driftwood
         assertEquals(ObjClass.CAR, o.cls)
         assertFalse(o.brake)
         assertEquals(90, o.conf)
@@ -38,7 +38,8 @@ class RoadDecodeTest {
 
     @Test fun signCodes() {
         assertEquals(-20f, decode(slot(longSign = "1")).obj!!.longM, 1e-4f)
-        assertEquals(-1.5f, decode(slot(latSign = "1")).obj!!.latM, 1e-4f)
+        assertEquals(1.5f, decode(slot(latSign = "1")).obj!!.latM, 1e-4f)          // left
+        assertEquals(-1.5f, decode(slot(latSign = "0")).obj!!.latM, 1e-4f)         // right
         // an unknown sign code: not drawn
         assertNull(decode(slot(latSign = "2")).obj)
         assertEquals("unknown sign code (lat: 2)", decode(slot(latSign = "2")).reason)
@@ -46,8 +47,8 @@ class RoadDecodeTest {
         assertNull(decode(slot(longSign = null)).obj)
         assertEquals("no sign (long)", decode(slot(longSign = null)).reason)
         // a negative magnitude is trusted as it is, whatever the code
-        assertEquals(-2.5f, decode(slot(lat = "-2.5", latSign = "0")).obj!!.latM, 1e-4f)
-        assertEquals(-2.5f, decode(slot(lat = "-2.5", latSign = null)).obj!!.latM, 1e-4f)
+        assertEquals(2.5f, decode(slot(lat = "-2.5", latSign = "0")).obj!!.latM, 1e-4f)
+        assertEquals(2.5f, decode(slot(lat = "-2.5", latSign = null)).obj!!.latM, 1e-4f)
         assertEquals(3f, RoadDecode.signed(3f, 0)!!, 0f)
         assertEquals(-3f, RoadDecode.signed(3f, 1)!!, 0f)
         assertNull(RoadDecode.signed(3f, 7))
@@ -205,13 +206,15 @@ class RoadDecodeTest {
         assertNull(decode(slot(heading = null)).obj!!.headingRad)
     }
 
-    @Test fun curvatureIsSigned16BitScaled() {
+    @Test fun theBendIsARadius() {
         assertEquals(0f, RoadDecode.curvature(null), 0f)
-        assertEquals(0.001f, RoadDecode.curvature(100), 1e-7f)
-        assertEquals(-0.001f, RoadDecode.curvature(65536 - 100), 1e-7f)   // two's complement
-        assertEquals(-0.00001f, RoadDecode.curvature(65535), 1e-9f)
-        assertEquals(0f, RoadDecode.curvature(5000), 0f)                   // 0.05 1/m: not believable
-        assertEquals(0.009f, RoadDecode.curvature(900), 1e-7f)
+        assertEquals("straight", 0f, RoadDecode.curvature(0), 0f)
+        assertEquals("to the left", 0.002f, RoadDecode.curvature(500), 1e-7f)
+        assertEquals("to the right", -0.002f, RoadDecode.curvature(-500), 1e-7f)
+        assertEquals("two's complement", -0.002f, RoadDecode.curvature(65536 - 500), 1e-7f)
+        assertEquals("a gentle bend is a gentle one", 1f / 900, RoadDecode.curvature(900), 1e-7f)
+        assertEquals("tighter than 100 m: not believed", 0f, RoadDecode.curvature(50), 0f)
+        for (none in listOf(3_150, 3_200, -3_150, Int.MIN_VALUE, Int.MAX_VALUE)) assertEquals("$none", 0f, RoadDecode.curvature(none), 0f)
     }
 
     @Test fun lanes() {
@@ -223,7 +226,7 @@ class RoadDecodeTest {
             sc.LEFT_LANE_WIDTH.name to "0.0", sc.RIGHT_LANE_WIDTH.name to "0.0", sc.REAL_LANE_WIDTH.name to "0.0")).valid)
         val l = RoadDecode.decodeLanes(mapOf(sc.LEFT_LANE_TYPE.name to "2", sc.RIGHT_LANE_TYPE.name to "1",
             sc.LEFT_LANE_WIDTH.name to "1.6", sc.RIGHT_LANE_WIDTH.name to "2.0", sc.REAL_LANE_WIDTH.name to "3.6",
-            sc.LANE_CURVATURE.name to "50"))
+            sc.LANE_CURVATURE.name to "2000"))
         assertTrue(l.valid)
         assertEquals(LineType.DASHED, l.leftType)
         assertEquals(LineType.SOLID, l.rightType)

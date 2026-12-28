@@ -40,6 +40,30 @@ object StyleTrim {
         return s.toString()
     }
 
+    /**
+     * The trimmed style for the driver display, where it is seen for a moment only: no buildings and no road shields, and no name
+     * written smaller than [name] (OpenFreeMap's street names are 10 to 13, ours 15.6). A size that grows with the zoom is kept,
+     * except for streets.
+     */
+    fun forDriver(styleJson: String, name: Double): String {
+        val s = JSONObject(styleJson)
+        val layers = s.optJSONArray("layers") ?: return styleJson
+        val kept = JSONArray()
+        for (i in 0 until layers.length()) {
+            val l = layers.optJSONObject(i) ?: continue
+            val sl = l.optString("source-layer").lowercase(); val id = l.optString("id").lowercase()
+            if (sl in BUILDINGS || id in BUILDINGS || "shield" in id) continue
+            l.optJSONObject("layout")?.takeIf { l.optString("type") == "symbol" && it.has("text-field") }?.let { lay ->
+                val size = lay.opt("text-size")
+                if (sl in STREETS || size == null || size is Number && size.toDouble() < name) lay.put("text-size", name)
+            }
+            kept.put(l)
+        }
+        return s.put("layers", kept).toString()
+    }
+
+    private val STREETS = setOf("roads", "transportation_name", "transportation")
+
     fun keep(l: JSONObject): Boolean {
         val type = l.optString("type")
         if (type in DROP_TYPES) return false

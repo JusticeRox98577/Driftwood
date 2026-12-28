@@ -1,5 +1,6 @@
 package org.oceanlive.nova.ui
 
+import androidx.compose.ui.platform.LocalInspectionMode
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -12,10 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +29,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.icc.DriveOverlay
 import org.oceanlive.nova.icc.Setup
+import org.oceanlive.nova.ui.kit.SecondButton
+import org.oceanlive.nova.ui.kit.TextButton
 
 /** First-start tour on the Ocean: shown once, replayable from Settings, About. Remembers its step across restarts. */
 object Tour {
@@ -53,6 +54,8 @@ private class Check(
     val fixLabel: String = "Do it for me",
     val manual: ((Context) -> Unit)? = null,
     val manualLabel: String = "",
+    /** The car data bridge: set up by itself as soon as the page is there (icc/BridgeSetup.setUpByItself). */
+    val bridge: Boolean = false,
 )
 
 private class Step(val title: String, val lines: List<String>, val checks: List<Check> = emptyList(), val dock: Boolean = false,
@@ -71,12 +74,11 @@ private val STEPS = listOf(
     Step("Setting up", listOf(
         "Driftwood uses the car's own Android tools to give itself the permissions it needs (car data, music, location).",
         "This happens by itself a few seconds after Driftwood first opens. Driftwood may close and reopen once while it does: that's normal, and the tour carries on where it was.",
-        "If a permission won't stick, tap \"Set up\" on the car data bridge: it's one small install that lets Driftwood " +
-            "set these reliably and powers the live car data (temperature, charging and more). You tap Install once, come back, then \"Set up\" again.",
+        "Driftwood also installs the car data bridge, a small app of ours for the climate, the cameras, charging and more. " +
+            "Tap Install when Android asks. Driftwood then starts it, now and after every restart of the car.",
         "Voice commands are off until you switch them on in Settings, Voice; only then does Driftwood use the microphone.",
     ), listOf(
-        Check("Car data bridge", { org.oceanlive.nova.icc.BridgeSetup.bridgeUp() || Setup.permissionsGranted(it) },
-            fix = { c, p -> org.oceanlive.nova.icc.BridgeSetup.setUp(c, p) }, fixLabel = "Set up"),
+        Check("Car data bridge", { org.oceanlive.nova.icc.BridgeSetup.bridgeUp() }, bridge = true, fixLabel = "Set up"),
         Check("Permissions", Setup::permissionsGranted, fix = { c, _ -> org.oceanlive.nova.icc.Grants.grantNow(c) }, fixLabel = "Try again"),
     )),
     Step("Floating Back and Home", listOf(
@@ -157,7 +159,7 @@ fun Onboarding(onDone: () -> Unit) {
                 StepPage(STEPS[n])
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (i > 0) OutlinedButton(onClick = { go(i - 1) }, Modifier.weight(1f).height(64.dp)) { Text("Back", fontSize = 20.sp) }
+                if (i > 0) SecondButton(onClick = { go(i - 1) }, Modifier.weight(1f).height(64.dp)) { Text("Back", fontSize = 20.sp) }
                 Button(onClick = { if (i == STEPS.lastIndex) onDone() else go(i + 1) }, Modifier.weight(1f).height(64.dp)) {
                     Text(if (i == STEPS.lastIndex) "Start using Driftwood" else "Next", fontSize = 20.sp)
                 }
@@ -172,7 +174,7 @@ private fun StepPage(step: Step) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 40.dp, bottom = 24.dp)) {
         Text(step.title, fontFamily = Display, fontWeight = FontWeight.Light, fontSize = 52.sp, color = NovaColors.Ink, lineHeight = 58.sp)
         Spacer(Modifier.height(24.dp))
-        step.lines.forEach { Text(it, fontSize = 21.sp, lineHeight = 30.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 16.dp)) }
+        step.lines.forEach { Text(inThisLook(it), fontSize = 21.sp, lineHeight = 30.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 16.dp)) }
         step.checks.forEach { CheckRow(it) }
         if (step.side) DriveSidePicker()
         if (step.dock) {
@@ -200,7 +202,15 @@ private fun CheckRow(check: Check) {
             Text(when (state) { true -> "On"; false -> "Not yet"; null -> "…" }, fontSize = 18.sp,
                 color = when (state) { true -> NovaColors.Good; false -> NovaColors.Warn; null -> NovaColors.Muted })
         }
-        if (state == false) Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (check.bridge) {
+            val s by org.oceanlive.nova.icc.BridgeSetup.settingUp.collectAsState()
+            if (state == false && !LocalInspectionMode.current) LaunchedEffect(Unit) {
+                while (true) { org.oceanlive.nova.icc.BridgeSetup.setUpByItself(context); delay(3000) }      // it begins once, as soon as the car is in Park
+            }
+            if (state == false && !s.busy) Button(onClick = { org.oceanlive.nova.icc.BridgeSetup.setUpByItself(context, byHand = true) },
+                modifier = Modifier.padding(top = 14.dp).height(56.dp)) { Text(check.fixLabel, fontSize = 18.sp) }
+            if (state != true) s.said?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp)) }
+        } else if (state == false) Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             check.fix?.let { fix ->
                 Button(enabled = !busy, onClick = {
                     busy = true; note = "Working…"
@@ -215,7 +225,7 @@ private fun CheckRow(check: Check) {
                 }, modifier = Modifier.height(56.dp)) { Text(check.fixLabel, fontSize = 18.sp) }
             }
             check.manual?.let { m ->
-                OutlinedButton(onClick = { m(context) }, modifier = Modifier.height(56.dp)) { Text(check.manualLabel, fontSize = 18.sp) }
+                SecondButton(onClick = { m(context) }, modifier = Modifier.height(56.dp)) { Text(check.manualLabel, fontSize = 18.sp) }
             }
         }
         note?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp)) }

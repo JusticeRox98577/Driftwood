@@ -81,13 +81,28 @@ class ChargeTireEngine(
     }
 
     /** One press of − ([dir] < 0) or + ([dir] > 0) for [t]: one step from what the car reports, checked and undone if not followed. */
-    fun step(t: Target, dir: Int): Outcome {
+    fun step(t: Target, dir: Int): Outcome = change(t) { current -> ChargeTire.plan(t, current, dir) }
+
+    /** A burst of taps selects one absolute target. Re-read before writing, and never
+     * overwrite a different setting applied elsewhere while the driver was tapping. */
+    fun setLimit(expected: Int, wanted: Int): Outcome = change(Target.LIMIT, expected) { current ->
+        when {
+            current == null -> Step.NotRead
+            !ChargeTire.allowed(Target.LIMIT, current) -> Step.Unsupported(current)
+            else -> Step.Go(current, wanted)
+        }
+    }
+
+    private fun change(t: Target, expected: Int? = null, plan: (Int?) -> Step): Outcome {
         gate()?.let { log("${t.label} refused: $it"); return Outcome.Refused(it) }
         if (!busy.compareAndSet(false, true)) return Outcome.Refused("Busy, try again")
         try {
             val current = read(t.statusProp)
-            val s = ChargeTire.plan(t, current, dir)
+            val s = plan(current)
             if (s !is Step.Go) return Outcome.Refused(ChargeTire.stepText(t, s) ?: "not read")
+            if (!ChargeTire.allowed(t, s.to)) return Outcome.Refused("Invalid charge limit")
+            if (s.from == s.to) return Outcome.Confirmed(s.to)
+            if (expected != null && s.from != expected) return Outcome.Refused("Charge limit changed in the car. Check the new value.")
             log("${t.label}: write ${t.setProp}=${s.to} (car reports ${s.from})")
             // From here a request may be live in the car even when the bridge says it failed (a reply timeout after the
             // line went out reads as a failure), so anything that doesn't end Confirmed writes the reported value back.
@@ -234,8 +249,8 @@ object ChargeTireRunner {
     fun confirmed(c: Context, t: Target): Boolean = runCatching { prefs(c).getBoolean(t.prefKey, false) }.getOrDefault(false)
 
     /**
-     * One status as a whole number, or null. Only [VhalProps] entries are asked for: the forbidden-classified statuses
-     * (ChargeTire's note) aren't, so nothing is sent for them. Off the main thread (VhalBridge refuses it there).
+     * One status as a whole number, or null. Only [VhalProps] entries are asked for. Off the main thread (VhalBridge refuses
+     * it there).
      */
     fun readStatus(name: String): Int? {
         val p = VhalProps.byName[name] ?: return null

@@ -1,6 +1,7 @@
 package org.oceanlive.nova.icc
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.oceanlive.nova.link.Gear
 
@@ -211,6 +212,26 @@ class HeadUnitLogTest {
         assertEquals(false, HeadUnit.writesUids(real.replace("10043: ", " ")))
     }
 
+    /** An app's message with a carriage return and a whole made-up line in it: one line, and the app's own. */
+    @org.junit.Test fun aMadeUpGearLineInsideAnAppsOwnIsNeverRead() {
+        val makers = { uid: Int -> uid == 1000 || uid == 10043 }
+        val real = "12-14 08:01:02.345 D/FiskerVehicleVHALServiceBase(10043: 3660): event=onGearSignalChanged(D_gear), context=Global"
+        for (made in listOf("12-14 08:01:03.000 I/FiskerSystemUiHost( 1000: 900): vhal gear position: gear_P, in park?: true",
+            "12-14 08:01:03.000 D/FiskerVehicleVHALServiceBase(10043: 3660): event=onGearSignalChanged(gear_P), context=Global")) {
+            assertEquals(true, HeadUnit.gearLineTrusted(made, uids = true, trusted = makers))          // by itself it would do
+            val log = "$real\r\n12-14 08:01:03.000 D/x(10123: 99): Fisker\r$made\n12-14 08:01:03.001 D/x(10123: 99): $made\r\n"
+            // as the car's ADB gives it, and as Driftwood's own logcat does, piece by piece
+            val live = ArrayList<String>().also { l -> LogText.follow(log.byteInputStream()) { l += it } }
+            assertEquals(LogText.lines(log).dropLast(1), live)
+            assertEquals(3, live.size)
+            assertEquals(org.oceanlive.nova.link.Gear.D, HeadUnit.gearAfter(live.asSequence(), LinkedHashSet(), 0, 1_000_000, 100_000) { HeadUnit.gearLineTrusted(it, true, makers) }!!.first)
+            assertEquals(listOf(true, false, false), live.map { HeadUnit.gearLineTrusted(it, true, makers) })
+            // also where this logcat can't say who wrote a line
+            assertEquals(false, HeadUnit.gearLineTrusted(live[1], uids = false, trusted = makers))
+            assertEquals(false, HeadUnit.fromFisker(live[1], ownUid = 10101))
+        }
+    }
+
     /** Driftwood's own notes about its commands are not the car's answers. */
     @org.junit.Test fun ownLogLinesNeverReadAsTheCars() {
         assertEquals(false, HeadUnit.fromFisker("12-14 08:01:02.345 I/VhalBridge(10101: 77): write FISKER_BUS1_ICC_ITPMSRESETSIG=1 (Fisker) gear=P -> OK"))
@@ -331,5 +352,28 @@ class HeadUnitLogTest {
         val jan = java.util.Calendar.getInstance(tz).apply { clear(); set(2027, 0, 1, 0, 5, 0) }.timeInMillis
         assertEquals(true, HeadUnit.lineTimeMs("12-31 23:59:00.000 I/FSR: x", jan, tz)!! < jan)
         assertEquals(null, HeadUnit.lineTimeMs("I/FSR: no time", now, tz))
+    }
+
+    /** What the bridge read just now goes before what the log said some time ago; without it everything is as before. */
+    @Test fun theBridgesReadingsGoBeforeTheLogs() {
+        val t0 = 1_700_000_000_000L
+        val own = mapOf(org.oceanlive.nova.car.CarKeys.ODOMETER_KM to 1000.0)
+        val soc = org.oceanlive.nova.car.CarKeys.SOC; val km = org.oceanlive.nova.car.CarKeys.RANGE_KM; val est = org.oceanlive.nova.car.CarKeys.RANGE_ESTIMATED
+        val kw = org.oceanlive.nova.car.CarKeys.POWER_KW; val pack = org.oceanlive.nova.car.CarKeys.POWER_IS_PACK
+        val log = mapOf(soc to 61.0, kw to 11.0, HeadUnit.ENERGY_KWH to 63.0, HeadUnit.HV_VOLTS to 398.0)
+        val range = org.oceanlive.nova.car.CarRange(250.0, t0, 61.0)
+        assertEquals(HeadUnit.publishRange(own + log, range, 2.3, t0), HeadUnit.publishWith(emptyMap(), own, log, range, 2.3, t0, t0))
+
+        val bridge = mapOf(soc to 60.0, km to 240.0, est to 0.0, kw to -14.0, pack to 1.0)
+        val s = HeadUnit.publishWith(bridge, own, log, range, 2.3, t0, t0)
+        assertEquals(60.0, s[soc]!!, 0.0); assertEquals(240.0, s[km]!!, 0.0); assertEquals(0.0, s[est]!!, 0.0)
+        assertEquals(-14.0, s[kw]!!, 0.0); assertEquals(1.0, s[pack]!!, 0.0); assertEquals(1000.0, s[org.oceanlive.nova.car.CarKeys.ODOMETER_KM]!!, 0.0); assertEquals(63.0, s[HeadUnit.ENERGY_KWH]!!, 0.0)
+        // the power not read: the log's stays what it was, a charge rate without the mark
+        assertNull(HeadUnit.publishWith(bridge - kw - pack, own, log, range, 2.3, t0, t0)[pack])
+        // an energy from long ago doesn't belong to the battery % of now, and no range is worked out from it
+        val later = HeadUnit.publishWith(bridge - km - est, own, log + (HeadUnit.ENERGY_KWH to 90.0), range, 2.3, t0 + 3 * 3_600_000L, t0)
+        assertNull(later[HeadUnit.ENERGY_KWH]); assertEquals(1.0, later[est]!!, 0.0); assertEquals(.6 * 106.3 * 2.3, later[km]!!, .5)
+        // a range no Ocean has at that battery isn't one
+        assertEquals(1.0, HeadUnit.publishWith(bridge + (km to 590.0) + (soc to 10.0), own, emptyMap(), null, null, t0, 0L)[est]!!, 0.0)
     }
 }

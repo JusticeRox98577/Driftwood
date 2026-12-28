@@ -160,7 +160,7 @@ object MicMute {
     private fun callAudio(am: AudioManager?): Boolean =
         runCatching { am?.activePlaybackConfigurations?.any { callUsage(it.audioAttributes.usage) } }.getOrNull() == true
 
-    private fun callNow(c: Context, am: AudioManager?, mode: Int) = inCall(mode, phoneIdle(c), callAudio(am))
+    private fun callNow(c: Context, am: AudioManager?, mode: Int) = org.oceanlive.nova.phone.Calls.live || inCall(mode, phoneIdle(c), callAudio(am))
 
     fun inCallNow(c: Context): Boolean {
         val am = audio(c)

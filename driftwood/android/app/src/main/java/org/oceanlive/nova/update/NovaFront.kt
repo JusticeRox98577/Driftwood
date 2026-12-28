@@ -35,7 +35,8 @@ object NovaFront {
 
     /**
      * Pure: whether Android's install screen may open now: always for the owner's own tap ([tapped]: the card's
-     * Install, Check now, Retry, Install CoastPlay now), for an automatic install only with Nova in front.
+     * Install, Check now, Retry, Install CoastPlay now), for an automatic install only with Nova in front and no phone
+     * call on ([inCall]: an update ends Driftwood for a moment, and with it the call's keys on this screen).
      */
-    fun mayOpenInstaller(tapped: Boolean, novaFront: Boolean): Boolean = tapped || novaFront
+    fun mayOpenInstaller(tapped: Boolean, novaFront: Boolean, inCall: Boolean = org.oceanlive.nova.phone.Calls.live): Boolean = tapped || (novaFront && !inCall)
 }

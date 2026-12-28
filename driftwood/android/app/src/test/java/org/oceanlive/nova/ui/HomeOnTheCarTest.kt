@@ -72,16 +72,16 @@ class HomeOnTheCarTest {
         }
     }
 
-    /** Everyone else's Road card (not the owner's drawing) at the sizes Home now gives it, upright and turned. */
-    @Test fun roadCardForEveryone() {
+    /** The Road card at the sizes Home gives it, upright and turned. */
+    @Test fun roadCard() {
         for (night in listOf(false, true)) shot("car-road-card${if (night) "-night" else ""}", night) {
             Box(Modifier.fillMaxSize()) {
                 Backdrop()
                 androidx.compose.foundation.layout.Column(Modifier.padding(24.dp),
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp)) {
-                    RoadCard(Modifier.fillMaxWidth().height(510.dp), previewScene = RoadPreview.demo(), ownerDesign = false)
-                    RoadCard(Modifier.fillMaxWidth(.8f).height(380.dp), previewScene = RoadPreview.demo(), ownerDesign = false)
-                    RoadCard(Modifier.fillMaxWidth().height(510.dp), previewScene = RoadPreview.empty(), ownerDesign = false)
+                    RoadCard(Modifier.fillMaxWidth().height(510.dp), previewScene = RoadPreview.demo())
+                    RoadCard(Modifier.fillMaxWidth(.8f).height(380.dp), previewScene = RoadPreview.demo())
+                    RoadCard(Modifier.fillMaxWidth().height(510.dp), previewScene = RoadPreview.empty())
                 }
             }
         }

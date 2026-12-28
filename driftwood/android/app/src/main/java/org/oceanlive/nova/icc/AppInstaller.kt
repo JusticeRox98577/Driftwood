@@ -30,9 +30,10 @@ object AppInstaller {
     /**
      * What the installer card calls the job: [title] (null: from the link, then the APK's own label), stable [id],
      * [kind]; and what the APK must be, when it's known: its [pkg] and [sha256] (hex). Another app or file is refused.
+     * [auto]: nobody tapped for it, so Android's install screen never opens over another app (update/NovaFront).
      */
     data class Target(val title: String? = null, val id: String? = null, val kind: InstallKind = InstallKind.OTHER,
-                      val pkg: String? = null, val sha256: String? = null)
+                      val pkg: String? = null, val sha256: String? = null, val auto: Boolean = false)
 
     /** What an install returns when Android's install screen is opening (the owner still has to tap Install). */
     const val OPENED = "Android's installer is opening: tap Install"
@@ -204,7 +205,7 @@ object AppInstaller {
         progress("Installing ${f.length() / 1_000_000} MB…")
         val since = System.currentTimeMillis()
         return runCatching {
-            org.oceanlive.nova.update.Updater.installWithAndroid(context, f, pkg, jobId = job.id)   // InstallResult reports to the same card
+            org.oceanlive.nova.update.Updater.installWithAndroid(context, f, pkg, jobId = job.id, auto = want.auto)   // InstallResult reports to the same card
             f.delete()                                   // the install session holds its own copy now
             job.waitingForYou()
             // without the package nothing can be watched: InstallResult (by the card's id) finishes it, or the ✕ hides it
@@ -295,7 +296,7 @@ object AppInstaller {
                 if (open) goneAt = -1L else if (goneAt < 0) goneAt = now
                 when (follow(updated, since, open, if (goneAt < 0) 0 else now - goneAt, now - shownAt)) {
                     Follow.WAIT -> Unit
-                    Follow.DONE -> { job.done(); return@thread }
+                    Follow.DONE -> { job.done(BridgeSetup.installedWord(pkg)); return@thread }
                     Follow.NOT_INSTALLED -> { job.fail("Not installed: cancelled, or Android refused it"); return@thread }
                     Follow.TIMED_OUT -> { job.fail("Android's install screen wasn't finished"); return@thread }
                 }

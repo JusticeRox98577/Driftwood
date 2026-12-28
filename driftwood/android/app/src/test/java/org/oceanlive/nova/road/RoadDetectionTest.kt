@@ -38,7 +38,7 @@ class RoadDetectionTest {
             val s = RoadProps.slot(slot)
             put(s.id, "$id"); put(s.classification, "0"); put(s.conf, "1")
             put(s.longDist, "%.2f".format(Locale.ROOT, abs(long))); put(s.longSign, if (long < 0f) "1" else "0")
-            put(s.latDist, "%.2f".format(Locale.ROOT, abs(lat))); put(s.latSign, if (lat < 0f) "1" else "0")
+            put(s.latDist, "%.2f".format(Locale.ROOT, abs(lat))); put(s.latSign, if (lat > 0f) "1" else "0")
             put(s.length, length); put(s.width, "1.0")
         }
 

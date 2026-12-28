@@ -115,14 +115,14 @@ private fun HoldButton(move: SteeringAdjust.Move, moving: Boolean, modifier: Mod
                 } finally { SteeringAdjustRunner.release(move) }
             }
         }
-        .background(if (moving) NovaColors.Cyan else NovaColors.haze(0x1F), rounded(20.dp))
+        .background(if (moving) pillFill(true) else NovaColors.haze(0x1F), rounded(20.dp))
         .semantics(mergeDescendants = true) {
             role = Role.Button
             contentDescription = "Move the steering wheel ${move.label.lowercase()}, hold"
             onClick { SteeringAdjustRunner.notch(move); true }
         }, contentAlignment = Alignment.Center) {
         Text(move.label, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Label,
-            color = if (moving) NovaColors.OnCyan else NovaColors.Ink, maxLines = 1)
+            color = if (moving) pillInk(true) else NovaColors.Ink, maxLines = 1)
     }
 }
 

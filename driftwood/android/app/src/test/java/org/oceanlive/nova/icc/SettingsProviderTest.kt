@@ -210,6 +210,28 @@ class SettingsProviderTest {
         assertTrue(claims(SettingsProvider.Reach(buttons = false, keys = false, bridge = false)).isEmpty())
     }
 
+    /** Over another app the presses come from the car's log: what Driftwood acts on there is listed, nothing else. */
+    @Test fun keysReadFromTheCarsLogAreClaimed() {
+        fun keys(log: CarKeyLog.Scope, launcher: FiskerLauncher.State? = FiskerLauncher.State.REMOVED, s: SettingsProvider.State = start, bridge: Boolean = true) =
+            SettingsProvider.claimed(s, ownerSaved = true, launcher = launcher, reach = SettingsProvider.Reach(buttons = false, keys = false, bridge = bridge, log = log)).map { it.id }.toSet()
+        val every = setOf("284", "285", "286", "287", "288", "289", "291", "292")
+        assertEquals(every, keys(CarKeyLog.Scope.ALL))
+        assertTrue(keys(CarKeyLog.Scope.NONE).isEmpty())                             // as before the log was read
+        // CoastPlay on screen: its next, previous and play / pause stay its own, the car's volume is Driftwood's
+        assertEquals(setOf("287", "288", "291", "292"), keys(CarKeyLog.Scope.NOT_TRACKS))
+        assertTrue(keys(CarKeyLog.Scope.NOT_TRACKS, bridge = false).isEmpty())       // nor can Driftwood change it without the bridge
+        assertTrue(keys(CarKeyLog.Scope.ALL, launcher = FiskerLauncher.State.INSTALLED).isEmpty())
+        assertTrue(keys(CarKeyLog.Scope.ALL, s = start.copy(on = false)).isEmpty())
+        // a key Android knows: the app in front gets the event itself, so Driftwood takes it only in its own window
+        val remapped = SettingsProvider.edit(start, mapOf("carKeys.87" to "PLAY_PAUSE", "carKeys.301" to "HOME", "carKeys.302" to "NEXT_TRACK"))
+        assertEquals(every + "301" + "302", keys(CarKeyLog.Scope.ALL, s = remapped))
+        assertTrue("301" in keys(CarKeyLog.Scope.NOT_TRACKS, s = remapped) && "302" !in keys(CarKeyLog.Scope.NOT_TRACKS, s = remapped))
+        // Driftwood's own window in front: every key, as always
+        assertTrue(SettingsProvider.claimed(remapped, true, FiskerLauncher.State.REMOVED, all.copy(log = CarKeyLog.Scope.NOT_TRACKS)).any { it.id == "87" })
+        // CoastPlay is told when it changes, and the answer is asked for afresh each time
+        assertTrue(source("override fun onCreate()", "private fun tell(").contains("CarKeyLogReader.claims(ctx)"))
+    }
+
     /** "Use the car's buttons" saved is the owner's choice (it acts next to Fisker's launcher): the value in force isn't one. */
     @Test fun theSameValueAgainChangesNothing() {
         val same = SettingsProvider.rows(start, null).filter { it.key != "schema" && it.key != "fiskerLauncherHidden" }.associate { it.key to it.value }

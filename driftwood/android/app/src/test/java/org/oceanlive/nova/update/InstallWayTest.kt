@@ -67,7 +67,7 @@ class InstallWayTest {
         assertTrue("waitsForPark(context, job, tapped = !auto && bridge == null)" in result)
         val end = result.indexOf("if (parkWait && (bridge != null || job == null || InstallCenter.job(job) == null)) {")
         assertTrue("before anything opens or is held", end in 0 until minOf(result.indexOf("held[job] = h"), result.indexOf("openConfirm(")))
-        assertTrue("endOutOfPark(context, session, job, bridge)" in result.substring(end))
+        assertTrue("endOutOfPark(context, session, job, bridge, text(" in result.substring(end))
         val ends = updater.substringAfter("private fun endOutOfPark(").substringBefore("\n        }\n")
         val quiet = ends.indexOf("abandoned += session")
         assertTrue("its own end isn't reported as a failure", quiet in 0 until ends.indexOf("abandonSession(session)"))

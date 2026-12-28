@@ -89,32 +89,68 @@ object BackgroundCloser {
     }
 
     private fun close(c: Context, pkg: String, delayMs: Long, leftAtWall: Long) {
-        val am = c.getSystemService(ActivityManager::class.java) ?: return
         val name = label(c, pkg)
+        DriveLog.add(when (shut(c, pkg) { BackgroundClose.backgroundConfirmed(usage(c, pkg, leftAtWall), leftAtWall) } ?: return) {
+            Shut.CLOSED, Shut.TOLD -> BackgroundClose.closedLine(name, delayMs)
+            Shut.NO_ADB -> "Couldn't close $name (the car's ADB didn't answer)"
+            Shut.RUNS -> "Couldn't fully close $name (still running; the car's ADB isn't answering)"
+        })
+    }
+
+    /** How closing an app ended; [TOLD]: Android was asked, and doesn't say whether it did. */
+    private enum class Shut { CLOSED, TOLD, NO_ADB, RUNS }
+
+    /** Closes [pkg]; null: it came to the front meanwhile, so it stays. [inBackground]: whether it surely isn't in front, where Android doesn't tell what runs. */
+    private fun shut(c: Context, pkg: String, inBackground: () -> Boolean): Shut? {
+        val am = c.getSystemService(ActivityManager::class.java) ?: return null
         runCatching { am.killBackgroundProcesses(pkg) }
         Thread.sleep(1500)
         // the front may have changed meanwhile: never force-stop an app the owner just opened again
-        if (book.front == pkg || BackButtonService.frontPackage == pkg) return
+        if (book.front == pkg || BackButtonService.frontPackage == pkg) return null
         val alive = processes(c)?.let { list -> list.any { pkg in it.pkgList.orEmpty() } }
         // Android hides other apps' processes from Driftwood (alive null): the car's ADB is used only when Android's
         // usage events confirm the app really is in the background (never a window on the other display or a dialog)
-        val confirmed = alive != null || BackgroundClose.backgroundConfirmed(usage(c, pkg, leftAtWall), leftAtWall)
+        val confirmed = alive != null || inBackground()
         val adb = if (alive == false || !confirmed) false else BackgroundClose.safePackage(pkg) && runCatching { LocalAdb.answersNow() }.getOrDefault(false)
         var next = BackgroundClose.afterKill(alive, adb, confirmed)
         if (next == BackgroundClose.Next.CHECK_WITH_ADB) {
             val pid = runCatching { LocalAdb.exec("pidof $pkg", 5000, waitMs = 2000, retry = false).trim() }.getOrDefault("")
             next = if (pid.isEmpty()) BackgroundClose.Next.DONE else BackgroundClose.Next.FORCE_STOP
         }
-        when (next) {
-            BackgroundClose.Next.DONE -> DriveLog.add(BackgroundClose.closedLine(name, delayMs))
-            BackgroundClose.Next.FORCE_STOP -> {
-                val ok = runCatching { LocalAdb.exec("am force-stop $pkg", 10_000, waitMs = 3000, retry = false); true }.getOrDefault(false)
-                DriveLog.add(if (ok) BackgroundClose.closedLine(name, delayMs) else "Couldn't close $name (the car's ADB didn't answer)")
-            }
-            BackgroundClose.Next.GIVE_UP -> DriveLog.add("Couldn't fully close $name (still running; the car's ADB isn't answering)")
-            BackgroundClose.Next.CHECK_WITH_ADB -> {}
+        return when (next) {
+            BackgroundClose.Next.DONE -> if (alive == null && !adb) Shut.TOLD else Shut.CLOSED
+            BackgroundClose.Next.FORCE_STOP ->
+                if (runCatching { LocalAdb.exec("am force-stop $pkg", 10_000, waitMs = 3000, retry = false); true }.getOrDefault(false)) Shut.CLOSED else Shut.NO_ADB
+            else -> Shut.RUNS
         }
     }
+
+    // ---- "Close" on an app's icon ----
+
+    /** Why [pkg] would stay open after a tap on "Close" (BackgroundClose.staysOpen); null: it closes. Off the main thread. */
+    fun staysOpen(c: Context, pkg: String): String? = runCatching { BackgroundClose.staysOpen(pkg, load(c), facts(c, pkg)) }.getOrDefault(BackgroundClose.NEEDED)
+
+    /**
+     * Closes [pkg] now, as the driver asked (hold its icon in Apps), also with the timer switched off; [done] gets the words for
+     * it, on the main thread. The same way and the same apps that stay as with the timer.
+     */
+    fun closeNow(c: Context, pkg: String, name: String, done: (String) -> Unit) {
+        val app = c.applicationContext
+        worker.execute {
+            val words = runCatching {
+                staysOpen(app, pkg) ?: run {
+                    book.closing(pkg, SystemClock.elapsedRealtime())
+                    val now = System.currentTimeMillis()
+                    // Driftwood's own page is in front, not only its floating window over that app; else Android's record of today says so
+                    val shut = shut(app, pkg) { BackButtonService.frontPackage == app.packageName || BackgroundClose.backgroundConfirmed(usage(app, pkg, now - TODAY_MS), now) }
+                    BackgroundClose.closedWords(name, when (shut) { Shut.CLOSED -> true; Shut.TOLD -> null; null -> return@run "$name is on the screen again"; else -> false })
+                        .also { DriveLog.add("$it (asked for in Apps)") }
+                }
+            }.getOrElse { "Couldn't close $name" }
+            main.post { done(words) }
+        }
+    }
+    private const val TODAY_MS = 12 * 3_600_000L
 
     // ---- facts ----
 

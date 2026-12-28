@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,6 +55,7 @@ import org.oceanlive.nova.send.ServerSendRules
 import java.text.DateFormat
 import java.util.Date
 import kotlin.concurrent.thread
+import org.oceanlive.nova.ui.kit.TextButton
 
 /**
  * Send to car (docs/send-to-car.md): get a file from the owner's phone into the car. Two ways, both on this screen:
@@ -88,7 +88,7 @@ class SendToCarActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         val down = event.action == android.view.KeyEvent.ACTION_DOWN
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC && (down || event.action == android.view.KeyEvent.ACTION_UP) &&
-            runCatching { org.oceanlive.nova.icc.CarButtonsRunner.onKey(this, event.keyCode, down, event.repeatCount) }.getOrDefault(false)) return true
+            runCatching { org.oceanlive.nova.icc.CarButtonsRunner.onKey(this, event.keyCode, down, event.repeatCount, eventTime = event.eventTime) }.getOrDefault(false)) return true
         return super.dispatchKeyEvent(event)
     }
 

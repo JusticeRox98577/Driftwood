@@ -2,24 +2,22 @@ package org.oceanlive.nova.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,10 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +57,6 @@ import org.oceanlive.nova.obd.ObdStatus
 import org.oceanlive.nova.car.CarKeys
 import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.link.NovaState
-import org.oceanlive.nova.link.Why
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.heading
 import org.oceanlive.nova.media.Media
@@ -79,18 +74,21 @@ import kotlin.math.roundToInt
  * CoastPlay, Home). Everything else lives in its space: the car drawing in Car, the map in Drive.
  */
 @Composable
-fun HomeScreen() {
+fun HomeScreen(projected: Boolean = false, openPanel: (() -> Unit)? = null) {
     // the start-up mark "Home drawn" (perf/Perf.kt): after the first frame with Home on it, once per process
     if (!androidx.compose.ui.platform.LocalInspectionMode.current) LaunchedEffect(Unit) {
         androidx.compose.runtime.withFrameNanos { }
         org.oceanlive.nova.perf.Perf.homeDrawn()
     }
+    if (Stock.on) { StockHome(); return }        // the Stock look's own Home (ui/StockHome.kt)
     val context = androidx.compose.ui.platform.LocalContext.current
     val tabs = LocalTabs.current
     // favourites and recents (Navigate's places) for the next-trip suggestion and the Home tile, read off the main thread
     // (again when another driver's profile was put in place, profile/Profiles.kt: the places are the driver's)
     val profileApplied = org.oceanlive.nova.profile.Profiles.state.collectAsState().value.applied
-    val places by androidx.compose.runtime.produceState(emptyList<NavPlace>() to emptyList<NavPlace>(), tabs, profileApplied) {
+    val sample = if (androidx.compose.ui.platform.LocalInspectionMode.current) homePlacesForPreview else null
+    val places by androidx.compose.runtime.produceState(sample ?: (emptyList<NavPlace>() to emptyList<NavPlace>()), tabs, profileApplied) {
+        if (sample != null) return@produceState
         value = if (Tab.NAVIGATE !in tabs) emptyList<NavPlace>() to emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { NavPlaces.favourites(context) to NavPlaces.recents(context) }.getOrDefault(emptyList<NavPlace>() to emptyList())
         }
@@ -98,19 +96,23 @@ fun HomeScreen() {
     // the Road view's card (beta; Settings, Home cards; off by default), only where the Road tab is offered
     val roadCardOn by RoadCardPref.flow(context).collectAsState()
     val roadCard = roadCardOn && Tab.ROAD in tabs
+    // one line with what matters now (ui/HomeNow.kt); what charging does stands on the battery's card already
+    val line = rememberHomeNow()?.takeIf { it.about != HomeNow.About.CHARGING && it.about != HomeNow.About.CHARGE_ERROR }
+    val notes: @Composable () -> Unit = { HomeNowLine(line); if (line?.about?.hides12 != true) Battery12VCompact() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val landscape = maxWidth > maxHeight
+        val landscape = !projected && maxWidth > maxHeight
         // the tiles' row: as tall as the design's on the car (about a quarter of the page), a slim row on short screens
         val tileH = (maxHeight * if (landscape) .27f else .14f).coerceIn(88.dp, 190.dp)
         val gap = if (maxHeight < 480.dp) 12.dp else 18.dp
         val roadH = HomeSizes.roadCard(maxHeight.value, tileH.value, gap.value, landscape).dp
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+        val body = if (projected) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize()
+        Column(body, verticalArrangement = Arrangement.spacedBy(gap)) {
             if (landscape) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 // with the Road view card the beach gives up some of its width too, so the card is wider as well as taller
                 Column(Modifier.weight(if (roadCard) 1f else 1.25f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     HeroCard(places, Modifier.weight(1f).fillMaxWidth())
-                    // the 12 V guard (one line, only when it has something to say) and the copilot's last answer
-                    Battery12VCompact()
+                    // that line or the 12 V guard's (only when they have something to say) and the copilot's last answer
+                    notes()
                     CopilotCard()
                 }
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -119,17 +121,30 @@ fun HomeScreen() {
                     if (roadCard) RoadCard(Modifier.fillMaxWidth().height(roadH))
                 }
             } else {
-                HeroCard(places, Modifier.weight(1f).fillMaxWidth())
-                Battery12VCompact()
+                val top = Modifier.weight(1f).fillMaxWidth()
+                if (!projected && openPanel == null) HeroCard(places, top)
+                else if (!projected && openPanel != null) Box(top) {
+                    HeroCard(places, Modifier.fillMaxSize())
+                    Row(Modifier.align(Alignment.BottomEnd).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        if (Tab.ROAD in tabs) BigButton(if (roadCard) "Hide Road view" else "Show Road view", false) {
+                            RoadCardPref.set(context, !roadCard)
+                        }
+                        BigButton("Open CoastPlay here", true, onClick = openPanel)
+                    }
+                }
+                notes()
                 CopilotCard()
                 if (roadCard) RoadCard(Modifier.fillMaxWidth().height(roadH))
                 BatteryCard(Modifier.fillMaxWidth().height(210.dp))
                 NowPlayingCard(Modifier.fillMaxWidth())
             }
-            QuickTiles(places, Modifier.fillMaxWidth().height(tileH))
+            QuickTiles(places, roomy = this@BoxWithConstraints.maxWidth >= 900.dp, Modifier.fillMaxWidth().height(tileH), openPanel)
         }
     }
 }
+
+/** The picture tests' favourites and recent places. */
+internal var homePlacesForPreview: Pair<List<NavPlace>, List<NavPlace>>? = null
 
 /** How Home shares its height, in dp. Pure, for the tests. */
 object HomeSizes {
@@ -168,6 +183,12 @@ object HomeText {
 
     /** The favourite called Home (any case), for the Home tile. */
     fun home(favourites: List<NavPlace>): NavPlace? = favourites.firstOrNull(::isHome)
+
+    /** The favourite called Work: a tile of its own where there is room for five. */
+    fun work(favourites: List<NavPlace>): NavPlace? = NavPlaces.named(favourites, NavPlaces.WORK, null)?.place
+
+    /** What a tap on the Home tile says while no Home is saved: in Park the Navigate page has the button. */
+    fun saveHome(parked: Boolean): String = if (parked) "Are you at home? Tap Save this place as Home" else "Stop at home once, then save it on the Navigate page"
 
     private fun isHome(p: NavPlace) = p.name.trim().equals("home", ignoreCase = true)
 
@@ -241,10 +262,9 @@ private fun HeroCard(places: Pair<List<NavPlace>, List<NavPlace>>, modifier: Mod
             )
             if (canNav) androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = if (small) 2.dp else 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val go: () -> Unit = {
-                    if (!guiding && trip != null) NavSession.plan(context, trip)
-                    openTab(Tab.NAVIGATE)
-                }
+                // as the tiles below: the way there starts by itself, with Cancel
+                val goTo = rememberGoTo(byItself = true)
+                val go: () -> Unit = { if (!guiding && trip != null) goTo(org.oceanlive.nova.nav.GoKind.GO, trip.name, trip.lat, trip.lon) else openTab(Tab.NAVIGATE) }
                 BigButton(if (guiding) "Open the map" else if (trip != null) "Go now" else "Plan a trip", filled = true, onClick = go)
                 if (!guiding && trip != null) BigButton("Somewhere else", filled = false) { openTab(Tab.NAVIGATE) }
             }
@@ -275,7 +295,8 @@ private fun BatteryCard(modifier: Modifier) {
     val openTab = LocalOpenTab.current
     val tabs = LocalTabs.current
     val soc = signals[CarKeys.SOC]
-    val charging = signals[CarKeys.CHARGING] == 1.0
+    val now = rememberChargeNow(signals, rememberLiveCar())
+    val charging = signals[CarKeys.CHARGING] == 1.0 || now.charging == true
     val rangeKm = signals[CarKeys.RANGE_KM]
     val metric = org.oceanlive.nova.cluster.ClusterConfig.settings.collectAsState().value.units == org.oceanlive.nova.cluster.Units.KM
     val (dot, ready) = readiness(s, source, obd, signals)
@@ -291,12 +312,12 @@ private fun BatteryCard(modifier: Modifier) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
                 Text(rangeKm?.let { (if (signals[CarKeys.RANGE_ESTIMATED] == 1.0) "≈ " else "") + if (metric) "${it.roundToInt()} km" else "${(it * 0.621371).roundToInt()} mi" } ?: "–",
                     fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = if (ring < 120.dp) 26.sp else 40.sp, color = NovaColors.Ink, maxLines = 1, softWrap = false)
-                if (!short) Text(HomeText.rangeSentence(rangeKm, charging), fontFamily = Body, fontSize = NovaType.Body, color = NovaColors.Muted,
+                if (!short) Text(now.takeIf { it.matters }?.headline ?: HomeText.rangeSentence(rangeKm, charging), fontFamily = Body, fontSize = NovaType.Body, color = NovaColors.Muted,
                     maxLines = if (tight) 2 else 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Dot(dot)
                     // short: the state without its source ("Parked", not "Parked · from the OBD adapter"); Car › Status has it
-                    Text(if (short) ready.substringBefore(" · ") else ready, fontFamily = Body, fontSize = NovaType.Body, color = NovaColors.Muted,
+                    Text(if (short) now.brief ?: ready.substringBefore(" · ") else ready, fontFamily = Body, fontSize = NovaType.Body, color = NovaColors.Muted,
                         maxLines = if (tight && !short) 2 else 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (!short) Text(v12Headline(v12, s.status?.v12mV), fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted, maxLines = if (tight) 2 else 1, overflow = TextOverflow.Ellipsis)
@@ -391,9 +412,12 @@ private data class QuickTile(val title: String, val sub: String, val icon: NovaI
 /** The CoastPlay app Home's tile last found (null: none, or not asked yet). */
 @Volatile private var coastPlay: String? = null
 
-/** The four big tiles: climate, charge, CoastPlay (or Apps), Home (or Media), each to a tab the owner's dock shows. */
+/**
+ * The four big tiles: climate, charge, CoastPlay (or Apps), Home (or Media), each to a tab the owner's dock shows; and a
+ * fifth for Work once it is saved, where there is room ([roomy]). Home and Work start the way there with that one tap.
+ */
 @Composable
-private fun QuickTiles(places: Pair<List<NavPlace>, List<NavPlace>>, modifier: Modifier) {
+private fun QuickTiles(places: Pair<List<NavPlace>, List<NavPlace>>, roomy: Boolean, modifier: Modifier, openPanel: (() -> Unit)?) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val openTab = LocalOpenTab.current
     val tabs = LocalTabs.current
@@ -408,6 +432,10 @@ private fun QuickTiles(places: Pair<List<NavPlace>, List<NavPlace>>, modifier: M
     }
     val home = HomeText.home(places.first)
     val homeAway = home?.let { distanceAway(it) }
+    val work = if (roomy) HomeText.work(places.first) else null
+    val workAway = work?.let { distanceAway(it) }
+    val goTo = rememberGoTo(byItself = true)
+    val toast = LocalToast.current
     val climateTab = DockTabs.firstShown(tabs, Tab.CLIMATE, Tab.CAR)
     val batteryTab = DockTabs.firstShown(tabs, Tab.BATTERY, Tab.CAR)
     val coastPkg = coast
@@ -421,13 +449,17 @@ private fun QuickTiles(places: Pair<List<NavPlace>, List<NavPlace>>, modifier: M
         if (Tab.CHARGE in tabs) QuickTile("Charge", "Chargers near you", NovaIcon.PLUG, SEA_FOAM, short = "Nearby") { openTab(Tab.CHARGE) }
         else batteryTab?.let { t -> QuickTile("Battery", "Range, trips and 12 V", NovaIcon.BOLT, SEA_FOAM, short = "Range, 12 V") { openTab(t) } },
         if (coastPkg != null) QuickTile("CoastPlay", "CarPlay and Android Auto", NovaIcon.SCREEN, LAGOON, short = "CarPlay") {
-            org.oceanlive.nova.icc.CoastPlaySwap.openFromNova(context, coastPkg)
+            if (openPanel != null) openPanel() else org.oceanlive.nova.icc.CoastPlaySwap.openFromNova(context, coastPkg)
         } else if (Tab.APPS in tabs) QuickTile("Apps", "Everything installed", NovaIcon.APPS, LAGOON, short = "All apps") { openTab(Tab.APPS) } else null,
-        if (Tab.NAVIGATE in tabs) QuickTile("Home", if (home == null) "Save Home in Drive" else homeAway ?: "Take me home", NovaIcon.HOME, SAND,
-            short = if (home == null) "Save Home" else homeAway ?: "Go home") {
-            if (home != null) NavSession.plan(context, home)
-            openTab(Tab.NAVIGATE)
+        if (Tab.NAVIGATE in tabs) QuickTile("Home", if (home == null) "Not saved yet" else homeAway ?: "Take me home", NovaIcon.HOME, SAND,
+            short = if (home == null) "Not saved" else homeAway ?: "Go home") {
+            // signed out, the Navigate page says so; the button that saves it is there in Park only
+            if (home != null) goTo(org.oceanlive.nova.nav.GoKind.GO, home.name, home.lat, home.lon)
+            else { toast(HomeText.saveHome(org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle))); openTab(Tab.NAVIGATE) }
         } else if (Tab.MEDIA in tabs) QuickTile("Media", "Music and video", NovaIcon.MUSIC, SAND, short = "Music") { openTab(Tab.MEDIA) } else null,
+        if (work == null || Tab.NAVIGATE !in tabs) null else QuickTile("Work", workAway ?: "Take me to work", NovaIcon.NAVIGATE, SHELL, short = workAway ?: "Go to work") {
+            goTo(org.oceanlive.nova.nav.GoKind.GO, work.name, work.lat, work.lon)
+        },
     )
     if (tiles.isEmpty()) return
     val look = LocalNovaLook.current

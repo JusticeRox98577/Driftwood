@@ -118,6 +118,16 @@ object MapTheme {
     }
     @Volatile private var lastAnswer: Boolean? = null
 
+    /** Whether the sun is down at the car now, whatever Day or Night the map is pinned to; at the last known place, else by the time zone. */
+    fun darkOutside(c: Context): Boolean {
+        val loc = org.oceanlive.nova.nav.NavLocation.last ?: org.oceanlive.nova.nav.LiveMap.location.value
+        val p = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        fun kept(key: String) = p.getFloat(key, Float.NaN).toDouble().takeIf { !it.isNaN() }
+        val wall = System.currentTimeMillis()
+        val now = if (loc == null) wall else clockMs(wall, loc.time, loc.elapsedRealtimeNanos / 1_000_000L, android.os.SystemClock.elapsedRealtime())
+        return night(Mode.AUTO, loc?.latitude ?: kept(KEY_LAT), loc?.longitude ?: kept(KEY_LON), now)
+    }
+
     /**
      * Pure: the time to judge the sun by. [fixTimeMs]: the fix's UTC time (from the satellites for a GPS fix),
      * [fixElapsedMs]: when it was made on the elapsed-realtime clock, [elapsedNowMs]: that clock now. When the fix's

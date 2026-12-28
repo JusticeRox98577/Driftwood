@@ -5,7 +5,7 @@ import kotlin.math.sin
 import kotlin.math.tan
 
 /*
- * The owner's Road view (BuildConfig.OWNER_PREVIEW_FEATURES only; ui/RadarScreen.kt). Display only: everything in this
+ * The Road view (ui/RadarScreen.kt). Display only: everything in this
  * package works on the scene the Road view already has (road/RoadModel.kt, RoadSmoother.Shown). Nothing here reads the
  * car, and nothing here writes anything (RadarReadOnlyTest).
  */

@@ -111,7 +111,17 @@ data class RoadScene(
      * extra read). Refreshed with the scene, about once a second; it tells standing roadside objects from road users.
      */
     val egoSpeedMps: Float? = null,
+    /** How many road users there are (in [forPage] too, which leaves out where). */
+    val around: Int = objects.size,
 ) {
+    /**
+     * What the page around the drawing needs of it: without what moves or counts on by itself. The page is composed again
+     * only when this changes (now and then) instead of with every snapshot; the drawing gets the whole scene by itself.
+     * The cruise gap's length follows our speed: in whole metres here, or the road would be drawn anew all the time.
+     */
+    fun forPage(): RoadScene = copy(objects = emptyList(), atMs = 0L, readsPerSec = 0f, accPrimaryId = null, accSecondaryId = null, egoSpeedMps = null,
+        gap = gap?.let { it.copy(lengthM = kotlin.math.round(it.lengthM)) })
+
     companion object {
         val EMPTY = RoadScene(Status.WAITING)
     }

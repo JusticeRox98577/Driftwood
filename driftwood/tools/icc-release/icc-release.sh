@@ -7,7 +7,9 @@
 #
 # The owner build carries the owner key for the private app-icc target (X-Nova-Owner-Key), from NOVA_OWNER_KEY or
 # the Gradle property novaOwnerKey (~/.gradle/gradle.properties); the build stops without it, since a keyless build
-# on the owner's car could never update again once the server locks app-icc.
+# on the owner's car could never update again once the server locks app-icc. It stops as well while nobody says whether
+# this build has backup drawings of its own: the Gradle property driftwoodBackupDrawings (ui/BackupDrawings.kt), the full
+# path of their folder or "none", also from ~/.gradle/gradle.properties.
 #
 #   NOVA_ICC_STORE_FILE=/path/release.jks NOVA_ICC_KEYINFO=/path/release.json RELEASE_KEY=<upload key> \
 #     ./icc-release.sh <owner build> <public build> "<what changed>"

@@ -15,7 +15,16 @@ import org.oceanlive.nova.ui.over
 
 /** The climate strip's and panel's colours: Driftwood's teal, each other look's own, and white readable on all of them. */
 class ClimateColoursTest {
-    private val looks: List<NovaLook> = NovaLooks.all + NovaLooks.Galaxy + NovaLooks.Driftwood.after(true)
+    private val looks: List<NovaLook> = NovaLooks.all + NovaLooks.Galaxy + NovaLooks.Driftwood.after(true) + NovaLooks.Stock.after(true)
+
+    /** Stock's strip is the car's own greys with its pale periwinkle, and dark by day too, as the car's strip is. */
+    @Test fun stockIsTheCarsGreys() {
+        val day = ClimateColours.of(NovaLooks.Stock)
+        assertEquals(Color(0xFF232426), day.end); assertEquals(Color(0xFF2F3033), day.mid); assertEquals(Color(0xFF434546), day.note)
+        assertEquals(Color(0xFFA4ABD6), day.onFill); assertEquals(Color.Black, day.onText)
+        val night = ClimateColours.of(NovaLooks.Stock.after(true))
+        assertEquals(listOf(day.end, day.mid, day.onFill, day.onText, day.note), listOf(night.end, night.mid, night.onFill, night.onText, night.note))
+    }
 
     @Test fun driftwoodIsTealNotBlue() {
         val day = ClimateColours.of(NovaLooks.Driftwood)

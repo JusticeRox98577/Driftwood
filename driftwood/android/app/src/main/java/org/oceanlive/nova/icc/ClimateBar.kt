@@ -28,7 +28,7 @@ object ClimateBar {
     const val FISKER_UNAVAILABLE = "Fisker's climate bar isn't available (Fisker's launcher is hidden)"
     const val SAFE_START_NOTE = "The climate bar stays as it is until Driftwood resumes after its safe start"
     /** Settings' group that holds the "Driftwood climate strip" switch. */
-    val SETTINGS_SECTION = org.oceanlive.nova.ui.SettingsSection.DRIVING
+    const val SETTINGS_GROUP = "Driftwood while driving"
 
     /** Pure: the stored value as a [Choice]; anything unknown or missing is Driftwood's bar. */
     fun parse(stored: String?): Choice = if (stored?.trim()?.uppercase() == "FISKER") Choice.FISKER else Choice.DRIFTWOOD
@@ -95,6 +95,16 @@ object ClimateBar {
         d.safeStart -> Tap.PAUSED
         !d.fiskerSelectable -> Tap.SHOW_CHOICES      // Fisker's bar unavailable: the two choices, Fisker's disabled with its note
         else -> Tap.SWAP
+    }
+
+    /**
+     * Pure: why a tap on Fisker's bar ([fisker]) or Driftwood's, in Settings on Stock, can't be followed; null: it can. As the
+     * tile: not in a safe start, and Fisker's never while its launcher isn't there to show it (the display would be empty).
+     */
+    fun refused(fisker: Boolean, launcher: FiskerLauncher.State?, safeStart: Boolean): String? = when {
+        safeStart -> SAFE_START_NOTE
+        fisker && !fiskerAvailable(launcher) -> FISKER_UNAVAILABLE
+        else -> null
     }
 
     /** Pure: the other bar (the swap). */

@@ -20,7 +20,7 @@ import org.oceanlive.nova.road.radar.RadarTint
 import org.oceanlive.nova.road.radar.RadarTracks
 
 /**
- * The owner's Road view, drawn (BuildConfig.OWNER_PREVIEW_FEATURES only): a calm, Tesla-style driving visualisation in
+ * The Road view, drawn: a calm, Tesla-style driving visualisation in
  * Driftwood's own drawing. Display only: it draws the scene it is given (lanes, RoadSmoother.Shown), nothing else.
  *
  * One renderer for the full screen (ui/RadarScreen.kt, on Compose's hardware canvas) and the floating mini radar
@@ -102,6 +102,14 @@ class RadarRenderer {
     /** The camera for the last frame drawn (tests, labels placed by the caller). */
     val camera: RadarCamera? get() = cam
 
+    /** The sky and the road from [lanes] on [canvas] ([w] x [h] px): what stays while the others move, for a layer of its own. */
+    fun drawGround(canvas: Canvas, w: Float, h: Float, lanes: Lanes, compact: Boolean) {
+        if (w < 2f || h < 2f) return
+        val cam = camera(w, h, compact)
+        background(canvas, cam, w, h)
+        road(canvas, cam, lanes)
+    }
+
     /**
      * One frame on [canvas] ([w] x [h] px): the road from [lanes], the objects in [shown] (far to near, as RoadSmoother
      * gives them) with their tints and shapes from [tracks] (already updated for this frame), our car, and the lead
@@ -110,10 +118,17 @@ class RadarRenderer {
      */
     fun draw(canvas: Canvas, w: Float, h: Float, lanes: Lanes, shown: List<RoadSmoother.Shown>, tracks: RadarTracks?,
              compact: Boolean, density: Float, leadLabel: String? = null) {
+        drawGround(canvas, w, h, lanes, compact)
+        drawOthers(canvas, w, h, lanes, shown, tracks, compact, density, leadLabel)
+    }
+
+    /** [draw] without the ground: the path ahead, the haze, the others, our car and the label. */
+    fun drawOthers(canvas: Canvas, w: Float, h: Float, lanes: Lanes, shown: List<RoadSmoother.Shown>, tracks: RadarTracks?,
+                   compact: Boolean, density: Float, leadLabel: String? = null) {
         if (w < 2f || h < 2f) return
         val cam = camera(w, h, compact)
-        background(canvas, cam, w, h)
-        road(canvas, cam, lanes, shown)
+        shades(cam, w, h)
+        pathAhead(canvas, cam, lanes, shown)
         // the haze over the road's far end, which melts into the sky. Under the vehicles: they fade by themselves
         // (rangeFade), and over them it cut a lorry in two, its roof above the haze and its body in it
         val fogTop = (cam.y(0f, cam.maxLongM) - h * .03f).coerceAtLeast(0f)
@@ -161,6 +176,12 @@ class RadarRenderer {
     // ---- the background and the road ----
 
     private fun background(canvas: Canvas, cam: RadarCamera, w: Float, h: Float) {
+        shades(cam, w, h)
+        canvas.drawRect(0f, 0f, w, h, sky)
+    }
+
+    /** The sky's and the haze's shades for this size and these colours. */
+    private fun shades(cam: RadarCamera, w: Float, h: Float) {
         val key = (w.toLong() shl 40) xor (h.toLong() shl 20) xor pal.hashCode().toLong()
         if (key != skyKey) {
             skyKey = key
@@ -174,7 +195,6 @@ class RadarRenderer {
             fog.shader = LinearGradient(0f, fogTop, 0f, fogBottom,
                 intArrayOf(RadarColour.withAlpha(pal.bgHorizon, 255), RadarColour.withAlpha(pal.bgHorizon, 0)), null, Shader.TileMode.CLAMP)
         }
-        canvas.drawRect(0f, 0f, w, h, sky)
     }
 
     // The road changes only when the lanes (about once a second), the size or the colours do: its paths are built then
@@ -194,7 +214,7 @@ class RadarRenderer {
     private var pathLanes: Lanes? = null
     private var pathPal: RadarPalette? = null
 
-    private fun road(canvas: Canvas, cam: RadarCamera, lanes: Lanes, shown: List<RoadSmoother.Shown>) {
+    private fun road(canvas: Canvas, cam: RadarCamera, lanes: Lanes) {
         if (lanes != roadLanes || cam !== roadCam || pal !== roadPal) {
             roadLanes = lanes; roadCam = cam; roadPal = pal
             buildRoad(cam, lanes)
@@ -203,7 +223,10 @@ class RadarRenderer {
             if (layerFade[i]) fadeFill(canvas, layerPath[i], laneShader, 1f)
             else { fill.color = layerColour[i]; canvas.drawPath(layerPath[i], fill) }
         }
-        // the path ahead: a soft band down the lane's middle up to the lead car (or a calm distance)
+    }
+
+    /** The path ahead: a soft band down the lane's middle up to the lead car (or a calm distance). */
+    private fun pathAhead(canvas: Canvas, cam: RadarCamera, lanes: Lanes, shown: List<RoadSmoother.Shown>) {
         var lead: RoadSmoother.Shown? = null
         for (i in shown.indices) if (shown[i].lead && shown[i].longM > 6f) { lead = shown[i]; break }
         val end = (lead?.let { it.longM - it.lengthM / 2f - 1.5f } ?: PATH_M).coerceIn(6f, PATH_M)

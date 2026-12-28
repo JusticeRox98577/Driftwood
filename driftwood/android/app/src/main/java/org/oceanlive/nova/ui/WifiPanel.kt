@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -17,13 +15,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.oceanlive.nova.icc.Wifi
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.OutlinedButton
 
 /** Settings, Wi-Fi: switch it on, pick a network (a phone's hotspot or home Wi-Fi), type the password. */
 @Composable
@@ -31,7 +30,7 @@ fun WifiPanel() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     if (!Wifi.available(context)) {
-        Text("This screen has no Wi-Fi of its own.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        SettingStatus("This screen has no Wi-Fi of its own.")
         return
     }
     // Every WifiManager call is a binder call into system_server: none of them runs on the main thread.
@@ -68,22 +67,14 @@ fun WifiPanel() {
             delay(2000)
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Wi-Fi", fontSize = 20.sp)
-            Text(when { !loaded -> "Checking…"; want == true && !on -> "Switching on…"; want == false && on -> "Switching off…"; !on -> "Off"; current != null -> "Connected to $current"; else -> "On, not connected" },
-                color = if (current != null) NovaColors.Good else NovaColors.Muted, fontSize = NovaType.Secondary)
-        }
-        NovaSwitch(checked = loaded && (want ?: on), onCheckedChange = { turn ->
-            want = turn; note = ""
-            scope.launch { withContext(Dispatchers.IO) { Wifi.setOn(context, turn) } }
-        })
-    }
-    Text("Use your phone's hotspot or home Wi-Fi, for video and downloads without the car's own data.",
-        color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+    val now = when { !loaded -> "Checking…"; want == true && !on -> "Switching on…"; want == false && on -> "Switching off…"; !on -> "Off"; current != null -> "Connected to $current"; else -> "On, not connected" }
+    SettingSwitch("Wi-Fi", now, loaded && (want ?: on), { turn ->
+        want = turn; note = ""
+        scope.launch { withContext(Dispatchers.IO) { Wifi.setOn(context, turn) } }
+    }, line = now, noteColor = if (current != null) NovaColors.Good else NovaColors.Muted)
+    SettingNote("Use your phone's hotspot or home Wi-Fi, for video and downloads without the car's own data.", Modifier.padding(top = 4.dp), color = NovaColors.Dim)
     if (!on || !loaded) return
-    if (nets.isEmpty()) Text("Looking for networks… Turn on your phone's hotspot if you're using it.",
-        color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
+    if (nets.isEmpty()) SettingStatus("Looking for networks… Turn on your phone's hotspot if you're using it.", Modifier.padding(top = 12.dp))
     nets.take(15).forEach { n ->
         val here = n.ssid == current && (currentLock == null || currentLock == n.security)
         Column(Modifier.fillMaxWidth().padding(top = 8.dp)
@@ -118,7 +109,7 @@ fun WifiPanel() {
             }
         }
     }
-    if (note.isNotEmpty()) Text(note, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
+    if (note.isNotEmpty()) SettingStatus(note, Modifier.padding(top = 10.dp))
     OutlinedButton(onClick = {
         runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }

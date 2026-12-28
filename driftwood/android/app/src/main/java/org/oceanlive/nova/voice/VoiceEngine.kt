@@ -134,9 +134,10 @@ object VoiceEngine {
     /**
      * Push-to-talk pressed. Does nothing while already listening or downloading (the state then stays as it is: the
      * caller sees it is not Listening). A previous utterance still being recognised (closed a moment ago) is
-     * abandoned first, so a new start always works.
+     * abandoned first, so a new start always works. [carOnly]: a car command (CarVoice): never the copilot, so nothing said
+     * leaves the car.
      */
-    fun start(context: Context, phrases: List<String>? = null) {
+    fun start(context: Context, phrases: List<String>? = null, carOnly: Boolean = false) {
         val c = remember(context)
         // One that was cancelled a moment ago still counts: it may not have let go of the microphone yet (joined below).
         val old = listenJob?.takeIf { !it.isCompleted }
@@ -161,7 +162,7 @@ object VoiceEngine {
                 old?.join()                                 // its microphone and recogniser are released first
                 inUse = true
                 releaseJob?.cancel()
-                listen(c, phrases ?: runCatching { VoiceCommands.vocabulary() }.getOrDefault(emptyList()), focus) { handed = true }
+                listen(c, phrases ?: runCatching { VoiceCommands.vocabulary() }.getOrDefault(emptyList()), focus, carOnly) { handed = true }
             }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: SecurityException) {
@@ -366,7 +367,7 @@ object VoiceEngine {
      * One utterance. [focus] is the music pause for it (new, or carried over from the last reply); [handed] runs when
      * it goes to [holdFocus]. Before that the caller gives it back, so a cancel or a failure never leaves music paused.
      */
-    private suspend fun listen(c: Context, phrases: List<String>, focus: MediaPause, handed: () -> Unit) {
+    private suspend fun listen(c: Context, phrases: List<String>, focus: MediaPause, carOnly: Boolean, handed: () -> Unit) {
         // A call holds the microphone (Nova would only get silence) and must not be disturbed.
         if (MicMute.inCallNow(c)) return on(VoiceEvent.Failed(CALL_MIC)).also { releaseFocus() }
         if (!acquireMic()) return on(VoiceEvent.Failed("The microphone is busy (microphone test running).")).also { releaseFocus() }
@@ -381,7 +382,7 @@ object VoiceEngine {
         var restorePriority: () -> Unit = {}
         // Copilot on and signed in: only the grammar recogniser runs live (the ICC's CPU is kept for it); the utterance's
         // PCM is kept in memory, and a question is transcribed by the server after the mic closes (on the car as a fallback).
-        val copilot = runCatching { org.oceanlive.nova.copilot.Copilot.ready(c) }.getOrDefault(false)
+        val copilot = !carOnly && runCatching { org.oceanlive.nova.copilot.Copilot.ready(c) }.getOrDefault(false)
         // Room for the whole utterance up front, so the mic thread never reallocates it.
         val pcm: PcmBuffer? = if (copilot) PcmBuffer(CloudStt.MAX_SAMPLES, (LISTEN_WALL_COPILOT_MS * VoiceAudio.SAMPLE_RATE / 1000).toInt()) else null
         val wallMs = if (copilot) LISTEN_WALL_COPILOT_MS else LISTEN_WALL_MS
@@ -477,7 +478,8 @@ object VoiceEngine {
             var ask = false
             if (pcm != null) {
                 val apps = runCatching { VoiceActions.appsQuick(c).map { it.label } }.getOrDefault(emptyList())
-                val parse = { t: String -> VoiceCommands.parse(t, apps) }
+                val places = VoiceActions.places(c)
+                val parse = { t: String -> VoiceCommands.parse(t, apps, places) }
                 // A confident command runs at once; its audio is never sent anywhere. Speech that goes on well past the
                 // grammar's last word is more than a command (a question that starts like one), so it isn't one.
                 if (!Dictation.fastPath(rawA, wordsA, "", parse, pcm.speechEndMs())) {

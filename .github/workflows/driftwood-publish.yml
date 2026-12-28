@@ -1,8 +1,9 @@
 name: Publish Driftwood
 
-# One button: Actions, "Publish Driftwood", Run workflow. Publishes the owner's car build
-# (app-icc) and the public build (app-icc-public) with the next build numbers. It runs no tests and waits for none:
-# test before publishing ("Driftwood app (car)" runs them for every push to main).
+# One button: Actions, "Publish Driftwood", Run workflow. Publishes the public build (app-icc-public) with the next
+# build number, or the owner's car build (app-icc) too. That one stops here while it has backup drawings of its own, which
+# are only on the owner's computer (driftwood/tools/icc-release/publish.sh): publish it from there. It runs no tests and
+# waits for none: test before publishing ("Driftwood app (car)" runs them for every push to main).
 #
 # Needs, in Settings, Secrets and variables, Actions: the secret DRIFTWOOD_RELEASE_KEY (the hardware.oceanlive.org
 # upload key), and the secret DRIFTWOOD_API: the Worker's own workers.dev address, since Cloudflare's Bot Fight Mode on
@@ -17,7 +18,7 @@ on:
       which:
         description: Which builds
         type: choice
-        default: both
+        default: public
         options: [both, owner, public]
       owner_build:
         description: Owner build number (empty = the next one; set it after retiring the newest build in /admin)

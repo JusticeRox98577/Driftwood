@@ -180,6 +180,78 @@ class CarKeysPathTest {
         assertEquals(0, CarButtons.sessionScore(null, null))
     }
 
+    /** The track keys go to what plays, and among what is paused to the app on screen, never to a paused phone. */
+    @Test fun trackKeysGoToTheAppThatPlays() {
+        val music = "com.apple.android.music"; val phone = "com.android.bluetooth"
+        fun s(state: Int?, pkg: String, front: Boolean = false, titled: Boolean = true) = CarButtons.sessionScore(state, pkg, front, titled)
+        assertTrue(s(3, music, front = true) > s(2, phone))
+        // between two songs (buffering, skipping to the next) it is still the one: a quick second "next" stays with it
+        for (between in listOf(6, 8, 9, 10, 11)) assertTrue("$between", s(between, music, front = true) > s(2, phone) && s(between, music) > s(2, phone))
+        assertTrue(s(2, music, front = true) > s(2, phone))                 // both paused: the app on screen
+        assertEquals(s(2, phone), s(2, music))                              // a map on screen, and nobody knows who played: Android's order
+        assertTrue(s(3, phone) > s(2, music, front = true))                 // what is heard comes first
+        assertTrue(s(3, music, front = true) > s(3, phone))
+        // AutoKit always says it plays, also with nothing on
+        assertTrue(s(3, "cn.manstep.phonemirrorBox", titled = false) < s(3, music) && s(3, "cn.manstep.phonemirrorBox", titled = false) < s(2, music, front = true))
+        assertTrue(s(3, "cn.manstep.phonemirrorBox", titled = false) > s(2, phone))
+        assertEquals(0, s(1, music, front = true)); assertEquals(0, s(7, phone))
+    }
+
+    /** A report must show which player got the press, what it was told, and what the others said; and play on the wheel is the screen's play. */
+    @Test fun theLogSaysWhoGotATrackButton() {
+        val players = listOf("com.apple.android.music" to 2, "com.android.bluetooth" to 3, "x" to null)
+        assertEquals("media 85: pause -> com.android.bluetooth (com.apple.android.music 2, com.android.bluetooth 3, x -)",
+            CarButtons.mediaLine(85, "pause", "com.android.bluetooth", players))
+        assertEquals("media 85: media key -> Android", CarButtons.mediaLine(85, "media key", null, emptyList()))
+        val runner = src("java/org/oceanlive/nova/icc/CarButtonsRunner.kt")
+        assertTrue(runner.contains("Media.playOn(m)") && !runner.contains("t.play()"))
+        // sent by the owner with the Media sources check only, never kept in the Drive log's file
+        assertTrue(src("java/org/oceanlive/nova/ui/AdbScreen.kt").contains("CarButtonsRunner.lastNotes()") && !runner.contains("DriveLog.add(CarButtons.mediaLine"))
+        assertTrue(src("java/org/oceanlive/nova/media/Media.kt").substringAfter("fun playOn(").substringBefore("fun playPause").contains("BluetoothAudio.play()"))
+    }
+
+    /** A map in front: the wheel pauses Apple Music, and the next press is still about Apple Music, not about a paused phone. */
+    @Test fun afterAPauseTheKeysStayWithTheSameApp() {
+        class App(val pkg: String, var state: Int?, val titled: Boolean = true)
+        var last: String? = null
+        fun press(front: String, vararg apps: App, over: Int = 0): String? =
+            CarButtons.bestSession(apps.map { a -> CarButtons.Session(a.pkg, a.state, a.pkg == front, a.pkg == last) { a.titled } }, over)?.let { apps[it].pkg }?.also { last = it }
+        val map = "com.google.android.apps.maps"; val nova = "org.oceanlive.nova"
+        for (front in listOf(map, nova)) for (order in listOf(true, false)) {
+            val music = App("com.apple.android.music", 3); val phone = App("com.android.bluetooth", 2)
+            fun go() = if (order) press(front, music, phone) else press(front, phone, music)
+            last = null
+            assertEquals(music.pkg, go())
+            music.state = 2                                                 // paused by that press: play, next and previous
+            repeat(3) { assertEquals(music.pkg, go()) }
+            // it says "none" or "stopped" for a moment, or has said nothing yet
+            for (s in listOf(0, 1, null)) { music.state = s; assertEquals("$s", music.pkg, go()) }
+            // the phone starts to play: it is about the phone now, and stays so once that is paused
+            music.state = 2; phone.state = 3
+            assertEquals(phone.pkg, go()); phone.state = 2; assertEquals(phone.pkg, go())
+        }
+        val music = App("com.apple.android.music", 2); val phone = App("com.android.bluetooth", 2)
+        // AutoKit that only says it plays stays behind it, unless it is on screen; a paused player on screen comes first
+        val kit = App("cn.manstep.phonemirrorBox", 3, titled = false)
+        last = music.pkg; assertEquals(music.pkg, press(map, kit, phone, music))
+        last = music.pkg; assertEquals(kit.pkg, press(kit.pkg, kit, phone, music))
+        val other = App("com.spotify.music", 2)
+        last = music.pkg; assertEquals(other.pkg, press(other.pkg, phone, music, other))
+        // nobody knows who played last: the newest player, as Android lists them
+        last = null; assertEquals(music.pkg, press(map, music, phone))
+        // Driftwood's own player was the last one (it has no session): only what plays, or a player on screen, goes before it
+        last = nova
+        assertEquals(null, press(map, music, phone, over = CarButtons.LAST_PAUSED)); assertEquals(null, press(map, kit, phone, over = CarButtons.LAST_PAUSED))
+        assertEquals(phone.pkg, press(map, music, App(phone.pkg, 3), over = CarButtons.LAST_PAUSED))
+        last = nova; assertEquals(music.pkg, press(music.pkg, phone, music, over = CarButtons.LAST_PAUSED))
+        // one that stopped or failed and wasn't the last gets nothing
+        last = null; assertEquals(null, press(map, App(music.pkg, 1), App(phone.pkg, 7)))
+        // a song is asked for only where it decides
+        val plain = CarButtons.Session(music.pkg, 3, front = false, last = true) { error("asked") }
+        assertEquals(0, CarButtons.bestSession(listOf(plain, CarButtons.Session(phone.pkg, 2, front = false, last = false))))
+        assertTrue(src("java/org/oceanlive/nova/icc/CarButtonsRunner.kt").contains("val at = CarButtons.bestSession("))
+    }
+
     @Test fun overlayRootFrameCarriesTheComposeOwners() {
         // Compose looks the lifecycle owners up on the window's ROOT view; build 127 set them only on the ComposeView
         // inside the frame and the service crashed ("ViewTreeLifecycleOwner not found from CarKeyFrame").

@@ -59,7 +59,7 @@ class SettingsSearchScreensTest {
         val search = rememberSettingsSearch()
         when (page) {
             "settings" -> SettingsScreen()
-            "developer" -> SettingsPage(SettingsCategory.DEVELOPER, search, { here }, onBack = {}) { AdbSettings() }
+            "developer" -> SettingsPage("Developer tools", search, { here }, toDev = {}, onBack = {}) { AdbSettings() }
             else -> {
                 if (!search.open) { search.show(); search.query = "wifi" }
                 Column(Modifier.fillMaxSize().glass().padding(horizontal = 28.dp)) {

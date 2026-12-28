@@ -35,6 +35,11 @@ object Msg {
      * otherwise (docs/nova-app.md, "Driver display", fail-safe). Older firmware ignores the unknown type.
      */
     const val CLUSTER_HEARTBEAT = 0x28
+    /**
+     * The supervisor's firmware version (HELLO) from which it knows [CLUSTER_HEARTBEAT] and puts the car's own driver display
+     * back without it. Null: none does yet, so Driftwood isn't the driver display on the road (cluster/RoadUse.kt).
+     */
+    val CLUSTER_SINCE: Int? = null
     const val TX_RESULT = 0x41
     const val TARGET_SUPERVISOR = 1
     const val TARGET_CARD = 2
@@ -104,6 +109,14 @@ data class Vehicle(val gear: Gear, val speedCentiKmh: Int, val ignition: Boolean
     val speedKmh: Double get() = speedCentiKmh / 100.0
 
     companion object {
+        /**
+         * Whether the supervisor sends the car's speed. It doesn't yet: its firmware always writes 0
+         * (fw/app/supervisor/src/main.c, report_state), as the frame isn't identified. The driver display therefore shows
+         * no speed on a box rather than that 0 (cluster/ClusterModel.kt). Set to true with the firmware that sends it,
+         * and then give it half a second at most without a new one, as any speed has (car/Signals.kt, longestMs): this message counts for one.
+         */
+        const val SPEED_SENT = false
+
         fun parse(p: ByteArray): Vehicle? =
             if (p.size < 4) null else Vehicle(Gear.of(p.u8(0)), p.u16(1), p.u8(3) != 0)
     }

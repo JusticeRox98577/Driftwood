@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.icc.BootState
 import org.oceanlive.nova.icc.CarProbe
+import org.oceanlive.nova.ui.kit.Button
 
 /** Settings, "Car probe": runs [CarProbe] on the head unit Nova is installed on (the Ocean's ICC) and
  *  shows where the report was saved. Read-only. */
@@ -60,7 +60,7 @@ fun CarProbeSettings() {
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { start() }
 
-    Group(SettingsSection.BOOT_LOCK, open = true) {
+    Group("Boot lock", open = true) {
         var boot by remember { mutableStateOf<BootState.Reading?>(null) }
         var sent by remember { mutableStateOf("") }
         androidx.compose.runtime.LaunchedEffect(Unit) { boot = withContext(Dispatchers.IO) { BootState.read() } }
@@ -85,7 +85,7 @@ fun CarProbeSettings() {
         }
     }
 
-    Group(SettingsSection.BACK_BUTTON) {
+    Group("Back button") {
         Text(
             "A floating Back button over every app, for screens without Android's navigation bar. Tap: Back. " +
                 "Hold: Home. Drag: move it. Turn on \"Driftwood back button\" in the page this opens.",
@@ -101,7 +101,7 @@ fun CarProbeSettings() {
         }
     }
 
-    Group(SettingsSection.SYSTEM_SCREENS) {
+    Group("System screens") {
         Text("Screens of the head unit that any app may open (from the car probe). Look only: nothing here is pressed for you.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         val screens = listOf(
@@ -110,14 +110,13 @@ fun CarProbeSettings() {
             "Engineering menu (Android)" to "com.android.car.engineering.menu/com.android.car.engineering.menu.common.EngineeringMenuActivity",
             "Engineering mode (Fisker)" to "com.harman.fisker.hmi.engineermode/com.harman.fisker.hmi.engineermode.MainActivity",
             "Harman apps" to "com.harman.apps/com.harman.apps.MainActivity",
-            "Bridge tester (Harman)" to "com.harman.bridgetester/com.harman.bridgetester.MainActivity",
             "Center display test" to "com.harman.fisker.diagnostics/com.harman.fisker.diagnostics.CIDDisplayActivity",
             "Touch bar display test" to "com.harman.fisker.diagnostics/com.harman.fisker.diagnostics.TouchBarDisplayActivity",
             "OTA installer (Fisker): look, don't install" to "com.fisker.fiskerotainstaller/com.fisker.fiskerotainstaller.MainActivity",
         )
         var opened by remember { mutableStateOf("") }
         screens.forEach { (label, component) ->
-            androidx.compose.material3.OutlinedButton(onClick = {
+            org.oceanlive.nova.ui.kit.OutlinedButton(onClick = {
                 opened = runCatching {
                     context.startActivity(android.content.Intent().setComponent(android.content.ComponentName.unflattenFromString(component))
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); "Opened: $label"
@@ -127,7 +126,7 @@ fun CarProbeSettings() {
         if (opened.isNotEmpty()) Text(opened, color = NovaColors.Muted, fontSize = NovaType.Secondary)
     }
 
-    Group(SettingsSection.NETWORK_CHECK) {
+    Group("Network check") {
         Text("This unit's addresses, whether ADB answers on it, and whether your computer is reachable from here.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         var target by remember { mutableStateOf("192.0.2.10") }
@@ -156,7 +155,7 @@ fun CarProbeSettings() {
         if (netSent.isNotEmpty()) Text(netSent, color = if (netSent.startsWith("Uploaded")) NovaColors.Good else NovaColors.Muted, fontSize = NovaType.Secondary)
     }
 
-    Group(SettingsSection.CAR_PROBE) {
+    Group("Car probe") {
         Text(
             "Lists what this head unit's car interface lets an app read (vehicle properties, sensors, services) and the " +
                 "installed apps, and saves a report. It only reads; nothing is sent to the car. \"Send result to Ocean Live\" " +

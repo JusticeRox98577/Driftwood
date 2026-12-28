@@ -1,6 +1,5 @@
 package org.oceanlive.nova.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,12 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -42,6 +37,10 @@ import org.oceanlive.nova.icc.CampingOptions
 import org.oceanlive.nova.icc.CampingPart
 import org.oceanlive.nova.icc.GatedWrites
 import org.oceanlive.nova.icc.VhalBridge
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.Checkbox
+import org.oceanlive.nova.ui.kit.OutlinedButton
+import org.oceanlive.nova.ui.kit.TextButton
 
 /**
  * Settings, "Camping mode" (ICC only; icc/CampingMode.kt): what it does and doesn't do, the battery minimum, the time
@@ -105,66 +104,66 @@ fun CampingModeSettings() {
 
     val warnLine = Modifier.padding(top = 6.dp)
     if (workshopOn) {
-        Text("Workshop Mode is on and camping mode isn't running. It keeps the car powered until the batteries are empty.",
-            color = NovaColors.Warn, fontSize = NovaType.Label)
+        SettingStatus("Workshop Mode is on and camping mode isn't running. It keeps the car powered until the batteries are empty.",
+            color = NovaColors.Warn, size = NovaType.Label)
         Button(onClick = { scope.launch { withContext(Dispatchers.IO) { CampingMode.workshopOff(context, "turned off in Settings") } } },
             modifier = Modifier.padding(top = 6.dp, bottom = 12.dp)) { Text("Turn Workshop Mode off") }
     }
-    Text("For resting or sleeping in your parked car: Driftwood keeps its screen awake and asks for climate AUTO once, " +
+    val about = "For resting or sleeping in your parked car: Driftwood keeps its screen awake and asks for climate AUTO once, " +
         "then watches the battery. The car powers down by itself, usually after about 10 minutes" +
-        (if (CampingMode.canKeepOn && CampingMode.keepOnLocked == null) ", unless you keep it on below." else "; Driftwood can't stop that.") + " Park only.",
-        color = NovaColors.Muted, fontSize = NovaType.Secondary)
-    Text("It turns itself off when the car leaves Park, the battery reaches your minimum, the 12 V battery reads below " +
+        (if (CampingMode.canKeepOn && CampingMode.keepOnLocked == null) ", unless you keep it on below." else "; Driftwood can't stop that.") + " Park only."
+    val ends = "It turns itself off when the car leaves Park, the battery reaches your minimum, the 12 V battery reads below " +
         "${CampingModeLogic.V12_FLOOR} V, your time limit is over, the car starts powering down, or Driftwood loses its " +
         "connection to the car. Then the lights and sounds go back to how they were. The climate stays on as it is; turn it " +
-        "off yourself to save battery.",
-        color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
-    if (bridge == false && !st.active) Text("This car has no vehicle-data connection to Driftwood right now. Camping mode can " +
+        "off yourself to save battery."
+    if (Stock.on) SettingNote("$about\n\n$ends", line = "For a rest in the parked car. The car may power down by itself.", all = "What it does")
+    else { SettingNote(about); SettingNote(ends, Modifier.padding(top = 6.dp)) }
+    if (bridge == false && !st.active) SettingStatus("This car has no vehicle-data connection to Driftwood right now. Camping mode can " +
         "only darken the screen and mute Driftwood's own sound. It can't watch the battery or change the climate, the lights or " +
-        "the car's sounds.", color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = warnLine)
+        "the car's sounds.", warnLine, NovaColors.Warn)
 
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically,
+    SettingStepper("Turn off at battery", "$floor%", canLess = !st.active, canMore = !st.active,
+        onStep = { up -> floor = CampingModeLogic.socFloor(floor + if (up) 5 else -5); CampingMode.setSocFloor(context, floor) }) { Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RowTitle("Turn off at battery", fontSize = 20.sp, modifier = Modifier.weight(1f))
+        Text("Turn off at battery", fontSize = 20.sp, modifier = Modifier.weight(1f))
         OutlinedButton(enabled = !st.active, onClick = { floor = CampingModeLogic.socFloor(floor - 5); CampingMode.setSocFloor(context, floor) }) { Text("−") }
         Text("$floor%", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
         OutlinedButton(enabled = !st.active, onClick = { floor = CampingModeLogic.socFloor(floor + 5); CampingMode.setSocFloor(context, floor) }) { Text("+") }
-    }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+    } }
+    SettingStepper("Turn off after", "${o.maxHours} h", canLess = !st.active, canMore = !st.active,
+        onStep = { up -> save(o.copy(maxHours = CampingCarLogic.maxHours(o.maxHours + if (up) 1 else -1))) }) { Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RowTitle("Turn off after", fontSize = 20.sp, modifier = Modifier.weight(1f))
+        Text("Turn off after", fontSize = 20.sp, modifier = Modifier.weight(1f))
         OutlinedButton(enabled = !st.active, onClick = { save(o.copy(maxHours = CampingCarLogic.maxHours(o.maxHours - 1))) }) { Text("−") }
         Text("${o.maxHours} h", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
         OutlinedButton(enabled = !st.active, onClick = { save(o.copy(maxHours = CampingCarLogic.maxHours(o.maxHours + 1))) }) { Text("+") }
-    }
+    } }
 
     CampingOptionRows(o, enabled = !st.active, bridge = bridge != false, save = ::save)
 
     if (st.active) {
         Text(CampingModeLogic.chipText(now - st.startedAt, CampingModeLogic.used(st.startSoc, st.soc), st.soc),
             fontSize = 20.sp, color = NovaColors.Ink, modifier = Modifier.padding(top = 12.dp))
-        st.hint?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp)) }
-        if (st.noV12) Text(CampingModeLogic.HINT_NO_V12, color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
-        for ((part, line) in st.lines) Text("${part.label}: ${line.text}", color = if (line.warn) NovaColors.Warn else NovaColors.Muted,
-            fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+        st.hint?.let { SettingStatus(it, Modifier.padding(top = 4.dp), NovaColors.Warn) }
+        if (st.noV12) SettingStatus(CampingModeLogic.HINT_NO_V12, Modifier.padding(top = 4.dp), NovaColors.Warn)
+        for ((part, line) in st.lines) SettingStatus("${part.label}: ${line.text}", Modifier.padding(top = 4.dp), if (line.warn) NovaColors.Warn else NovaColors.Muted)
         Button(onClick = { scope.launch { withContext(Dispatchers.IO) { CampingMode.stop(CampingModeLogic.ENDED_BY_OWNER) } } },
             modifier = Modifier.padding(top = 8.dp)) { Text("Turn camping mode off") }
     } else {
-        if (bridge == true) Text("${CampingPart.PARKING_BRAKE.label}: ${CampingCarLogic.parkingBrakeText(brake)}",
-            color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
+        if (bridge == true) SettingStatus("${CampingPart.PARKING_BRAKE.label}: ${CampingCarLogic.parkingBrakeText(brake)}", Modifier.padding(top = 12.dp))
         Button(enabled = !starting, onClick = { start() }, modifier = Modifier.padding(top = 12.dp)) {
             Text(if (starting) "Starting…" else "Start camping mode")
         }
         val notice = st.notice
-        if (notice != null) Text(notice, color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = warnLine)
+        if (notice != null) SettingStatus(notice, warnLine, NovaColors.Warn)
         else st.endedBy?.let {
-            Text("Last ended: $it." + (if (st.limited || it == CampingModeLogic.ENDED_CAR_OFF) "" else " ${CampingModeLogic.CLIMATE_LEFT_ON}"),
-                color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
+            SettingStatus("Last ended: $it." + (if (st.limited || it == CampingModeLogic.ENDED_CAR_OFF) "" else " ${CampingModeLogic.CLIMATE_LEFT_ON}"),
+                Modifier.padding(top = 6.dp))
         }
-        if (st.restoring) Text("Putting the car's settings back…", color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = warnLine)
-        st.after?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Label, modifier = warnLine) }
+        if (st.restoring) SettingStatus("Putting the car's settings back…", warnLine, NovaColors.Warn)
+        st.after?.let { SettingStatus(it, warnLine, NovaColors.Warn, NovaType.Label) }
     }
-    if (msg.isNotEmpty()) Text(msg, color = NovaColors.Warn, fontSize = NovaType.Label, modifier = Modifier.padding(top = 6.dp))
+    if (msg.isNotEmpty()) SettingStatus(msg, Modifier.padding(top = 6.dp), NovaColors.Warn, NovaType.Label)
     if (CampingMode.agreed(context)) TextButton(onClick = { agreement = true }) { RowTitle("Read the agreement again") }
 
     if (agreement) CampingAgreement(
@@ -183,41 +182,37 @@ fun CampingModeSettings() {
 @Composable
 private fun CampingOptionRows(o: CampingOptions, enabled: Boolean, bridge: Boolean, save: (CampingOptions) -> Unit) {
     @Composable
-    fun row(title: String, sub: String, on: Boolean, usable: Boolean = true, set: (Boolean) -> Unit) =
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                RowTitle(title, fontSize = 20.sp)
-                Text(sub, color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
-            NovaSwitch(checked = on, onCheckedChange = set, enabled = enabled && usable)
-        }
+    fun row(title: String, sub: String, on: Boolean, usable: Boolean = true, line: String? = null, set: (Boolean) -> Unit) =
+        SettingSwitch(title, sub, on, set, Modifier.padding(top = 12.dp), line, enabled = enabled && usable, end = 12.dp)
     val untested = "Not confirmed on this car yet."
     if (CampingMode.canKeepOn) {
         val locked = CampingMode.keepOnLocked != null
         row("Keep the car on", if (locked) "Locked until it is tested in the car. It uses the car's Workshop Mode, which may " +
             "release the park lock, so the car could roll." else "Uses the car's Workshop Mode, if the car offers it, until camping " +
             "mode ends. There is no other limit, and it uses the batteries all the time. The car could roll: level ground and the " +
-            "parking brake only. Asked again at every start. $untested", o.keepOn && !locked, bridge && !locked) { save(o.copy(keepOn = it)) }
+            "parking brake only. Asked again at every start. $untested", o.keepOn && !locked, bridge && !locked,
+            // the danger in the short line as well
+            line = if (locked) "Locked until it is tested in the car" else "Until camping mode ends. The car could roll: level ground, parking brake on.") { save(o.copy(keepOn = it)) }
     }
     row("Screen off", "The centre screen goes black at its lowest backlight. Touch it to wake it for 30 seconds.",
         o.screenOff) { save(o.copy(screenOff = it)) }
     row("Quiet", if (bridge) "Mutes the car and Driftwood, and turns the chimes and alerts down as far as the car allows. The " +
         "car's own safety warnings may still sound. $untested" else "Mutes Driftwood's own voice and music. The car's sounds stay on.",
-        o.quiet) { save(o.copy(quiet = it)) }
+        o.quiet, line = if (bridge) "Mutes the car and Driftwood; safety warnings may still sound" else null) { save(o.copy(quiet = it)) }
     row("Lights off", "Ambient lighting off and the interior lamps on their shortest timer. Shows whether the footwell light " +
-        "went down with them. $untested", o.lightsOff, bridge) { save(o.copy(lightsOff = it)) }
+        "went down with them. $untested", o.lightsOff, bridge, line = "Ambient lighting and cabin lamps off") { save(o.copy(lightsOff = it)) }
     row("Keep fresh air", "Checks the air setting every few seconds and asks for outside air if the car recirculates. It " +
-        "doesn't measure the air: keep a window slightly open too.", o.freshAir, bridge) { save(o.copy(freshAir = it)) }
-    RowTitle("Dry mode", fontSize = 20.sp, modifier = Modifier.padding(top = 12.dp))
-    Text("Runs the A/C against fogged windows. The car has no humidity sensor, so choose how long. The temperature, the air " +
-        "source and the vents stay as they are.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (m in CampingCarLogic.DRY_CHOICES) {
-            val label = CampingCarLogic.dryLabel(m)
-            if (m == o.dryMinutes) Button(enabled = enabled && bridge, onClick = {}) { Text(label) }
-            else OutlinedButton(enabled = enabled && bridge, onClick = { save(o.copy(dryMinutes = m)) }) { Text(label) }
-        }
+        "doesn't measure the air: keep a window slightly open too.", o.freshAir, bridge, line = "Asks for outside air. Keep a window slightly open too.") { save(o.copy(freshAir = it)) }
+    val dry = CampingCarLogic.DRY_CHOICES
+    if (!Stock.on) {
+        SettingTitle("Dry mode", Modifier.padding(top = 12.dp), 20.sp)
+        SettingNote("Runs the A/C against fogged windows. The car has no humidity sensor, so choose how long. The temperature, the air " +
+            "source and the vents stay as they are.")
     }
+    fun pick(i: Int) { if (dry[i] != o.dryMinutes) save(o.copy(dryMinutes = dry[i])) }
+    if (Stock.on) SettingPick("Dry mode", dry.map { CampingCarLogic.dryLabel(it) }, dry.indexOfFirst { it == o.dryMinutes }, line = "Runs the A/C against fogged windows", enabled = enabled && bridge, onPick = ::pick)
+    else SettingChoices(dry.map { CampingCarLogic.dryLabel(it) }, dry.indexOfFirst { it == o.dryMinutes }, Modifier.fillMaxWidth().padding(top = 6.dp),
+        enabled = enabled && bridge, buttons = true, lay = ChoiceRow.SCROLL, onPick = ::pick)
 }
 
 /** Asked at every start that would keep the car on: Workshop Mode is never switched on by a remembered switch alone. */

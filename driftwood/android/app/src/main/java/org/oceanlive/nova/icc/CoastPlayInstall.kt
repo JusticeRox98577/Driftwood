@@ -44,14 +44,15 @@ object CoastPlayInstall {
         NOVA_UPDATE,
         /** CoastPlay itself; Nova only asks it to check. */
         COASTPLAY,
-        /** Another build of CoastPlay (another signer, a test build): Android would refuse the release over it. */
+        /** Another build of CoastPlay (another signer, a test build): Android would refuse the release over it. Or it is turned off ([isOff]). */
         NOBODY,
     }
 
     /**
      * Pure: see [Supplier]. [present]: whatever is installed under CoastPlay's name; [genuine]: the maintainer's build
      * (CoastPlaySwap.installed); [old]: it can't be asked to update itself (CoastPlayUpdateAsk). A test build stays its
-     * own: the release has another package name, and there is one CoastPlay per car.
+     * own: the release has another package name, and there is one CoastPlay per car. One that is
+     * turned off ([isOff]) isn't [genuine] to the swap, so it is left alone too.
      */
     fun supplier(present: String?, genuine: String?, old: Boolean): Supplier = when {
         present == null -> Supplier.NOVA_FIRST
@@ -59,6 +60,13 @@ object CoastPlayInstall {
         old && genuine == CoastPlaySwap.PACKAGES.first() -> Supplier.NOVA_UPDATE
         else -> Supplier.COASTPLAY
     }
+
+    /** Whether CoastPlay is on this car but turned off (CoastPlayOff, or in Android's settings). */
+    fun isOff(pm: PackageManager): Boolean =
+        CoastPlaySwap.PACKAGES.any { p -> runCatching { !pm.getApplicationInfo(p, 0).enabled }.getOrDefault(false) }
+
+    /** "Install CoastPlay now" while it is hidden. */
+    const val TURNED_OFF = "CoastPlay is turned off on this car. Turn it on first"
 
     /** Pure: whether a downloaded build of [version] is still for this car ([installed]: CoastPlay's version there, 0 = none). */
     fun keepsDownload(by: Supplier, version: Long, installed: Long): Boolean =

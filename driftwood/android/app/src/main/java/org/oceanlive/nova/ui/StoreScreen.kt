@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,10 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +53,9 @@ import org.oceanlive.nova.icc.ApkFile
 import org.oceanlive.nova.icc.AppInstaller
 import org.oceanlive.nova.icc.AppLibrary
 import org.oceanlive.nova.icc.Store
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.FilterChip
+import org.oceanlive.nova.ui.kit.SecondButton
 import org.oceanlive.nova.update.InstallCenter
 import org.oceanlive.nova.update.InstallJob
 import org.oceanlive.nova.update.InstallKind
@@ -75,6 +77,7 @@ private data class Row(val pkg: String, val name: String, val line: String, val 
  * the car's own ADB (AppInstaller), one at a time, and report to Nova's installer (update/InstallCenter.kt): the
  * floating card and a bar on the app's own row show the same job.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StoreScreen() {
     val context = LocalContext.current
@@ -155,7 +158,9 @@ fun StoreScreen() {
             loading = false
         }
     }
-    LaunchedEffect(Unit) { load(false) }
+    // nothing is loaded for a picture test
+    val preview = androidx.compose.ui.platform.LocalInspectionMode.current
+    LaunchedEffect(Unit) { if (!preview) load(false) }
 
     // read off the main thread (the whole package list over binder is slow on the head unit)
     var installed: Map<String, Long> by remember { mutableStateOf(emptyMap()) }
@@ -193,32 +198,41 @@ fun StoreScreen() {
         thread(isDaemon = true, name = "nova-store-install") { AppInstaller.fromUrl(context.applicationContext, r.url, target) {} }
     }
 
+    val fromFile: @Composable () -> Unit = {
+        if (parked) {
+            SecondButton(enabled = busy == null && !reading && picked == null,
+                onClick = { runCatching { pickApk.launch(ApkFile.PICK_TYPES) }.onFailure { status = "Couldn't open the file picker: ${it.message}" } }) {
+                Text(if (reading) "Reading…" else "Install from file")
+            }
+        } else {
+            Text("Install from file: available in Park", if (Stock.on) Modifier.padding(vertical = 22.dp) else Modifier, color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        }
+    }
+    val refresh: @Composable () -> Unit = { SecondButton(enabled = busy == null && !loading, onClick = { load(true) }) { Text("Refresh") } }
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // on Stock the header over the page has its name already: the three lists and both buttons in one line
+        if (Stock.on) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            StockSegments(StoreView.entries.map { it.label }, view.ordinal) { view = StoreView.entries[it] }
+            fromFile(); refresh()
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
             Label("Store")
             Spacer(Modifier.weight(1f))
-            if (parked) {
-                OutlinedButton(enabled = busy == null && !reading && picked == null,
-                    onClick = { runCatching { pickApk.launch(ApkFile.PICK_TYPES) }.onFailure { status = "Couldn't open the file picker: ${it.message}" } }) {
-                    Text(if (reading) "Reading…" else "Install from file")
-                }
-            } else {
-                Text("Install from file: available in Park", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
+            fromFile()
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(enabled = busy == null && !loading, onClick = { load(true) }) { Text("Refresh") }
+            refresh()
         }
         picked?.let { p ->
             ApkConfirm(p, parked = parked, busy = busy != null,
                 install = { installPicked(p) }, cancel = { ApkFile.discard(p.files); picked = null })
         }
-        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!Stock.on) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StoreView.entries.forEach { v ->
                 FilterChip(selected = view == v, onClick = { view = v }, label = { Text(v.label) })
             }
         }
         if (view == StoreView.BROWSE) {
-            OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
+            if (Stock.on) StockSearch(query, { query = it }, "Search ${catalog?.apps?.size ?: ""} apps".replace("  ", " "), Modifier.fillMaxWidth().padding(top = 14.dp))
+            else OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
                 label = { Text("Search ${catalog?.apps?.size ?: ""} apps") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             LazyRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item { FilterChip(selected = category == null, onClick = { category = null }, label = { Text("All") }) }
@@ -229,8 +243,23 @@ fun StoreScreen() {
         }
         PrimeVideoTile(catalog?.apps?.firstOrNull { it.pkg == FENNEC }?.let { Row(it.pkg, it.name, "", it.versionCode, it.url, it.sha256) },
             busy = busy, installed = installed, install = { install(it) }, say = { status = it })
+        // what "Install from file" or a tile above has to say, also where the list is empty
+        val said: @Composable () -> Unit = { if (status.isNotEmpty()) Text(status, color = NovaColors.Muted, fontSize = NovaType.Secondary, maxLines = 2, modifier = Modifier.padding(top = 6.dp)) }
+        if (Stock.on && rows.isEmpty()) {
+            said()
+            // the first frame hasn't asked yet
+            val asking = loading || storeMsg == LOADING_STORE || libraryMsg == LOADING_LIBRARY
+            StockNoStore(when {
+                asking -> "Loading the store" to null
+                msg.isNotEmpty() -> "The store didn't load" to msg
+                view == StoreView.LIBRARY -> "Your library is empty" to "Every app of the store is under Browse"
+                view == StoreView.UPDATES -> "Everything is up to date" to null
+                else -> "Nothing matches" to null
+            }, if (asking) null else if (msg.isNotEmpty()) "Try again" else if (view != StoreView.BROWSE) "Browse" else null) { if (msg.isNotEmpty()) load(true) else view = StoreView.BROWSE }
+            return@Column
+        }
         if (msg.isNotEmpty()) Text(msg, color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 6.dp))
-        if (status.isNotEmpty()) Text(status, color = NovaColors.Muted, fontSize = NovaType.Secondary, maxLines = 2, modifier = Modifier.padding(top = 6.dp))
+        said()
         if (rows.isEmpty() && msg.isEmpty()) {
             Text(when (view) {
                 StoreView.LIBRARY -> "Your library is empty."
@@ -339,7 +368,7 @@ private fun ApkConfirm(p: ApkFile.Picked, parked: Boolean, busy: Boolean, instal
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(enabled = parked && !busy, onClick = install) { Text(ApkFile.actionText(kind)) }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = cancel) { Text("Cancel") }
+            SecondButton(onClick = cancel) { Text("Cancel") }
             if (!parked) Text("Available in Park", color = NovaColors.Warn, fontSize = NovaType.Label, modifier = Modifier.padding(start = 10.dp))
         }
     }
@@ -377,7 +406,7 @@ private fun PrimeVideoTile(fennecRow: Row?, busy: String?, installed: Map<String
                 else -> "Plays full screen in Driftwood's player, like the app. Plays in Park."
             }, color = NovaColors.Muted, fontSize = NovaType.Secondary)
         }
-        OutlinedButton(onClick = {
+        SecondButton(onClick = {
             engine = if (inFirefox) org.oceanlive.nova.media.PrimeVideo.Engine.DRIFTWOOD else org.oceanlive.nova.media.PrimeVideo.Engine.FIREFOX
             PrimeLaunch.setEngine(context, engine)
         }) { Text(if (inFirefox) "Use Driftwood" else "Use Firefox") }

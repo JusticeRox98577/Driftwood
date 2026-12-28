@@ -47,12 +47,40 @@ data class MapPalette(
     val all: Set<Int> get() = setOf(background, land, landAlt, park, sand, ice, water, waterway, building, casing, roadMinor, roadMajor,
         roadHighway, roadPath, rail, boundary, label, labelSoft, halo, waterLabel, waterHalo)
 
-    /** The colour tokens of a Nova look, as ARGB ints (from NovaColors: Deep, Navy, Panel, Ink, Muted, Cyan). */
-    data class Tokens(val background: Int, val surface: Int, val panel: Int, val ink: Int, val muted: Int, val accent: Int)
+    /**
+     * The same map for the driver display, where it is seen from the corner of the eye: at night a darker land with streets only a
+     * little lighter than it, by day paler streets, no casing that shines, so that the route and the road's name are what stands
+     * out. The route by [ROUTE_CONTRAST], names by [LABEL_CONTRAST], the bigger streets still by more than the small ones.
+     * [own]: the look's own colour for the route here, where it has one; by day the car's arrow takes it too.
+     */
+    fun calm(own: Int? = null): MapPalette {
+        val black = 0xFF000000.toInt()
+        val land = if (night) MapColor.mix(land, black, .38) else land
+        fun toward(c: Int, t: Double) = MapColor.mix(land, c, t)
+        val minor = if (night) .26 else .3; val major = if (night) .38 else .48
+        val route = ensure(own ?: routeLine, land, ROUTE_CONTRAST, lighter = night)
+        return copy(
+            background = if (night) MapColor.mix(background, black, .38) else background, land = land, landAlt = toward(landAlt, .7),
+            park = if (night) MapColor.mix(park, black, .3) else toward(park, .8), sand = toward(sand, .5), ice = toward(ice, .5),
+            water = if (night) toward(waterway, .4) else toward(water, .8), waterway = toward(waterway, .6),
+            building = toward(building, .3), casing = land,
+            roadMinor = toward(roadMinor, minor), roadMajor = toward(roadMajor, major), roadHighway = toward(roadHighway, major + .06),
+            roadPath = toward(roadPath, minor * .7), rail = toward(rail, .25), boundary = toward(boundary, .4),
+            labelSoft = label, routeLine = route, routeCasing = land, puck = if (night) 0xFFFFFFFF.toInt() else if (own != null) route else puck,
+        )
+    }
+
+    /**
+     * The colour tokens of a Nova look, as ARGB ints (from NovaColors: Deep, Navy, Panel, Ink, Muted, Cyan). [routeNight] and
+     * [routeDay]: the look's own route on the driver display, null where it is worked out from the accent.
+     */
+    data class Tokens(val background: Int, val surface: Int, val panel: Int, val ink: Int, val muted: Int, val accent: Int, val routeNight: Int? = null, val routeDay: Int? = null)
 
     companion object {
         const val ROAD_CONTRAST = 3.0
         const val LABEL_CONTRAST = 7.0
+        /** The route on the driver display's quiet map ([calm]). */
+        const val ROUTE_CONTRAST = 4.5
         private const val BLUE = 250.0
         private const val GREEN = 145.0
         private const val SAND = 85.0
@@ -60,6 +88,9 @@ data class MapPalette(
         private const val BEND = 0.35
         /** Parks and sand bend less: halfway round the hue circle from green to purple is cyan, not a park colour. */
         private const val BEND_LAND = 0.12
+
+        /** The quiet map of the driver display ([calm]) in the look of [t]. */
+        fun forDriver(t: Tokens, night: Boolean): MapPalette = from(t, night).calm(if (night) t.routeNight else t.routeDay)
 
         fun from(t: Tokens, night: Boolean): MapPalette {
             // the look's hue: its surfaces' (Panel, else Navy); a near-grey look (Midnight, Graphite) takes the accent's

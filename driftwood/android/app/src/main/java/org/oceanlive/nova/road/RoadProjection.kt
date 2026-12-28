@@ -35,6 +35,15 @@ class RoadProjection(
         return (centreX + focalPx * (-latM) / z) to (horizonY + focalPx * (camHeightM - upM) / z)
     }
 
+    /** [toScreenUp] into [out] at [at] (x, then y); false outside the range. For what is drawn anew in every frame: it makes nothing. */
+    fun project(latM: Float, longM: Float, upM: Float, out: FloatArray, at: Int): Boolean {
+        val z = longM + camBackM
+        if (longM < minLongM || longM > maxLongM || z <= MIN_DEPTH_M) return false
+        out[at] = centreX - focalPx * latM / z
+        out[at + 1] = horizonY + focalPx * (camHeightM - upM) / z
+        return true
+    }
+
     /** Pixels per metre (sideways) at [longM] ahead. */
     fun scaleAt(longM: Float): Float = depth(longM)?.let { focalPx / it } ?: 0f
 

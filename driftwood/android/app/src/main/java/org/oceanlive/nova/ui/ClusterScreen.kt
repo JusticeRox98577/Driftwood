@@ -1,21 +1,15 @@
 package org.oceanlive.nova.ui
 
 import android.os.SystemClock
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,8 +18,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -62,16 +53,25 @@ import kotlinx.coroutines.delay
 import org.oceanlive.nova.Demo
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.cluster.CameraStatus
+import org.oceanlive.nova.cluster.ChargeFace
+import org.oceanlive.nova.cluster.ClusterCharge
 import org.oceanlive.nova.cluster.ClusterConfig
 import org.oceanlive.nova.cluster.ClusterDemo
+import org.oceanlive.nova.cluster.ClusterLayout
 import org.oceanlive.nova.cluster.ClusterMode
 import org.oceanlive.nova.cluster.ClusterModel
+import org.oceanlive.nova.cluster.ClusterPlaces
+import org.oceanlive.nova.cluster.ClusterTrip
 import org.oceanlive.nova.cluster.ClusterView
 import org.oceanlive.nova.cluster.Camera2ReverseCamera
 import org.oceanlive.nova.cluster.DemoReverseCamera
 import org.oceanlive.nova.cluster.Efficiency
+import org.oceanlive.nova.cluster.LampCheck
 import org.oceanlive.nova.cluster.ReverseCameraSource
+import org.oceanlive.nova.cluster.RoadGate
+import org.oceanlive.nova.cluster.RoadUse
 import org.oceanlive.nova.cluster.Telltale
+import org.oceanlive.nova.cluster.TelltaleColor
 import org.oceanlive.nova.cluster.Trips
 import org.oceanlive.nova.cluster.rememberReverseVisible
 import org.oceanlive.nova.nav.Maneuver
@@ -82,13 +82,14 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /*
- * The driver display (instrument cluster). Same look as the launcher: navy with the blueprint grid,
- * frosted glass, the cyan light bar, Space Grotesk numbers.
+ * The driver display (instrument cluster): the live one, and its first layout, Gauges, in the look of the launcher. The
+ * other layouts are in ui/ClusterThirds.kt (the car's own flat display) and ui/ClusterBoard.kt (a taller one), the lights of
+ * all of them in ui/ClusterLamps.kt.
  *
- * THE NO-VIDEO RULE: this screen is only Nova's own Compose drawing. No other app's surfaces, no media or
- * video players, no web views, no Presentation of anyone else's content, no casting. The only moving
- * picture is the reverse camera ([ReverseCameraSource.Feed]), composed only while [rememberReverseVisible]
- * says so (gear R, plus a 1 s hold). ClusterNoVideoTest enforces it.
+ * THE NO-VIDEO RULE: this screen is only Nova's own Compose drawing and, in "Map, speed, turns", Driftwood's own map
+ * (ui/ClusterMap.kt). No other app's surfaces, no media or video players, no web views, no Presentation of anyone
+ * else's content, no casting; of the song only its still cover. The only camera picture is the reverse camera
+ * ([ReverseCameraSource.Feed]), composed only while [rememberReverseVisible] says so (gear R, plus a 1 s hold). ClusterNoVideoTest enforces it.
  */
 
 /** The design frame: everything is laid out for a display this many units tall, then scaled to the real one. */
@@ -116,11 +117,12 @@ fun ClusterApp(preview: Boolean = false, onClose: () -> Unit = {}) {
         }
     }
     val state = demo?.state ?: live
+    val layout = ClusterLayout.of(settings.layout, Stock.on)
     // the car's own data has the last charge's rate where the pack's power goes: no power is better than that one
     val source by org.oceanlive.nova.CarSource.current.collectAsState()
     val from by org.oceanlive.nova.CarFeed.from.collectAsState()
     val sig = demo?.signals ?: remember(signals, source, from) {
-        ClusterModel.drivePower(signals, org.oceanlive.nova.car.TripLog.powerIsChargeRate(source, from))
+        ClusterModel.drivePower(signals, org.oceanlive.nova.car.TripLog.powerIsChargeRate(source, from, signals))
     }
     val maneuver = if (demo != null) demo?.maneuver else nav
     // the trip meter, twice a second
@@ -132,7 +134,7 @@ fun ClusterApp(preview: Boolean = false, onClose: () -> Unit = {}) {
     LaunchedEffect(Unit) {
         while (true) {
             val (st, sg) = latest
-            val v = ClusterModel.view(st, sg, null)
+            val v = ClusterModel.view(st, sg, null, speedSent = speedSent(source))
             val own = feed
             if (own != null) {
                 if (v.ready) own.add(SystemClock.elapsedRealtime(), v.driveKw, st.vehicle?.speedKmh)
@@ -144,20 +146,44 @@ fun ClusterApp(preview: Boolean = false, onClose: () -> Unit = {}) {
             delay(500)
         }
     }
+    val view = ClusterModel.view(state, sig, maneuver, settings, trip, speedSent = useDemo || speedSent(source))
     // Fail-safe heartbeat: proves this UI still draws frames. NovaService passes it to the supervisor, which
     // drops the driver display back to the stock cluster when it stops (docs/nova-app.md, "Driver display").
+    // It is also what gives the road to the car's own display while Driftwood can't read every light (cluster/RoadUse.kt).
+    var back by remember { mutableStateOf(false) }
+    val shown by rememberUpdatedState(view)
+    val sample by rememberUpdatedState(useDemo)
+    val real by rememberUpdatedState(live.vehicle.takeIf { source != org.oceanlive.nova.Source.NOVA && !useDemo })
     if (!preview) LaunchedEffect(Unit) {
+        // where there is a box controller of ours there is a car, also while nothing is heard from it
+        val gate = RoadGate(box = Demo.hardwarePresent(context))
+        val missing = RoadUse.missing()
         while (true) {
-            withFrameNanos { Hub.clusterFrame(SystemClock.elapsedRealtime()) }
+            withFrameNanos { }
+            val now = SystemClock.elapsedRealtime()
+            // the box's own word on the car, the Demo or not; on a box without its supervisor, the source's
+            val ours = gate.may(now, sample, Hub.box.vehicle ?: real, missing.copy(box = !RoadUse.canSwitchBack(Hub.box.supervisorVersion)), RoadUse.unread(shown))
+            if (ours) Hub.clusterFrame(now) else Hub.clusterBack()
+            back = !ours
             delay(100)
         }
     }
+    val check = rememberLampCheck(view, preview)
+    val way = rememberTrip(demo, nav, settings.units, view)
+    val charge = rememberCharge(demo, view, signals)
+    val song by org.oceanlive.nova.media.Media.now.collectAsState()
+    val rhd by org.oceanlive.nova.icc.DriveSide.flow(context).collectAsState()
     val camera = remember(useDemo) { if (useDemo) DemoReverseCamera() else Camera2ReverseCamera(context) }
-    Box(Modifier.fillMaxSize()) {
-        // dog mode (icc/DogMode.kt): its calm card in place of the gauges while it runs (Park only), then back
-        val dog by org.oceanlive.nova.icc.DogMode.state.collectAsState()
-        if (dog.active && !preview) DogClusterCard(dog)
-        else ClusterScreen(ClusterModel.view(state, sig, maneuver, settings, trip), camera, demo = useDemo)
+    val display by org.oceanlive.nova.cluster.ClusterDisplay.present.collectAsState()
+    // the preview stands on another screen in the shape of the driver display, not in that screen's
+    val shape = display?.let { it.width / it.height.toFloat() } ?: (ClusterPlaces.FLAT_W / ClusterPlaces.FLAT_H)
+    Box(if (preview) Modifier.fillMaxSize().background(NovaColors.Deep) else Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(if (preview) Modifier.aspectRatio(shape) else Modifier.fillMaxSize()) {
+            // dog mode (icc/DogMode.kt): its calm card in place of the gauges while it runs (Park only), then back
+            val dog by org.oceanlive.nova.icc.DogMode.state.collectAsState()
+            if (dog.active && !preview) DogClusterCard(dog)
+            else ClusterScreen(view, camera, demo = useDemo, x = ClusterExtras(layout, way, song ?: ClusterDemoSong.takeIf { useDemo }, rhd == true, drawnMap = useDemo, charge = charge, back = back, check = check, preview = preview))
+        }
         if (preview) {
             Text("Preview · tap to close", fontFamily = Body, fontSize = 13.sp, color = NovaColors.Ink,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp).glass(PillShape, NovaColors.GlassDark)
@@ -166,33 +192,110 @@ fun ClusterApp(preview: Boolean = false, onClose: () -> Unit = {}) {
     }
 }
 
+/** Whether the vehicle message brings a speed: the box's own firmware doesn't yet, every other source does. */
+private fun speedSent(source: org.oceanlive.nova.Source) = source != org.oceanlive.nova.Source.NOVA || org.oceanlive.nova.link.Vehicle.SPEED_SENT
+
+/** Every light lit for a moment after the car was switched on in Park ([LampCheck]); not in the preview. */
+@Composable
+private fun rememberLampCheck(view: ClusterView, preview: Boolean): Boolean {
+    val check = remember { LampCheck() }
+    var lit by remember { mutableStateOf(false) }
+    val parked = view.gear == org.oceanlive.nova.link.Gear.P
+    if (!preview) LaunchedEffect(view.ignition, parked) {
+        lit = check.update(view.ignition, parked, SystemClock.elapsedRealtime())
+        check.msUntilChange(SystemClock.elapsedRealtime())?.let { delay(it + 1); lit = check.update(view.ignition, parked, SystemClock.elapsedRealtime()) }
+    }
+    return lit
+}
+
+/** The way ahead (cluster/ClusterTrip.kt): Driftwood's own trip, else the other app's turn; in the Demo, the Demo's. */
+@Composable
+private fun rememberTrip(demo: ClusterDemo.Frame?, other: Maneuver?, units: org.oceanlive.nova.cluster.Units, view: ClusterView): ClusterTrip? {
+    val ui by org.oceanlive.nova.nav.NavSession.ui.collectAsState()
+    var old by remember { mutableStateOf(false) }
+    // a new position is a new guidance; none for a while although the car moves: the distances aren't true any more
+    val moving = (view.speed ?: 0) > 5
+    LaunchedEffect(ui.guidance, moving) { old = false; if (moving && ui.guidance != null) { delay(ClusterTrip.OLD_MS); old = true } }
+    if (view.mode != ClusterMode.DRIVE) return null
+    if (demo != null) return demo.maneuver?.let { ClusterDemo.trip(it, System.currentTimeMillis(), units) }
+    // Driftwood's own turn goes through the same notice board as another app's; its trip says more
+    return ClusterTrip.of(ui, other, units, System.currentTimeMillis(), old)
+}
+
+/** The charge that runs in Park (cluster/ClusterCharge.kt): what the car gives of it, from the same readings the Battery page has; null while there is none. */
+@Composable
+private fun rememberCharge(demo: ClusterDemo.Frame?, view: ClusterView, signals: Map<String, Double>): ClusterCharge? {
+    val face = remember { ChargeFace() }
+    var on by remember { mutableStateOf(false) }
+    val gear by rememberUpdatedState(view.gear)
+    LaunchedEffect(view.charging, view.gear) {
+        on = face.show(view.charging, gear, SystemClock.elapsedRealtime())
+        if (!on && view.charging) { delay(ChargeFace.AFTER_MS); on = face.show(true, gear, SystemClock.elapsedRealtime()) }
+    }
+    if (!on) return null
+    if (demo != null) return ClusterDemo.charge(view, System.currentTimeMillis())
+    val live = rememberLiveCar()
+    val now = rememberChargeNow(signals, live)
+    val run by org.oceanlive.nova.car.TripLog.live.collectAsState()
+    val nav by org.oceanlive.nova.nav.NavSession.ui.collectAsState()
+    return ClusterCharge.of(view.driveKw, ChargeWords.energy(run), live[org.oceanlive.nova.icc.LiveCatalog.CHARGE_LIMIT]?.number, now.doneAt,
+        planned = nav.phase == org.oceanlive.nova.nav.NavPhase.GUIDING)
+}
+
+/** The Demo's song, while nothing plays. */
+internal val ClusterDemoSong = org.oceanlive.nova.media.NowPlaying("Midnight Coastline", "Harbor Lights", "Demo", "", true, 84_000, 0, 0f, 221_000, null)
+
 /**
  * The driver display for one [view]. Resolution-independent: the content is laid out in a frame
- * [CLUSTER_DESIGN_HEIGHT] units tall (as wide as the display's aspect makes it) and scaled to fit, so
- * 1920 x 720, 1280 x 480 and 1440 x 540 all look the same, only sharper or softer.
+ * [CLUSTER_DESIGN_HEIGHT] units tall (as wide as the display's aspect makes it) and scaled to fit. The car's own display
+ * is 1920 x 360, for which every layout has its own places ([ClusterPlaces]).
  */
 @Composable
-fun ClusterScreen(view: ClusterView, camera: ReverseCameraSource, demo: Boolean = false) {
+fun ClusterScreen(view: ClusterView, camera: ReverseCameraSource, demo: Boolean = false, x: ClusterExtras = ClusterExtras()) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val px = constraints.maxHeight.toFloat().coerceAtLeast(1f)
         CompositionLocalProvider(LocalDensity provides Density(px / CLUSTER_DESIGN_HEIGHT, 1f)) {
             Box(Modifier.fillMaxSize()) {
-                Backdrop()
-                ClusterFrame(view, camera, demo)
+                // the other layouts stand on the look's plain ground
+                if (x.layout == ClusterLayout.GAUGES) Backdrop() else Box(Modifier.fillMaxSize().background(NovaColors.Deep))
+                ClusterFrame(view, camera, demo, x)
             }
         }
     }
 }
 
 @Composable
-private fun ClusterFrame(view: ClusterView, camera: ReverseCameraSource, demo: Boolean) {
+private fun ClusterFrame(view: ClusterView, camera: ReverseCameraSource, demo: Boolean, x: ClusterExtras) {
     // The camera panel follows the gear through the gate: on in R, off 1 s after leaving it.
     val showCamera = rememberReverseVisible(view.gear)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
+        // on the car's own flat display every layout is the board; on a taller one Gauges is its own
+        val flat = ClusterPlaces.isFlat(w, h)
+        // There the camera has the left third, which is as wide and high as its picture. One board for both, so that going into and
+        // out of reverse changes that third and nothing else: speed, gear and lights are never built anew on the road.
+        if (flat) {
+            ClusterBoard(view, x, demo, camera = if (!showCamera) null else ({
+                CompositionLocalProvider(LocalDensity provides Density(h / 240f, 1f)) { CameraPanel(camera, demo, Modifier.fillMaxSize()) }
+            }))
+            return@BoxWithConstraints
+        }
+        if (!showCamera && (x.layout != ClusterLayout.GAUGES || x.back)) { ClusterBoard(view, x, demo); return@BoxWithConstraints }
+        if (x.layout == ClusterLayout.GAUGES) { GaugesFrame(view, camera, demo, showCamera, x.check, null); return@BoxWithConstraints }
+        // in reverse every layout is this one: the camera, with speed, gear and battery; the lights stay where they are in the others
+        val p = remember(constraints) { ClusterPlaces.of(x.layout, w, h, x.rhd) }
+        GaugesFrame(view, camera, demo, showCamera, x.check, p.band?.let { (it.bottom * p.frame.unit / LocalDensity.current.density).dp })
+        CompositionLocalProvider(LocalDensity provides Density(p.frame.unit, 1f)) { Box(Modifier.fillMaxSize()) { LampBand(view, p, x.check) } }
+    }
+}
+
+/** The first layout on a taller display, and every layout's reverse there. [band]: how far down the other layouts' lights reach, which are drawn over this; null: its own. */
+@Composable
+private fun GaugesFrame(view: ClusterView, camera: ReverseCameraSource, demo: Boolean, showCamera: Boolean, check: Boolean, band: androidx.compose.ui.unit.Dp?) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 16.dp)) {
         val side = (maxWidth * .29f).coerceIn(280.dp, 420.dp)
         Column(Modifier.fillMaxSize()) {
-            TopRow(view)
-            Spacer(Modifier.height(10.dp))
+            if (band == null) { TopRow(view, check); Spacer(Modifier.height(10.dp)) } else Spacer(Modifier.height(band - 6.dp))
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 if (showCamera) {
                     ReverseSide(view, Modifier.width(side).fillMaxHeight())
@@ -214,51 +317,22 @@ private fun ClusterFrame(view: ClusterView, camera: ReverseCameraSource, demo: B
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Footer(view, demo)
+            if (band == null) { Spacer(Modifier.height(8.dp)); Footer(view, demo, check) }
         }
-    }
-}
-
-/** Turn signals at the far ends, the warning lights in the middle. */
-@Composable
-private fun TopRow(view: ClusterView) {
-    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-        TurnSignal(Telltale.TURN_LEFT, view.turnLeft)
-        Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.semantics { contentDescription = "Warning lights" }) {
-            for (t in view.lights) TelltaleIcon(t, 34.dp)
-        }
-        Spacer(Modifier.weight(1f))
-        TurnSignal(Telltale.TURN_RIGHT, view.turnRight)
     }
 }
 
 /**
- * A turn signal arrow, blinking at 1.5 Hz while on (solid in the screenshot tests). With Motion effects off it still
- * blinks, plainly on and off: two redraws a blink instead of every frame.
+ * Turn signals at the far ends, the warning lights between them (ui/ClusterLamps.kt), in their own colours and on their own
+ * dark ground in every look.
  */
 @Composable
-private fun TurnSignal(t: Telltale, on: Boolean) {
-    val motion = LocalMotion.current
-    // the blink is applied in the layer (read while drawing): no recomposition of the cluster row per frame
-    val blink: androidx.compose.runtime.State<Float>? = if (on && motion) {
-        rememberInfiniteTransition(label = "blink").animateFloat(1f, .12f,
-            infiniteRepeatable(tween(330, easing = LinearEasing), RepeatMode.Reverse), label = "blink")
-    } else null
-    val lit = remember { mutableStateOf(true) }
-    val still = androidx.compose.ui.platform.LocalInspectionMode.current
-    if (on && !motion && !still) LaunchedEffect(Unit) {
-        lit.value = true
-        while (true) { delay(330); lit.value = !lit.value }
-    }
-    Box(Modifier.size(width = 64.dp, height = 44.dp), contentAlignment = Alignment.Center) {
-        if (on) TelltaleIcon(t, 44.dp, when {
-            blink != null -> Modifier.graphicsLayer { alpha = blink.value }
-            still -> Modifier
-            else -> Modifier.graphicsLayer { alpha = if (motion || lit.value) 1f else .12f }
-        })
+private fun TopRow(view: ClusterView, check: Boolean) {
+    val lit = if (check) view.copy(lights = ClusterPlaces.ORDER, turnLeft = true, turnRight = true) else view
+    Row(Modifier.fillMaxWidth().height(48.dp).background(LampGround, PillShape).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(64.dp), contentAlignment = Alignment.Center) { Arrow(Telltale.TURN_LEFT, lit.turnLeft, Telltale.TURN_LEFT in view.unread, 44.dp) }
+        LampRow(lit, 34.dp, Modifier.weight(1f).semantics { contentDescription = "Warning lights" })
+        Box(Modifier.width(64.dp), contentAlignment = Alignment.Center) { Arrow(Telltale.TURN_RIGHT, lit.turnRight, Telltale.TURN_RIGHT in view.unread, 44.dp) }
     }
 }
 
@@ -314,11 +388,25 @@ private fun ParkBlock(view: ClusterView) {
         Spacer(Modifier.height(18.dp))
         GearSelector(view.gear)
         Spacer(Modifier.height(10.dp))
-        ReadyLine(view)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            // small, but never missing
+            Text("${view.speed ?: "–"} ${view.units.speed}", fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 22.sp, color = NovaColors.Ink, maxLines = 1,
+                modifier = Modifier.semantics { contentDescription = "Speed ${view.speed ?: "unknown"} ${view.units.speed}" })
+            ReadyLine(view)
+        }
     }
 }
 
 private val PanelShape: androidx.compose.ui.graphics.Shape @Composable get() = rounded(26.dp)
+
+/** What Gauges has beside the speed on the car's flat display: power and efficiency, in Park what the last drive took. */
+@Composable
+internal fun GaugesThird(view: ClusterView) {
+    val d = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(d.density * 1.3f, 1f)) {
+        if (view.mode == ClusterMode.PARK || view.mode == ClusterMode.CHARGING) TripPanel(view, Modifier.fillMaxSize()) else PowerPanel(view, Modifier.fillMaxSize())
+    }
+}
 
 /** Power and efficiency: a gauge from regen to full power, and Wh per mile (or km) now, recently and for the trip. */
 @Composable
@@ -532,8 +620,8 @@ private fun CameraPanel(camera: ReverseCameraSource, demo: Boolean, modifier: Mo
         if (status == CameraStatus.LIVE) GuideLines(Modifier.fillMaxSize())
         else Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (status == CameraStatus.STARTING) "Starting the rear camera" else "Rear camera not available",
-                fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 24.sp, color = NovaColors.Ink)
-            Text("Check your mirrors and surroundings", fontFamily = Body, fontSize = 15.sp, color = NovaColors.Muted)
+                fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 24.sp, color = LampInk)      // its ground is black in light looks too
+            Text("Check your mirrors and surroundings", fontFamily = Body, fontSize = 15.sp, color = LampInk)
         }
         Row(Modifier.align(Alignment.TopStart).padding(14.dp).glass(PillShape, NovaColors.GlassDark).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -551,7 +639,8 @@ private fun CameraPanel(camera: ReverseCameraSource, demo: Boolean, modifier: Mo
 private fun GuideLines(modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width; val h = size.height
-        val bands = listOf(NovaColors.Good to (.42f to .62f), NovaColors.Warn to (.62f to .8f), NovaColors.Bad to (.8f to .97f))
+        // on the camera's picture, not on a page: the same bright colours in every look
+        val bands = listOf(TelltaleColor.GREEN to (.42f to .62f), TelltaleColor.AMBER to (.62f to .8f), TelltaleColor.RED to (.8f to .97f)).map { (c, r) -> c.color() to r }
         fun x(left: Boolean, y: Float): Float {
             // lines run from the bumper corners (wide, bottom) to the far end (narrow, top)
             val t = (y - .42f) / (.97f - .42f)
@@ -569,9 +658,9 @@ private fun GuideLines(modifier: Modifier) {
     }
 }
 
-/** Time and the drive mode along the bottom. */
+/** Time and the drive mode along the bottom; a warning's words go before the drive mode. */
 @Composable
-private fun Footer(view: ClusterView, demo: Boolean) {
+private fun Footer(view: ClusterView, demo: Boolean, check: Boolean) {
     val fixed = LocalNow.current
     var now by remember { mutableStateOf(fixed ?: Date()) }
     if (LocalMotion.current && fixed == null) LaunchedEffect(Unit) { while (true) { now = Date(); delay(1000) } }
@@ -580,7 +669,9 @@ private fun Footer(view: ClusterView, demo: Boolean) {
             fontSize = 16.sp, color = NovaColors.Muted)
         Spacer(Modifier.weight(1f))
         val mode = when (view.driveMode) { 0 -> "EARTH" to NovaColors.Good; 1 -> "FUN" to NovaColors.Cyan; 2 -> "HYPER" to NovaColors.Bad; else -> null }
-        if (mode != null) Text(mode.first, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, letterSpacing = 3.sp, color = mode.second)
+        val says = check || org.oceanlive.nova.cluster.WarningWords.of(view.lights, view.unread).text.isNotEmpty()
+        if (says) Box(Modifier.background(LampGround, PillShape).padding(horizontal = 14.dp)) { WarningLine(view, check, small = true) }
+        else if (mode != null) Text(mode.first, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, letterSpacing = 3.sp, color = mode.second)
         Spacer(Modifier.weight(1f))
         if (demo) {
             Text("Demo car", fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = NovaColors.Cyan)

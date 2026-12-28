@@ -21,7 +21,7 @@ class RoadReadOnlyTest {
                 assertFalse("${f.name} contains $bad", code.contains(bad))
             // the only bridge calls are reads and the availability check
             Regex("""VhalBridge\.(\w+)""").findAll(code).map { it.groupValues[1] }.forEach { m ->
-                assertTrue("${f.name}: VhalBridge.$m", m in setOf("readAdasView", "readAdasViewBatch", "ADAS_MAX_BATCH", "available", "availableCached", "Result", "MIN_GAP_MS"))
+                assertTrue("${f.name}: VhalBridge.$m", m in setOf("readAdasView", "readAdasViewBatch", "readBatch", "ADAS_MAX_BATCH", "available", "availableCached", "Result", "MIN_GAP_MS"))
             }
         }
     }

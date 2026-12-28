@@ -3,8 +3,6 @@ package org.oceanlive.nova.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +50,7 @@ import org.oceanlive.nova.charge.Geo
 import org.oceanlive.nova.charge.NearCharger
 import org.oceanlive.nova.cluster.ClusterConfig
 import org.oceanlive.nova.cluster.Units
+import org.oceanlive.nova.nav.GoWays
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -60,7 +59,7 @@ import kotlin.math.sin
 /**
  * Public chargers around the car (charge/Chargers.kt): a small map drawn on a Canvas (north up, the car in the middle,
  * a scale bar) above a list, nearest first. A "DC fast" filter; tapping a charger (a row or its dot) opens its details
- * with Navigate (a geo: link for whatever maps app is installed) and Copy address. Scrolls by itself.
+ * with Go (Driftwood's own navigation) and the installed maps app ([rememberGoWays]), and Copy address. Scrolls by itself.
  */
 @Composable
 fun ChargersScreen(modifier: Modifier = Modifier) {
@@ -71,7 +70,7 @@ fun ChargersScreen(modifier: Modifier = Modifier) {
     }
     val units = ClusterConfig.settings.collectAsState().value.units
     // the same answer for every charger: asked once for the page, not once a row
-    val canNavigate by androidx.compose.runtime.produceState(false) { value = withContext(Dispatchers.IO) { hasMaps(context) } }
+    val ways = rememberGoWays()
     val st by Chargers.state.collectAsState()
     var dcOnly by rememberSaveable { mutableStateOf(false) }
     // "find a fast charger" by voice sets the filter (voice/VoiceNav.kt); null leaves it as it is
@@ -92,11 +91,25 @@ fun ChargersScreen(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) {
         ChargingNowCard(car, Modifier.fillMaxWidth().padding(bottom = 16.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Label("Chargers nearby", Modifier.weight(1f))
+            // on Stock the header over the page has its name already: how many there are stands here instead
+            if (Stock.on) Box(Modifier.weight(1f)) { if (list.isNotEmpty()) StatusLine(st) } else Label("Chargers nearby", Modifier.weight(1f))
             Toggle("DC fast", dcOnly) { dcOnly = !dcOnly }
             Toggle(if (busy(st)) "Loading…" else "Refresh", false) { if (!busy(st)) Chargers.refresh(context, force = true) }
         }
-        StatusLine(st)
+        if (Stock.on && list.isEmpty()) {
+            Spacer(Modifier.height(20.dp))
+            val gps = if (st.status != ChargersState.Status.NO_LOCATION) null else gpsNow()
+            val why = when {
+                dcOnly && st.items.isNotEmpty() -> "No DC fast chargers nearby"
+                st.status == ChargersState.Status.READY -> "No public chargers within ${ChargerText.distance(st.radiusKm, units)}"
+                gps == org.oceanlive.nova.nav.GpsState.NO_PERMISSION -> "Driftwood may not see where the car is"
+                gps == org.oceanlive.nova.nav.GpsState.LOCATION_OFF -> "The car's position is switched off"
+                else -> statusText(st, gps).ifEmpty { "Chargers near you" }.trimEnd('…', '.')
+            }
+            StockNoChargers(why, busy(st), st.status == ChargersState.Status.NO_LOCATION, live = st.live || st.ocm) { Chargers.refresh(context, force = true) }
+            return@Column
+        }
+        if (!Stock.on) StatusLine(st)
         Spacer(Modifier.height(12.dp))
         val here = st.here
         if (here != null && list.isNotEmpty()) {
@@ -106,7 +119,7 @@ fun ChargersScreen(modifier: Modifier = Modifier) {
             Empty(if (dcOnly && st.items.isNotEmpty()) "No DC fast chargers nearby. Turn off the filter to see all."
                   else "No public chargers found within ${st.radiusKm.roundToInt()} km.")
         }
-        for (n in list.take(shown)) ChargerRow(n, units, open == n.charger.id, canNavigate) { open = if (open == n.charger.id) null else n.charger.id }
+        for (n in list.take(shown)) ChargerRow(n, units, open == n.charger.id, ways) { open = if (open == n.charger.id) null else n.charger.id }
         if (list.size > shown) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) { Toggle("Show more", false) { shown += PAGE } }
         }
@@ -130,13 +143,15 @@ internal fun noLocationLine(gps: org.oceanlive.nova.nav.GpsState): String = when
 }
 
 @Composable
-private fun StatusLine(st: ChargersState) {
-    val text = when {
+private fun gpsNow(): org.oceanlive.nova.nav.GpsState =
+    if (androidx.compose.ui.platform.LocalInspectionMode.current) org.oceanlive.nova.nav.GpsState.NO_FIX_YET
+    else org.oceanlive.nova.nav.GpsStatus.state(androidx.compose.ui.platform.LocalContext.current, hasFix = false)
+
+/** What the search is doing, or why there is no list. [gps]: asked only while there is no position. */
+private fun statusText(st: ChargersState, gps: org.oceanlive.nova.nav.GpsState?): String = when {
         st.status == ChargersState.Status.LOCATING -> "Finding the car's position…"
         st.status == ChargersState.Status.LOADING -> if (st.items.isEmpty()) "Looking for chargers…" else "Updating…"
-        st.status == ChargersState.Status.NO_LOCATION -> noLocationLine(
-            if (androidx.compose.ui.platform.LocalInspectionMode.current) org.oceanlive.nova.nav.GpsState.NO_FIX_YET
-            else org.oceanlive.nova.nav.GpsStatus.state(androidx.compose.ui.platform.LocalContext.current, hasFix = false))
+        st.status == ChargersState.Status.NO_LOCATION -> noLocationLine(gps ?: org.oceanlive.nova.nav.GpsState.NO_FIX_YET)
         st.status == ChargersState.Status.ERROR -> "Offline, and no saved chargers for this area yet."
         st.offline -> "Offline - showing saved results" + (st.savedAt?.let { " from ${ChargerText.age(it, System.currentTimeMillis())}" } ?: "")
         st.status == ChargersState.Status.READY ->
@@ -144,6 +159,10 @@ private fun StatusLine(st: ChargersState) {
              else "${st.items.size} within ${st.radiusKm.roundToInt()} km") + (st.savedAt?.let { " · updated ${ChargerText.age(it, System.currentTimeMillis())}" } ?: "")
         else -> ""
     }
+
+@Composable
+private fun StatusLine(st: ChargersState) {
+    val text = statusText(st, if (st.status == ChargersState.Status.NO_LOCATION) gpsNow() else null)
     val bad = st.status == ChargersState.Status.NO_LOCATION || st.status == ChargersState.Status.ERROR || st.offline
     if (text.isNotEmpty()) Text(text, color = if (bad) NovaColors.Warn else NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary,
         modifier = Modifier.padding(top = 8.dp))
@@ -221,11 +240,13 @@ private fun ChargerMap(items: List<NearCharger>, selected: String?, units: Units
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ChargerRow(n: NearCharger, units: Units, expanded: Boolean, canNavigate: Boolean, onClick: () -> Unit) {
+internal fun ChargerRow(n: NearCharger, units: Units, expanded: Boolean, ways: GoWays, onClick: () -> Unit) {
     val c = n.charger
     val context = LocalContext.current
     val toast = LocalToast.current
+    val goTo = rememberGoTo()
     Column(Modifier.fillMaxWidth().padding(top = 10.dp).press(onClick = onClick).glass(rounded(22.dp), if (expanded) LitFill else CardFill)
         .padding(horizontal = 20.dp, vertical = 14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -250,8 +271,9 @@ private fun ChargerRow(n: NearCharger, units: Units, expanded: Boolean, canNavig
             c.access?.let { Fact("Access", it) }
             c.fee?.let { Fact("Fee", if (it) "Paid" else "Free") }
             c.openingHours?.let { Fact("Hours", if (it == "24/7") "Open 24/7" else it) }
-            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (canNavigate) Toggle("Navigate", true) { openMaps(context, c.lat, c.lon, c.name)?.let(toast) }
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (b in ways.buttons()) Toggle(b.text, b.main) { goTo(b.kind, c.name, c.lat, c.lon) }
                 Toggle("Copy address", false) { if (copy(context, c)) toast("Address copied") }
             }
         }
@@ -269,12 +291,13 @@ fun ChargersSettingsPanel() {
     var stored by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { stored = withContext(Dispatchers.IO) { Chargers.ocmKey(context).orEmpty() } }
     var key by rememberDraft(stored)
-    Text("Optional: with a free Open Charge Map API key, the Charge tab also shows which chargers are working.",
+    if (Stock.on) StockSetting("Chargers", "With a free Open Charge Map key you also see which chargers work", null)
+    else Text("Optional: with a free Open Charge Map API key, the Charge tab also shows which chargers are working.",
         color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(key, { key = it }, Modifier.weight(1f).settingsRow("Open Charge Map key"), singleLine = true, label = { Text("Open Charge Map key") },
             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-        Toggle("Save", false) {
+        val save = {
             val k = key.trim()
             scope.launch {
                 withContext(Dispatchers.IO) { Chargers.setOcmKey(context, k.ifEmpty { null }) }
@@ -282,11 +305,14 @@ fun ChargersSettingsPanel() {
             }
             toast(if (k.isEmpty()) "Open Charge Map key removed" else "Open Charge Map key saved")
         }
+        if (Stock.on) StockButton("Save", onClick = save) else Toggle("Save", false, save)
     }
 }
 
 @Composable
 private fun Toggle(text: String, on: Boolean, onClick: () -> Unit) {
+    // what switches is a bubble that lights, what acts a grey pill
+    if (Stock.on) { if (text == "DC fast") StockChipBox(on, onClick) { Text(text) } else StockButton(text, filled = on, onClick = onClick); return }
     Row(Modifier.press(onClick = onClick).glass(PillShape, if (on) NovaColors.CyanSoft else NovaColors.Glass)
         .padding(horizontal = 22.dp, vertical = 12.dp)) {
         Text(text, color = if (on) NovaColors.Ink else NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary, fontWeight = FontWeight.Medium)
@@ -295,10 +321,6 @@ private fun Toggle(text: String, on: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun Empty(text: String) = Text(text, color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary, modifier = Modifier.padding(vertical = 8.dp))
-
-/** Whether anything on this screen opens a geo: link (the ICC may have no maps app). Asks Android: off the main thread. */
-private fun hasMaps(context: Context): Boolean =
-    runCatching { context.packageManager.resolveActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0")), 0) != null }.getOrDefault(false)
 
 private fun copy(context: Context, c: Charger): Boolean = runCatching {
     val cm = context.getSystemService(ClipboardManager::class.java) ?: return false

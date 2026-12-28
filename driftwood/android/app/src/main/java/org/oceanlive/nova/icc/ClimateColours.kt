@@ -11,7 +11,8 @@ import org.oceanlive.nova.ui.readableFill
  * The colours of the climate strip (icc/ClimateOverlay.kt) and of the full climate screen's panel (ui/ClimatePanel.kt),
  * from the look on screen, so both match the rest of Driftwood (the owner's wish, 2026-12-23: teal, not the royal blue
  * they had before). Driftwood itself: Deep sea at the ends and a deepened Lagoon in the middle, a step darker at night,
- * with Sea foam for what is on. Every other look: its own accent, darkened until white reads on it.
+ * with Sea foam for what is on. Stock: the greys of the car's own launcher. Every other look: its own accent, darkened
+ * until white reads on it.
  *
  * White text and icons go on [end], [mid] and everything between, [onFill]'s text is [onText] (ClimateColoursTest checks
  * the contrast of every look).
@@ -30,10 +31,13 @@ class ClimateColours(
         private val DAY_LAGOON = Color(0xFF1A6D80)
         private val NIGHT_LAGOON = Color(0xFF125A6C)
         private val FOAM_INK = Color(0xFF062A3A)
+        private val STOCK = ClimateColours(Color(0xFF232426), Color(0xFF2F3033), Color(0xFFA4ABD6), Color(0xFF000000), Color(0xFF434546))
 
         /** Pure. */
         fun of(look: NovaLook): ClimateColours {
             val p = look.palette
+            // the car's own strip is dark by day too
+            if (look.stock) return STOCK
             if (look.scenery) {
                 val end = if (p.light) DEEP_SEA else NIGHT_SEA
                 return ClimateColours(end, if (p.light) DAY_LAGOON else NIGHT_LAGOON, SEA_FOAM, FOAM_INK, FOAM_INK)

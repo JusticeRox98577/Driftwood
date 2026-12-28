@@ -80,7 +80,7 @@ object HeadUnit {
     private val LOG_ENERGY = Regex("""derived batteryCharge: ([0-9.]+) \[kWh\]""")
 
     /** One log line's parts, as "logcat -v time" writes them, with or without "-v uid": who wrote it, and what. */
-    private data class LogHead(val tag: String, val uid: Int?, val text: String)
+    internal data class LogHead(val tag: String, val uid: Int?, val text: String)
 
     /**
      * "12-14 08:01:02.345 D/Tag     (10043: 3660): text". A tag may hold anything, also a made-up "(1000: 1): …": a line
@@ -89,7 +89,7 @@ object HeadUnit {
     private val LOG_HEAD = Regex("""^\d\d-\d\d \d\d:\d\d:\d\d\.\d\d\d [A-Z]/(.*?)\s*\(\s*(?:([^\s():]+):)?\s*\d+\): ?(.*)$""")
     private val LOG_WRITER = Regex("""\(\s*(?:[^\s():]+:)?\s*\d+\): """)
 
-    private fun head(line: String): LogHead? {
+    internal fun head(line: String): LogHead? {
         val m = LOG_HEAD.find(line) ?: return null
         if (LOG_WRITER.findAll(line).take(2).count() > 1) return null
         return LogHead(m.groupValues[1], uidOf(m.groupValues[2]), m.groupValues[3])
@@ -120,9 +120,11 @@ object HeadUnit {
      * Pure: whether a line with the car's gear signal was really written by the car maker's own software. Any app can
      * write to the log, and a made-up P would open what waits for Park: so the line must start exactly as the car's
      * does, and its writer ([uid] of a "-v uid" line) must be [trusted] (an app of the car's own system). [uids]: whether this
-     * logcat writes the uid; one that can't has only the form to go by.
+     * logcat writes the uid; one that can't has only the form to go by. The lines must be cut by [LogText], or a made-up
+     * one inside an app's own line passes as another.
      */
     fun gearLineTrusted(line: String, uids: Boolean, trusted: (Int) -> Boolean): Boolean {
+        if (!LogText.whole(line)) return false
         val h = head(line) ?: return false
         if (!GEAR_LINE.containsMatchIn("${h.tag}: ${h.text}")) return false
         return if (uids) h.uid != null && trusted(h.uid) else true
@@ -138,7 +140,7 @@ object HeadUnit {
      */
     fun fromFisker(line: String, ownUid: Int = -1): Boolean {
         if ("Fisker" !in line && "FSR" !in line) return false
-        val h = head(line) ?: return true
+        val h = head(line) ?: return LogText.whole(line)
         return h.tag !in OWN_TAGS && (h.uid == null || h.uid != ownUid)
     }
 
@@ -163,6 +165,19 @@ object HeadUnit {
         val s = sig - CarKeys.RANGE_KM - CarKeys.RANGE_ESTIMATED
         RangeCheck.fresh(car, s[CarKeys.SOC], nowMs, s[ENERGY_KWH])?.let { return s + mapOf(CarKeys.RANGE_KM to it, CarKeys.RANGE_ESTIMATED to 0.0) }
         return withEstimate(s, kmPerKwh)
+    }
+
+    /**
+     * Pure: what is published: the head unit's own readings ([own]) and the log's ([log]) with [bridge]'s in their place,
+     * which were read just now (BackgroundCar; empty: as without it). The range is the bridge's while it makes sense, else as
+     * [publishRange] has it. An energy the log said long ago ([energyAtMs]) says nothing about the battery % of now.
+     */
+    fun publishWith(bridge: Map<String, Double>, own: Map<String, Double>, log: Map<String, Double>, car: CarRange?, kmPerKwh: Double?, nowMs: Long, energyAtMs: Long): Map<String, Double> {
+        if (bridge.isEmpty()) return publishRange(own + log, car, kmPerKwh, nowMs)
+        val kept = if (CarKeys.SOC in bridge && nowMs - energyAtMs !in 0..RangeCheck.STALE_MS) log - ENERGY_KWH else log
+        val s = own + kept + bridge
+        RangeCheck.validKm(bridge[CarKeys.RANGE_KM], s[CarKeys.SOC], s[ENERGY_KWH])?.let { return s }
+        return publishRange(s, car, kmPerKwh, nowMs)
     }
 
     /**
@@ -320,8 +335,11 @@ object HeadUnit {
     private val makersUids = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
 
     /** Whether [uid] is Android's own (not the shell's) or an app of the car's system image: what an installed app can never be. */
-    private fun makersUid(uid: Int): Boolean = makersUids.getOrPut(uid) {
-        val pm = appContext?.packageManager ?: return false
+    private fun makersUid(uid: Int): Boolean = appContext?.let { makersUid(it, uid) } ?: false
+
+    /** The same for the reader of the car's key lines (CarKeyLogReader), which also runs without the car data. */
+    internal fun makersUid(context: Context, uid: Int): Boolean = makersUids.getOrPut(uid) {
+        val pm = context.packageManager
         if (uid == android.os.Process.myUid()) return@getOrPut false
         if (uid % 100_000 < 10_000) return@getOrPut uid % 100_000 != 2000
         pm.getPackagesForUid(uid).orEmpty().any { p ->
@@ -343,7 +361,7 @@ object HeadUnit {
     }
 
     /** Pure: whether the first line of "logcat -v uid" output carries the writer's uid. */
-    fun writesUids(text: String): Boolean = text.lineSequence().any { head(it)?.uid != null }
+    fun writesUids(text: String): Boolean = LogText.lines(text).any { head(it)?.uid != null }
 
     private fun startLogReader() {
         if (logThread != null) return
@@ -374,7 +392,7 @@ object HeadUnit {
         // The newest gear line first: the gear is logged only when it changes, often before Nova started. Several: the
         // last one may be FiskerHome's P, which isn't taken (gearFromLog).
         runCatching { LocalAdb.logExec("logcat -d $format | grep -E '$GEAR_GREP' | tail -n 50", 15_000) }
-            .getOrNull()?.let { noteGear(it.lineSequence()) }
+            .getOrNull()?.let { noteGear(LogText.lines(it).asSequence()) }
         val own = android.os.Process.myUid()
         val stamp = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
         var lastWall = 0L; var lastBoot = 0L
@@ -395,7 +413,7 @@ object HeadUnit {
             }
             fails = 0; lastWall = wall; lastBoot = boot
             logAliveAtMs = android.os.SystemClock.elapsedRealtime()  // since boot: a time sync never moves it
-            val lines = text.lines()
+            val lines = LogText.lines(text)
             logLines += lines.size
             val fiskers = lines.filter { fromFisker(it, own) }
             noteGear(fiskers.asSequence())
@@ -418,7 +436,7 @@ object HeadUnit {
         // The newest gear line in the log so far (see readOverAdb), then the live log.
         runCatching {
             val d = ProcessBuilder("logcat", "-d", *format, "-e", GEAR_GREP).redirectErrorStream(true).start()
-            d.inputStream.bufferedReader().useLines { noteGear(it) }
+            noteGear(LogText.lines(d.inputStream.reader().readText()).asSequence())
         }
         // Every tag: Fisker's lines are tagged "FiskerVehicleVHALServiceBase" and "FSR: <service name>",
         // which a logcat tag filter can't match, so logcat picks the lines by their content (-e, which has no "any case").
@@ -439,7 +457,7 @@ object HeadUnit {
             } catch (_: InterruptedException) { }
         }
         try {
-            p.inputStream.bufferedReader().forEachLine { line ->
+            LogText.follow(p.inputStream) { line ->
                 logLines++
                 if (fromFisker(line, own)) {
                     any.set(true)
@@ -684,6 +702,13 @@ object HeadUnit {
     @Volatile var confirmedGear: Gear? = null
         private set
 
+    /**
+     * The car service's last speed (0.01 km/h) and when it was read (since boot); null: none. For what has to know that the
+     * car stands: in the state for the screens a speed that couldn't be read is a 0 as well.
+     */
+    @Volatile var speedRead: Pair<Int, Long>? = null
+        private set
+
     /** Pure: whether the Car API's gear changed after the log's gear was last read (0 means "not since start"). */
     fun sensorNewer(sensorChangedAtMs: Long, logGearAtMs: Long): Boolean = sensorChangedAtMs > 0 && sensorChangedAtMs > logGearAtMs
 
@@ -796,6 +821,7 @@ object HeadUnit {
                     startPolling()
                     startLogReader()
                     BridgeGear.start()          // the car's real gear signal, on cars with the bridge
+                    BackgroundCar.start(app)    // and what trips, charging and Navigate need of it
                 }
                 override fun onServiceDisconnected(name: ComponentName?) { sensors = null }
             }
@@ -808,6 +834,7 @@ object HeadUnit {
         poll?.let { pollHandler.removeCallbacks(it) }
         poll = null
         BridgeGear.stop()
+        BackgroundCar.stop()
         runCatching { car?.javaClass?.getMethod("disconnect")?.invoke(car) }
         car = null
         runCatching { logProcess?.destroy() }
@@ -819,6 +846,7 @@ object HeadUnit {
         lastGearReport = null
         lastGearSource = null
         confirmedGear = null
+        speedRead = null
     }
 
     private fun startPolling() {
@@ -833,8 +861,10 @@ object HeadUnit {
                     val since = android.os.SystemClock.elapsedRealtime()
                     if (sensorsAtMs > 0 && since - sensorsAtMs >= SENSORS_GONE_MS) {
                         confirmedGear = null             // the gear published here is unknown: nothing confirms one
+                        val bridge = BackgroundCar.signals()
                         org.oceanlive.nova.CarFeed.headUnit(toState(null, null, null, amplifierVolts()),
-                            publishRange(fromLog, carRange, kmPerKwh, System.currentTimeMillis()), stale = logStaleKeys(fromLog.keys, logAliveAtMs, since))
+                            publishWith(bridge, emptyMap(), fromLog, carRange, kmPerKwh, System.currentTimeMillis(), energyAtMs),
+                            stale = logStaleKeys(fromLog.keys, logAliveAtMs, since) - bridge.keys)
                     }
                 } else {
                     sensorsAtMs = android.os.SystemClock.elapsedRealtime()
@@ -866,6 +896,7 @@ object HeadUnit {
                     val newer = sensorNewer(sensorChangedAtMs, logGearAtMs)
                     val changeAge = sinceBoot - sensorChangedAtMs      // both since boot, like BridgeGear's readings
                     val centi = centiKmh(speed)
+                    if (speed != null) speedRead = centi to sinceBoot
                     if (sensorPTrusted && sensorPContradicted(gearOf(gear), centi)) {
                         sensorPTrusted = false
                         android.util.Log.w("HeadUnit", "the Car API read P while moving: its P is not trusted until restart")
@@ -890,9 +921,10 @@ object HeadUnit {
                     }
                     confirmedGear = state.vehicle.gear.takeIf { gearConfirmed(it, fromBridge, fromLogGear, newer, changeAge) }
                     // Through CarFeed: straight to Hub, or merged with the OBD adapter's in the "Both" mode.
+                    val bridge = BackgroundCar.signals()      // battery, range, power and charging with nothing plugged in
                     org.oceanlive.nova.CarFeed.headUnit(state,
-                        publishRange(toSignals(speed, odo, gear, fromLogGear, newer, sensorPTrusted, fromBridge, changeAge) + fromLog, carRange, kmPerKwh, now),
-                        stale = logStaleKeys(fromLog.keys, logAliveAtMs, sinceBoot))
+                        publishWith(bridge, toSignals(speed, odo, gear, fromLogGear, newer, sensorPTrusted, fromBridge, changeAge), fromLog, carRange, kmPerKwh, now, energyAtMs),
+                        stale = logStaleKeys(fromLog.keys, logAliveAtMs, sinceBoot) - bridge.keys)
                 }
                 if (poll === this) pollHandler.postDelayed(this, 500)
             }

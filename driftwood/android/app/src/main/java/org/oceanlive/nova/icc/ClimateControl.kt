@@ -13,6 +13,7 @@ package org.oceanlive.nova.icc
  */
 object ClimateControl {
     const val MARKER = "FISKER_BUS1_ICC_ECCSYSSWTCMD"
+    private val SEAT_CODES = setOf(1, 2, 3, 4)
 
     /**
      * The any-gear climate list (WriteRules' climate list: VhalBridge.writeClimate sends only these). [marker]: sent
@@ -54,10 +55,14 @@ object ClimateControl {
 
     /**
      * Pure: what the car takes for seat heat [level] (0 off, 1 low, 2 middle, 3 high): 4, 3, 2, 1, the same codes its
-     * status readings use (LiveData). Everything in Driftwood counts in levels; only [commands] knows the codes. Until
-     * 2.4.0 the level itself was sent, so 1 was the hottest and 3 the lowest (found by the owner, 2026-12-24).
+     * status readings use (LiveData). Everything in Driftwood counts in levels; only what sends or reads a seat knows the
+     * codes: [commands], [seatLevel] and StockClimate's rear seats. Until 2.4.0 the level itself was sent, so 1 was the
+     * hottest and 3 the lowest (found in a car).
      */
-    fun seatCode(level: Int): Int = 4 - level
+    fun seatCode(level: Int): Int = 4 - level.coerceIn(0, 3)
+
+    /** Pure: the level 0..3 of a seat's code; null for anything but 1..4 (a car without that seat's heat reads none of them). */
+    fun seatLevel(code: Int?): Int? = code?.takeIf { it in SEAT_CODES }?.let { 4 - it }
 
     /** Pure: the bridge commands for one press, in order (global properties: no area). [value]: a seat's level, not its code. */
     fun commands(c: Control, value: Int): List<String> {
@@ -81,6 +86,96 @@ object ClimateControl {
 
     /** Pure: the next airflow mode for a tap: 1, 2, 3, 4, 5, 1 (not read or out of range: 1). */
     fun airflowNext(mode: Int?): Int = if (mode == null || mode !in 1..5) 1 else mode % 5 + 1
+
+    // ---- the stock climate page's other controls (ui/StockClimateScreen.kt, icc/StockClimate.kt) ----
+
+    /*
+     * Whether each of them was seen to work in a car. Every build has them all; as long as one is false the climate page
+     * says that it is new (StockClimateLogic.news), and a press looks whether the car followed (StockClimate). docs/vhal-confirmed.md,
+     * "Stock climate page", has each one's test: set a constant to true only after its test went well.
+     */
+    const val POWER_CONFIRMED = false
+    const val SYNC_CONFIRMED = false
+    /** The front seats were tried (levels 1 to 3) and go out as [Control.DRIVER_SEAT_HEAT]; the rear ones not. */
+    const val REAR_SEATS_CONFIRMED = false
+    const val REAR_LOCK_CONFIRMED = false
+    /** Only read: whether the front seats' level was seen to follow a press (docs/vhal-confirmed.md, test 3). Until then the level last sent counts first. */
+    const val FRONT_SEAT_READING_CONFIRMED = false
+    /** Only read: whether the passenger airbag mark was compared with the car's own; until then it says that it is unconfirmed. */
+    const val AIRBAG_CONFIRMED = false
+
+    /**
+     * The second any-gear climate list (VhalBridge.writeStock sends only these): the climate page's controls that
+     * [Control] doesn't have. Each value alone, without the marker. [status]: the car's reading.
+     */
+    enum class StockControl(val prop: String, val label: String, val values: Set<Int>, val status: String, val confirmed: Boolean) {
+        /** 1 on, 2 off. The 1 is also the marker of [commands]. */
+        POWER(MARKER, "Climate power", setOf(1, 2), "FISKER_BUS1_ECC_ICCSYSSWTCMDFB", POWER_CONFIRMED),
+        /** A toggle. */
+        SYNC("FISKER_BUS1_ICC_DRVRSYNCREQ", "SYNC", setOf(1), "FISKER_BUS1_ECC_SYNCSTS", SYNC_CONFIRMED),
+        REAR_LEFT_SEAT("FISKER_BUS1_ICC_REARLESEATHEATGREQ", "Rear left seat heat", SEAT_CODES, "FISKER_BUS1_DSMC_REARLESEATHEATGSTS", REAR_SEATS_CONFIRMED),
+        REAR_RIGHT_SEAT("FISKER_BUS1_ICC_REARRISEATHEATGREQ", "Rear right seat heat", SEAT_CODES, "FISKER_BUS1_DSMC_REARRISEATHEATGSTS", REAR_SEATS_CONFIRMED),
+        /** The rear passengers' panel: 0 locks it, 1 unlocks it. */
+        REAR_LOCK("FISKER_BUS1_ICC_REOPERPANLOCKCMD", "Rear panel lock", setOf(0, 1), "FISKER_BUS1_RAC_REOPERPANLOCKSTS", REAR_LOCK_CONFIRMED),
+    }
+
+    /**
+     * The four air vents' motors, as seen from the seats (VhalBridge.writeVent sends only these): 1..11 from the one
+     * end to the other ([ventCode]), and [VENT_CLOSED] on the left-right one alone closes the vent.
+     */
+    enum class VentControl(val label: String, val upDown: String, val leftRight: String, val upDownStatus: String, val leftRightStatus: String) {
+        LEFT("Left vent", "FISKER_BUS1_ICC_LEOUTLUPDWNMOTACTVCMD", "FISKER_BUS1_ICC_LEOUTLLERIMOTACTVCMD",
+            "FISKER_BUS1_ECC_LEOUTLUPDWNMOTACTVSTS", "FISKER_BUS1_ECC_LEOUTLLERIMOTACTVSTS"),
+        MID_LEFT("Middle left vent", "FISKER_BUS1_ICC_MIDLEOUTLUPDWNMOTACTVCMD", "FISKER_BUS1_ICC_MIDLEOUTLLERIMOTACTVCMD",
+            "FISKER_BUS1_ECC_MIDLEOUTLUPDWNMOTACTVSTS", "FISKER_BUS1_ECC_MIDLEOUTLLERIMOTACTVSTS"),
+        MID_RIGHT("Middle right vent", "FISKER_BUS1_ICC_MIDRIOUTLUPDWNMOTACTVCMD", "FISKER_BUS1_ICC_MIDRIOUTLLERIMOTACTVCMD",
+            "FISKER_BUS1_ECC_MIDRIOUTLUPDWNMOTACTVSTS", "FISKER_BUS1_ECC_MIDRIOUTLLERIMOTACTVSTS"),
+        RIGHT("Right vent", "FISKER_BUS1_ICC_RIOUTLUPDWNMOTACTVCMD", "FISKER_BUS1_ICC_RIOUTLLERIMOTACTVCMD",
+            "FISKER_BUS1_ECC_RIOUTLUPDWNMOTACTVSTS", "FISKER_BUS1_ECC_RIOUTLLERIMOTACTVSTS"),
+    }
+
+    /** The vent motors' codes from the left (or top) end to the right (or bottom) one; 6 is the middle. */
+    val VENT_CODES = 1..11
+    const val VENT_CLOSED = 12
+
+    /** Pure: a place in percent (-100 the left or top end, 100 the right or bottom one) as the vent's code 1..11. */
+    fun ventCode(percent: Int): Int = Math.floorDiv(percent.coerceIn(-100, 100) + 10, 20) + 6
+
+    /** Pure: the middle of a code's range, in percent; null for anything but 1..11 ([VENT_CLOSED] has no place). */
+    fun ventPercent(code: Int?): Int? = when (code) {
+        null -> null
+        1 -> -95
+        11 -> 95
+        in VENT_CODES -> (code - 6) * 20
+        else -> null
+    }
+
+    /** Pure: null when [value] may be sent for [c], otherwise why not. */
+    fun checkStock(c: StockControl, value: Int, demo: Boolean): String? = when {
+        demo -> "not in Demo"
+        value !in c.values -> "value $value not allowed for ${c.label}"
+        else -> null
+    }
+
+    /**
+     * Pure: null when [v] may be sent there, otherwise why not: a direction is both codes 1..11, closed is
+     * [VENT_CLOSED] left-right with nothing up-down.
+     */
+    fun checkVent(v: VentControl, upDown: Int?, leftRight: Int, demo: Boolean): String? = when {
+        demo -> "not in Demo"
+        upDown == null && leftRight == VENT_CLOSED -> null
+        upDown != null && upDown in VENT_CODES && leftRight in VENT_CODES -> null
+        else -> "place ${upDown ?: "-"}/$leftRight not allowed for ${v.label}"
+    }
+
+    /** Pure: the bridge command for an allowed [value] of [c] (a global INT: no area). */
+    fun stockCommand(c: StockControl, value: Int): String = "SETI ${VhalProps.byName.getValue(c.prop).id} $value"
+
+    /** Pure: the bridge commands for an allowed place of [v], in order: up-down first, then left-right. */
+    fun ventCommands(v: VentControl, upDown: Int?, leftRight: Int): List<String> = listOfNotNull(
+        upDown?.let { "SETI ${VhalProps.byName.getValue(v.upDown).id} $it" },
+        "SETI ${VhalProps.byName.getValue(v.leftRight).id} $leftRight",
+    )
 
     // ---- set temperatures ----
 

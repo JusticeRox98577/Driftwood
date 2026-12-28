@@ -15,20 +15,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -56,25 +56,22 @@ import org.oceanlive.nova.ui.radar.RadarPalette
 import org.oceanlive.nova.ui.radar.RadarRenderer
 
 /*
- * The owner's Road view (BuildConfig.OWNER_PREVIEW_FEATURES only: the iccFast build; the public build keeps
- * RoadScreen's current drawing). A calm, Tesla-style driving visualisation in Driftwood's own drawing
+ * The Road view: a calm, Tesla-style driving visualisation in Driftwood's own drawing
  * (ui/radar/RadarRenderer.kt): a slight 3D view from above and behind our car, smooth car, SUV, lorry, motorcycle,
  * bicycle and pedestrian shapes, glowing lane lines, the path ahead, closing-speed tints, and a sensor health strip.
  * Display only: it draws the scene the Road view already reads (RoadData, read-only) and nothing else.
  */
 
-/** Whether the floating mini radar is on (Road view, Settings; off by default; owner build only). */
+/** Whether the floating mini radar is on (Road view, Settings; off by default). */
 object MiniRadarPref {
     private const val KEY = "miniRadar"
     private var flow: kotlinx.coroutines.flow.MutableStateFlow<Boolean>? = null
     fun flow(context: android.content.Context): kotlinx.coroutines.flow.StateFlow<Boolean> = flow
-        ?: kotlinx.coroutines.flow.MutableStateFlow(org.oceanlive.nova.OwnerPreview.enabled &&
-            context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE).getBoolean(KEY, false)).also { flow = it }
+        ?: kotlinx.coroutines.flow.MutableStateFlow(context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE).getBoolean(KEY, false)).also { flow = it }
     fun enabled(context: android.content.Context): Boolean = flow(context).value
     fun set(context: android.content.Context, on: Boolean) {
-        val v = on && org.oceanlive.nova.OwnerPreview.enabled
-        context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE).edit().putBoolean(KEY, v).apply()
-        (flow(context) as kotlinx.coroutines.flow.MutableStateFlow<Boolean>).value = v
+        context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
+        (flow(context) as kotlinx.coroutines.flow.MutableStateFlow<Boolean>).value = on
         runCatching { org.oceanlive.nova.icc.MiniRadarOverlay.apply(context) }
     }
 }
@@ -90,57 +87,37 @@ internal fun rememberRadarPalette(): RadarPalette {
 }
 
 /**
- * The owner's road drawing. Positions come smoothed from [smoother] (between samples, a little ahead, fading in and
- * out); [RadarTracks] keeps each object's shape and closing-speed tint steady. Frames: at most ~30 a second while
- * anything moves or fades, otherwise only when new data comes; none at all while the
- * screen is off or the view is hidden (Compose draws no frames then). [previewShown]: fixed objects (screenshots).
+ * The road drawing. Positions come smoothed from [smoother] (between samples, a little ahead, fading in and
+ * out); [RadarTracks] keeps each object's shape and closing-speed tint steady. The road under it is a picture of its
+ * own, made again only when the lanes change; the rest at most ~30 times a second, and only when something would look
+ * different ([RoadFrames]); none at all while the screen is off or the view is hidden (Compose draws no frames then).
+ * [previewShown]: fixed objects (screenshots).
  */
 @Composable
 fun RadarCanvas(scene: RoadScene, modifier: Modifier = Modifier, compact: Boolean = false, preview: Boolean = false,
                 smoother: RoadSmoother = remember { RoadSmoother() }, previewShown: List<RoadSmoother.Shown>? = null) {
     val still = preview || previewShown != null || LocalInspectionMode.current
-    val frameAt = remember { mutableLongStateOf(0L) }
-    val staticShown = if (still) previewShown ?: roadStaticShown(scene) else null
-    if (!still) {
-        val objects = rememberUpdatedState(scene.objects)
-        val target = rememberUpdatedState(scene.accPrimaryId)
-        val ego = rememberUpdatedState(scene.egoSpeedMps)
-        val road = rememberUpdatedState(org.oceanlive.nova.road.RoadTrack.roadFrame(scene.lanes))
-        // new samples wake the frame loop below; with nothing to draw it sleeps until one comes
-        val wake = remember(smoother) { kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED) }
-        LaunchedEffect(smoother) {
-            snapshotFlow { objects.value }.collect { list ->
-                smoother.update(list, RoadData.now(), road.value, target.value, ego.value)
-                frameAt.longValue = RoadData.now()
-                wake.trySend(Unit)
-            }
-        }
-        WhileShown(smoother) {
-            while (true) {
-                if (smoother.busy()) {
-                    withFrameMillis { }
-                    val t = RoadData.now()
-                    if (t - frameAt.longValue >= RADAR_FRAME_MS) frameAt.longValue = t
-                } else wake.receive()
-            }
-        }
-    }
+    val tracks = remember(smoother) { RadarTracks() }
+    val frames = remember(smoother) { RoadFrames(smoother, tracks) }
+    val picture = remember { mutableIntStateOf(0) }
+    if (still) frames.hold(previewShown ?: roadStaticShown(scene), scene.egoSpeedMps) else RoadMotion(frames, picture)
+    // one for each layer: the road's keeps its paths, the others' its buffers
+    val ground = remember { RadarRenderer() }
     val renderer = remember { RadarRenderer() }
-    val tracks = remember { RadarTracks() }
-    val leadSpeed = remember { RoadText.LeadSpeed() }
-    val label = remember { LeadLabelCache() }
     val palette = rememberRadarPalette()
     val density = LocalDensity.current.density
-    Canvas(modifier.semantics { contentDescription = radarDescription(scene) }) {
-        val now = if (still) 0L else maxOf(frameAt.longValue, RoadData.now())
-        val shown = staticShown ?: smoother.frame(now)
-        tracks.update(shown, scene.egoSpeedMps, now)
-        var lead: RoadSmoother.Shown? = null
-        for (o in shown) if (o.lead) { lead = o; break }
-        val held = leadSpeed.update(lead?.slot, lead?.relSpeedKmh, now, confident = lead?.speedConfident == true)
-        val text = lead?.let { label.text(it.longM, held) }
-        renderer.setPalette(palette)
-        drawIntoCanvas { c -> renderer.draw(c.nativeCanvas, size.width, size.height, scene.lanes, shown, tracks, compact, density, text) }
+    val lanes = scene.lanes
+    Box(modifier.semantics { contentDescription = radarDescription(scene) }) {
+        Canvas(Modifier.matchParentSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
+            ground.setPalette(palette)
+            drawIntoCanvas { c -> ground.drawGround(c.nativeCanvas, size.width, size.height, lanes, compact) }
+        }
+        Canvas(Modifier.matchParentSize().graphicsLayer()) {
+            picture.intValue                                    // another picture: draw again
+            renderer.setPalette(palette)
+            drawIntoCanvas { c -> renderer.drawOthers(c.nativeCanvas, size.width, size.height, lanes, frames.shown, tracks, compact, density, frames.label) }
+            renderer.camera?.let { frames.focalPx = it.focalPx }
+        }
     }
 }
 
@@ -157,10 +134,8 @@ internal class LeadLabelCache {
     }
 }
 
-private const val RADAR_FRAME_MS = 33L
-
 private fun radarDescription(s: RoadScene): String =
-    RoadText.statusLine(s.status, s.accState)?.text ?: "${s.objects.size} road users around the car"
+    RoadText.statusLine(s.status, s.accState)?.text ?: "${s.around} road users around the car"
 
 /**
  * The sensor health strip's state, from the reads the Road view already makes (RoadData.raw), looked at once a second;
@@ -170,11 +145,10 @@ private fun radarDescription(s: RoadScene): String =
 fun rememberSensorHealth(scene: RoadScene, preview: SensorHealth.Health? = null): SensorHealth.Health {
     if (preview != null || LocalInspectionMode.current) return preview ?: SensorHealth.Health.OFF
     var health by remember { mutableStateOf(SensorHealth.Health.OFF) }
-    val current = rememberUpdatedState(scene)
     WhileShown {
         val tracker = SensorHealth.Tracker()
         while (true) {
-            val s = current.value
+            val s = RoadData.scene.value
             health = tracker.assess(RoadData.raw.value, s.status, s.lanes.valid, s.egoSpeedMps, RoadData.now(), RoadData.periods)
             delay(1_000)
         }
@@ -210,18 +184,19 @@ private fun SensorDot(what: String, s: SensorHealth.State) {
 }
 
 /**
- * The owner's Road page: the road full-bleed with the title, the sensor strip and the mini radar switch over it, and
- * the same calm status line, raw-values panel (long-press the title, stopped) and recording line as the public page.
+ * The Road page: the road full-bleed with the title, the sensor strip and the mini radar switch over it, a calm status
+ * line, and [overlay]: the raw-values panel (long-press the title, stopped) and its recording line.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun OwnerRoadPage(
+internal fun RoadPage(
     scene: RoadScene, status: Status, smoother: RoadSmoother, preview: Boolean, previewShown: List<RoadSmoother.Shown>?,
     previewHealth: SensorHealth.Health?, onTitleLongPress: () -> Unit, overlay: @Composable () -> Unit,
 ) {
     val health = rememberSensorHealth(scene, previewHealth)
     val context = LocalContext.current
     val mini by MiniRadarPref.flow(context).collectAsState()
+    val detail = remember { org.oceanlive.nova.OwnerPreview.enabled || DevMode.on(context) }
     var details by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp))) {
         RadarCanvas(scene, Modifier.fillMaxSize(), compact = false, preview = preview, smoother = smoother, previewShown = previewShown)
@@ -229,21 +204,24 @@ internal fun OwnerRoadPage(
             Row(Modifier.combinedClickable(onClick = {}, onLongClick = onTitleLongPress)
                 .semantics { contentDescription = "Road view, beta. Long-press for raw values" },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(RoadText.TITLE, fontFamily = Display, fontSize = 28.sp, color = NovaColors.Ink)
-                Text("Beta", fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Caption, color = NovaColors.Ink,
-                    modifier = Modifier.background(NovaColors.CyanSoft, PillShape).padding(horizontal = 12.dp, vertical = 4.dp))
+                // on Stock the header over the page has its name already
+                if (Stock.on) StockLine(listOfNotNull(RoadText.GUESS, RoadText.SUBTITLE).joinToString(". ")) else {
+                    Text(RoadText.TITLE, fontFamily = Display, fontSize = 28.sp, color = NovaColors.Ink)
+                    Text(RoadText.GUESS ?: "Beta", fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Caption, color = NovaColors.Ink,
+                        modifier = Modifier.background(NovaColors.CyanSoft, PillShape).padding(horizontal = 12.dp, vertical = 4.dp))
+                }
             }
             SensorStrip(health)
         }
         Row(Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            // what each object slot reads and why it is drawn or not (owner build only; off each time the page opens)
-            if (org.oceanlive.nova.OwnerPreview.enabled) OwnerPill(if (details) "Details on" else "Details", details,
+            // what each object slot reads and why it is drawn or not (the test builds, and with Developer options on; off each time the page opens)
+            if (detail) RoadPill(if (details) "Details on" else "Details", details,
                 "Detection details, ${if (details) "on" else "off"}") { details = !details }
             // the floating mini radar over other apps (off by default)
-            OwnerPill(if (mini) "Mini radar on" else "Mini radar", mini,
+            RoadPill(if (mini) "Mini radar on" else "Mini radar", mini,
                 "Floating mini radar over other apps, ${if (mini) "on" else "off"}") { MiniRadarPref.set(context, !mini) }
         }
-        if (details && org.oceanlive.nova.OwnerPreview.enabled)
+        if (details && detail)
             DetectionDetails(scene, smoother, preview, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 16.dp, end = 16.dp))
         RoadText.statusLine(status, scene.accState)?.let { line ->
             Column(Modifier.align(Alignment.TopCenter).padding(top = 120.dp, start = 24.dp, end = 24.dp),
@@ -261,16 +239,16 @@ internal fun OwnerRoadPage(
 }
 
 @Composable
-private fun OwnerPill(text: String, on: Boolean, description: String, onClick: () -> Unit) {
+private fun RoadPill(text: String, on: Boolean, description: String, onClick: () -> Unit) {
     Text(text, fontFamily = Body, fontSize = NovaType.Caption, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-        color = if (on) NovaColors.OnCyan else NovaColors.Ink,
-        modifier = Modifier.background(if (on) NovaColors.Cyan else NovaColors.Panel.copy(alpha = .72f), PillShape)
+        color = if (on) pillInk(true) else NovaColors.Ink,
+        modifier = Modifier.background(if (on) pillFill(true) else NovaColors.Panel.copy(alpha = .72f), PillShape)
             .clickable(onClick = onClick).semantics { contentDescription = description }
             .padding(horizontal = 14.dp, vertical = 6.dp))
 }
 
 /**
- * The owner's "Detection details" (OwnerPreview only): each object slot's raw values from the latest snapshot and why
+ * "Detection details": each object slot's raw values from the latest snapshot and why
  * it is drawn or dropped ([RoadDetails]), refreshed twice a second from what the Road view already reads (nothing extra
  * is read). Small and calm: one line per slot.
  */
@@ -279,12 +257,14 @@ internal fun DetectionDetails(scene: RoadScene, smoother: RoadSmoother, preview:
     val still = preview || LocalInspectionMode.current
     var tick by remember { mutableLongStateOf(0L) }
     if (!still) WhileShown { while (true) { delay(DETAILS_REFRESH_MS); tick++ } }
+    // every value of every slot is read while they are looked at
+    if (!still) DisposableEffect(Unit) { RoadData.details = true; onDispose { RoadData.details = false } }
     val lines = remember(tick, still) {
         val now = if (still) 0L else RoadData.now()
         val decoded = if (still) emptyMap() else RoadData.decoded.value
         val rows = org.oceanlive.nova.road.RoadDetails.rows(if (still) emptyMap() else RoadData.raw.value, decoded,
             smoother.debugTracks(), now)
-        listOf(org.oceanlive.nova.road.RoadDetails.summary(scene, rows, decoded.values.count { it.obj != null }) to true) +
+        listOf(org.oceanlive.nova.road.RoadDetails.summary(if (still) scene else RoadData.scene.value, rows, decoded.values.count { it.obj != null }) to true) +
             rows.map { r -> "${r.slot}  ${r.verdict}\n   ${r.values}" to r.shown }
     }
     Column(modifier.background(NovaColors.Panel.copy(alpha = .86f), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
@@ -297,15 +277,17 @@ internal fun DetectionDetails(scene: RoadScene, smoother: RoadSmoother, preview:
 
 private const val DETAILS_REFRESH_MS = 500L
 
-/** The owner's Home card: the same drawing, compact. */
+/** Home's card: the same drawing, compact. */
 @Composable
-internal fun OwnerRoadCard(scene: RoadScene, status: Status, smoother: RoadSmoother, preview: Boolean, modifier: Modifier) {
+internal fun RoadCardFace(scene: RoadScene, status: Status, smoother: RoadSmoother, preview: Boolean, modifier: Modifier) {
     val open = LocalOpenTab.current
     Box(modifier.clip(RoundedCornerShape(24.dp)).clickable { open(Tab.ROAD) }
         .semantics { contentDescription = "Road view, beta. Opens the Road page" }) {
         RadarCanvas(scene, Modifier.fillMaxSize(), compact = true, preview = preview, smoother = smoother)
-        Text(RoadText.TITLE, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Label, color = NovaColors.Ink,
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 12.dp))
+        Column(Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 12.dp)) {
+            Text(RoadText.TITLE, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Label, color = NovaColors.Ink)
+            RoadText.GUESS?.let { Text(it, fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted) }
+        }
         RoadText.statusLine(status, scene.accState)?.let { line ->
             Text(line.short, fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted,
                 modifier = Modifier.align(Alignment.TopEnd).padding(end = 18.dp, top = 14.dp))
@@ -314,7 +296,7 @@ internal fun OwnerRoadCard(scene: RoadScene, status: Status, smoother: RoadSmoot
 }
 
 /**
- * Fixed scenes for the owner's Road view previews (screenshots): a highway with four vehicles, one closing in fast; a
+ * Fixed scenes for the Road view's previews (screenshots): a highway with four vehicles, one closing in fast; a
  * city street with a pedestrian and a cyclist; and a camera fault. Each with the smoother's view of it ([shown]: the
  * closing speeds and times to reach the live view works out) and the sensor health.
  */
@@ -356,7 +338,7 @@ object RadarPreview {
             shown, SensorHealth.Health.OK)
     }
 
-    /** The owner's car's sensor fault: the camera stopped reporting (no lanes), the radar still sees two cars. */
+    /** A sensor fault: the camera stopped reporting (no lanes), the radar still sees two cars. */
     fun cameraFault(): Scene {
         val a = obj(1, 27f, 0.2f, 1.85f, 4.7f, 1.5f, ObjClass.CAR)
         val b = obj(2, 12f, 3.5f, 1.9f, 4.8f, 1.7f, ObjClass.CAR)

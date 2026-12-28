@@ -10,13 +10,14 @@ row or a Questions item), turns the HTML into plain lines, then applies nova-hel
   - "replace":     fixes for lines the website hasn't caught up with yet (every "find" must still be there, so a
                    changed website makes this script stop instead of shipping a stale fix);
   - "dropLines":   lines to leave out (a line containing the text);
+  - "dropEntries": entries of the guide to leave out, because a section added here has them;
   - "addSections": whole sections for features the website doesn't cover yet, placed after a given section;
   - "addEntries":  entries added to the end of an existing section, or, when the section already has one with that
-                   title, put in its place (so nothing shows twice);
+                   title, put in its place (so nothing shows twice); one with "preview": true is about something only the
+                   owner's and the testers' builds have, and the public build leaves it out; "owner": true keeps one to
+                   the owner's own build;
   - "addLines":    lines added to the end of an entry the website has, for what only the car's Help needs to say;
   - "actions":     buttons on entries ("open the Voice settings", "Check for updates now"), with their labels.
-                   "settings:<id>" opens a section of Settings by its id (ui/SettingsSection.kt), not by its title;
-  - "settingsIds": the guide's names for those sections, and their ids: their topics get a button by themselves.
 
 The result is android/app/src/main/assets/help/nova_help.json, which ui/HelpContent.kt reads. Run it again
 whenever the guide or the extra file changes, and commit both:
@@ -270,6 +271,12 @@ def apply_extra(sections, extra):
                 hits += before - len(e["lines"])
         if not hits:
             sys.exit(f"make_help: 'dropLines' text not in the guide any more: {d!r}")
+    for d in extra.get("dropEntries", []):
+        s = by_id.get(d["section"]) or sys.exit(f"make_help: no section {d['section']!r}")
+        kept = [e for e in s["entries"] if e["title"] != d["entry"]]
+        if len(kept) == len(s["entries"]):
+            sys.exit(f"make_help: no entry {d['entry']!r} in {d['section']!r} for dropEntries")
+        s["entries"] = kept
     for add in extra.get("addEntries", []):
         s = by_id.get(add["section"]) or sys.exit(f"make_help: no section {add['section']!r}")
         for e in add["entries"]:
@@ -304,10 +311,9 @@ def apply_extra(sections, extra):
             for a in rule["add"]:
                 if a not in e["actions"]:
                     e["actions"].append(a)
-    # every settings-reference entry about a Settings section gets a button to it
-    ids = extra.get("settingsIds", {})
+    # every settings-reference entry named like a Settings section gets a button to it
     for e in by_id.get("settings", {"entries": []})["entries"]:
-        a = "settings:" + ids.get(e["title"], "")
+        a = "settings:" + e["title"]
         if a in labels and a not in e["actions"]:
             e["actions"].append(a)
     out = []
@@ -322,8 +328,13 @@ def apply_extra(sections, extra):
 
 
 def entry_from_extra(e):
-    return {"id": e.get("id") or slug(e["title"]), "title": e["title"], "lines": list(e["lines"]),
-            "actions": list(e.get("actions", []))}
+    out = {"id": e.get("id") or slug(e["title"]), "title": e["title"], "lines": list(e["lines"]),
+           "actions": list(e.get("actions", []))}
+    # what only some builds have; the others leave it out (ui/HelpContent.kt)
+    for only in ("preview", "owner"):
+        if e.get(only):
+            out[only] = True
+    return out
 
 
 def default_guide():

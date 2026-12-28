@@ -214,6 +214,9 @@ object ClimatePages {
         val muted: Boolean = false,
         /** Turned off from the strip by lowering the fan past 1 (the A/C press), while the A/C still reads off. */
         val fanOff: Boolean = false,
+        /** The climate is on, and SYNC: only read while the Stock look's strip shows (icc/StockStripPages.kt). */
+        val power: Boolean? = null,
+        val sync: Boolean? = null,
     )
 
     /** What a place shows: its [text] (null: icon only), [tone], [dots] (seat heat level 0..3, null: none) and words for a screen reader. */
@@ -288,6 +291,30 @@ object ClimatePages {
         Slot.Fan -> Held.FAN
         Slot.Volume -> Held.VOLUME
         else -> null
+    }
+
+    /** A value that just went out to the car, from the strip or with the car's own keys. */
+    sealed interface Sent {
+        /** Both sides when they are linked. */
+        data class Temp(val driver: Boolean, val passenger: Boolean, val celsius: Double) : Sent
+        /** [level] null: the fan went [off], or came back, with the A/C. */
+        data class Fan(val level: Int?, val off: Boolean) : Sent
+        data class Volume(val level: Int, val max: Int?, val muted: Boolean) : Sent
+    }
+
+    /** Pure: the values [s] sets. */
+    fun heldFor(s: Sent): Set<Held> = when (s) {
+        is Sent.Temp -> setOfNotNull(Held.DRIVER_T.takeIf { s.driver }, Held.PASSENGER_T.takeIf { s.passenger })
+        is Sent.Fan -> setOf(Held.FAN)
+        is Sent.Volume -> setOf(Held.VOLUME)
+    }
+
+    /** Pure: [r] with [s] in it, but for what a [newer] step already shows further on. */
+    fun withSent(r: Readings, s: Sent, newer: Set<Held> = emptySet()): Readings = when (s) {
+        is Sent.Temp -> r.copy(driverT = if (s.driver && Held.DRIVER_T !in newer) s.celsius else r.driverT,
+            passengerT = if (s.passenger && Held.PASSENGER_T !in newer) s.celsius else r.passengerT)
+        is Sent.Fan -> if (Held.FAN in newer) r else r.copy(fan = s.level ?: r.fan, fanOff = s.off)
+        is Sent.Volume -> if (Held.VOLUME in newer) r else r.copy(volume = s.level, volumeMax = s.max ?: r.volumeMax, muted = s.muted)
     }
 
     /**

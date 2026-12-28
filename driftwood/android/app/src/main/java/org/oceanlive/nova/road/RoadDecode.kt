@@ -5,8 +5,8 @@ import kotlin.math.abs
 /**
  * How the Road view understands the raw driver-assist values: THE ONLY PLACE with encoding assumptions.
  *
- * None of these encodings has been checked on the car yet. Each constant marked `// ASSUMPTION (unverified on the car)`
- * is a guess from the signal names and common ADAS conventions. The Road view's "Record 3 min" (debug panel: long-press
+ * Each constant marked `// ASSUMPTION (unverified on the car)` is a guess from the signal names and common ADAS
+ * conventions; the signs aren't any more (which side an object is on, ahead or behind). The Road view's "Record 3 min" (debug panel: long-press
  * the title) saves raw samples so a drive can confirm or fix them here, in one place. Everything is pure and
  * unit-tested (RoadDecodeTest).
  *
@@ -20,17 +20,28 @@ object RoadDecode {
     /** INT distances (CONSTRUCTIONOBJECTDST, LANEMARKINGDISTANCE) are whole metres. */
     const val INT_DIST_SCALE = 1.0f // ASSUMPTION (unverified on the car)
 
+    /** Whether what the Road view draws was compared with the road as a whole; until then each of its places says so (ui/RoadScreen.kt, [org.oceanlive.nova.ui.RoadText]). */
+    const val CONFIRMED = false
+
     // ---- signs ----
+    //
+    // Only the objects come with a sign for their side, and it is turned into "metres to the left" right here, once:
+    // whatever follows from an object's place (its lane, the lead car, cutting in, the marks, both drawings, the mini
+    // radar) follows this. The lane lines come by name (the left one, the right one), so they can't be on the wrong side.
 
     /** LONGDIST/LATDIST are magnitudes, with the direction in LONGDISTSIGN/LATDISTSIGN. */
-    const val SIGNS_NEEDED = true // ASSUMPTION (unverified on the car)
+    const val SIGNS_NEEDED = true
     /** The sign code for "negative"; [SIGN_POSITIVE_CODE] for "positive". Anything else: unknown (not drawn). */
-    const val SIGN_NEGATIVE_CODE = 1 // ASSUMPTION (unverified on the car)
-    const val SIGN_POSITIVE_CODE = 0 // ASSUMPTION (unverified on the car)
-    /** A positive longitudinal distance is ahead of the car. */
-    const val LONG_POSITIVE_AHEAD = true // ASSUMPTION (unverified on the car)
-    /** A positive lateral distance is to the LEFT (ISO 8855 vehicle frame, y to the left). Screen x = -lat. */
-    const val LAT_POSITIVE_LEFT = true // ASSUMPTION (unverified on the car)
+    const val SIGN_NEGATIVE_CODE = 1
+    const val SIGN_POSITIVE_CODE = 0
+    /** A positive longitudinal distance is ahead of the car, a negative one behind it. */
+    const val LONG_POSITIVE_AHEAD = true
+    /**
+     * A positive lateral distance is to the RIGHT of the car, a negative one to the left. (Taken the other way round,
+     * as it was, a car on our right was drawn on our left, beside lane lines that were on their right sides.) Inside
+     * Driftwood lateral is metres to the LEFT ([RoadObject.latM]). A car that has it the other way: [decodeObject]'s swapped.
+     */
+    const val LAT_POSITIVE_LEFT = false
 
     // ---- classification ----
 
@@ -92,12 +103,15 @@ object RoadDecode {
 
     // ---- curvature ----
 
-    /** LANECRVT: 1/m per LSB. */
-    const val CRVT_SCALE = 1e-5f // ASSUMPTION (unverified on the car)
-    const val CRVT_OFFSET = 0 // ASSUMPTION (unverified on the car)
-    /** LANECRVT is a signed 16-bit value sent unsigned (two's complement: above 32767 is negative). */
+    /**
+     * LANECRVT is the radius of our lane in metres, 0 straight; from this one on it is straight too, and the largest
+     * value means no lane seen. (Taken for a curvature, as it was, a gentle bend of 900 m was drawn as one of 110 m, and
+     * the cars ahead on it lanes away from where they are.)
+     */
+    const val CRVT_STRAIGHT_M = 3_150 // ASSUMPTION (unverified on the car: it has only ever read straight)
+    /** A radius sent as an unsigned 16-bit value (two's complement: above 32767 is negative) is read as well. */
     const val CRVT_SIGNED16 = true // ASSUMPTION (unverified on the car)
-    /** A positive curvature bends to the left (as the CAN-side LaneCrvt note in bb/PulseCan.kt says for the radius). */
+    /** A positive radius bends to the left. */
     const val CRVT_POSITIVE_LEFT = true // ASSUMPTION (unverified on the car)
     /** More than this (a 100 m radius) isn't believed: drawn straight. */
     const val MAX_CURVATURE = 0.01f
@@ -177,6 +191,10 @@ object RoadDecode {
             else -> if (mag == 0f) 0f else null
         }
     }
+
+    /** Pure: a lateral distance as the car signs it ([latM]) in metres to the left. [swapped]: a car that signs it the other way. */
+    fun toLeft(latM: Float, swapped: Boolean = false): Float =
+        if (latM == 0f || LAT_POSITIVE_LEFT != swapped) latM else -latM
 
     /** CONF as a percentage, or null when not given. */
     fun confPct(raw: Int?): Int? {
@@ -284,8 +302,10 @@ object RoadDecode {
      * - an unknown sign code, a position out of range, or one on our own car.
      * Confidence is display only (Fisker's own view never reads it), and an implausible size is ignored (the class's
      * default size is drawn), never a reason to drop an object.
+     * [swapped]: this car has left and right the other way round (the switch in the Road view's settings,
+     * [LAT_POSITIVE_LEFT]); only the side changes.
      */
-    fun decodeObject(s: RoadProps.SlotProps, raw: Map<String, String>, atMs: Long, last: Last? = null): Decoded {
+    fun decodeObject(s: RoadProps.SlotProps, raw: Map<String, String>, atMs: Long, last: Last? = null, swapped: Boolean = false): Decoded {
         val longMag = float(raw[s.longDist.name])?.times(DIST_SCALE) ?: return Decoded(null, "no distance")
         val latMag = float(raw[s.latDist.name])?.times(DIST_SCALE) ?: return Decoded(null, "no lateral distance")
         val occupied = slotOccupied(s, raw)
@@ -314,7 +334,7 @@ object RoadDecode {
         if (holdLat) { latM = last!!.latM; latAt = last.latAtMs; notes += "lateral 0 between updates: kept" } else {
             val v = signed(latMag, int(raw[s.latSign.name])) ?: return Decoded(null,
                 if (raw[s.latSign.name] == null) "no sign (lat)" else "unknown sign code (lat: ${raw[s.latSign.name]})")
-            latM = if (LAT_POSITIVE_LEFT) v else -v; latAt = atMs
+            latM = toLeft(v, swapped); latAt = atMs
         }
         if (longM !in LONG_RANGE_M) return Decoded(null, "distance out of range (${fmt(longM)} m)")
         if (abs(latM) >= MAX_ABS_LAT_M) return Decoded(null, "lateral out of range (${fmt(latM)} m)")
@@ -336,11 +356,12 @@ object RoadDecode {
         ), null, notes.takeIf { it.isNotEmpty() }?.joinToString("; "))
     }
 
-    /** LANECRVT as 1/m, + = bending left; 0 when not given or not believable. */
+    /** LANECRVT (a radius in metres) as 1/m, + = bending left; 0 when straight, not given or not believable. */
     fun curvature(raw: Int?): Float {
         raw ?: return 0f
-        val v = if (CRVT_SIGNED16 && raw > 32767) raw - 65536 else raw
-        val c = (v + CRVT_OFFSET) * CRVT_SCALE * (if (CRVT_POSITIVE_LEFT) 1f else -1f)
+        val r = if (CRVT_SIGNED16 && raw in 32768..65535) raw - 65536 else raw
+        if (r == 0 || r <= -CRVT_STRAIGHT_M || r >= CRVT_STRAIGHT_M) return 0f
+        val c = 1f / r * (if (CRVT_POSITIVE_LEFT) 1f else -1f)
         return if (abs(c) <= MAX_CURVATURE) c else 0f
     }
 

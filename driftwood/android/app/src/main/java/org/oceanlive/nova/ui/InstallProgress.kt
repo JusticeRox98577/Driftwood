@@ -34,12 +34,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -108,10 +111,24 @@ fun InstallProgressHost(
 private val CARD_WIDTH = 420.dp
 private const val AUTO_CLOSE_MS = 10_000L
 
+/**
+ * Whether the list of jobs is on screen ([InstallJobsPanel]). On Stock it stands in one section of one settings name, so
+ * the floating card is left out only while it is really there; the other looks' Settings page always has it.
+ */
+internal class InstallJobsShown {
+    var count by mutableIntStateOf(0)
+    fun hidesCard(onSettings: Boolean): Boolean = onSettings && (!Stock.on || count > 0)
+}
+
+/** One for each Driftwood on screen (the app, the floating window): NovaApp gives it. */
+internal val LocalInstallJobsShown = staticCompositionLocalOf { InstallJobsShown() }
+
 /** The jobs as rows with their bars, for Settings (nothing when there are none, or [empty] when given). */
 @Composable
 fun InstallJobsPanel(modifier: Modifier = Modifier, board: InstallBoard = InstallCenter, empty: String? = null) {
     val jobs by board.jobs.collectAsState()
+    val here = LocalInstallJobsShown.current
+    DisposableEffect(here) { here.count++; onDispose { here.count-- } }
     Column(modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (jobs.isEmpty() && empty != null) Text(empty, fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
         for (job in InstallText.ordered(jobs)) {
@@ -215,11 +232,11 @@ private fun JobRow(job: InstallJob, board: InstallBoard, modifier: Modifier = Mo
                     val primary = action.first == "Retry" || action.first == "Install"
                     Box(
                         Modifier.height(48.dp).press(onClick = action.second)
-                            .background(if (primary) NovaColors.Cyan else NovaColors.haze(0x1F), PillShape).padding(horizontal = 22.dp),
+                            .background(if (primary) pillFill(true) else NovaColors.haze(0x1F), PillShape).padding(horizontal = 22.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(action.first, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body,
-                            color = if (primary) NovaColors.OnCyan else NovaColors.Ink)
+                            color = if (primary) pillInk(true) else NovaColors.Ink)
                     }
                 }
             }

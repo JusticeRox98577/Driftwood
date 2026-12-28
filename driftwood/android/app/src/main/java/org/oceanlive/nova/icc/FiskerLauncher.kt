@@ -35,7 +35,7 @@ object FiskerLauncher {
     }
 
     /**
-     * [REMOVED]: still on the system but hidden for this profile (what Remove does). [UNINSTALLED]: on the system but
+     * [REMOVED]: still on the system but hidden for this profile (what the button "Hide" does). [UNINSTALLED]: on the system but
      * uninstalled for this profile, not hidden; "pm unhide" can't bring that back, so it gets no button. [DISABLED]:
      * installed but switched off (Android's app settings, "pm disable-user"): it doesn't run and shows nothing, and
      * "pm unhide" doesn't switch it on, so no button either.
@@ -65,7 +65,7 @@ object FiskerLauncher {
     /** Pure: the status line. */
     fun stateText(state: State): String = when (state) {
         State.INSTALLED -> "Fisker's launcher: installed"
-        State.REMOVED -> "Fisker's launcher: hidden (removed)"
+        State.REMOVED -> "Fisker's launcher: hidden"
         State.UNINSTALLED -> "Fisker's launcher: uninstalled for this profile, not hidden"
         State.DISABLED -> "Fisker's launcher: disabled (Android's app settings can enable it)"
         State.UNKNOWN -> "Fisker's launcher: not found on this screen"
@@ -78,7 +78,7 @@ object FiskerLauncher {
     fun adbCommand(c: Command): String = "adb shell " + shellCommand(c)
 
     fun buttonText(c: Command): String = when (c) {
-        Command.REMOVE -> "Remove Fisker's launcher"
+        Command.REMOVE -> "Hide Fisker's launcher"
         Command.BRING_BACK -> "Bring back Fisker's launcher"
     }
 
@@ -117,7 +117,7 @@ object FiskerLauncher {
     }
 
     fun confirmTitle(c: Command): String = when (c) {
-        Command.REMOVE -> "Remove Fisker's launcher?"
+        Command.REMOVE -> "Hide Fisker's launcher?"
         Command.BRING_BACK -> "Bring back Fisker's launcher?"
     }
 
@@ -201,7 +201,7 @@ object FiskerLauncher {
     /** Pure: what the owner sees after a try. */
     fun message(o: Outcome): String = when (o) {
         is Outcome.Done -> when (o.command) {
-            Command.REMOVE -> "Hidden (removed) - restart the screen to finish"
+            Command.REMOVE -> "Hidden. Restart the screen to finish"
             Command.BRING_BACK -> "Brought back - restart the screen"
         }
         Outcome.NoSh -> "Your bridge doesn't support this yet (needs a bridge with SH)"
@@ -265,6 +265,11 @@ object FiskerLauncher {
         return stateFromPmList(installed, all, enabled)
     }
 
-    /** Sends [c] through the bridge (VhalBridge.fiskerLauncher: Park only, never on the main thread). */
-    fun run(c: Command): Outcome = VhalBridge.fiskerLauncher(c)
+    /**
+     * Sends [c] through the bridge (VhalBridge.fiskerLauncher: Park only, never on the main thread). Before the launcher
+     * comes back, the car gets a screen sleep time again that it knows (icc/ScreenSleep.kt); without that it stays hidden.
+     */
+    fun run(context: Context, c: Command): Outcome =
+        if (c == Command.BRING_BACK) ScreenSleep.beforeLauncher(context, refused = { Outcome.Refused(it) }) { VhalBridge.fiskerLauncher(c) }
+        else VhalBridge.fiskerLauncher(c)
 }

@@ -335,9 +335,7 @@ object NavSession {
             val done = opts.map { o ->
                 async {
                     if (!o.needsCharging) o
-                    else try { NavEnergy.withStops(c, o, dest, lat, lon, heading, imperial(), inp) }
-                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (e: Exception) { NavEnergy.noPlan(o, "Couldn't plan charging stops: ${(e.message ?: "no connection").trimEnd('.')}.") }
+                    else NavEnergy.stopsOrWord(o) { NavEnergy.withStops(c, o, dest, lat, lon, heading, imperial(), inp) }
                 }
             }.awaitAll().let { NavEnergy.withDelta(it) }   // Eco's line against Fastest, after charging
             // under the lock [start] takes, so a trip is either still a preview (and starts with its stops) or has started
@@ -373,7 +371,7 @@ object NavSession {
                         }
                         clearNoticeLater(line)
                         say(c, if (st.size == 1) "A charging stop was added to the route." else "${st.size} charging stops were added to the route.")
-                    } else if (o?.stopsNote != null) {
+                    } else if (o?.stopsNote != null && o.warning == NavEnergy.CHARGING_NEEDED) {
                         // planning failed after the trip started: say so once (the preview's note isn't on screen now)
                         _ui.update { it.copy(notice = o.stopsNote) }
                         clearNoticeLater(o.stopsNote)
@@ -392,6 +390,7 @@ object NavSession {
         return try {
             val reply = NavApi.routeReply(c, l.latitude, l.longitude, heading, dest, null, imperial(),
                 via = o.stops.map { NavPlace(it.name, "", it.lat, it.lon) }, profile = o.apiProfile)
+            org.oceanlive.nova.route.DriveTime.shareLimits(listOf(reply), o.route)
             val r = NavApi.parseRoute(reply)
             val st = o.stops.take(NavApi.MAX_VIA).mapIndexed { k, s -> s.copy(alongM = r.legEndM.getOrElse(k) { Double.NaN }) }
             Triple(r, NavEnergy.profileOf(reply, inp.cruiseCapKmh, inp.speedFactor, NavEnergy.topSpeedOf(o.apiProfile)), st)
@@ -1003,6 +1002,7 @@ object NavSession {
                 val reply = NavApi.routeReply(c, raw?.latitude ?: f.lat, raw?.longitude ?: f.lon, f.bearing,
                     if (dest.lat.isNaN()) null else dest, if (dest.lat.isNaN()) dest.name else null, imperial(),
                     via = ahead.map { NavPlace(it.name, "", it.lat, it.lon) }, profile = profileName)
+                org.oceanlive.nova.route.DriveTime.shareLimits(listOf(reply), _ui.value.route)   // the rest of the same road: the arrival doesn't jump
                 val r = NavApi.parseRoute(reply)
                 val inp = planInputs
                 val profile = NavEnergy.profileOf(reply, inp?.cruiseCapKmh ?: 0.0, inp?.speedFactor ?: 1.0, NavEnergy.topSpeedOf(profileName))

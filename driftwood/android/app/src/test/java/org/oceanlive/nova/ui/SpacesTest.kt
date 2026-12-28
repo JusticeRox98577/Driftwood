@@ -19,7 +19,7 @@ class SpacesTest {
     @Test fun tabsLandInTheirSpaces() {
         assertEquals(Space.HOME, Spaces.of(Tab.HOME))
         for (t in listOf(Tab.NAVIGATE, Tab.ROUTE, Tab.CHARGE)) assertEquals(Space.DRIVE, Spaces.of(t))
-        for (t in listOf(Tab.MEDIA, Tab.WATCH)) assertEquals(Space.MEDIA, Spaces.of(t))
+        for (t in listOf(Tab.MEDIA, Tab.PHONE, Tab.WATCH)) assertEquals(Space.MEDIA, Spaces.of(t))
         for (t in listOf(Tab.CAR, Tab.BATTERY, Tab.CLIMATE, Tab.STATUS, Tab.ROAD)) assertEquals(Space.CAR, Spaces.of(t))
         for (t in listOf(Tab.APPS, Tab.STORE, Tab.SETTINGS)) assertEquals(Space.APPS, Spaces.of(t))
     }
@@ -36,7 +36,7 @@ class SpacesTest {
         assertEquals("Road", Spaces.segmentLabel(Tab.ROAD))
         assertEquals("Controls", Spaces.segmentLabel(Tab.CAR))
         assertEquals("Listen", Spaces.segmentLabel(Tab.MEDIA))
-        assertEquals("Battery", Spaces.segmentLabel(Tab.BATTERY))
+        assertEquals("Energy", Spaces.segmentLabel(Tab.BATTERY))
     }
 
     @Test fun aSpaceOpensOnItsLastSegmentElseTheFirstOffered() {

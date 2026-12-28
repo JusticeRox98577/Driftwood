@@ -71,6 +71,13 @@ fun DockLiftSlider(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.
                    numberStart: androidx.compose.ui.unit.Dp = 12.dp) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val lift by DockLift.flow(context).collectAsState()
+    // Stock: a number with minus and plus, as every number there (a slider is for volume and brightness only)
+    if (Stock.on) {
+        StockStepper("$lift", modifier.padding(top = 20.dp), less = "Lower", more = "Higher", canLess = lift > 0, canMore = lift < 240) { up ->
+            DockLift.set(context, (lift + if (up) 4 else -4).coerceIn(0, 240))
+        }
+        return
+    }
     var drag by remember { androidx.compose.runtime.mutableStateOf<Float?>(null) }
     val throttle = remember { Throttle(DOCK_PREVIEW_MS) }
     // Leaving the screen mid-drag (no onValueChangeFinished) still saves where the slider was, so the dock never

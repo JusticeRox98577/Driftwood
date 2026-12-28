@@ -167,7 +167,7 @@ object ReverseGeocoder {
  */
 object Router {
     suspend fun route(c: Context, from: LatLon, to: LatLon, cache: RouteCache, prefs: RoutePrefs, dl: Deadline = Deadline.NONE): RouteProfile {
-        val key = String.format(Locale.US, "%.3f,%.3f>%.4f,%.4f|cap%d|kv%.2f", from.lat, from.lon, to.lat, to.lon,
+        val key = String.format(Locale.US, "%.3f,%.3f>%.4f,%.4f|cap%d|kv%.2f|t2", from.lat, from.lon, to.lat, to.lon,
             prefs.cruiseCapKmh, prefs.speedFactor)
         cache.get(RouteCache.Kind.ROUTE, key)?.let { s -> runCatching { RouteProfile.fromJson(org.json.JSONObject(s)) }.getOrNull()?.let { return it } }
         val failures = ArrayList<Throwable>()

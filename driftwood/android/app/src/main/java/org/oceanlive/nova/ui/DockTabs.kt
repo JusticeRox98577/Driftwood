@@ -14,7 +14,13 @@ object DockTabs {
     val ALWAYS: Set<Tab> = setOf(Tab.HOME, Tab.SETTINGS)
 
     /** The tabs this device offers before the owner's choice (the platform rules). */
-    fun platformTabs(hardware: Boolean, platform: org.oceanlive.nova.Platform): List<Tab> = when {
+    fun platformTabs(hardware: Boolean, platform: org.oceanlive.nova.Platform, phone: Boolean = org.oceanlive.nova.phone.Calls.OFFERED): List<Tab> = when {
+        // the Phone page: the Ocean's own screen, in a build that has it (phone/Calls.kt)
+        hardware || platform != org.oceanlive.nova.Platform.ICC || !phone -> others(hardware, platform) - Tab.PHONE
+        else -> others(hardware, platform)
+    }
+
+    private fun others(hardware: Boolean, platform: org.oceanlive.nova.Platform): List<Tab> = when {
         // Road (beta) reads driver assist through the head unit's vehicle-data bridge: the ICC only.
         hardware -> Tab.entries - Tab.STORE - Tab.CLIMATE - Tab.WATCH - Tab.ROAD
         // An AI box: no car log (Car), no climate strip, and its own Play Store instead of Nova's (x86) store.
@@ -27,6 +33,12 @@ object DockTabs {
 
     /** [tabs] less the [hidden] names, in the same order; Home and Settings always stay, unknown names are ignored. */
     fun filter(tabs: List<Tab>, hidden: Set<String>): List<Tab> = tabs.filter { it in ALWAYS || it.name !in hidden }
+
+    /**
+     * Pure: [hidden] while a phone call is on ([inCall]) or its page is the [open] one: a page that was hidden is there for
+     * the call, or its keys could be reached from nowhere, and goes again when it is left.
+     */
+    fun forCall(hidden: Set<String>, inCall: Boolean, open: Tab?): Set<String> = if (inCall || open == Tab.PHONE) hidden - Tab.PHONE.name else hidden
 
     /** The tabs the owner may switch off (for the Settings list). */
     fun hideable(tabs: List<Tab>): List<Tab> = tabs.filter { it !in ALWAYS }

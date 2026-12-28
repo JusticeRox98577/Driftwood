@@ -101,10 +101,14 @@ class MainActivity : ComponentActivity() {
             org.oceanlive.nova.icc.IccClusterNav.init(this)
             // (also in a safe start after repeated crashes: it is the car's only climate strip, CrashGuard.kt)
             org.oceanlive.nova.icc.ClimateOverlay.start(this)
-            // the owner build's floating mini radar, when switched on (off by default; never in the public build)
+            // the floating mini radar, when switched on (off by default)
             runCatching { org.oceanlive.nova.icc.MiniRadarOverlay.start(this) }
             // driver profiles' auto-apply on key fob (icc/CarProfiles.kt): reads the car only while a profile has it on
             org.oceanlive.nova.icc.CarProfiles.startWatch(this)
+            // re-assert the chosen "off" states for warning-only driver aids each drive, in Permanent mode (icc/DriverWarnings.kt)
+            org.oceanlive.nova.icc.DriverWarnings.start(this)
+            // phone calls on this screen, where the page is offered and switched on
+            org.oceanlive.nova.phone.Calls.start(this)
             // GPS only once the first frame is up (the Navigate card asks for it itself when it shows)
             val app = applicationContext
             org.oceanlive.nova.perf.Perf.afterFirstFrame { org.oceanlive.nova.nav.LiveMap.start(app) }
@@ -116,21 +120,31 @@ class MainActivity : ComponentActivity() {
             StartupChores.schedule(this)
         }
         noteHomeIntent(intent)
-        setContent { NovaTheme { WindowFollowsLook(window); UnlessCovered { NovaApp() } } }
+        val freeform = HomeProjection.freeform(this)
+        if (freeform) {
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+        }
+        setContent { NovaTheme {
+            if (!freeform) WindowFollowsLook(window)
+            UnlessCovered { PanelHost(this@MainActivity) { NovaApp() } }
+        } }
         org.oceanlive.nova.icc.KeyFocus.watch(window.decorView)
+        if (platform == org.oceanlive.nova.Platform.ICC) page?.let { org.oceanlive.nova.icc.QuietKeyboard.hold(it) }
         org.oceanlive.nova.perf.Perf.createEnded(this)
     }
 
     /**
      * The car's hardware keys (icc/CarKeys.kt: the volume roller, the left scroll wheel, the wheel presses) while
      * Driftwood is in front, on the Ocean's ICC: only keys the owner's map gives an action are taken
-     * (CarButtonsRunner.onKey); every other key goes on as usual. Another app in front: the car keys service.
+     * (CarButtonsRunner.onKey); every other key goes on as usual. Another app in front: the car's log (icc/CarKeyLog.kt).
      */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (icc == null) icc = runCatching { org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC }.getOrDefault(false)
         val down = event.action == android.view.KeyEvent.ACTION_DOWN
         if (icc == true && (down || event.action == android.view.KeyEvent.ACTION_UP) &&
-            runCatching { org.oceanlive.nova.icc.CarButtonsRunner.onKey(this, event.keyCode, down, event.repeatCount) }.getOrDefault(false)) return true
+            runCatching { org.oceanlive.nova.icc.CarButtonsRunner.onKey(this, event.keyCode, down, event.repeatCount, eventTime = event.eventTime) }.getOrDefault(false)) return true
         return super.dispatchKeyEvent(event)
     }
     private var icc: Boolean? = null
@@ -139,7 +153,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         noteHomeIntent(intent)
+        page?.let { org.oceanlive.nova.icc.QuietKeyboard.rest(it) }
     }
+    /** What the whole page stands in. */
+    private val page: android.view.ViewGroup? get() = findViewById(android.R.id.content)
 
     /**
      * Started by Android's HOME (Home pressed and Driftwood picked in the chooser, or Driftwood is the default home):
@@ -178,6 +195,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         started = false
+        page?.let { org.oceanlive.nova.icc.QuietKeyboard.rest(it) }   // back here later, no field is waiting for the keyboard
         org.oceanlive.nova.nav.LiveMap.hold(this, "home", false)
         org.oceanlive.nova.obd.Obd.setForeground(false)
         super.onStop()
@@ -212,7 +230,7 @@ class MainActivity : ComponentActivity() {
 }
 
 enum class Tab(val label: String, val icon: NovaIcon) {
-    HOME("Home", NovaIcon.HOME), MEDIA("Media", NovaIcon.MUSIC), WATCH("Watch", NovaIcon.TV), CAR("Car", NovaIcon.CAR), BATTERY("Battery", NovaIcon.BOLT),
+    HOME("Home", NovaIcon.HOME), MEDIA("Media", NovaIcon.MUSIC), WATCH("Watch", NovaIcon.TV), PHONE("Phone", NovaIcon.PHONE), CAR("Car", NovaIcon.CAR), BATTERY("Energy", NovaIcon.BOLT),
     CHARGE("Charge", NovaIcon.PLUG), ROUTE("Route", NovaIcon.ROUTE), NAVIGATE("Navigate", NovaIcon.NAVIGATE),
     CLIMATE("Climate", NovaIcon.CLIMATE), APPS("Apps", NovaIcon.APPS), STORE("Store", NovaIcon.STORE), STATUS("Status", NovaIcon.PULSE), ROAD("Road", NovaIcon.ROAD), SETTINGS("Settings", NovaIcon.SETTINGS),
 }
@@ -238,11 +256,12 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
     val platform = remember { org.oceanlive.nova.Platform.get(context) }
     // The platform rules (DockTabs.platformTabs), then the owner's choice (Settings, Dock), applied live.
     val hiddenTabs by DockTabs.flow(context).collectAsState()
-    val tabs = remember(hw, platform, hiddenTabs) { DockTabs.filter(DockTabs.platformTabs(hw, platform), hiddenTabs) }
+    val sharedTab by OpenTab.flow.collectAsState()
+    val hiddenNow = DockTabs.forCall(hiddenTabs, rememberInCall(), sharedTab)
+    val tabs = remember(hw, platform, hiddenNow) { DockTabs.filter(DockTabs.platformTabs(hw, platform), hiddenNow) }
     // The last tab opened in either Nova (the real one or the floating one, which is made again each time it comes
     // back): a new one opens on it, and each follows the other's changes (OpenTab.kt).
     var tab by rememberSaveable { mutableStateOf(OpenTab.startTab(OpenTab.flow.value, start, tabs)) }
-    val sharedTab by OpenTab.flow.collectAsState()
     LaunchedEffect(sharedTab) { sharedTab?.let { if (it != tab && it in tabs) tab = it } }
     LaunchedEffect(tab) { OpenTab.flow.value = tab }
     // the segment last open in each space, so a tap on the space in the dock comes back to it
@@ -251,6 +270,7 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
     // The open tab was hidden (or isn't offered here): Home at once in this very frame (so the dock bubble doesn't
     // jump to the first key first), and saved as the open tab.
     val shown = if (tab in tabs) tab else Tab.HOME
+    var restorePanel by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(tabs) { if (tab !in tabs) tab = Tab.HOME }
     // "Open the battery tab" and friends, said to Nova (voice/VoiceNav.kt): this screen and the driving overlay's each act once
     val navRequest by org.oceanlive.nova.voice.VoiceNav.requests.collectAsState()
@@ -265,26 +285,71 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
     // Always-on animation (drifting backdrop, spinning wheels, equalizer, swirl) redraws every frame: off by default on
     // the Ocean's ICC (an Atom), with a switch in Settings; screen-to-screen transitions stay.
     val motion by Motion.flow(context, default = hw).collectAsState()
-    CompositionLocalProvider(LocalToast provides { msg: String -> toast = msg; toastId++ }, LocalHardware provides hw, LocalPlatform provides platform, LocalMotion provides motion,
+    val jobsShown = remember { InstallJobsShown() }
+    CompositionLocalProvider(LocalToast provides { msg: String -> toast = msg; toastId++ }, LocalInstallJobsShown provides jobsShown, LocalHardware provides hw, LocalPlatform provides platform, LocalMotion provides motion,
         LocalOpenTab provides { t: Tab -> if (t in tabs) tab = t }, LocalTabs provides tabs) {
         // Swipe down from the top edge: the quick settings sheet over everything (ui/QuickSettings.kt)
         QuickSettingsHost(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
+        Box(LocalPanelWindow.current?.frame(Modifier.fillMaxSize()) ?: Modifier.fillMaxSize()) {
             Backdrop()
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 // The Ocean's screen turns (Revolve): the dock is on the left in landscape, at the bottom in portrait.
                 val landscape = maxWidth > maxHeight
+                val stock = LocalNovaLook.current.stock
+                val host = LocalPanelWindow.current
+                val preview = if (LocalInspectionMode.current) LocalPanelPreview.current else null
+                val region = if (!landscape && (preview != null || HomeProjection.available(context)))
+                    portraitPanel(maxWidth.value, maxHeight.value) else null
+                // Reconcile a retained freeform player after task recreation, late startup
+                // or theme changes. No polling while the cutout is already in place.
+                if (host != null && region != null && shown.supportsPanel() &&
+                    HomeProjection.localPanel() && !org.oceanlive.nova.SafeStart.paused &&
+                    host.slot == null && !restorePanel) {
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val focused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+                    val dismissed = host.dismissed
+                    val target = with(density) {
+                        val x = region.x.dp.roundToPx()
+                        val y = region.y.dp.roundToPx()
+                        android.graphics.Rect(x, y, x + region.w.dp.roundToPx(), y + region.h.dp.roundToPx())
+                    }
+                    if (!dismissed || !focused) WhileShown(host, target, shown, LocalNovaLook.current, focused, dismissed) {
+                        delay(300)
+                        while (!restorePanel && host.slot == null && host.dismissed == dismissed) {
+                            if (OreoPanel.visiblePanel(host.homeId, target, dismissed) &&
+                                !restorePanel && host.slot == null && host.dismissed == dismissed &&
+                                OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
+                                host.dismissed = false
+                                host.returned = target
+                                restorePanel = true
+                                break
+                            }
+                            delay(5000)
+                        }
+                    }
+                }
+                val panel = when {
+                    stock || region == null || !shown.supportsPanel() -> null
+                    preview != null -> preview
+                    restorePanel -> rememberHomeProjection(true, true, true, { restorePanel = it })
+                    else -> null
+                }
+                val requestPanel = if (!stock && region != null && shown == Tab.HOME)
+                    rememberPanelRequest { restorePanel = true } else null
                 val pages: @Composable (Modifier) -> Unit = { m -> Box(m) {
                     AnimatedContent(
                         shown, Modifier.fillMaxSize(), label = "tab",
                         transitionSpec = {
-                            (fadeIn(tween(420)) + slideInVertically(tween(520)) { it / 30 } + scaleIn(tween(520), initialScale = .985f))
+                            if (targetState == Tab.HOME && restorePanel && !landscape)
+                                fadeIn(tween(120)).togetherWith(fadeOut(tween(100)))
+                            else (fadeIn(tween(420)) + slideInVertically(tween(520)) { it / 30 } + scaleIn(tween(520), initialScale = .985f))
                                 .togetherWith(fadeOut(tween(220)))
                         },
                     ) { t ->
                         Box(Modifier.fillMaxSize()) {
                             when (t) {
-                                Tab.HOME -> HomeScreen()
+                                Tab.HOME -> HomeScreen(panel != null, panel?.open ?: requestPanel)
                                 Tab.MEDIA -> MediaScreen()
                                 Tab.CAR -> CarScreen()
                                 Tab.BATTERY -> BatteryScreen()
@@ -293,6 +358,7 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                                 Tab.NAVIGATE -> org.oceanlive.nova.nav.ui.NavigateScreen()
                                 Tab.APPS -> AppsScreen()
                                 Tab.WATCH -> WatchScreen()
+                                Tab.PHONE -> PhoneScreen()
                                 Tab.STORE -> StoreScreen()
                                 Tab.CLIMATE -> ClimateScreen()
                                 Tab.STATUS -> StatusScreen()
@@ -304,6 +370,13 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                     // Galaxy: a brief light streak over the page as the tab changes (Park only, ui/Galaxy.kt)
                     if (LocalNovaLook.current.background == BackgroundStyle.GALAXY) GalaxyTabStreak(shown, Modifier.matchParentSize())
                 } }
+                // The Stock look has a frame of its own in place of the dock and the header (ui/StockFrame.kt).
+                if (stock) {
+                    val lift by DockLift.flow(context).collectAsState()
+                    val rhd by org.oceanlive.nova.icc.DriveSide.flow(context).collectAsState()
+                    StockFrame(shown, tabs, rhd == true, if (platform == org.oceanlive.nova.Platform.ICC) lift else 2, onPick = { tab = it }, restorePanel = restorePanel, onRestore = { restorePanel = it }, pages = pages)
+                    return@BoxWithConstraints
+                }
                 // The five spaces (Spaces.kt): the tall dock on the left in landscape, a bar at the bottom in portrait
                 // (Revolve). A space opens on the segment last used there.
                 val space = Spaces.of(shown)
@@ -322,7 +395,12 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                         }
                     }
                 } else {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = PANEL_INSET.dp)) {
+                        if (panel != null && region != null) {
+                            DockedCoastPlay(region, panel) {
+                                host?.dismiss { restorePanel = it } ?: run { restorePanel = false }
+                            }
+                        }
                         Spacer(Modifier.height(18.dp))
                         SpaceHeader(space, segments, shown, brand = true) { tab = it }
                         Spacer(Modifier.height(14.dp))
@@ -337,6 +415,7 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                     }
                 }
             }
+        }
             ToastBar(toast, Modifier.align(Alignment.TopCenter))
             // Safe start after repeated crashes (CrashGuard.kt): what is paused, and Resume
             SafeStartNotice(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 72.dp))
@@ -348,17 +427,21 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
             // The 12 V battery guard's alerts: a toast and the Home card's highlight, once per worse grade.
             V12AlertHost()
             // Downloads and installs (update/InstallCenter.kt), on every tab and in the driving overlay; below the top bar,
-            // clear of the dock, on the side away from the floating buttons. Settings lists the jobs itself and the Store
-            // shows its own installs on their rows, so those aren't drawn twice there.
+            // clear of the dock, on the side away from the floating buttons. Settings lists the jobs itself (on Stock only its
+            // section Updates does) and the Store shows its own installs on their rows, so those aren't drawn twice there.
             val rhdCard by org.oceanlive.nova.icc.DriveSide.flow(context).collectAsState()
             InstallProgressHost(
                 Modifier.safeDrawingPadding(), rhd = rhdCard == true, closeKey = tab,
-                hide = { j -> tab == Tab.SETTINGS || (tab == Tab.STORE && org.oceanlive.nova.icc.Store.pkgOfJob(j.id) != null) },
+                hide = { j -> jobsShown.hidesCard(tab == Tab.SETTINGS) || (tab == Tab.STORE && org.oceanlive.nova.icc.Store.pkgOfJob(j.id) != null) },
             )
+            // A phone call away from its page: here only when the buttons service can't show it in its own window (CallWindow.kt).
+            if (!LocalInspectionMode.current && org.oceanlive.nova.phone.Calls.OFFERED) CallHere(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 80.dp))
             // The voice panel (ui/VoiceOverlay.kt): drawn here only when the buttons service can't show it in its own window.
             if (!LocalInspectionMode.current) VoiceOverlay()
             // "Who's driving?" when Nova starts or the car wakes (more than one driver), or from the top bar's driver button.
             if (!LocalInspectionMode.current) ProfilePickerHost()
+            // who got in, when the car knew them by their phone or key (profile/WhoDrives.kt)
+            if (!LocalInspectionMode.current) ProfileKnownHost(knownPlace())
             // First start on the Ocean: the tour, over everything (Settings, About replays it).
             if (platform == org.oceanlive.nova.Platform.ICC) {
                 val tour by Tour.flow(context).collectAsState()
@@ -373,6 +456,8 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
             if (!LocalInspectionMode.current) org.oceanlive.nova.handover.SwitchCardHost()
             // May 4 with Galaxy showing: the greeting card, once a year, in Park only, in the real Driftwood only
             if (!LocalInspectionMode.current && LocalDialogsAllowed.current) GalaxyIntroHost()
+            // The driver display test (InlayTestPage.kt), on the owner's own car, in Park; under the cameras
+            if (platform == org.oceanlive.nova.Platform.ICC) InlayTestHost()
             // The car's cameras (LiveCameraPage.kt), over everything: here, so they are in the floating window while driving too
             if (platform == org.oceanlive.nova.Platform.ICC) LiveCameraHost()
         }

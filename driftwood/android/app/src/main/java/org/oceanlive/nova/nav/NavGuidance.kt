@@ -51,6 +51,17 @@ object NavNotifications : NavGuidanceSource {
     private val _access = MutableStateFlow(NavAccess.NOT_GRANTED)
     override val access: StateFlow<NavAccess> = _access.asStateFlow()
 
+    // CoastPlay publishes route totals, not a maneuver. Keep them out of the cluster turn parser.
+    private var coastKey: String? = null
+    @Volatile internal var coastRoute: CoastRoute? = null
+        private set
+
+    internal fun coastPosted(key: String, route: CoastRoute?) {
+        if (route == null && key != coastKey) return
+        coastKey = if (route == null) null else key
+        coastRoute = route
+    }
+
     private var fromKey: String? = null
 
     fun component(context: Context) = ComponentName(context, NavListener::class.java)
@@ -59,7 +70,7 @@ object NavNotifications : NavGuidanceSource {
         val flat = runCatching { Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") }.getOrNull().orEmpty()
         val granted = flat.split(':').any { ComponentName.unflattenFromString(it) == component(context) }
         _access.value = if (granted) NavAccess.GRANTED else NavAccess.NOT_GRANTED
-        if (!granted) { external = null; publish() }
+        if (!granted) disconnected()
     }
 
     /** Opens Android's page for allowing Nova's navigation listener (falls back to the list of listeners). */
@@ -87,7 +98,13 @@ object NavNotifications : NavGuidanceSource {
     private fun publish() { _maneuver.value = nova ?: external }
 
     internal fun connected() { _access.value = NavAccess.GRANTED }
-    internal fun disconnected() { external = null; fromKey = null; publish() }
+    internal fun disconnected() {
+        coastKey = null
+        coastRoute = null
+        external = null
+        fromKey = null
+        publish()
+    }
 
     /**
      * A notification was posted or changed. [ongoing]: it can't be swiped away, as guidance is (a tip or "time to
@@ -101,6 +118,7 @@ object NavNotifications : NavGuidanceSource {
     }
 
     internal fun removed(key: String) {
+        if (key == coastKey) coastPosted(key, null)
         if (key == fromKey) { external = null; fromKey = null; publish() }
     }
 
@@ -123,6 +141,13 @@ class NavListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         org.oceanlive.nova.ui.QuickNotes.posted(this, sbn)
+        if (sbn.packageName == CoastRoute.PACKAGE) {
+            val n = sbn.notification
+            @Suppress("DEPRECATION") // Bundle.get preserves the difference between missing and zero on Oreo.
+            val route = runCatching { CoastRoute.read(n.category) { n.extras?.get(it) }?.copy(postedAtMs = sbn.postTime) }.getOrNull()
+            NavNotifications.coastPosted(sbn.key, route)
+            return
+        }
         if (sbn.packageName !in NavParse.APPS) return
         val n = sbn.notification ?: return
         val e = n.extras ?: return

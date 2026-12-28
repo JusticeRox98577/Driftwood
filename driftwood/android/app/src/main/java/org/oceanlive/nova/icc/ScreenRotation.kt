@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   FISKER_BUS1_ROTATOR_POS_ROTATOR (557843081) reads 1 portrait, 7 moving, 2 landscape (ROTATOR_POSSTS stays 0.0).
  *   Android then needs accelerometer_rotation 0 and user_rotation 1 (landscape, the picture upright) or 0 (portrait).
  * In a right-hand-drive car the screen turns the other way round: there landscape needs user_rotation 3, with 1 the
- * picture is upside down (a driver in the UK, 24 December 2026; [otherWay]).
+ * picture is upside down (seen on a right-hand-drive car; [otherWay]).
  *
  * Rules: only when known parked (an unknown gear is not Park, car/Driving.parked; VhalBridge.writeProp checks P
  * again on the head unit's own gear); only exactly 0.0 or 90.0 then 1; never CID_ROT_SPEED, never CID_POS_LEARN (the
@@ -108,12 +108,17 @@ object ScreenRotation {
         }
     }
 
+    /** Pure: what the car's own label says about its steering wheel: at the right, not at the right, or nothing (any other text). */
+    fun wheelRight(label: String?): Boolean? = label?.trim()?.let { if (it.startsWith("right", ignoreCase = true)) true else if (it.startsWith("left", ignoreCase = true)) false else null }
+
+    /** Pure: the same of the car's own setting, which only ever says yes for sure: 1 is the right. */
+    fun setRight(setting: String?): Boolean? = if (setting?.trim() == "1") true else null
+
     /**
      * Pure: whether this car's screen turns the other way round: what the driver [chosen] ("Turn it round" in Settings),
-     * else the car's own [handSide] ("right..."; null or blank: it doesn't say), else Driftwood's Driving side ([rhd]).
+     * else where the car itself says its wheel is ([right]; null: it doesn't say), else Driftwood's Driving side ([rhd]).
      */
-    fun otherWay(chosen: Boolean?, handSide: String?, rhd: Boolean): Boolean =
-        chosen ?: handSide?.trim()?.takeIf { it.isNotEmpty() }?.startsWith("right", ignoreCase = true) ?: rhd
+    fun otherWay(chosen: Boolean?, right: Boolean?, rhd: Boolean): Boolean = chosen ?: right ?: rhd
 
     /**
      * Pure: the Android settings for [o]: accelerometer_rotation off, user_rotation 0 portrait, 1 landscape, or 3 where
@@ -218,6 +223,13 @@ object ScreenRotator {
      */
     fun setAndroid(c: Context, o: ScreenRotation.Orientation): Boolean {
         val other = otherWay(c)
+        val set = setAndroid(c, o, other)
+        // asked after the picture is there, so that nobody waits for it: only a car that says otherwise gets a second one
+        if (o == ScreenRotation.Orientation.LANDSCAPE) { askCar(c); if (otherWay(c) != other) return setAndroid(c, o, !other) }
+        return set
+    }
+
+    private fun setAndroid(c: Context, o: ScreenRotation.Orientation, other: Boolean): Boolean {
         val direct = runCatching {
             for ((k, v) in ScreenRotation.androidSettings(o, other)) Settings.System.putInt(c.contentResolver, k, v)
             true
@@ -234,7 +246,22 @@ object ScreenRotator {
     fun otherWay(c: Context): Boolean {
         DriveSide.init(c)
         val chosen = prefs(c).takeIf { it.contains(KEY_OTHER) }?.getBoolean(KEY_OTHER, false)
-        return ScreenRotation.otherWay(chosen, handSide, DriveSide.rhd)
+        return ScreenRotation.otherWay(chosen, ScreenRotation.wheelRight(handSide) ?: ScreenRotation.setRight(prefs(c).getString(KEY_CAR, null)), DriveSide.rhd)
+    }
+
+    /** What the car's own setting said ([askCar]); absent: it wasn't asked yet. */
+    private const val KEY_CAR = "wheelSideSetting"
+    @Volatile private var asked = false
+
+    /**
+     * Asks the car once through its ADB on which side its wheel is, and keeps the answer: an app may not read it itself. Tried
+     * once a run while nothing answers; an empty answer changes nothing. Off the main thread.
+     */
+    private fun askCar(c: Context) {
+        if (asked || prefs(c).contains(KEY_CAR)) return
+        asked = true
+        runCatching { LocalAdb.exec("getprop ro.vehicle.config.Left_hand_or_right_hand_drive", 3_000, waitMs = 1_500, retry = false) }
+            .onSuccess { prefs(c).edit().putString(KEY_CAR, it.trim().take(20)).apply() }
     }
 
     /** The side of the wheel as the car's system has it ("" when an app may not read it). */

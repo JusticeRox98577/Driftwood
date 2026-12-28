@@ -33,6 +33,9 @@ internal object CampingWindows {
 
     fun remove(view: View) { entries.firstOrNull { it.view === view }?.let { entries.remove(it); detach(it) } }
 
+    /** [view]'s place was changed in its own layout. */
+    fun moved(view: View) { entries.firstOrNull { it.view === view }?.let { e -> e.wm?.let { w -> runCatching { w.updateViewLayout(view, e.lp) } } } }
+
     /** The buttons were raised, or the buttons service came or went: these windows go back on top, each at its level. */
     fun again() = raise(entries.toList())
 

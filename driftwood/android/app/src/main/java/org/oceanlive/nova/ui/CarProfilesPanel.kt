@@ -9,12 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -36,6 +32,12 @@ import kotlinx.coroutines.withContext
 import org.oceanlive.nova.icc.CarProfileModel
 import org.oceanlive.nova.icc.CarProfileModel.Profile
 import org.oceanlive.nova.icc.CarProfiles
+import org.oceanlive.nova.icc.ClimateControl
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.Checkbox
+import org.oceanlive.nova.ui.kit.OutlinedButton
+import org.oceanlive.nova.ui.kit.SecondButton
+import org.oceanlive.nova.ui.kit.TextButton
 
 /**
  * "Driver profiles" on the Climate screen (only with the owner's VHAL bridge): each driver's preferred climate and
@@ -84,8 +86,9 @@ fun CarProfilesSection(modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier.glass(rounded(24.dp), CardFill).padding(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(if (Stock.on) modifier else modifier.glass(rounded(24.dp), CardFill).padding(18.dp)) {
+        // on Stock the header over the page has its name already, and the page is the box
+        if (!Stock.on) Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Driver profiles", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = NovaColors.Ink)
                 Text("Each driver's climate and seat position. Applying sets the climate; the seat is never moved.",
@@ -95,9 +98,12 @@ fun CarProfilesSection(modifier: Modifier = Modifier) {
                 Text(if (CarProfileModel.canAdd(list)) "Save current" else "${CarProfileModel.MAX} saved")
             }
         }
-        if (list.isEmpty()) Text("No profiles yet. Set the climate the way you like it, then Save current.", fontFamily = Body,
+        if (list.isEmpty() && Stock.on) StockBlank(StockPic.CLIMATE, "No driver's climate saved yet", "Set the climate the way you like it, then save it",
+            Modifier.padding(top = 10.dp), if (busy) "Reading the car…" else "Save current", ::saveCurrent)
+        else if (list.isEmpty()) Text("No profiles yet. Set the climate the way you like it, then Save current.", fontFamily = Body,
             fontSize = NovaType.Secondary, color = NovaColors.Muted, modifier = Modifier.padding(top = 12.dp))
         for (p in list) ProfileRow(p, seatNow, busy, onApply = { apply(p) }, onEdit = { editing = ProfileDraft.from(p) }, onDelete = { deleting = p })
+        if (Stock.on && CarProfileModel.canAdd(list) && list.isNotEmpty()) StockButton("Save current", Modifier.padding(top = 26.dp), enabled = !busy, onClick = ::saveCurrent)
         results?.let { r ->
             Column(Modifier.padding(top = 12.dp)) {
                 Text("${r.profile}:", fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink)
@@ -113,10 +119,15 @@ fun CarProfilesSection(modifier: Modifier = Modifier) {
     }
 
     editing?.let { d ->
-        ProfileEditor(d, onDismiss = { editing = null }, onSave = { p ->
+        ProfileEditor(d, onDismiss = { editing = null }, onSave = { p, driver ->
             scope.launch {
                 val why = withContext(Dispatchers.IO) { CarProfiles.save(context, p) }
                 if (why != null) msg = why
+                // whose own climate it is (profile/Profiles.kt): nobody else's any more
+                else for (o in org.oceanlive.nova.profile.Profiles.state.value.profiles) {
+                    if (o.id == driver) org.oceanlive.nova.profile.Profiles.setClimate(o.id, p.id)
+                    else if (o.climate == p.id) org.oceanlive.nova.profile.Profiles.setClimate(o.id, null)
+                }
                 editing = null
             }
         })
@@ -131,13 +142,16 @@ fun CarProfilesSection(modifier: Modifier = Modifier) {
 }
 
 /** Pure: one line saying what a profile sets ("AUTO · A/C · Fan 3 · Driver seat heat 2"). */
-internal fun profileSummary(p: Profile): String {
+internal fun profileSummary(p: Profile, fahrenheit: Boolean = false): String {
     val c = p.climate
     val parts = buildList {
+        tempWords(c, fahrenheit)?.let { add(it) }
         if (c.autoStatus != null) add("AUTO")
         if (c.acStatus != null) add("A/C")
         if (c.recircStatus != null) add("Recirculation")
         c.fanLevel?.let { add("Fan $it") }
+        ClimateControl.airflowLabel(c.airflow)?.let { add("Air: ${it.lowercase()}") }
+        if (c.vents.isNotEmpty()) add("Vents")
         c.driverSeatHeat?.let { add("Driver seat heat ${if (it == 0) "off" else it}") }
         c.passengerSeatHeat?.let { add("Passenger seat heat ${if (it == 0) "off" else it}") }
         when (p.autoSeatsOn) {
@@ -150,18 +164,22 @@ internal fun profileSummary(p: Profile): String {
     return (parts.joinToString(" · ").ifEmpty { "Climate left alone" }) + fob
 }
 
+/** Pure: both sides' temperature ("72°", or "72° and 70°"); null: neither is kept. */
+internal fun tempWords(c: CarProfileModel.Climate, fahrenheit: Boolean): String? =
+    listOfNotNull(c.driverC, c.passengerC).map { ClimateControl.tempDisplay(it, fahrenheit) }.distinct().joinToString(" and ").ifEmpty { null }
+
 @Composable
 private fun ProfileRow(p: Profile, seatNow: CarProfileModel.Seat, busy: Boolean, onApply: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(p.name, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = NovaColors.Ink)
-                Text(profileSummary(p), fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
+                if (Stock.on) StockHeading(p.name) else Text(p.name, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = NovaColors.Ink)
+                Text(profileSummary(p, cabinFahrenheit()), fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = !busy, onClick = onApply) { Text("Apply") }
-                OutlinedButton(enabled = !busy, onClick = onEdit) { Text("Edit") }
-                OutlinedButton(enabled = !busy, onClick = onDelete) { Text("Delete") }
+                SecondButton(enabled = !busy, onClick = onEdit) { Text("Edit") }
+                SecondButton(enabled = !busy, onClick = onDelete) { Text("Delete") }
             }
         }
         if (!p.seat.isEmpty) {
@@ -193,6 +211,7 @@ internal data class ProfileDraft(
     val seat: CarProfileModel.Seat, val useSeat: Boolean,
     val fobNow: Int?, val fob: Int?, val autoApply: Boolean,
     val autoSeatsOn: Boolean? = null, val autoSeatsLevel: Int? = null,
+    val useTemps: Boolean = false, val useAir: Boolean = false, val useVents: Boolean = false,
 ) {
     fun toProfile(): Profile = Profile(
         id = id ?: CarProfiles.newId(), name = name,
@@ -200,7 +219,8 @@ internal data class ProfileDraft(
         climate = CarProfileModel.Climate(
             acStatus = captured.acStatus.takeIf { useAc }, autoStatus = captured.autoStatus.takeIf { useAuto },
             recircStatus = captured.recircStatus.takeIf { useRecirc }, fanLevel = fan, driverSeatHeat = driverHeat,
-            passengerSeatHeat = passengerHeat),
+            passengerSeatHeat = passengerHeat, driverC = captured.driverC.takeIf { useTemps }, passengerC = captured.passengerC.takeIf { useTemps },
+            airflow = captured.airflow.takeIf { useAir }, vents = if (useVents) captured.vents else emptyMap()),
         seat = if (useSeat) seat else CarProfileModel.Seat(),
         autoSeatsOn = autoSeatsOn, autoSeatsLevel = autoSeatsLevel,
     )
@@ -208,17 +228,22 @@ internal data class ProfileDraft(
     companion object {
         fun fromCapture(c: CarProfiles.Captured, name: String) = ProfileDraft(null, name, c.climate,
             c.climate.acStatus != null, c.climate.autoStatus != null, c.climate.recircStatus != null,
-            null, null, null, c.seat, !c.seat.isEmpty, c.fob, null, false)
+            c.fan, null, null, c.seat, !c.seat.isEmpty, c.fob, null, false,
+            useTemps = tempWords(c.climate, false) != null, useAir = c.climate.airflow != null, useVents = c.climate.vents.isNotEmpty())
 
         fun from(p: Profile) = ProfileDraft(p.id, p.name, p.climate, p.climate.acStatus != null, p.climate.autoStatus != null,
             p.climate.recircStatus != null, p.climate.fanLevel, p.climate.driverSeatHeat, p.climate.passengerSeatHeat,
-            p.seat, !p.seat.isEmpty, null, p.fobSlot, p.autoApply, p.autoSeatsOn, p.autoSeatsLevel)
+            p.seat, !p.seat.isEmpty, null, p.fobSlot, p.autoApply, p.autoSeatsOn, p.autoSeatsLevel,
+            useTemps = tempWords(p.climate, false) != null, useAir = p.climate.airflow != null, useVents = p.climate.vents.isNotEmpty())
     }
 }
 
 @Composable
-private fun ProfileEditor(start: ProfileDraft, onDismiss: () -> Unit, onSave: (Profile) -> Unit) {
+internal fun ProfileEditor(start: ProfileDraft, onDismiss: () -> Unit, onSave: (Profile, driver: String?) -> Unit) {
     val scope = rememberCoroutineScope()
+    val drivers = org.oceanlive.nova.profile.Profiles.state.collectAsState().value
+    var driver by remember { mutableStateOf(if (start.id == null) null else drivers.profiles.firstOrNull { it.climate == start.id }?.id) }
+    val fahrenheit = cabinFahrenheit()
     var d by remember { mutableStateOf(start) }
     var reading by remember { mutableStateOf(false) }
     NovaAlertDialog(
@@ -231,8 +256,11 @@ private fun ProfileEditor(start: ProfileDraft, onDismiss: () -> Unit, onSave: (P
                     Text("Climate as read from the car", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     UnconfirmedTag()
                 }
-                Text("Ticked items are set back to the value read when you saved (raw value shown).", fontSize = NovaType.Label,
+                Text("What is on here is set again, the way it was when you saved it.", fontSize = NovaType.Label,
                     color = NovaColors.Muted)
+                KeptRow("Temperature", tempWords(d.captured, fahrenheit), d.useTemps) { d = d.copy(useTemps = it) }
+                KeptRow("Air", ClimateControl.airflowLabel(d.captured.airflow), d.useAir) { d = d.copy(useAir = it) }
+                KeptRow("Vents", d.captured.vents.size.takeIf { it > 0 }?.let { "where they point now" }, d.useVents) { d = d.copy(useVents = it) }
                 CapturedRow("AUTO", d.captured.autoStatus, d.useAuto) { d = d.copy(useAuto = it) }
                 CapturedRow("A/C", d.captured.acStatus, d.useAc) { d = d.copy(useAc = it) }
                 CapturedRow("Recirculation", d.captured.recircStatus, d.useRecirc) { d = d.copy(useRecirc = it) }
@@ -242,13 +270,14 @@ private fun ProfileEditor(start: ProfileDraft, onDismiss: () -> Unit, onSave: (P
                         val cap = withContext(Dispatchers.IO) { CarProfiles.capture() }
                         d = d.copy(captured = cap.climate, useAc = d.useAc && cap.climate.acStatus != null,
                             useAuto = d.useAuto && cap.climate.autoStatus != null, useRecirc = d.useRecirc && cap.climate.recircStatus != null,
+                            useTemps = tempWords(cap.climate, false) != null, useAir = cap.climate.airflow != null, useVents = cap.climate.vents.isNotEmpty(),
                             seat = cap.seat, useSeat = d.useSeat && !cap.seat.isEmpty, fobNow = cap.fob)
                         reading = false
                     }
                 }) { Text(if (reading) "Reading…" else "Read again from the car") }
                 LevelPick("Fan", (1..7).map { it to "$it" }, d.fan) { d = d.copy(fan = it) }
-                if (d.fan != null && d.useAuto && d.captured.autoStatus != null) {
-                    Text("A fan level usually turns AUTO off; AUTO is checked again after the fan is set.",
+                if ((d.fan != null || d.useAir && d.captured.airflow != null) && d.useAuto && d.captured.autoStatus == 1) {
+                    Text("A fan level or an air direction usually turns AUTO off; AUTO is checked again after they are set.",
                         fontSize = NovaType.Label, color = NovaColors.Warn)
                 }
                 LevelPick("Driver seat heat", listOf(0 to "Off", 1 to "1", 2 to "2", 3 to "3"), d.driverHeat) { d = d.copy(driverHeat = it) }
@@ -267,6 +296,8 @@ private fun ProfileEditor(start: ProfileDraft, onDismiss: () -> Unit, onSave: (P
                     Text("Seat position: track ${d.seat.track ?: "—"}, height ${d.seat.height ?: "—"}, back ${d.seat.back ?: "—"} " +
                         "(shown only, never moved)", fontSize = NovaType.Label, modifier = Modifier.weight(1f))
                 }
+                // this driver's own: set when the car knows them, or when somebody chooses them (profile/WhoDrives.kt)
+                if (drivers.profiles.isNotEmpty()) ChoicePick("Whose it is", listOf<Pair<String?, String>>(null to "Nobody's") + drivers.profiles.map { it.id to it.name }, driver) { driver = it }
                 val linkable = d.fob ?: d.fobNow
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(d.fob != null, { on -> d = d.copy(fob = if (on) linkable else null, autoApply = d.autoApply && on) },
@@ -284,22 +315,36 @@ private fun ProfileEditor(start: ProfileDraft, onDismiss: () -> Unit, onSave: (P
                 }
             }
         },
-        confirmButton = { Button(onClick = { onSave(d.toProfile()) }) { Text("Save") } },
+        confirmButton = { Button(onClick = { onSave(d.toProfile(), driver) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun KeptRow(label: String, value: String?, on: Boolean, set: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(on && value != null, set, enabled = value != null)
+        Text("$label: " + (value ?: "left alone"), fontSize = NovaType.Label)
+    }
 }
 
 @Composable
 private fun CapturedRow(label: String, raw: Int?, on: Boolean, set: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(on && raw != null, set, enabled = raw != null)
-        Text("$label: " + (raw?.let { "keep as now (reads $it)" } ?: "no reading, left alone"), fontSize = NovaType.Label)
+        Text("$label: " + when (raw) { null -> "not read, left alone"; 1 -> "on"; 0 -> "off"; else -> "as now (reads $raw)" }, fontSize = NovaType.Label)
     }
 }
 
 /** One of [options] (null among them: "as in Settings"). */
 @Composable
 private fun <T> ChoicePick(label: String, options: List<Pair<T, String>>, current: T, set: (T) -> Unit) {
+    // Stock's two buttons look alike: its own bubbles say which one is chosen
+    if (Stock.on) {
+        Text(label, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+        StockChoices(options.map { it.second }, setOf(options.indexOfFirst { it.first == current })) { set(options[it].first) }
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(170.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -312,14 +357,5 @@ private fun <T> ChoicePick(label: String, options: List<Pair<T, String>>, curren
 
 /** A level to set, or "Leave" (null). */
 @Composable
-private fun LevelPick(label: String, options: List<Pair<Int, String>>, current: Int?, set: (Int?) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(170.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val all = listOf<Pair<Int?, String>>(null to "Leave") + options
-            for ((v, text) in all) {
-                if (current == v) Button(onClick = { set(v) }) { Text(text) } else OutlinedButton(onClick = { set(v) }) { Text(text) }
-            }
-        }
-    }
-}
+private fun LevelPick(label: String, options: List<Pair<Int, String>>, current: Int?, set: (Int?) -> Unit) =
+    ChoicePick(label, listOf<Pair<Int?, String>>(null to "Leave") + options, current, set)

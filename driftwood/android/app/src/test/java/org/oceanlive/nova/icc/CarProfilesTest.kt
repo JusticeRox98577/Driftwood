@@ -213,10 +213,124 @@ class CarProfilesTest {
         assertTrue(src.contains("VhalBridge.writeClimate("))
         // every reading the feature makes is a VhalProps entry
         for (name in CarProfiles.READS) assertNotNull(name, VhalProps.byName[name])
-        assertEquals(CarProfiles.READS.toSet(), CarProfiles.UNCONFIRMED)
+        assertTrue(CarProfiles.READS.containsAll(CarProfiles.UNCONFIRMED)); assertEquals(CarProfiles.READS.distinct(), CarProfiles.READS)
+    }
+
+    // ---- temperatures, air and vents ----
+
+    /** A car with its temperatures, its air and its vents; linked, the passenger's temperature follows the driver's. */
+    private class WarmCar(var driver: Double? = 20.0, var passenger: Double? = 20.0, val linked: Boolean = false, air: Int? = 1, defrost: Int? = 0, var auto: Int? = 0) : CarProfilePlanner.Io {
+        val status = mutableMapOf(Control.AIRFLOW to air, Control.FRONT_DEFROST to defrost)
+        override fun frontDefrost(): Boolean? = status[Control.FRONT_DEFROST]?.let { it == 1 }
+        val vents = StockClimate.Vent.entries.associateWith<StockClimate.Vent, CarProfileModel.Vent?> { CarProfileModel.Vent(6, 6) }.toMutableMap()
+        val log = ArrayList<String>()
+        override fun readStatus(c: Control): Int? = if (c == Control.AUTO) auto else status[c]
+        override fun write(c: Control, value: Int): String? { log += "${c.name}=$value"; status[c] = value; if (c == Control.AIRFLOW || c == Control.FAN) auto = auto?.let { 0 }; if (c == Control.AUTO) auto = 1 - (auto ?: 0); return null }
+        override fun sleep(ms: Long) {}
+        override fun readTemp(t: ClimateControl.Temp) = if (t == ClimateControl.Temp.DRIVER) driver else passenger
+        override fun writeTemp(t: ClimateControl.Temp, celsius: Double): String? {
+            assertNull(ClimateControl.checkTemp(t, celsius, false))
+            log += "${t.name}=$celsius"
+            if (t == ClimateControl.Temp.DRIVER) { driver = celsius; if (linked) passenger = celsius } else passenger = celsius
+            return null
+        }
+        override fun readVent(v: StockClimate.Vent) = vents[v]
+        override fun writeVent(v: StockClimate.Vent, at: CarProfileModel.Vent): String? { log += "${v.name}=${at.upDown}/${at.leftRight}"; vents[v] = at; return null }
+    }
+    private val shut = CarProfileModel.Vent(null, ClimateControl.VENT_CLOSED)
+
+    @Test fun temperatureAirAndVentsGoOutOnceInTheirOrder() {
+        val t = Climate(acStatus = null, fanLevel = 3, driverSeatHeat = 1, driverC = 21.5, passengerC = 23.0, airflow = 2,
+            vents = mapOf(StockClimate.Vent.LEFT to CarProfileModel.Vent(4, 9), StockClimate.Vent.MID_LEFT to shut, StockClimate.Vent.RIGHT to CarProfileModel.Vent(6, 6)))
+        val car = WarmCar()
+        val r = CarProfilePlanner.run(t, car)
+        assertEquals(listOf("DRIVER=21.5", "PASSENGER=23.0", "FAN=3", "AIRFLOW=2", "DRIVER_SEAT_HEAT=1", "LEFT=4/9", "MID_LEFT=null/12"), car.log)
+        assertTrue(r.map { it.text }.toString(), r.all { it.outcome == Outcome.DONE || it.outcome == Outcome.ALREADY }); assertEquals("Right vent: already set", r.last().text)
+        // all of it as it was saved: nothing goes out again but the fan and the seat, whose reading isn't checked
+        car.log.clear(); CarProfilePlanner.run(t, car); assertEquals(listOf("FAN=3", "DRIVER_SEAT_HEAT=1"), car.log)
+        // what a profile hasn't is left alone
+        car.log.clear(); CarProfilePlanner.run(Climate(driverC = 25.0), car); assertEquals(listOf("DRIVER=25.0"), car.log)
+    }
+
+    /** Linked, the passenger's side goes along with the driver's: it is set again, whatever it read before. */
+    @Test fun linkedTemperatures() {
+        val car = WarmCar(driver = 20.0, passenger = 23.0, linked = true)
+        CarProfilePlanner.run(Climate(driverC = 21.0, passengerC = 23.0), car)
+        assertEquals(listOf("DRIVER=21.0", "PASSENGER=23.0"), car.log); assertEquals(23.0, car.passenger)
+    }
+
+    @Test fun theAirStaysWithTheDefrost() {
+        val car = WarmCar(defrost = 1)
+        assertEquals(Outcome.LEFT_TO_DEFROST, outcome(CarProfilePlanner.run(Climate(airflow = 3), car), Control.AIRFLOW)); assertTrue(car.log.isEmpty())
+        // nor recirculation, A/C, AUTO or the fan, which would fog the glass again; the temperature and the seat go out. Not read counts as maybe on
+        val all = Climate(acStatus = 0, autoStatus = 1, recircStatus = 1, fanLevel = 2, airflow = 3, driverC = 22.0, driverSeatHeat = 1)
+        for ((defrost, left) in listOf(1 to Outcome.LEFT_TO_DEFROST, null to Outcome.LEFT_UNREAD)) {
+            val c = WarmCar(defrost = defrost); val r = CarProfilePlanner.run(all, c)
+            assertEquals(listOf("DRIVER=22.0", "DRIVER_SEAT_HEAT=1"), c.log)
+            for (k in listOf(Control.AC, Control.AUTO, Control.RECIRC, Control.FAN, Control.AIRFLOW)) assertEquals(left, outcome(r, k))
+        }
+        // and an air direction that ends AUTO says so
+        assertEquals(Outcome.CHANGED_BY_AIR, outcome(CarProfilePlanner.run(Climate(autoStatus = 1, airflow = 3), WarmCar(auto = 1)), Control.AUTO))
+    }
+
+    /** What the car reads becomes what is saved: only values that can be sent back, and no air or fan that AUTO or the defrost chose. */
+    @Test fun whatIsCaptured() {
+        val raw = mapOf("ECC_DRVRTSETSTS" to "21.5", "ECC_PASSTSETSTS" to "32.5", "ECC_DRVRAIROUTLMOD" to "2", "ECC_WINDSPDSTS" to "4", "ECC_MAXFRNTDEFRST" to "0",
+            "ECC_LEOUTLUPDWNMOTACTVSTS" to "4", "ECC_LEOUTLLERIMOTACTVSTS" to "9", "ECC_MIDLEOUTLUPDWNMOTACTVSTS" to "5", "ECC_MIDLEOUTLLERIMOTACTVSTS" to "12", "ECC_RIOUTLUPDWNMOTACTVSTS" to "0", "ECC_RIOUTLLERIMOTACTVSTS" to "6")
+        fun of(auto: Int?, more: Map<String, String> = emptyMap()) = CarProfiles.captured(Climate(autoStatus = auto), { (raw + more)[it.removePrefix("FISKER_BUS1_")] }, Seat(), 1)
+        val c = of(0)
+        assertEquals(21.5, c.climate.driverC!!, 0.0); assertEquals("HI goes back as the warmest that is sent", 32.0, c.climate.passengerC!!, 0.0)
+        assertEquals(2, c.climate.airflow); assertEquals(4, c.fan)
+        assertEquals(mapOf(StockClimate.Vent.LEFT to CarProfileModel.Vent(4, 9), StockClimate.Vent.MID_LEFT to shut), c.climate.vents)
+        for (other in listOf(of(1), of(null), of(0, mapOf("ECC_MAXFRNTDEFRST" to "1")))) { assertNull(other.climate.airflow); assertNull(other.fan); assertEquals(21.5, other.climate.driverC!!, 0.0) }
+        assertTrue(CarProfiles.captured(Climate(), { null }, Seat(), null).climate.isEmpty)
+    }
+
+    @Test fun ownClimateOfADriver() {
+        val got = CarProfiles.Captured(Climate(autoStatus = 0, driverC = 21.0, airflow = 1), Seat(1, 2, 3), 1, fan = 4)
+        val jane = Profile("j", "Jane", fobSlot = 2, autoApply = true, climate = Climate(driverSeatHeat = 2, driverC = 25.0, acStatus = 1), autoSeatsOn = true)
+        val rod = Profile("r", "Rod")
+        // their own entry, whatever it is called: name, key and seat heat stay
+        val mine = CarProfileModel.mine(listOf(jane, rod), "j", emptySet(), "Janet", "new", got)
+        assertEquals(jane.copy(climate = got.climate.copy(fanLevel = 4, driverSeatHeat = 2), seat = Seat(1, 2, 3)), mine)
+        // one of the same name that nobody has, else a new one
+        assertEquals("r", CarProfileModel.mine(listOf(jane, rod), null, emptySet(), "rod ", "new", got).id)
+        assertEquals("new", CarProfileModel.mine(listOf(jane, rod), null, setOf("r"), "Rod", "new", got).id)
+        assertEquals("deleted meanwhile", "new", CarProfileModel.mine(emptyList(), "j", emptySet(), "Jane", "new", got).id)
+        assertEquals("70° and 72°, A/C, fan 4, air to the face, vents", org.oceanlive.nova.ui.climateWords(Climate(acStatus = 1, fanLevel = 4, driverC = 21.0, passengerC = 22.0, airflow = 1, vents = mapOf(StockClimate.Vent.LEFT to shut)), true))
+        assertEquals("21°, AUTO", org.oceanlive.nova.ui.climateWords(Climate(acStatus = 1, autoStatus = 1, driverC = 21.0, passengerC = 21.0), false)); assertEquals("nothing yet", org.oceanlive.nova.ui.climateWords(Climate(), false))
     }
 
     // ---- storage ----
+
+    /** A profile saved before the temperatures, the air and the vents were there loads as it was, and they are left alone. */
+    @Test fun olderProfilesStillLoad() {
+        val p = CarProfileModel.decode("""[{"id":"x","name":"Anna","fob":1,"auto":true,"climate":{"ac":1,"autoSts":0,"recirc":1,"fan":3,"dSeat":2},"seat":{"track":9}}]""").single()
+        assertEquals(Profile("x", "Anna", 1, true, Climate(1, 0, 1, 3, 2), Seat(9)), p)
+        assertEquals(listOf(Control.AUTO, Control.AC, Control.RECIRC, Control.FAN, Control.DRIVER_SEAT_HEAT), CarProfilePlanner.steps(p.climate).map { it.control })
+        val full = Climate(driverC = 21.5, passengerC = 32.0, airflow = 5, vents = mapOf(StockClimate.Vent.LEFT to CarProfileModel.Vent(1, 11), StockClimate.Vent.RIGHT to shut))
+        assertEquals(full, CarProfileModel.decode(CarProfileModel.encode(listOf(Profile("y", "Bo", climate = full)))).single().climate)
+        // what can't be sent is left out: too hot, not an air direction, half a vent
+        val odd = CarProfileModel.decode("""[{"id":"x","name":"A","climate":{"dT":60,"pT":21.3,"air":7,"vents":{"LEFT":"0,6","RIGHT":"6,13","MID_LEFT":"x","MID_RIGHT":"0,12"}}}]""").single().climate
+        assertEquals(Climate(passengerC = 21.5, vents = mapOf(StockClimate.Vent.MID_RIGHT to shut)), odd)
+    }
+
+    /** A climate from before the drivers had their own: found by its key or its name, never another driver's, and never twice. */
+    @Test fun oneClimatePerDriver() {
+        val old = listOf(Profile("a", "Jane", 1, true, Climate(driverC = 21.0)), Profile("b", "Rod", 2, false, Climate(driverC = 19.0)))
+        // Jane picks the key that is in the car: her old climate is hers now, with its key and its climate
+        CarProfileModel.giveKey(old, null, emptySet(), "Jane", 1, "new")!!.let { (own, others) -> assertEquals(old[0], own); assertTrue(others.isEmpty()) }
+        // by the key alone, whatever it was called
+        assertEquals("a", CarProfileModel.giveKey(old, null, emptySet(), "Mom", 1, "new")!!.first.id)
+        // another key: it leaves the one that had it, also when that was nobody's
+        CarProfileModel.giveKey(old, "a", emptySet(), "Jane", 2, "new")!!.let { (own, others) -> assertEquals("a" to 2, own.id to own.fobSlot); assertEquals(listOf(old[1].copy(fobSlot = null)), others) }
+        // Rod's belongs to Rod: a second Rod gets a new one, and the key
+        CarProfileModel.giveKey(old, null, setOf("b"), "Rod", 2, "new")!!.let { (own, others) -> assertEquals("new", own.id); assertEquals(listOf("b"), others.map { it.id }) }
+        assertNull("nothing to take away", CarProfileModel.giveKey(emptyList(), null, emptySet(), "Jane", null, "new")); assertNull(CarProfileModel.giveKey(old, "a", emptySet(), "Jane", null, "new")!!.first.fobSlot)
+        assertEquals("a", CarProfileModel.of(old, null, emptySet(), " jane ")?.id); assertNull(CarProfileModel.of(old, null, setOf("a"), "Jane")); assertNull(CarProfileModel.of(old, "gone", emptySet(), "Ann"))
+        // six are kept already: said, not swallowed (ui/DriverKnown.kt)
+        assertNull(CarProfileModel.upsert((1..CarProfileModel.MAX).map { profile("$it") }, CarProfileModel.giveKey((1..6).map { profile("$it") }, null, emptySet(), "Jane", 1, "new")!!.first))
+    }
 
     private fun profile(id: String, fob: Int? = null, auto: Boolean = false) = Profile(id, "P $id", fob, auto,
         Climate(acStatus = 1, autoStatus = 0, recircStatus = 1, fanLevel = 3, driverSeatHeat = 2), Seat(9, 100, 78))

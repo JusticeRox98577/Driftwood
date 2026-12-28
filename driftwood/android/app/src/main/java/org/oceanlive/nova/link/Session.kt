@@ -199,6 +199,9 @@ class Session(
 
     private var seq = 0
     private var lastRx = Long.MIN_VALUE / 2
+    /** When the gear and the supervisor's own state were last heard: each comes ten times a second by itself. */
+    private var vehicleAt = Long.MIN_VALUE / 2
+    private var statusAt = Long.MIN_VALUE / 2
     private var lastHeartbeat = Long.MIN_VALUE / 2
     private var lastHello = Long.MIN_VALUE / 2
     private var lastCounters = Long.MIN_VALUE / 2
@@ -259,12 +262,13 @@ class Session(
                 if (f.payload.size >= 18) s = s.copy(peerUid = f.payload.copyOfRange(6, 18).joinToString("") { "%02x".format(it) })
             }
             Msg.STATUS -> Status.parse(f.payload)?.let {
+                statusAt = nowMs
                 s = s.copy(status = it)
                 // the supervisor sends SHUTDOWN_REQ before the status of the same step, so a RUN after it is newer: the
                 // driver came back
                 if (shuttingDown && it.power == PowerState.RUN) s = shutdownOff(s)
             }
-            Msg.VEHICLE -> Vehicle.parse(f.payload)?.let { s = s.copy(vehicle = it) }
+            Msg.VEHICLE -> Vehicle.parse(f.payload)?.let { vehicleAt = nowMs; s = s.copy(vehicle = it) }
             Msg.CARD -> Card.parse(f.payload)?.let { s = s.copy(card = it) }
             Msg.TAP -> Tap.parse(f.payload)?.let { s = s.copy(tap = it) }
             Msg.CAN_FRAMES -> CanFrame.parseBatch(f.payload)?.let(onCan)
@@ -329,6 +333,9 @@ class Session(
             out(Msg.HELLO, Build.hello(firmware))
         }
         if (state.linkUp && now - lastRx > linkTimeoutMs) linkLost()
+        // the link goes on but one of its readings stopped coming: what it said last isn't the car's now any more
+        if (state.vehicle != null && now - vehicleAt > linkTimeoutMs) update(state.copy(vehicle = null))
+        if (state.status != null && now - statusAt > linkTimeoutMs) update(state.copy(status = null))
         for ((target, p) in pending) {
             // the nRF9151 has no say over the screen (its link carries no STATUS): its restart disturbs nothing
             if (p.tokens.isNotEmpty() && flasher == null && now - p.lastEnter >= ENTER_RETRY_MS shl p.enters.coerceAtMost(7) &&

@@ -14,6 +14,7 @@ import android.service.notification.NotificationListenerService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.oceanlive.nova.icc.CarButtons
 
 /** What's playing, from whichever app is playing (Spotify, Apple Music, YouTube Music, radio...). */
 data class NowPlaying(
@@ -65,19 +66,62 @@ object Media {
     private var pinnedLabel: String? = null
     private var appContext: Context? = null
 
+    /** The app that played last, or was last sent a track button: whose those buttons are while nothing plays. */
+    private val lastPlayer = LastPlayer()
+    val last: StateFlow<LastPlayer.Player?> get() = lastPlayer.player
+
+    private val besides = MutableStateFlow(false)
+    /** Something else than CoastPlay is heard, or was until its pause (LastPlayer.besidesCoast): over its screen too the track buttons are about that then. */
+    val besidesCoast: StateFlow<Boolean> get() = besides
+    /** When [besidesCoast] last changed (since boot). */
+    @Volatile var besidesAtMs = 0L
+        private set
+    private fun hear() {
+        val at = SystemClock.elapsedRealtime()
+        val heard = watches.map { it.c.packageName to it.heard }
+        val now = lastPlayer.besidesCoast(heard, org.oceanlive.nova.icc.CoastPlaySwap.PACKAGES, at)
+        if (now != besides.value) { besidesAtMs = at; besides.value = now }
+        // a pause ends by itself, and nothing else says so
+        main.removeCallbacks(hearAgain)
+        if (now && heard.none { it.second }) main.postDelayed(hearAgain, LastPlayer.KEPT_MS)
+    }
+    private val hearAgain = Runnable { hear() }
+
+    /** [c] began to play, or was sent a track button. False: not noted, it has no song yet. Main thread. */
+    fun lastIs(c: MediaController): Boolean {
+        val s = c.playbackState
+        return lastPlayer.isNow(c.packageName, s?.state, s?.actions ?: 0L, watched = manager != null) { titled(c) }
+    }
+    private fun titled(c: MediaController) = !c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank()
+    /** Driftwood's own player ([pkg]: Driftwood) was sent one. Main thread. */
+    fun lastIsOwn(pkg: String) = lastPlayer.isOwn(pkg)
+
     /**
      * One per active session, not only the one shown: Android says nothing when a session that is already active starts
      * to play, so the choice is made again whenever any of them starts, stops or gets another song.
      */
     private class Watch(val c: MediaController) : MediaController.Callback() {
         private var playing = c.playbackState?.state == PlaybackState.STATE_PLAYING
+        /** It says it plays, but had no song yet: noted as the [last] one once it has. */
+        private var noSong = playing && !lastIs(c)
+        /** It plays, or loads the next song: a quick second "next" is still about it. */
+        private var active = CarButtons.sessionActive(c.playbackState?.state)
+        /** It is what is heard, and has a song. */
+        val heard: Boolean get() = if (playing) !noSong else active && titled(c)
         override fun onPlaybackStateChanged(state: PlaybackState?) {
+            active = CarButtons.sessionActive(state?.state)
             val now = state?.state == PlaybackState.STATE_PLAYING
             val turned = now != playing
             playing = now
+            if (!now) noSong = false
+            if (turned && now) noSong = !lastIs(c) else lastPlayer.changed(c.packageName, state?.actions ?: 0L)
+            hear()
             if (turned && pinned == null) repick() else if (shown()) publish()
         }
-        override fun onMetadataChanged(metadata: MediaMetadata?) { if (pinned == null) repick() else if (shown()) publish() }
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            if (noSong) { noSong = !lastIs(c); hear() }
+            if (pinned == null) repick() else if (shown()) publish()
+        }
         override fun onSessionDestroyed() {
             unwatch(this)
             if (c.sessionToken == pinned?.sessionToken) {
@@ -100,8 +144,10 @@ object Media {
     private fun watch(list: List<MediaController>) {
         val want = (list + listOfNotNull(pinned)).distinctBy { it.sessionToken }
         for (w in watches.toList()) if (want.none { it.sessionToken == w.c.sessionToken }) unwatch(w)
-        for (c in want) if (watches.none { it.c.sessionToken == c.sessionToken })
+        // the newest player last: of those that play already, it is the one the track buttons are about
+        for (c in want.asReversed()) if (watches.none { it.c.sessionToken == c.sessionToken })
             runCatching { val w = Watch(c); c.registerCallback(w, main); watches += w }
+        hear()
     }
 
     private fun repick() { manager?.let { pick(sessions(it), stay = true) } }
@@ -143,6 +189,7 @@ object Media {
     internal fun stop() {
         runCatching { manager?.removeOnActiveSessionsChangedListener(sessionsListener) }
         manager = null
+        lastPlayer.forget()
         watch(emptyList())
         if (pinned != null) return                  // Bluetooth doesn't need notification access
         controller = null
@@ -181,6 +228,7 @@ object Media {
      */
     private fun pick(list: List<MediaController>, stay: Boolean = false) {
         watch(list)
+        lastPlayer.sessions(list.map { c -> c.packageName to { c.playbackState?.actions ?: 0L } })
         if (pinned != null) { publish(); return }
         val ranked = list.map { Candidate(it.playbackState?.state == PlaybackState.STATE_PLAYING,
             !it.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank()) }
@@ -248,12 +296,20 @@ object Media {
         // changes (song, play/pause, cover, a seek) are passed on. Redrawing every second slowed the head unit.
         if (!changed(prev, next)) return
         _now.value = next
+        // what was played last (media/Played.kt), and a sleep timer that waits for the end of the song
+        appContext?.let { PlayedStore.heard(it, next, md?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)?.takeIf { id -> id.isNotBlank() }) }
+        SleepTimer.heard(next)
     }
 
     /** Every read of a session's metadata unpacks its cover anew: the bitmap shown already is kept when it is the same picture. */
     private fun same(old: Bitmap?, new: Bitmap): Bitmap =
         if (old != null && old !== new && !old.isRecycled && !new.isRecycled && old.width == new.width && old.height == new.height &&
             runCatching { old.sameAs(new) }.getOrDefault(false)) old else new
+
+    /** Play on [c], from the car's own play button: the chosen Bluetooth source starts as with the button on the screen ([playPause]). Main thread. */
+    fun playOn(c: MediaController) {
+        if (pinned != null && c.sessionToken == pinned?.sessionToken) BluetoothAudio.play() else c.transportControls.play()
+    }
 
     fun playPause() {
         val c = controller ?: return
@@ -266,6 +322,23 @@ object Media {
         if (pinned != null) BluetoothAudio.play() else c.transportControls.play()
     }
     fun pause() { controller?.transportControls?.pause() }
+    /**
+     * Pauses all that plays (the sleep timer): every player that says it does, Driftwood's own radio, and what has no player to
+     * talk to (a video in a page) by taking the sound for a moment. Main thread.
+     */
+    fun pauseAll(context: Context) {
+        val c = context.applicationContext
+        for (m in (watches.map { it.c } + listOfNotNull(controller)).distinctBy { it.sessionToken }) if (m.playbackState?.state == PlaybackState.STATE_PLAYING) runCatching { m.transportControls.pause() }
+        val own = org.oceanlive.nova.bb.InApp
+        if (own.mode != own.EXTERNAL && own.playing) runCatching { own.toggle() }
+        main.postDelayed({ runCatching {
+            val am = c.getSystemService(android.media.AudioManager::class.java) ?: return@postDelayed
+            if (!am.isMusicActive) return@postDelayed
+            val held = android.media.AudioManager.OnAudioFocusChangeListener { }
+            @Suppress("DEPRECATION")
+            if (am.requestAudioFocus(held, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN) == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) am.abandonAudioFocus(held)
+        } }, 2_500)
+    }
     fun next() { controller?.transportControls?.skipToNext() }
     fun previous() { controller?.transportControls?.skipToPrevious() }
 

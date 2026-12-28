@@ -13,13 +13,19 @@ import kotlin.concurrent.thread
  * commands only with the release key; the car itself trusts the server (it has no signature to check). Uses the car's
  * library ID. Only while Developer options is on.
  *
- * Commands for the car's shell run only while the gear is read as P, and a command queued more than [MAX_AGE_MS] ago
- * is refused. It switches itself off [MAX_ON_MS] after it was switched on. Changing car settings ("nova-vhal set") needs
- * a second switch, off by default. Every command is noted in the Drive log, and a short message shows it on the screen.
+ * Commands for the car's shell run while the gear is read as P. In any other gear, and without one, only those run that
+ * surely just read, and only on the owner's own car ([RemoteRead]); they get half a minute, so that they don't hold up what
+ * else asks the car on the road. A command queued more than [MAX_AGE_MS] ago is refused. It switches itself off
+ * [MAX_ON_MS] after it was switched on, except on the owner's own car while [stays] is on. Changing car settings ("nova-vhal
+ * set") needs a second switch, off by default, which never lasts longer than that.
+ * Every command is noted in the Drive log, and in Park a short message shows it on the screen: outside Park nothing should
+ * draw the driver's eye.
  */
 object RemoteDiag {
     /** After a command, poll fast for this long. */
     private const val BURST_MS = 180_000L
+    /** The longest a command may take outside Park. */
+    private const val ROAD_MS = 30_000L
     @Volatile private var lastJobAt = Long.MIN_VALUE / 2
 
     @Volatile private var running = false
@@ -46,9 +52,31 @@ object RemoteDiag {
     private const val KEY_UNTIL = "remoteDiagUntil"
     private const val KEY_MAY_SET = "remoteDiagSet"
 
-    /** Whether remote commands may also change settings (nova-vhal set), until it's switched off. */
-    fun maySet(c: Context) = prefs(c).getBoolean(KEY_MAY_SET, false)
-    fun setMaySet(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_MAY_SET, on).apply()
+    private const val KEY_SET_UNTIL = "remoteDiagSetUntil"
+    private const val KEY_STAYS = "remoteDiagStays"
+    private const val KEY_GIVEN = "remoteDiagGiven"
+
+    /** Whether remote commands may also change settings (nova-vhal set): until it's switched off, or [MAX_ON_MS] are over where the rest [stays] on. */
+    fun maySet(c: Context) = prefs(c).getBoolean(KEY_MAY_SET, false) && (!stays(c) || leftMs(prefs(c).getLong(KEY_SET_UNTIL, 0L), System.currentTimeMillis()) > 0)
+    fun setMaySet(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_MAY_SET, on).putLong(KEY_SET_UNTIL, if (on) System.currentTimeMillis() + MAX_ON_MS else 0L).apply()
+
+    /** "Keep it on": no time limit, also over a restart of the car. The owner's own car only. */
+    fun stays(c: Context): Boolean = org.oceanlive.nova.OwnerPreview.untriedCommands && prefs(c).getBoolean(KEY_STAYS, false)
+    fun setStays(c: Context, on: Boolean) {
+        if (!org.oceanlive.nova.OwnerPreview.untriedCommands) return
+        prefs(c).edit().putBoolean(KEY_STAYS, on).putLong(KEY_UNTIL, System.currentTimeMillis() + MAX_ON_MS).apply()
+        DriveLog.add("remote diagnostics ${if (on) "stay on" else "go off after ${MAX_ON_MS / 3600_000} hours"}")
+        if (enabled(c)) { stop(); start(c) }                 // the poller takes its time limit when it starts
+    }
+
+    /** Pure: whether this build switches it on by itself now: only one of the [owners] own that says so ([own]), and only once. Never on anybody else's car. */
+    internal fun givesOnce(own: Boolean, owners: Boolean, given: Boolean): Boolean = own && owners && !given
+    /** A build that comes with it on (BuildConfig.OWN_SWITCHES) switches it on once; off stays off after that. */
+    private fun giveOnce(c: Context) {
+        if (!givesOnce(org.oceanlive.nova.BuildConfig.OWN_SWITCHES, org.oceanlive.nova.OwnerPreview.untriedCommands, prefs(c).getBoolean(KEY_GIVEN, false))) return
+        prefs(c).edit().putBoolean(KEY_GIVEN, true).putBoolean(KEY_STAYS, true).putBoolean("remoteDiag", true).putLong(KEY_UNTIL, System.currentTimeMillis() + MAX_ON_MS).apply()
+        DriveLog.add("remote diagnostics on, and stay on")
+    }
 
     /** Pure: how much longer it stays on at [nowMs] (wall clock: it holds over a restart), 0 when that time passed or can't be right. */
     fun leftMs(untilMs: Long, nowMs: Long): Long = (untilMs - nowMs).let { if (it in 1..MAX_ON_MS) it else 0L }
@@ -84,8 +112,11 @@ object RemoteDiag {
 
     fun start(context: Context) {
         val app = context.applicationContext
-        if (!enabled(app) || running || !org.oceanlive.nova.ui.DevMode.on(app)) return
-        val left = leftMs(prefs(app).getLong(KEY_UNTIL, 0L), System.currentTimeMillis())
+        if (running || !org.oceanlive.nova.ui.DevMode.on(app)) return
+        giveOnce(app)
+        if (!enabled(app)) return
+        val forGood = stays(app)
+        val left = if (forGood) MAX_ON_MS else leftMs(prefs(app).getLong(KEY_UNTIL, 0L), System.currentTimeMillis())
         if (left == 0L) {                                    // also the first start of a version that has the limit
             say(app, "Remote diagnostics switched off: they stay on for ${MAX_ON_MS / 3600_000} hours at most")
             setEnabled(app, false); return
@@ -102,7 +133,7 @@ object RemoteDiag {
             status = "Waiting for commands (car ID $shortId)"
             var fails = 0
             while (live()) {
-                if (android.os.SystemClock.elapsedRealtime() >= until) {
+                if (!forGood && android.os.SystemClock.elapsedRealtime() >= until) {
                     say(app, "Remote diagnostics switched off after ${MAX_ON_MS / 3600_000} hours")
                     setEnabled(app, false); break
                 }
@@ -120,7 +151,10 @@ object RemoteDiag {
                             lastJobAt = android.os.SystemClock.elapsedRealtime()
                             val fresh = fresh(n, c.date.takeIf { it > 0 } ?: System.currentTimeMillis())
                             DriveLog.add("remote diagnostics${if (fresh) "" else " (too old, refused)"}: ${cmd.replace('\n', ' ').take(80)}")
-                            if (fresh) say(app, "Remote diagnostics: ${cmd.replace('\n', ' ').take(60)}")
+                            // looked at once: whether it is shown and whether it runs go by the same answer
+                            val vehicle = org.oceanlive.nova.Hub.state.value.vehicle
+                            val parked = org.oceanlive.nova.car.Driving.parked(vehicle)
+                            if (fresh && parked) say(app, "Remote diagnostics: ${cmd.replace('\n', ' ').take(60)}")
                             // The camera probe and VHAL commands are handled here; anything else runs in the car's shell.
                             val out = if (!fresh) "(refused: this command was queued more than ${MAX_AGE_MS / 60_000} minutes ago)"
                             else if (cmd.trim() == org.oceanlive.nova.dashcam.CamProbe.COMMAND) {
@@ -129,9 +163,8 @@ object RemoteDiag {
                             } else if (cmd.trim().startsWith(VhalRemote.COMMAND + " ")) {
                                 status = "Car data (VHAL) command"
                                 runCatching { VhalRemote.run(cmd, log = { LocalAdb.exec(it, 30_000) }, maySet = maySet(app)) }.getOrElse { "(failed: ${it.message})" }
-                            } else if (!org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle))
-                                "(refused: shell commands run only in Park, gear ${org.oceanlive.nova.Hub.state.value.vehicle?.gear ?: "not read"})"
-                            else runCatching { LocalAdb.exec(cmd, 120_000) }.getOrElse { LocalAdb.failedText(it) }
+                            } else RemoteRead.refusal(cmd, parked, org.oceanlive.nova.OwnerPreview.untriedCommands, "${vehicle?.gear ?: "not read"}")
+                                ?: runCatching { if (parked) LocalAdb.exec(cmd, 120_000) else LocalAdb.exec(cmd.trim(), 20_000, totalMs = ROAD_MS) }.getOrElse { LocalAdb.failedText(it) }
                             val p = URL("$base/api/remote/result?id=$id&n=$n").openConnection() as HttpURLConnection
                             try {
                                 p.requestMethod = "POST"; p.doOutput = true; p.connectTimeout = 15_000; p.readTimeout = 30_000

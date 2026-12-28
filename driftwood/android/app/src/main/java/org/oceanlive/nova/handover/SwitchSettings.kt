@@ -153,7 +153,7 @@ object SwitchSettings {
 
     /**
      * Pure: a places list (favourites or recents) rebuilt from only the fields Nova's Place has (route/RouteModels.kt):
-     * name (text), lat, lon (on the globe), kind (one of PlaceKind), detail (text, optional). An entry that doesn't fit is
+     * name (text), lat, lon (on the globe), kind (one of PlaceKind), detail (text, optional), here (stays in this car). An entry that doesn't fit is
      * left out; at most [max]. Null when nothing is left.
      */
     fun places(raw: String, max: Int): String? {
@@ -168,6 +168,7 @@ object SwitchSettings {
             val kind = (o.opt("kind") as? String)?.takeIf { it in PLACE_KINDS } ?: "FAVOURITE"
             val p = JSONObject().put("name", name).put("lat", lat).put("lon", lon).put("kind", kind)
             if (o.has("detail")) (o.opt("detail") as? String)?.takeIf { okText(it, 500) }?.let { p.put("detail", it) }
+            if (o.opt("here") == true) p.put("here", true)
             out.put(p)
         }
         return if (out.length() > 0) out.toString() else null

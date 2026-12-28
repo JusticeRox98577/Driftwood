@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.provider.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.roundToInt
 
 /** The quick settings sheet's switches (Settings, Quick settings), applied live. Prefs "nova". */
 object QuickSettingsPrefs {
@@ -61,6 +62,8 @@ object QuickControls {
     /** 0..1, or null without an audio service. Off the main thread. */
     fun volume(c: Context): Float? {
         if (org.oceanlive.nova.icc.VhalBridge.availableCached() == true) {
+            // the level stays while the speakers are off: at its end, so that a drag doesn't turn them on at the old level
+            if (org.oceanlive.nova.icc.CarButtonsRunner.speakersOff(c)) return 0f
             val r = org.oceanlive.nova.icc.VhalBridge.read(org.oceanlive.nova.icc.AmpVolume.STATUS) as? org.oceanlive.nova.icc.VhalBridge.Result.Ok
             org.oceanlive.nova.icc.AmpVolume.reading(r?.value)?.let { lastAmp = QsTiles.level(it, org.oceanlive.nova.icc.AmpVolume.MAX) }
             return lastAmp
@@ -72,9 +75,7 @@ object QuickControls {
     /** Off the main thread. */
     private fun setVolume(c: Context, f: Float) {
         if (org.oceanlive.nova.icc.VhalBridge.available()) {
-            val level = QsTiles.toLevel(f, org.oceanlive.nova.icc.AmpVolume.MAX)
-            if (org.oceanlive.nova.icc.VhalBridge.writeVolume(level) !is org.oceanlive.nova.icc.VhalBridge.Result.Err)
-                org.oceanlive.nova.icc.CarButtonsRunner.observeVolume(c, level)
+            org.oceanlive.nova.icc.CarButtonsRunner.slideTo(c, QsTiles.toLevel(f, org.oceanlive.nova.icc.AmpVolume.MAX))
             return
         }
         val a = audio(c) ?: return
@@ -93,7 +94,9 @@ object QuickControls {
     fun slideBrightness(c: Context, f: Float, failed: () -> Unit) {
         val app = c.applicationContext
         brightnessFailed = failed
-        (brightnessWriter ?: LatestWriter<Float>(sliders, { Thread.sleep(60) }) { if (!setBrightness(app, it)) brightnessFailed() }.also { brightnessWriter = it }).set(f)
+        (brightnessWriter ?: LatestWriter<Float>(sliders, { Thread.sleep(60) }) {
+            if (setBrightness(app, it)) org.oceanlive.nova.icc.ScreenLightRunner.byHand((it * 100).roundToInt()) else brightnessFailed()
+        }.also { brightnessWriter = it }).set(f)
     }
     @Volatile private var brightnessFailed: () -> Unit = {}
 
@@ -138,6 +141,9 @@ object QuickControls {
     fun restoreAutoBrightness(c: Context): Boolean = runCatching {
         Settings.System.putInt(c.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC)
     }.getOrDefault(false).also { if (it) p(c).edit().remove(WAS_AUTO).apply() }
+
+    /** Android's automatic brightness back on, only where it was on before Driftwood first set the brightness. */
+    fun giveBackAuto(c: Context) { if (runCatching { p(c).getBoolean(WAS_AUTO, false) }.getOrDefault(false)) restoreAutoBrightness(c) }
 
     // Do not disturb: only with notification-policy access, which Android gives the notification listener the owner
     // already allowed (Driftwood never asks for it); otherwise the tile is left out.

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,12 +15,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -47,16 +48,34 @@ import kotlinx.coroutines.launch
 import org.oceanlive.nova.profile.PickerPolicy
 import org.oceanlive.nova.profile.Profile
 import org.oceanlive.nova.profile.ProfileColours
+import org.oceanlive.nova.profile.ProfileIcon
+import org.oceanlive.nova.profile.ProfilePicture
 import org.oceanlive.nova.profile.ProfileSync
 import org.oceanlive.nova.profile.Profiles
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.OutlinedButton
+import org.oceanlive.nova.ui.kit.SecondButton
 
 fun profileColour(p: Profile): Color = Color(ProfileColours.ARGB[p.colour.coerceIn(0, ProfileColours.COUNT - 1)])
 
-/** A driver's initial on their colour. */
+/** Whether this screen has a picture for an emoji (an older Android lacks the newer ones). Tests replace it. */
+internal var emojiDrawn: (String) -> Boolean = { e -> runCatching { android.graphics.Paint().hasGlyph(e) }.getOrDefault(false) }
+private val PICTURE_INK = Color(0xFF0B1220)
+
+/** A driver's picture on their colour: the letters, icon or emoji they chose, else (and for an emoji this screen can't draw) the first letter of the name. */
 @Composable
 fun ProfileInitial(p: Profile, size: Dp) {
+    val picture = remember(p.picture) { ProfilePicture.of(p.picture).takeIf { it !is ProfilePicture.Emoji || emojiDrawn(it.text) } }
     Box(Modifier.size(size).clip(CircleShape).background(profileColour(p)), contentAlignment = Alignment.Center) {
-        Text(p.initial, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.46f).sp, color = Color(0xFF0B1220))
+        when (picture) {
+            is ProfilePicture.Icon -> ProfileIconLines(picture.icon, size * .58f, PICTURE_INK)
+            is ProfilePicture.Emoji -> Text(picture.text, fontSize = (size.value * .5f).sp, maxLines = 1, softWrap = false)
+            else -> {
+                val text = (picture as? ProfilePicture.Letters)?.text ?: p.initial
+                Text(text, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = (size.value * if (text.length > 1) .37f else .46f).sp, color = PICTURE_INK,
+                    maxLines = 1, softWrap = false)
+            }
+        }
     }
 }
 
@@ -86,7 +105,7 @@ fun ProfilePickerHost() {
     // Nova asked by itself (start, wake, also a restart mid-drive) and the car is driving: no full-screen picker over
     // the road; it carries on with the driver it had. The driver button still opens it any time.
     if (s.pickerAuto && org.oceanlive.nova.car.Driving.knownDriving(hub.vehicle)) {
-        LaunchedEffect(s.pickerSince) { Profiles.closePicker() }
+        LaunchedEffect(s.pickerSince) { Profiles.hidePicker() }
         return
     }
     var left by remember(s.pickerSince) { mutableStateOf(PickerPolicy.secondsLeft(s.pickerSince, android.os.SystemClock.elapsedRealtime())) }
@@ -96,7 +115,7 @@ fun ProfilePickerHost() {
             left = PickerPolicy.secondsLeft(s.pickerSince, now)
             if (PickerPolicy.timedOut(s.pickerSince, now)) {
                 val id = PickerPolicy.autoChoice(Profiles.state.value.active ?: Profiles.state.value.last, Profiles.state.value.profiles.map { it.id })
-                if (id != null && id != Profiles.state.value.active) Profiles.choose(context, id) else Profiles.closePicker()
+                if (id != null && id != Profiles.state.value.active) Profiles.carryOn(context, id) else Profiles.hidePicker()
                 break
             }
             kotlinx.coroutines.delay(250)
@@ -156,9 +175,9 @@ fun ProfileSettings() {
     val s by Profiles.state.collectAsState()
     val parked by rememberParked()   // only Park, so a speed update doesn't recompose the rows and the name field
     Column(Modifier.fillMaxWidth()) {
-        Text("Each driver's look and dock, floating buttons, map day/night, units, places, route planner settings and media " +
+        SettingNote("Each driver's look and dock, floating buttons, map day/night, units, places, route planner settings and media " +
             "source. Voice and copilot settings stay with the car. A profile linked to an Ocean Live account is saved there " +
-            "and follows the driver to another Ocean with Driftwood; others stay on this car.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            "and follows the driver to another Ocean with Driftwood; others stay on this car.", line = "Each driver's look, places and settings")
         // by driver, not by place in the list: an open row or an armed Delete never moves to the next driver
         s.profiles.forEach { p -> androidx.compose.runtime.key(p.id) { ProfileRow(p, p.id == s.active, s.profiles.size > 1, parked, s.problems[p.id]) } }
         if (parked) {
@@ -170,23 +189,28 @@ fun ProfileSettings() {
                     modifier = Modifier.weight(1f))
                 Button(onClick = { Profiles.add(name); name = ""; adding = false }, modifier = Modifier.padding(start = 10.dp)) { Text("Add") }
             }
-        } else Text("Add, rename or link drivers while parked.", color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                RowTitle("Don't ask at start", color = NovaColors.Ink, fontSize = NovaType.Lead)
-                Text("Driftwood carries on with the last driver when it starts or the car wakes. The driver button at the top still switches.",
-                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        } else SettingStatus("Add, rename or link drivers while parked.", Modifier.padding(top = 10.dp), NovaColors.Warn, NovaType.Body)
+        OnFirst(StockFirst.ASK) { SettingSwitch("Don't ask at start", "Driftwood carries on with the last driver when it starts or the car wakes. The driver button at the top still switches.",
+            !s.askAtStart, { Profiles.setAskAtStart(!it) }, Modifier.padding(top = 14.dp), line = "Carries on with the last driver", size = NovaType.Lead, end = 12.dp) }
+        KnowsYou(s.profiles, parked)
+        // on Stock its first view has it
+        if (!Stock.on && Tab.CLIMATE in LocalTabs.current) {
+            val openTab = LocalOpenTab.current
+            MyClimate(onAll = { openTab(Tab.CLIMATE) }) { line, buttons ->
+                SettingTitle("My climate", Modifier.padding(top = 18.dp), size = NovaType.Lead)
+                SettingNote(line)
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons() }
             }
-            NovaSwitch(checked = !s.askAtStart, onCheckedChange = { Profiles.setAskAtStart(!it) })
         }
+        if (Stock.on) StockDriverKeeps()
     }
 }
 
 @Composable
-private fun ProfileRow(p: Profile, current: Boolean, canDelete: Boolean, parked: Boolean, problem: String?) {
+internal fun ProfileRow(p: Profile, current: Boolean, canDelete: Boolean, parked: Boolean, problem: String?, opened: Boolean = false, changing: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(opened) }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp).glass(rounded(18.dp), CardFill).padding(14.dp)) {
         Row(Modifier.fillMaxWidth().press { open = !open }, verticalAlignment = Alignment.CenterVertically) {
             ProfileInitial(p, 40.dp)
@@ -198,7 +222,7 @@ private fun ProfileRow(p: Profile, current: Boolean, canDelete: Boolean, parked:
                     else -> "On this car only"
                 }, color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
-            if (!current) OutlinedButton(onClick = { Profiles.choose(context, p.id) }) { Text("Drive") }
+            if (!current) OnFirst(StockFirst.DRIVER) { OutlinedButton(onClick = { Profiles.choose(context, p.id) }) { Text("Drive") } }
         }
         problem?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Label, modifier = Modifier.padding(top = 6.dp)) }
         if (!open) return@Column
@@ -210,6 +234,13 @@ private fun ProfileRow(p: Profile, current: Boolean, canDelete: Boolean, parked:
                 OutlinedButton(enabled = Profile.cleanName(name) != null && name.trim() != p.name, onClick = { Profiles.rename(p.id, name) },
                     modifier = Modifier.padding(start = 10.dp)) { Text("Rename") }
             }
+            var picking by remember(p.id) { mutableStateOf(changing) }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                ProfileInitial(p, 56.dp)
+                Text("Picture", color = NovaColors.Ink, fontSize = 18.sp, modifier = Modifier.weight(1f).padding(start = 14.dp))
+                OutlinedButton(onClick = { picking = true }) { Text("Change") }
+            }
+            if (picking) ProfilePictureDialog(p) { picking = false }
         }
         if (p.linked && !p.needsSignIn) {
             var sureRemove by remember(p.id) { mutableStateOf(false) }
@@ -244,6 +275,70 @@ private fun ProfileRow(p: Profile, current: Boolean, canDelete: Boolean, parked:
             }
         }
     }
+}
+
+/**
+ * What "Change" beside a driver's picture opens. It belongs under the row with that button, not in it: where Driftwood is a
+ * window over other apps there are no dialogs, and the card is drawn right where this is called.
+ */
+@Composable
+internal fun ProfilePictureDialog(p: Profile, onDone: () -> Unit) = NovaDialog(onDismissRequest = onDone) { ProfilePictureCard(p, onDone) }
+
+/** What a driver can be shown by: letters of their own, one of our icons, an emoji, and the color under it. Each tap counts at once. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun ProfilePictureCard(p: Profile, onDone: () -> Unit) {
+    val now = ProfilePicture.of(p.picture)
+    var typed by remember(p.id) { mutableStateOf((now as? ProfilePicture.Letters)?.text.orEmpty()) }
+    val emojis = remember { ProfilePicture.EMOJIS.filter { emojiDrawn(it) } }
+    val gap = Arrangement.spacedBy(8.dp)
+    fun pick(to: ProfilePicture) { typed = ""; Profiles.show(p.id, picture = to.encode()) }
+    Column(Modifier.widthIn(max = 640.dp).background(if (Stock.on) Stock.colours.body else NovaColors.Panel.copy(alpha = 1f), rounded(24.dp))
+        .padding(24.dp).verticalScroll(rememberScrollState())) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ProfileInitial(p, 84.dp)
+            Text(p.name, Modifier.weight(1f).padding(horizontal = 18.dp), color = NovaColors.Ink, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 26.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Button(onClick = onDone) { Text("Done") }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(value = typed, singleLine = true, label = { Text("One or two letters") }, modifier = Modifier.width(210.dp).padding(end = 12.dp),
+                onValueChange = { v ->
+                    typed = ProfilePicture.letters(v).orEmpty()
+                    Profiles.show(p.id, picture = typed.takeIf { it.isNotEmpty() }?.let { ProfilePicture.Letters(it).encode() }.orEmpty())
+                })
+            SecondButton(enabled = p.picture.isNotEmpty(), onClick = { typed = ""; Profiles.show(p.id, picture = "") }) { Text("First letter of the name") }
+        }
+        PictureTitle("Icons")
+        FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
+            for (i in ProfileIcon.entries) PictureTile(i.label, now == ProfilePicture.Icon(i), { pick(ProfilePicture.Icon(i)) }) { ProfileIconLines(i, 32.dp, NovaColors.Ink) }
+        }
+        if (emojis.isNotEmpty()) {
+            PictureTitle("Emoji")
+            FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
+                for (e in emojis) PictureTile(e, now == ProfilePicture.Emoji(e), { pick(ProfilePicture.Emoji(e)) }) { Text(e, fontSize = 30.sp) }
+            }
+        }
+        PictureTitle("Color")
+        FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
+            ProfileColours.ARGB.forEachIndexed { i, argb ->
+                PictureTile("Color ${i + 1}", i == p.colour, { Profiles.show(p.id, colour = i) }) { Box(Modifier.size(38.dp).background(Color(argb), CircleShape)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PictureTitle(text: String) = Text(text, color = NovaColors.Muted, fontSize = NovaType.Body, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+
+/** One picture to choose, 60 dp for the finger; the chosen one has a ring. */
+@Composable
+private fun PictureTile(label: String, on: Boolean, onPick: () -> Unit, content: @Composable () -> Unit) {
+    val shape = rounded(18.dp)
+    val ring = if (Stock.on) Stock.colours.on else NovaColors.Cyan
+    Box(Modifier.press(role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onPick).size(60.dp)
+        .background(if (Stock.on) Stock.colours.control else NovaColors.Ink.copy(alpha = .08f), shape).then(if (on) Modifier.edge(3.dp, ring, shape) else Modifier)
+        .semantics { contentDescription = label; selected = on }, contentAlignment = Alignment.Center) { content() }
 }
 
 /** Email code sign-in for one profile (Park only; the copilot's own sign-in is not touched). */

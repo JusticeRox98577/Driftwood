@@ -1,10 +1,7 @@
 package org.oceanlive.nova.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.oceanlive.nova.icc.AmbientLight
 import org.oceanlive.nova.icc.AmbientLightRunner
+import org.oceanlive.nova.ui.kit.Slider
 
 /**
  * Settings, Car buttons, "Ambient lighting" (ICC): the cabin's ambient lamps (icc/AmbientLight.kt). On by default at
@@ -36,14 +34,9 @@ fun AmbientLightSettings() {
     LaunchedEffect(reading) { s = AmbientLightRunner.load(context) }
     fun save(x: AmbientLight.Settings) { s = AmbientLight.sanitize(x); AmbientLightRunner.save(context, s) }
 
-    Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            RowTitle("Ambient lighting", fontSize = NovaType.Body)
-            Text("Fisker's launcher used to switch the ambient lighting on; Driftwood does now.",
-                color = NovaColors.Muted, fontSize = NovaType.Secondary)
-        }
-        NovaSwitch(checked = s.on, onCheckedChange = { save(s.copy(on = it)) })
-    }
+    OnFirst(StockFirst.AMBIENT) { SettingSwitch("Ambient lighting", "Fisker's launcher used to switch the ambient lighting on; Driftwood does now.", s.on, { save(s.copy(on = it)) },
+        Modifier.padding(top = 16.dp), line = "The coloured light in the cabin", size = NovaType.Body) }
+    if (leftOut(StockFirst.AMBIENT)) SettingTitle("Ambient lighting", line = if (s.on) "How bright it is" else "Off now")
     if (s.on) Row(verticalAlignment = Alignment.CenterVertically) {
         val r = AmbientLight.RANGE
         Slider(value = drag ?: s.brightness.toFloat(), onValueChange = { drag = it },
@@ -52,5 +45,5 @@ fun AmbientLightSettings() {
         Text("${drag?.let { Math.round(it) } ?: s.brightness}", color = NovaColors.Muted, fontSize = NovaType.Secondary,
             modifier = Modifier.padding(start = 12.dp))
     }
-    Text(AmbientLight.describe(reading), color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    SettingStatus(AmbientLight.describe(reading))
 }

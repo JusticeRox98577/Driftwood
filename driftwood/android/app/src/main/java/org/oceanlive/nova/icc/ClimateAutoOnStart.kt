@@ -12,7 +12,6 @@ import android.view.accessibility.AccessibilityWindowInfo
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import org.oceanlive.nova.ui.RowTitle
 import androidx.compose.runtime.Composable
@@ -33,6 +32,13 @@ import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.ui.NovaColors
 import org.oceanlive.nova.ui.NovaSwitch
+import org.oceanlive.nova.ui.SettingStatus
+import org.oceanlive.nova.ui.SettingSwitch
+import org.oceanlive.nova.ui.SettingTitle
+import org.oceanlive.nova.ui.Stock
+import org.oceanlive.nova.ui.StockFirst
+import org.oceanlive.nova.ui.kit.OutlinedButton
+import org.oceanlive.nova.ui.leftOut
 import java.lang.ref.WeakReference
 
 /**
@@ -344,6 +350,9 @@ object ClimateAutoOnStart {
         main.postDelayed(check, START_DELAY_MS)
     }
 
+    /** Whether the run at this car start is still to come, as far as the settings say. */
+    internal fun due(c: Context): Boolean = enabled(c) && learned(c) && bootId().let { it == null || it != prefs(c).getString(KEY_BOOT, null) }
+
     /** Settings, "Run now" (for testing, and to teach Nova AUTO's states). Returns why it didn't start, or null. */
     fun runNow(c: Context): String? {
         if (!BackButtonService.isRunning() || svcRef?.get() == null) return "Turn on the Driftwood back button first"
@@ -424,7 +433,7 @@ object ClimateAutoOnStart {
             }
             setStatus(svc, outcome)
             val parked = Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
-            if (kind == StopKind.LEAVE_SCREEN || !parked) { log("-> screen left as it is"); return }
+            if (kind == StopKind.LEAVE_SCREEN || !parked) { log("-> screen left as it is"); if (!ownerRun) StartRuns.over(); return }
             // the FiPilot shortcut comes next: Fisker's app stays in front, the climate screen is closed first
             if (next != null && FiPilotShortcut.enabled(svc)) {
                 if (openedPanel && fiskerActive(svc)) svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
@@ -624,6 +633,15 @@ fun ClimateAutoSetting() {
     // a new result replaces an older refusal note; the switch follows a run that turned itself off
     LaunchedEffect(status) { note = null; on = ClimateAutoOnStart.enabled(context) }
     val learned = remember(status, running) { ClimateAutoOnStart.learned(context) }
+    if (Stock.on) {
+        // the switch itself is on the first view; how it went and the try-out are only here
+        val out = leftOut(StockFirst.AUTO_CLIMATE)
+        if (out) SettingTitle("Climate on Auto at start")
+        else SettingSwitch("Set climate to Auto at start", null, on, { on = it; ClimateAutoOnStart.setEnabled(context, it) }, line = "Presses AUTO on Fisker's climate screen, once per start, in Park")
+        SettingStatus((note ?: status ?: ClimateAutoOnStart.savedResult(context)) ?: "Driftwood can read AUTO: ${if (learned) "yes" else "not yet"}")
+        OutlinedButton(onClick = { note = ClimateAutoOnStart.runNow(context) }, enabled = !running, modifier = Modifier.padding(top = 12.dp)) { Text(if (running) "Running…" else "Run now") }
+        return
+    }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
         Column(Modifier.weight(1f)) {
             RowTitle("Set climate to Auto at start", fontSize = 16.sp)

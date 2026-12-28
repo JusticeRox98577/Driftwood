@@ -2,6 +2,7 @@ package org.oceanlive.nova.icc
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.oceanlive.nova.icc.CoastPlaySwap.Front
@@ -800,6 +801,96 @@ class CoastPlaySwapTest {
         // what CoastPlay asks for then is refused, so it does it its own way (UpdateBridge); a destination: NavigateProviderTest
         assertEquals("failed", UpdateBridge.showNovaAnswer(opened = false).first)
         assertEquals("failed", UpdateBridge.showFiskerAnswer(opened = false).first)
+    }
+
+    // ---- the Stock menu's CoastPlay key: never nothing ----
+
+    private fun key(gearRead: Boolean = true, reverse: Boolean = false, windowsOnly: Boolean = false, showing: Boolean = false, canDrive: Boolean = true, noPhone: Boolean = false,
+                    pending: Boolean = false, floating: Boolean = false) = CoastPlaySwap.KeyState(gearRead, reverse, windowsOnly, showing, canDrive, noPhone, pending, floating)
+    private fun says(s: CoastPlaySwap.KeyState, ms: Long, here: Boolean = true, came: Boolean = false) = CoastPlaySwap.keySays(s, here, came, ms)
+
+    @Test fun theKeySaysWhyAndWhatToDo() {
+        val all = listOf(true, false).let { b -> b.flatMap { g -> b.flatMap { r -> b.flatMap { w -> b.flatMap { c -> b.map { p -> key(g, r, w, false, c, p) } } } } } }
+        for (s in all) {
+            // CoastPlay is there, or was: nothing to say. Else always one line, plain and short enough to read at a glance
+            for (ms in listOf(250L, 2_500L, 8_000L)) for (here in listOf(true, false)) { assertNull(says(s, ms, here, came = true)); assertNull(says(s.copy(showing = true), ms, here)) }
+            val line = CoastPlaySwap.whyNotUp(s)
+            assertTrue("$s: $line", line.length in 40..110 && !line.endsWith(".") && "CoastPlay" in line)
+            assertEquals(CoastPlaySwap.KEY_OPENING, says(s, 250)); assertEquals(line, says(s, 2_500)); assertNull("not for ever", says(s, CoastPlaySwap.KEY_DONE_MS))
+        }
+        fun says(s: CoastPlaySwap.KeyState, vararg words: String) = CoastPlaySwap.whyNotUp(s).let { l -> for (w in words) assertTrue("$w: $l", w in l) }
+        says(key(windowsOnly = true, noPhone = true), "phone", "Connect it", "In Park")
+        says(key(windowsOnly = true), "didn't answer", "in Park")
+        says(key(windowsOnly = true, canDrive = false), "in Park only", "Update it")
+        says(key(gearRead = false), "gear isn't known", "vehicle-data bridge", "in Park")
+        says(key(gearRead = false, windowsOnly = true, noPhone = true), "phone", "gear isn't known", "vehicle-data bridge")
+        says(key(reverse = true, windowsOnly = true), "Reverse")
+        assertTrue("in good time", CoastPlaySwap.KEY_CHECK_MS in 2_000L..3_000L)
+    }
+
+    /** No reason before it is one: CoastPlay may still answer, or still be starting. */
+    @Test fun theKeyWaitsForTheAnswer() {
+        val drive = key(windowsOnly = true)
+        for (ms in listOf(250L, 2_500L, 3_900L)) assertEquals("$ms", CoastPlaySwap.KEY_OPENING, says(drive.copy(pending = true), ms))
+        assertTrue("it had its time", "didn't answer" in says(drive, CoastPlaySwap.SHOW_TIMEOUT_MS + 250)!!)
+        // up at 3 s: nothing false was said before
+        assertNull(says(drive.copy(showing = true), 3_000))
+        assertTrue("the line has to stay long enough to be read", CoastPlaySwap.KEY_DONE_MS - CoastPlaySwap.SHOW_TIMEOUT_MS >= 8_000 && CoastPlaySwap.KEY_DONE_MS - CoastPlaySwap.KEY_CHECK_FLOATING_MS >= 6_000)
+        // the floating Nova stays over an app that is still starting; in a gear that is read it is CoastPlay's window that is asked for
+        for (gear in listOf(true, false)) {
+            assertEquals(CoastPlaySwap.KEY_OPENING, says(key(gearRead = gear, floating = true), 5_000)); assertTrue("didn't open" in says(key(gearRead = gear, floating = true), CoastPlaySwap.KEY_CHECK_FLOATING_MS)!!)
+        }
+        assertTrue("didn't answer" in says(drive.copy(floating = true), 4_250)!!)
+        // gone from here and not seen yet: it is starting. Back here without it, as after a crash at its start: it says so
+        assertEquals(CoastPlaySwap.KEY_OPENING, says(key(), 6_000, here = false)); assertTrue("didn't open" in says(key(), 6_250)!!)
+        // the phone is missing: that stays said while the window is asked for again every few seconds
+        val state = service.substringAfter("fun coastState(): CoastPlaySwap.KeyState {").substringBefore("\n        }\n")
+        assertTrue("pending = s != null && s.showPending != 0 && !s.driveWindow.declined" in state && "floating = DriveOverlay.showing" in state)
+        // looked at from the tap on, so that a driver who is back after a second isn't told that it didn't open
+        val tap = java.io.File("src/main/java/org/oceanlive/nova/ui/CoastPlayKey.kt").readText()
+        assertTrue("LOOK_MS = 250L" in tap && "BackButtonService.coastCame(at) ?: !here" in tap)
+        assertTrue("coastSeenAt = " in service.substringAfter("if (CoastPlaySwap.isCoastPlay(pkg, cls)) {").substringBefore("} else if"))
+    }
+
+    /**
+     * Back from CoastPlay's app that the key opened with the gear unread: the driver is on Nova, as in Park, and the swap
+     * button and the next lock go by that. But not while the car may be leaving Park, and never with a window of CoastPlay's.
+     */
+    @Test fun backOnNovaWithTheGearUnread() {
+        assertTrue("no lock, no window wanted", CoastPlaySwap.backOnNova(unreadApp = true, windowsOnly = false, wanted = false, pending = false, afterReverse = false))
+        val b = listOf(true, false)
+        for (unread in b) for (windows in b) for (wanted in b) for (pending in b) for (reverse in b)
+            assertEquals(unread && !(windows || wanted || pending || reverse), CoastPlaySwap.backOnNova(unread, windows, wanted, pending, reverse))
+        // the service: looked at again a moment later, because the car sends "home" as it leaves Park, before its lock
+        val up = service.substringAfter("if (coastChosen && !novaAsked && CoastPlaySwap.choiceStays(").substringBefore("return\n")
+        assertTrue("else if (leftUnreadApp()) { main.removeCallbacks(novaOverCoast); main.postDelayed(novaOverCoast, CoastPlaySwap.HOME_SETTLE_MS) }" in up)
+        val then = body("private val novaOverCoast = Runnable {")
+        assertTrue(then.indexOf("!leftUnreadApp()) return@Runnable") in 0 until then.indexOf("leaveCoastPlay()") && then.indexOf("leaveCoastPlay()") < then.indexOf("nowInFront(packageName, "))
+        assertTrue("lastPkg = pkg; frontPackage = pkg" in body("private fun nowInFront(pkg: String, cls: String?) {"))
+        assertTrue("CoastPlay again", "main.removeCallbacks(novaOverCoast)" in body("private fun chooseCoast() {") && service.indexOf("main.removeCallbacks(novaOverCoast)                  //") in 0 until service.indexOf("nowInFront(pkg!!, cls)"))
+        assertTrue("another app ends it too", "CoastPlaySwap.otherAppEnds(pkg, packageName, FISKER, parked || leftUnreadApp(), driveWindow.declined)" in service)
+        // only the Stock look's own keys open it so: with the swap button and on the other looks all stays as it was
+        assertTrue("coastUnreadApp = unreadAsPark && !parked() && !windowOnly()" in body("private fun openCoastPlay(unreadAsPark: Boolean = false) {"))
+        assertEquals("set nowhere else", 1, Regex("""coastUnreadApp = (?!false)""").findAll(service).count())
+    }
+
+    /**
+     * An unread gear: the key opens the app as in Park, unless the car is known to drive or its lock is up. Only the Stock
+     * look's own keys ask for that; the swap button and every other way in stay as they were.
+     */
+    @Test fun anUnreadGearOpensTheAppFromTheKeyAlone() {
+        for (g in listOf(Gear.UNKNOWN, null)) {
+            assertFalse("$g, standing: apps show", CoastPlaySwap.onlyWindowsShow(g, 0, lockUp = false)); assertFalse(CoastPlaySwap.onlyWindowsShow(g, null, lockUp = false))
+            assertTrue("$g, moving", CoastPlaySwap.onlyWindowsShow(g, 500, lockUp = false)); assertTrue("$g, the lock is up", CoastPlaySwap.onlyWindowsShow(g, 0, lockUp = true))
+            // and if it does drive off, the lock over the app brings its window, as ever
+            assertEquals(CoastPlaySwap.LockStep.DRIVE_WINDOW, CoastPlaySwap.lockStep(true, COAST, canDrive = true, parked = false, reverse = false))
+        }
+        fun src(f: String) = java.io.File("src/main/java/org/oceanlive/nova/$f").readText()
+        assertTrue("coastUnreadApp = unreadAsPark && !parked() && !windowOnly()\n        if (parked() || coastUnreadApp) {" in service && "private fun windowOnly() = lockUp || onlyWindowsShow()" in service)
+        assertTrue("the swap button as before", "novaFromCoast() else openCoastPlay()" in service)
+        for (f in listOf("ui/StockFrame.kt", "ui/StockFirst.kt")) { assertTrue(f, "CoastPlayKey.tap(context, " in src(f)); assertFalse(f, "openFromNova(" in src(f)) }
+        val asks = java.io.File("src/main/java").walkTopDown().filter { it.extension == "kt" && "unreadAsPark = true" in it.readText() }.map { it.name }.toList()
+        assertEquals(listOf("CoastPlayKey.kt"), asks)
     }
 
     private companion object {

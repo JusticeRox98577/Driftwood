@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.oceanlive.nova.icc.StartWithCar
+import org.oceanlive.nova.ui.kit.FilterChip
+import org.oceanlive.nova.ui.kit.OutlinedButton
 
 /**
  * Settings, "Start with the car" (icc/StartWithCar.kt): the installed apps in the order they start, each with
@@ -36,7 +36,7 @@ fun StartWithCarSettings() {
         }
     }
     val apps = loaded ?: run {
-        Text("Finding apps…", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        SettingStatus("Finding apps…")
         return
     }
     val labels = remember(apps) { apps.toMap() }
@@ -50,21 +50,23 @@ fun StartWithCarSettings() {
         config = keep; StartWithCar.save(context, keep)
     }
 
-    Text("Apps that start when the car starts, top first, about 1.5 s apart, so they have their data when you switch to " +
+    SettingNote("Apps that start when the car starts, top first, about 1.5 s apart, so they have their data when you switch to " +
         "them. Driftwood comes back to the front at the end, unless you pick another app to show first. Video apps start " +
         "in Park only. In background: the app's service where it has one, otherwise its screen opens for a moment.",
-        color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        line = "Apps that open when the car starts, the top one first")
     val front = config.front?.takeIf { f -> rows.any { it.pkg == f } }
-    Text("Shown first: " + (front?.let { labels[it] ?: it } ?: "Driftwood"), fontSize = NovaType.Body, color = NovaColors.Ink,
-        modifier = Modifier.padding(top = 8.dp))
-    if (rows.isEmpty()) Text("No other apps installed.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    SettingStatus("Shown first: " + (front?.let { labels[it] ?: it } ?: "Driftwood"), Modifier.padding(top = 8.dp), NovaColors.Ink, NovaType.Body)
+    if (rows.isEmpty()) SettingStatus("No other apps installed.")
     for ((i, e) in rows.withIndex()) {
         Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(labels[e.pkg] ?: e.pkg, fontSize = NovaType.Body, color = if (e.on) NovaColors.Ink else NovaColors.Muted,
-                    modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { save(config.copy(entries = StartWithCar.move(rows, e.pkg, up = true))) }, enabled = i > 0) { Text("↑") }
-                OutlinedButton(onClick = { save(config.copy(entries = StartWithCar.move(rows, e.pkg, up = false))) }, enabled = i < rows.lastIndex) { Text("↓") }
+                Text(labels[e.pkg] ?: e.pkg, fontSize = if (Stock.on) StockType.Body else NovaType.Body, color = if (e.on) NovaColors.Ink else NovaColors.Muted,
+                    modifier = Modifier.weight(1f).padding(start = if (Stock.on) 10.dp else 0.dp))
+                // on Stock only an app that starts has a place to move (a list of plain names and switches else)
+                if (!Stock.on || e.on) {
+                    OutlinedButton(onClick = { save(config.copy(entries = StartWithCar.move(rows, e.pkg, up = true))) }, enabled = i > 0) { Text("↑") }
+                    OutlinedButton(onClick = { save(config.copy(entries = StartWithCar.move(rows, e.pkg, up = false))) }, enabled = i < rows.lastIndex) { Text("↓") }
+                }
                 NovaSwitch(checked = e.on, onCheckedChange = { on -> save(StartWithCar.setOn(config.copy(entries = rows), e.pkg, on)) })
             }
             if (e.on) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -79,6 +81,6 @@ fun StartWithCarSettings() {
     }
     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(onClick = { note = StartWithCar.runNow(context) ?: "Starting the apps…" }) { RowTitle("Run now (in Park)") }
-        note?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(start = 12.dp)) }
+        note?.let { SettingStatus(it, Modifier.padding(start = 12.dp)) }
     }
 }

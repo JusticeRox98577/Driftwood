@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +40,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.Driving
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.OutlinedButton
 
 /** Text sizes for the car: read at arm's length, at a glance. */
 private val TitleSize = 28.sp
@@ -73,11 +73,11 @@ fun HelpScreen(onBack: () -> Unit, available: (HelpTarget) -> Boolean = { true }
     val list = rememberLazyListState()
     LaunchedEffect(open, jump) { if (open >= 0) list.scrollToItem(if (jump >= 0) jump + 1 else 0) else list.scrollToItem(0) }
 
-    // Back in a topic: the list of topics, as the button at the top (from the list, Settings takes it)
-    if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler(enabled = open >= 0) { open = -1; jump = -1 }
+    val back = { if (open >= 0) { open = -1; jump = -1 } else onBack() }
+    if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler { back() }
     Column(Modifier.fillMaxSize().glass().padding(horizontal = 28.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = { if (open >= 0) { open = -1; jump = -1 } else onBack() }) {
+            OutlinedButton(onClick = back) {
                 Text(when {
                     open < 0 -> "‹  Back to settings"
                     parked && query.isNotBlank() -> "‹  Back to results"     // opened from a search hit

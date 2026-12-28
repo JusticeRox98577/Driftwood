@@ -41,19 +41,23 @@ data class Place(
     val kind: PlaceKind = PlaceKind.SEARCH,
     /** Search results only: distance, far, web and the rest ([SearchHit]); not part of [toJson]. */
     val hit: SearchHit? = null,
+    /** Saved where the car stood (Home, Work): it stays in this car, never in a linked account (profile/ProfileModel.kt). */
+    val here: Boolean = false,
 ) {
     val pos: LatLon get() = LatLon(lat, lon)
 
     fun toJson(): JSONObject = JSONObject().put("name", name).put("lat", lat).put("lon", lon).put("kind", kind.name)
-        .apply { detail?.let { put("detail", it) } }
+        .apply { detail?.let { put("detail", it) }; if (here) put(HERE, true) }
 
     companion object {
         fun fromJson(o: JSONObject): Place? = runCatching {
             val lat = o.getDouble("lat"); val lon = o.getDouble("lon")
             if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
             Place(o.getString("name"), lat, lon, o.optString("detail").ifBlank { null },
-                runCatching { PlaceKind.valueOf(o.optString("kind")) }.getOrDefault(PlaceKind.SEARCH))
+                runCatching { PlaceKind.valueOf(o.optString("kind")) }.getOrDefault(PlaceKind.SEARCH), here = o.optBoolean(HERE, false))
         }.getOrNull()
+        /** [Place.here] in the JSON. */
+        const val HERE = "here"
 
         private val coords = Regex("^\\s*(-?\\d{1,2}(?:\\.\\d+)?)\\s*[,; ]\\s*(-?\\d{1,3}(?:\\.\\d+)?)\\s*$")
 
@@ -96,7 +100,7 @@ class RawRoute(
 /**
  * A route cut into ~1 km segments, as parallel arrays (a 1000 km route is ~30 KB). Segment i starts at
  * ([lat][i], [lon][i]) [startKm][i] km and [etaS][i] s from the origin. [shape] is a thinned line for drawing.
- * [speedKmh] is the router's speed (the ETA, base load and climate time); [cruiseKmh] the speed the car is expected
+ * [speedKmh] is the speed its time comes from (the router's, or [DriveTime]'s on open roads: the ETA, base load and climate time); [cruiseKmh] the speed the car is expected
  * to really drive there (posted limit and traffic flow, ProfileBuilder.cruiseKmh): the drag speed of the energy model.
  */
 class RouteProfile(

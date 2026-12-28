@@ -74,16 +74,42 @@ object FloatingGroup {
         return x to y
     }
 
-    /** The anchor whose spot is closest to a group now at [x], [y] (the first on a tie). */
-    fun nearestAnchor(x: Int, y: Int, area: Area, gw: Int, gh: Int): Anchor {
+    /** The anchor whose spot is closest to a group now at [x], [y] (the first on a tie), of those that are clear of [menu]. */
+    fun nearestAnchor(x: Int, y: Int, area: Area, gw: Int, gh: Int, menu: Rect? = null): Anchor {
         var best = Anchor(Side.LEFT, 0); var bestD = Double.MAX_VALUE
         for (side in Side.values()) for (slot in 0 until SLOTS) {
             val a = Anchor(side, slot)
             val (ax, ay) = anchorSpot(a, area, gw, gh)
+            if (menu != null && menu.touches(ax, ay, gw, gh)) continue
             val d = hypot((ax - x).toDouble(), (ay - y).toDouble())
             if (d < bestD) { bestD = d; best = a }
         }
         return best
+    }
+
+    // ---- over OV Oops' own pages: its menu stands on the driver's edge, where the group would be ----
+
+    /** A part of the screen, in pixels. */
+    data class Rect(val x: Int, val y: Int, val w: Int, val h: Int) {
+        fun touches(ox: Int, oy: Int, ow: Int, oh: Int): Boolean = ox < x + w && x < ox + ow && oy < y + h && y < oy + oh
+    }
+
+    /** The buttons that do nothing there, by their tags: Home, which the menu has too. */
+    val LEFT_OUT = setOf("home_")
+
+    /**
+     * Where a [gw] x [gh] group stands beside OV Oops' [menu]: at the anchor the driver has [chosen], unless that lies on the menu
+     * (null: none chosen yet); else next to the [car] at the top of the page, on the menu's side, where nothing else is. A page
+     * without the car's picture fills the screen beside the menu, and its words begin at its left for either driving side: there
+     * it is at the page's right end, in the middle, or a third from the foot ([low]: the map, whose speed limit stands in the
+     * middle). [rhd]: the menu is on the right.
+     */
+    fun besideMenu(chosen: Anchor?, area: Area, menu: Rect, car: Rect?, gw: Int, gh: Int, rhd: Boolean, low: Boolean = false): Pair<Int, Int> {
+        chosen?.let { a -> anchorSpot(a, area, gw, gh).let { (x, y) -> if (!menu.touches(x, y, gw, gh)) return x to y } }
+        if (car != null && car.h >= gh && car.w >= gw + 2 * area.margin)
+            return (if (rhd) car.x + car.w - area.margin - gw else car.x + area.margin) to car.y + (car.h - gh) / 2
+        val (x, y) = anchorSpot(Anchor(Side.RIGHT, if (low) MIDDLE + 1 else MIDDLE), area, gw, gh)
+        return (if (rhd) (menu.x - area.margin - gw).coerceAtLeast(0) else x) to y
     }
 
     /**

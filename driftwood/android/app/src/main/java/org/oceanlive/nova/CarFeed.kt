@@ -28,8 +28,8 @@ enum class FieldSource { HEAD_UNIT, OBD }
  * - A few fields are better from the adapter, which reads them at the source, and the head unit only fills them
  *   while the adapter has none: the 12 V (the battery management's own reading, where the head unit only has the
  *   audio amplifier's supply) and the pack power (the head unit's is the charge rate it logged, latched until the
- *   next line, never the pack's power).
- * - Range and its "estimated" mark come together from one reader ([GROUPS]).
+ *   next line, never the pack's power; except with its mark, CarKeys.POWER_IS_PACK, from icc/BackgroundCar.kt).
+ * - Range and its "estimated" mark, and power and its mark, come together from one reader ([GROUPS]).
  * - The head unit can't tell charging from parked: its "parked" with the adapter's "charging" reads as charging.
  * - A reader's values count while its last reading is fresh ([headUnitFreshMs], [obdFreshMs]; stamped with a clock
  *   that never jumps, see [CarFeed.clock]); a field its last
@@ -131,7 +131,7 @@ class CarMerger(
         val OBD_FIRST = setOf(CarKeys.POWER_KW, CarKeys.HV_TEMP)
 
         /** Fields that only make sense together: each group comes whole from the reader of its first key. */
-        val GROUPS = listOf(listOf(CarKeys.RANGE_KM, CarKeys.RANGE_ESTIMATED))
+        val GROUPS = listOf(listOf(CarKeys.RANGE_KM, CarKeys.RANGE_ESTIMATED), listOf(CarKeys.POWER_KW, CarKeys.POWER_IS_PACK))
     }
 }
 

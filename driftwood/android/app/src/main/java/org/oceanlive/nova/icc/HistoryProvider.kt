@@ -240,7 +240,7 @@ class HistoryProvider : ContentProvider() {
         /** Pure: the rows of /trips ([TRIPS]). No energy when no power reading came in during the trip (both 0). */
         fun trips(all: List<Trip>, range: Range, ends: (Trip) -> Ends = { Ends() }): List<List<Any?>> = pick(all, range, { it.start }, { it.end }).map { t ->
             val e = ends(t)
-            val power = t.usedKwh > 0 || t.regenKwh > 0
+            val power = t.hasPower
             listOf(t.start, t.start, t.end, r(t.distanceKm, 3), r(t.socStart, 1), r(t.socEnd, 1),
                 if (power) r(t.usedKwh, 4) else null, if (power) r(t.regenKwh, 4) else null,
                 e.first?.lat, e.first?.lon, e.last?.lat, e.last?.lon, if (e.route) 1 else 0)

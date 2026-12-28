@@ -55,7 +55,7 @@ test("PRIVACY.md and the privacy page say the same about CoastPlay: off by defau
   assert.equal(sharing, between(page, "Sharing your trips with CoastPlay and CoastPilot (only if you turn it on).", "Notifications. If you give"));
   // the switch by the name it has in the car (ui/TripsScreen.kt)
   const name = "Share trips, routes, charges and 12V history with CoastPlay/CoastPilot";
-  assert.ok(readFileSync(join(SITE, "../driftwood/android/app/src/main/java/org/oceanlive/nova/ui/TripsScreen.kt"), "utf8").includes(`Text("${name}"`));
+  assert.ok(readFileSync(join(SITE, "../driftwood/android/app/src/main/java/org/oceanlive/nova/ui/TripsScreen.kt"), "utf8").includes(`SettingSwitch("${name}"`));
   for (const s of [`"${name}"`, "off by default", "also from before you turned it on", "sends nothing to Ocean Live", "To stop, turn the switch off", "deletes the saved routes",
     "Clear history", "delete them there"]) assert.ok(sharing.includes(s), s);
   const coast = between(md, 'CoastPlay. Unless you turn off "Install CoastPlay" in Settings', "Maps, chargers and weather.");

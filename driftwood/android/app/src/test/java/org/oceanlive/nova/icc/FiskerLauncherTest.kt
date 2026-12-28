@@ -85,6 +85,10 @@ class FiskerLauncherTest {
         val anywhere = File("src/main/java").walkTopDown().filter { it.isFile }
             .filter { f -> f.readText().let { "pm hide" in it || "pm unhide" in it } }.map { it.name }.toSet()
         assertEquals(setOf("FiskerLauncher.kt"), anywhere)
+        // (CoastPlay's own switch turns CoastPlay alone off, over the car's ADB: CoastPlayOffTest)
+        val coast = File("src/main/java/org/oceanlive/nova/icc/CoastPlayOff.kt").readText()
+        for (no in listOf("tomtom", "fisker", "exchangeReply", "VhalBridge")) assertFalse(no, no in coast)
+        assertEquals("one place sends, and only what command() makes", 1, Regex("LocalAdb\\.exec\\(command\\(pkg, off\\)").findAll(coast).count()); assertEquals(1, Regex("LocalAdb\\.exec").findAll(coast).count())
         // (2) an "SH " line is built in exactly one place: Grants.sh()
         val builders = File("src/main/java").walkTopDown().filter { it.extension == "kt" }
             .filter { Regex("\"SH \\$|\"SH \" *\\+").containsMatchIn(code(it.readText())) }.map { it.name }.toSet()
@@ -302,7 +306,7 @@ class FiskerLauncherTest {
     }
 
     @Test fun messages() {
-        assertEquals("Hidden (removed) - restart the screen to finish", FiskerLauncher.message(Outcome.Done(Command.REMOVE)))
+        assertEquals("Hidden. Restart the screen to finish", FiskerLauncher.message(Outcome.Done(Command.REMOVE)))
         assertEquals("Brought back - restart the screen", FiskerLauncher.message(Outcome.Done(Command.BRING_BACK)))
         assertEquals("Your bridge doesn't support this yet (needs a bridge with SH)", FiskerLauncher.message(Outcome.NoSh))
         assertEquals("Vehicle data bridge not connected", FiskerLauncher.message(Outcome.BridgeDown))
@@ -329,7 +333,7 @@ class FiskerLauncherTest {
         // the section is on the head unit only (SettingsSections.ICC_ONLY; read from the source, as SettingsSections
         // pulls in the dock's icons, which need Android's graphics)
         val iccOnly = Regex("""val ICC_ONLY = setOf\(([^)]*)\)""").find(File("src/main/java/org/oceanlive/nova/ui/HelpContent.kt").readText())!!
-        assertTrue("SettingsSection.FISKER_LAUNCHER" in iccOnly.groupValues[1])
+        assertTrue("\"Fisker's launcher\"" in iccOnly.groupValues[1])
     }
 
     @Test fun confirmationSaysWhatHappens() {
@@ -345,11 +349,11 @@ class FiskerLauncherTest {
 
     @Test fun stateTextAndButton() {
         assertEquals("Fisker's launcher: installed", FiskerLauncher.stateText(State.INSTALLED))
-        assertEquals("Fisker's launcher: hidden (removed)", FiskerLauncher.stateText(State.REMOVED))
+        assertEquals("Fisker's launcher: hidden", FiskerLauncher.stateText(State.REMOVED))
         assertEquals(Command.REMOVE, FiskerLauncher.commandFor(State.INSTALLED))
         assertEquals(Command.BRING_BACK, FiskerLauncher.commandFor(State.REMOVED))
         assertNull(FiskerLauncher.commandFor(State.UNKNOWN))
-        assertEquals("Remove Fisker's launcher", FiskerLauncher.buttonText(Command.REMOVE))
+        assertEquals("Hide Fisker's launcher", FiskerLauncher.buttonText(Command.REMOVE))
         assertEquals("Bring back Fisker's launcher", FiskerLauncher.buttonText(Command.BRING_BACK))
     }
 
@@ -392,5 +396,20 @@ class FiskerLauncherTest {
         assertEquals("pm unhide com.tomtom.ivi.fisker.product.fiskerapp", FiskerLauncher.shellCommand(Command.BRING_BACK))
         assertEquals("adb shell pm hide com.tomtom.ivi.fisker.product.fiskerapp", FiskerLauncher.adbCommand(Command.REMOVE))
         assertTrue(Command.REMOVE.line.endsWith(" " + FiskerLauncher.shellCommand(Command.REMOVE)))
+    }
+
+    /**
+     * Whoever hides it or brings it back, and whatever the bridge answered: its state is read again, or Driftwood would go on
+     * acting on keys that Fisker's app handles too. The bar on screen stays only while Fisker's launcher is there.
+     */
+    @Test fun itsStateIsReadAgainAfterEveryChange() {
+        fun src(f: String) = java.io.File("src/main/java/org/oceanlive/nova/$f").readText()
+        val ran = src("ui/FiskerLauncherSettings.kt").substringAfter("FiskerLauncher.run(app, c).also {", "").substringBefore("msg = ")
+        assertTrue(ran.contains("ClimateOverlay.refreshLauncher(") && !ran.contains("Outcome"))
+        val r = src("icc/CarButtonsRunner.kt")
+        assertTrue(r.substringAfter("@Synchronized fun start(").substringBefore("generation").contains("watchLauncher(c)"))
+        assertTrue(r.substringAfter("@Synchronized fun stop()").substringBefore("statusState").contains("unregisterReceiver(launcherWatch)"))
+        for (a in listOf("ACTION_PACKAGE_ADDED", "ACTION_PACKAGE_REMOVED", "ACTION_PACKAGE_CHANGED")) assertTrue(a, r.substringAfter("private fun watchLauncher(").substringBefore("onFailure").contains(a))
+        assertTrue(src("icc/ClimateOverlay.kt").contains("if (!keepBar || st != FiskerLauncher.State.INSTALLED) apply(app)"))
     }
 }

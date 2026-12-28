@@ -7,7 +7,7 @@ import java.io.File
 
 /**
  * The no-video rule (docs/nova-app.md, "Driver display"): the driver display renders only Nova's own
- * Compose UI. The only moving picture is the reverse camera, and only in R.
+ * Compose UI, Driftwood's own map and the still cover of the song. The only camera picture is the reverse camera's, and only in R.
  *
  * Checked at three levels:
  * - here, in the source: nothing on the driver display's code path can host media, video, web content,
@@ -24,7 +24,7 @@ class ClusterNoVideoTest {
     private val clusterFiles: List<File> by lazy {
         val ui = File(root, "ui")
         (File(root, "cluster").listFiles().orEmpty().toList() +
-            listOf("ClusterScreen.kt", "TelltaleIcons.kt").map { File(ui, it) } +
+            listOf("ClusterScreen.kt", "TelltaleIcons.kt", "ClusterBoard.kt", "ClusterThirds.kt", "ClusterLamps.kt", "ClusterMap.kt", "ClusterSong.kt", "ClusterInlay.kt").map { File(ui, it) } +
             File(root, "nav").listFiles().orEmpty().toList())
             .filter { it.isFile && it.name.endsWith(".kt") }
     }
@@ -58,18 +58,42 @@ class ClusterNoVideoTest {
 
     @Test fun onlyTheReverseCameraTouchesACameraOrSurface() {
         val hits = clusterFiles.filter { it.name != "ReverseCamera.kt" }
-            .flatMap { f -> cameraOnly.filter { it in code(f) }.map { "${f.name}: $it" } }
+            .flatMap { f -> cameraOnly.filter { it in code(f) && !(f.name == "ClusterMap.kt" && it == "AndroidView") }.map { "${f.name}: $it" } }
         assertEquals("camera and surface code outside cluster/ReverseCamera.kt", emptyList<String>(), hits)
+    }
+
+    /** The one other view of its own is the map's: Driftwood's map and nothing else can be put there. */
+    @Test fun theMapsPlaceTakesOnlyOurMap() {
+        val map = code(File(root, "ui/ClusterMap.kt"))
+        assertEquals(1, Regex("""AndroidView\(""").findAll(map).count())
+        assertTrue("AndroidView({ map.view }, " in map)
+        assertTrue("map is a NavMap", Regex("""val map = remember \{\s*try \{ NavMap\(""").containsMatchIn(map))
+        assertEquals("the thirds take it from there", 0, Regex("""NavMap""").findAll(code(File(root, "ui/ClusterThirds.kt"))).count())
+        // the song: its still cover through the media card's own picture, no player and no picture of another kind
+        assertEquals(1, Regex("""StockCover\(n, """).findAll(code(File(root, "ui/ClusterSong.kt"))).count())
+    }
+
+    /** Nothing on the driver display runs by itself while driving: no endless animation, no blinking of our own. */
+    @Test fun nothingMovesToDrawTheEye() {
+        val hits = clusterFiles.filter { it.parentFile.name != "nav" }
+            .flatMap { f -> listOf("InfiniteTransition", "infiniteRepeatable", "animateFloat", "Animatable(", "Crossfade", "AnimatedContent", "AnimatedVisibility").filter { it in code(f) }.map { "${f.name}: $it" } }
+        assertEquals(emptyList<String>(), hits)
     }
 
     @Test fun theCameraIsComposedInOnePlaceBehindTheGate() {
         val screen = code(File(root, "ui/ClusterScreen.kt"))
         // one call of the camera's picture, in the camera panel...
         assertEquals(1, Regex("""\.Feed\(""").findAll(screen).count())
-        assertEquals(1, Regex("""CameraPanel\(camera,""").findAll(screen).count())
+        assertEquals(2, Regex("""CameraPanel\(camera,""").findAll(screen).count())
         // ...which is placed only when the reverse gate says so
         assertTrue(Regex("""if \(showCamera\) \{\s*ReverseSide\([^\n]*\n\s*CameraPanel\(camera""").containsMatchIn(screen))
         assertTrue("showCamera comes from the gate", "val showCamera = rememberReverseVisible(view.gear)" in screen)
+        // no layout goes round it: the others are placed only while the gate says there is no reverse, or, on the flat display, given the panel
+        assertEquals(2, Regex("""ClusterBoard\(view,""").findAll(screen).count())
+        assertTrue(Regex("""if \(!showCamera && [^\n]*\) \{ ClusterBoard\(view, x, demo\); return@BoxWithConstraints \}""").containsMatchIn(screen))
+        // one board in and out of reverse, so that speed and lights aren't built anew on the road: only its camera comes and goes
+        assertTrue(Regex("""ClusterBoard\(view, x, demo, camera = if \(!showCamera\) null else \(\{\s*CompositionLocalProvider\([^\n]*\) \{ CameraPanel\(camera,""").containsMatchIn(screen))
+        for (f in listOf("ClusterBoard.kt", "ClusterThirds.kt")) assertTrue(f, "Feed(" !in code(File(root, "ui/$f")) && "CameraPanel" !in code(File(root, "ui/$f")))
     }
 
     @Test fun theDriverDisplayLaunchesOnlyItsOwnActivity() {

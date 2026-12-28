@@ -83,7 +83,7 @@ internal const val V12_SENSOR_NOTE = "The car's own 12 V charge and health figur
     "a deep drain, or on cars built before Oct 2023, until its battery sensor is recalibrated. Help, Troubleshooting has the steps."
 
 @Composable
-private fun healthColor(h: V12Health): Color = when (h) {
+internal fun healthColor(h: V12Health): Color = when (h) {
     V12Health.Ok -> NovaColors.Good
     V12Health.Watch -> NovaColors.Warn
     V12Health.Weak, V12Health.Critical -> NovaColors.Bad
@@ -144,7 +144,7 @@ private fun ago(ms: Long): String {
 
 /** Resting voltage over 30 days, with a faint line at 12.4 V (the OK threshold) when it's in range. */
 @Composable
-private fun Sparkline(points: List<V12Point>, color: Color, modifier: Modifier) {
+internal fun Sparkline(points: List<V12Point>, color: Color, modifier: Modifier) {
     val guide = NovaColors.haze(0x30)
     val data = remember(points) { points.map { it.time to it.rest!! } }
     Canvas(modifier) {
@@ -204,6 +204,10 @@ fun V12AlertHost() {
     androidx.compose.runtime.LaunchedEffect(health) { if (health == V12Health.Ok) V12Notice.clear() }
 }
 
+/** Whether Home's 12 V card has something to say: the grade is "a bit low" or worse, or an alert is new. */
+@Composable
+internal fun says12V(): Boolean = V12Notice.current.collectAsState().value != null || Battery12VGuard.state.collectAsState().value.verdict.health.ordinal >= V12Health.Watch.ordinal
+
 /**
  * Home's one-line 12 V card, only when there's something to act on: the grade is "a bit low" or worse, or an alert is
  * new (then outlined in the grade's colour with the advice under it). Tapping opens Battery on its Details (the full
@@ -213,12 +217,11 @@ fun V12AlertHost() {
 fun Battery12VCompact(modifier: Modifier = Modifier) {
     val s by Battery12VGuard.state.collectAsState()
     val notice by V12Notice.current.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current
     val openTab = LocalOpenTab.current
     val canOpen = Tab.BATTERY in LocalTabs.current
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val n = notice
-    if (n == null && s.verdict.health.ordinal < V12Health.Watch.ordinal) return
+    if (!says12V()) return
     if (expanded && !canOpen) {
         Column(modifier.press { expanded = false }) { Battery12VCard(s) }
         return
@@ -229,8 +232,7 @@ fun Battery12VCompact(modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().heightIn(min = 56.dp).press {
             V12Notice.clear()
             if (canOpen) {
-                // Battery opens on the view it was left on: ask for Details, where the full 12 V card is
-                context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE).edit().putString("batteryView", "details").apply()
+                if (!Stock.on) org.oceanlive.nova.voice.VoiceNav.open(Tab.BATTERY, "details")
                 openTab(Tab.BATTERY)
             } else expanded = true
         }.glass(shape)

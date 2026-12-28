@@ -85,7 +85,7 @@ class RoadEngineTest {
         assertTrue(o.brake)
         assertEquals(ObjClass.CAR, o.cls)
         assertTrue(r.engine.decoded.value.getValue(1).obj != null)
-        assertTrue(s.readsPerSec > 5f)
+        assertTrue("${s.readsPerSec}", s.readsPerSec in 3.5f..5f)               // one connection a snapshot
     }
 
     @Test fun findsAnObjectInALaterSlotWithoutObjnr() {
@@ -169,7 +169,7 @@ class RoadEngineTest {
         assertEquals(1, rig.engine.scene.value.objects.size)
         rig.conns.clear()
         rig.runFor(10_000)
-        assertTrue("${rig.conns.size} connections", rig.conns.size > 80)
+        assertTrue("${rig.conns.size} connections", rig.conns.size in 38..50)      // four snapshots a second again
     }
 
     @Test fun aThrowingReadDoesntStopThePolling() {
@@ -191,6 +191,76 @@ class RoadEngineTest {
         assertTrue(r.clock - start >= RoadData.GRACE_MS)
         assertTrue(r.clock - start < RoadData.GRACE_MS + 3_000)
         assertEquals(Status.PAUSED, r.engine.scene.value.status)
+    }
+
+    /** How much a drive asks of the car: what is there, not eight slots four times a second (that was 316 values on 10 connections). */
+    @Test fun aDriveReadsOnlyWhatIsThere() {
+        fun perSecond(cars: Int, all: Boolean = false): Pair<Int, Int> {
+            val r = Rig()
+            for (n in 1..cars) r.carAhead(slot = n, long = "${10 + n * 8}.0")
+            r.engine.details = all
+            r.engine.subscribe()
+            r.runFor(5_000)
+            r.reads.clear(); r.conns.clear()
+            r.runFor(20_000)
+            assertEquals(cars, r.engine.scene.value.objects.size)
+            return r.reads.size / 20 to r.conns.size / 20
+        }
+        assertEquals("everything, as before", 316 to 10, perSecond(3, all = true))
+        assertEquals("an empty road", 43 to 4, perSecond(0))
+        assertEquals("a car ahead", 74 to 4, perSecond(1))
+        assertEquals("three", 136 to 6, perSecond(3))
+        assertEquals("every slot", 291 to 10, perSecond(8))
+    }
+
+    /** An empty slot is only looked into; what turns up in it is whole in the same snapshot, whichever of its two fields says so. */
+    @Test fun aNewObjectIsThereAtOnce() {
+        for (hidden in listOf(null, RoadProps.slot(6).length, RoadProps.slot(6).longDist)) {
+            val r = Rig()
+            r.engine.subscribe()
+            r.runFor(5_000)
+            assertTrue(r.engine.scene.value.objects.isEmpty())
+            r.carAhead(slot = 6, long = "33.0", lat = "3.1")
+            if (hidden != null) r.car[hidden.name] = "0.0"
+            r.runFor(if (hidden == null) RoadSnapshot.SNAPSHOT_MS else 2 * RoadSnapshot.SNAPSHOT_MS)
+            if (hidden == RoadProps.slot(6).longDist) r.car[hidden.name] = "33.0"          // it was between two updates
+            r.runFor(RoadSnapshot.SNAPSHOT_MS)
+            val o = r.engine.scene.value.objects.single()
+            assertEquals(6, o.slot); assertEquals(33f, o.longM, 0f); assertEquals(4.6f, o.lengthM, 0f)
+        }
+    }
+
+    /** A slot that is empty but still has its last distance standing in it isn't read whole over and over. */
+    @Test fun whatAnEmptySlotKeepsIsNoObject() {
+        val r = Rig()
+        for (n in 1..8) { val s = RoadProps.slot(n); r.car[s.classification.name] = "9"; r.car[s.longDist.name] = "2$n.0" }
+        r.engine.subscribe()
+        r.runFor(5_000)
+        r.reads.clear()
+        r.runFor(10_000)
+        assertEquals(430, r.reads.size)
+        assertTrue(r.engine.scene.value.objects.isEmpty())
+        assertTrue(r.engine.decoded.value.values.all { it.reason == RoadDecode.EMPTY_MARKER })
+        r.carAhead(slot = 4, long = "31.0")
+        r.runFor(500)
+        assertEquals(listOf(4), r.engine.scene.value.objects.map { it.slot })
+    }
+
+    /** The raw values and a recording have everything, also of the empty slots. */
+    @Test fun theRawValuesAndARecordingHaveEverything() {
+        val r = Rig()
+        r.engine.subscribe()
+        r.runFor(3_000)
+        var on = true
+        r.engine.recording = { on }
+        r.reads.clear()
+        r.runFor(1_100)
+        assertEquals(RoadProps.ALL.map { it.name }.toSet(), r.reads.map { it.second }.toSet())
+        on = false
+        r.runFor(1_000)
+        r.reads.clear()
+        r.runFor(1_000)
+        assertTrue("${r.reads.size}", r.reads.size < 60)
     }
 
     @Test fun theRecorderGetsEverySample() {
@@ -360,7 +430,7 @@ class RoadEngineTest {
         val s = RoadProps.slot(slot)
         car[RoadProps.Scene.OBJNR.name] = "0"
         car[s.longDist.name] = long; car[s.latDist.name] = lat
-        car[s.longSign.name] = "0"; car[s.latSign.name] = "0"
+        car[s.longSign.name] = "0"; car[s.latSign.name] = "1"
         car[s.width.name] = "1.0"; car[s.length.name] = "4.4"; car[s.conf.name] = "1"; car[s.classification.name] = "0"
     }
 

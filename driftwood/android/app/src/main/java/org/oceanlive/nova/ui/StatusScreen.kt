@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -21,6 +20,7 @@ import org.oceanlive.nova.NovaService
 import org.oceanlive.nova.link.CanFrame
 import org.oceanlive.nova.link.Msg
 import org.oceanlive.nova.link.Tap
+import org.oceanlive.nova.ui.kit.SecondButton
 
 /** The supervisor, the video card, and the cable #28 tap discovery (the same as fw/tools/novamon.py). */
 @Composable
@@ -96,9 +96,9 @@ fun StatusScreen() {
             for (i in 0..2) Fact("Line ${"ABC"[i]}", "${mv(t.mV[i])}, ${Tap.KINDS.getOrElse(t.lineKind[i]) { "?" }}", live = true)
         }
         Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = { Hub.clearTap(); Hub.command(NovaService.Command.TapControl(Msg.TAPC_RESCAN)) }) { Text("Look again") }
-            OutlinedButton(onClick = { Hub.command(NovaService.Command.TapControl(Msg.TAPC_ALL)) }) { Text("Every frame") }
-            OutlinedButton(onClick = { Hub.command(NovaService.Command.TapControl(0)) }) { Text("Changes only") }
+            SecondButton(onClick = { Hub.clearTap(); Hub.command(NovaService.Command.TapControl(Msg.TAPC_RESCAN)) }) { Text("Look again") }
+            SecondButton(onClick = { Hub.command(NovaService.Command.TapControl(Msg.TAPC_ALL)) }) { Text("Every frame") }
+            SecondButton(onClick = { Hub.command(NovaService.Command.TapControl(0)) }) { Text("Changes only") }
         }
         Text("Touch the factory screen and watch which lines change.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
         for (f in tapLog.take(60)) Text(line(f), fontFamily = FontFamily.Monospace, fontSize = NovaType.Caption)

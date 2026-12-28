@@ -104,7 +104,8 @@ class NavEnergyMappingTest {
         // arriving between the reserve and 5 % above it: the planner needs no stop, so no "charging needed"
         val fine = NavEnergy.withoutStops(o, plan().copy(stops = emptyList()))!!
         assertFalse(fine.needsCharging)
-        assertNull(fine.warning); assertNull(fine.stopsNote)
+        assertNull(fine.warning); assertEquals(NavEnergy.NO_STOP_NEEDED, fine.stopsNote)
+        assertNull("the reserve warning says it already", NavEnergy.withoutStops(o.copy(warning = "Could arrive low"), plan().copy(stops = emptyList()))!!.stopsNote)
         assertEquals(org.oceanlive.nova.nav.energy.ReserveLevel.OK, fine.reserve)
         val none = NavEnergy.withoutStops(o, plan().copy(stops = emptyList(), feasible = false, notes = listOf("No charger found.")))!!
         assertEquals(NavEnergy.CHARGING_NEEDED, none.warning)

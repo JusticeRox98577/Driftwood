@@ -57,23 +57,26 @@ class RoutePrefs(context: Context) {
     val recents: List<Place> get() = places("recents")
     val favourites: List<Place> get() = places("favourites")
 
-    /** Puts [p] first in the recents (12 at most, no duplicates within ~100 m). */
+    /** Puts [p] first in the recents (12 at most, no duplicates within ~100 m). The way to a place that stays in the car does too. */
     fun addRecent(p: Place) {
-        val list = (listOf(p.copy(kind = PlaceKind.RECENT)) + recents.filterNot { same(it, p) }).take(MAX_RECENTS)
+        val list = (listOf(p.copy(kind = PlaceKind.RECENT, here = p.here || favourites.any { it.here && same(it, p) })) + recents.filterNot { same(it, p) }).take(MAX_RECENTS)
         save("recents", list)
     }
 
     fun setFavourite(p: Place, on: Boolean) {
         val rest = favourites.filterNot { same(it, p) }
-        save("favourites", if (on) (rest + p.copy(kind = PlaceKind.FAVOURITE)).take(MAX_FAVOURITES) else rest)
+        save("favourites", if (on) (rest + p.copy(kind = PlaceKind.FAVOURITE)).take(maxOf(MAX_FAVOURITES, rest.size)) else rest)
     }
+
+    /** The whole list at once (nav/NavPlaces.kt: this place as Home). */
+    fun saveFavourites(list: List<Place>) = save("favourites", list.take(MAX_FAVOURITES))
 
     fun isFavourite(p: Place) = favourites.any { same(it, p) }
 
     fun removeRecent(p: Place) = save("recents", recents.filterNot { same(it, p) })
     fun clearRecents() = save("recents", emptyList())
 
-    private fun same(a: Place, b: Place) = Math.abs(a.lat - b.lat) < 0.001 && Math.abs(a.lon - b.lon) < 0.001
+    private fun same(a: Place, b: Place) = same(a, b.lat, b.lon)
 
     private fun places(key: String): List<Place> = runCatching {
         val a = JSONArray(sp.getString(key, "[]"))
@@ -87,6 +90,9 @@ class RoutePrefs(context: Context) {
     companion object {
         const val MAX_RECENTS = 12
         const val MAX_FAVOURITES = 8
+
+        /** Pure: the place [a] is where [lat], [lon] is (within about 100 m). */
+        fun same(a: Place, lat: Double, lon: Double) = Math.abs(a.lat - lat) < 0.001 && Math.abs(a.lon - lon) < 0.001
         const val VALHALLA = "https://valhalla1.openstreetmap.de"
         const val OSRM = "https://router.project-osrm.org"
         const val NOMINATIM = "https://nominatim.openstreetmap.org"

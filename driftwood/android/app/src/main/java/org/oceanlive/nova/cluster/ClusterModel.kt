@@ -9,13 +9,16 @@ import org.oceanlive.nova.car.CarKeys
 import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.link.NovaState
 import org.oceanlive.nova.nav.Maneuver
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Which layout the driver display uses. */
 enum class ClusterMode { DRIVE, REVERSE, PARK, CHARGING }
 
 /** The driver display's settings (Settings, Driver display). */
-data class ClusterSettings(val units: Units = Units.MI, val disabledLights: Set<String> = emptySet())
+data class ClusterSettings(val units: Units = Units.MI, val disabledLights: Set<String> = emptySet(),
+    /** The layout picked (ClusterLayout's id); null: the look's own. */
+    val layout: String? = null)
 
 /** Everything the driver display draws, worked out from the car state. Pure. */
 data class ClusterView(
@@ -44,6 +47,14 @@ data class ClusterView(
     val driveMode: Int?,
     /** The car's own adaptive cruise, while driving and once the ICC has reported it; null otherwise. */
     val cruise: CruiseView? = null,
+    /** The mandatory lights nothing is read for right now: neither on nor off, and the screen says so. */
+    val unread: List<Telltale> = emptyList(),
+    val outsideC: Double? = null,
+    val odometerKm: Double? = null,
+    /** Of [lights], those the car itself lets blink. */
+    val blinking: Set<Telltale> = emptySet(),
+    /** The car is switched on, or off; null: not read. */
+    val ignition: Boolean? = null,
 ) {
     /** Every light shown, arrows included (what the tests check against the safety floor). */
     val allShown: List<Telltale>
@@ -100,29 +111,38 @@ object ClusterModel {
     fun drivePower(signals: Map<String, Double>, chargeRate: Boolean): Map<String, Double> =
         if (!chargeRate || charging(signals)) signals else signals - CarKeys.POWER_KW
 
+    /**
+     * Pure: the speed to show for [v], in the display's unit: never less than the true one, as UN R39 5.4 asks (and at most 10 %
+     * and 4 km/h more), so a part of a unit counts as a whole one.
+     */
+    fun shownSpeed(v: Double): Int = ceil(v - 1e-6).toInt()
+
     private fun charging(signals: Map<String, Double>) = signals[CarKeys.CHARGING] == 1.0 || signals[CarKeys.DRIVE_STATE] == 2.0
 
     fun view(
         state: NovaState,
-        signals: Map<String, Double>,
+        given: Map<String, Double>,
         maneuver: Maneuver?,
         settings: ClusterSettings = ClusterSettings(),
         trip: TripStats = TripStats(),
+        /** Whether the vehicle message's speed is the car's (link/Messages.kt, Vehicle.SPEED_SENT); a signal of its own goes first. */
+        speedSent: Boolean = true,
     ): ClusterView {
+        val signals = Telltales.valid(given)
         val v = state.vehicle
         val gear = v?.gear?.takeIf { it != Gear.UNKNOWN }
         val charging = charging(signals)
         val mode = when {
             gear == Gear.R -> ClusterMode.REVERSE
-            charging -> ClusterMode.CHARGING
-            gear == Gear.P -> ClusterMode.PARK
+            // out of Park, or with no gear read, it is a drive whatever is said of a charge: the speed has the big place
+            gear == Gear.P -> if (charging) ClusterMode.CHARGING else ClusterMode.PARK
             else -> ClusterMode.DRIVE
         }
         val ready = state.linkUp && v != null && v.ignition
         val stateText = when {
             !state.linkUp -> "Not connected"
-            v == null -> "Waiting for the car"
-            charging -> "Charging"
+            v == null -> StateWords.WAITING
+            charging && (gear == Gear.P || gear == null) -> "Charging"
             !v.ignition -> "Car is off"
             gear == Gear.P -> "Ready · parked"
             gear == null -> "No gear signal"
@@ -130,12 +150,12 @@ object ClusterModel {
         }
         val units = settings.units
         val driveKw = Efficiency.driveKw(signals[CarKeys.POWER_KW])
-        val speedKmh = v?.speedKmh
-        val shown = Telltales.shown(Telltales.active(state, signals), settings.disabledLights)
+        val speedKmh = signals[CarKeys.SPEED_KMH] ?: v?.speedKmh?.takeIf { speedSent && it in Telltales.SPEEDS }
+        val shown = Telltales.shown(Telltales.active(state, signals, speedKmh), settings.disabledLights)
         val arrows = setOf(Telltale.TURN_LEFT, Telltale.TURN_RIGHT, Telltale.HAZARD)
         return ClusterView(
             mode = mode, gear = gear, units = units,
-            speed = if (state.linkUp && speedKmh != null) units.speed(speedKmh).roundToInt() else null,
+            speed = if (state.linkUp && speedKmh != null) shownSpeed(units.speed(speedKmh)) else null,
             socPct = signals[CarKeys.SOC], rangeKm = signals[CarKeys.RANGE_KM],
             rangeEstimated = signals[CarKeys.RANGE_ESTIMATED] == 1.0, charging = charging,
             ready = ready, stateText = stateText,
@@ -148,6 +168,9 @@ object ClusterModel {
             maneuver = maneuver?.takeIf { mode == ClusterMode.DRIVE },
             driveMode = signals[CarKeys.DRIVE_MODE]?.roundToInt(),
             cruise = if (mode == ClusterMode.DRIVE) CruiseView.of(signals, units) else null,
+            unread = Telltales.unread(state, signals),
+            outsideC = signals[CarKeys.OUTSIDE_C], odometerKm = signals[CarKeys.ODOMETER_KM],
+            blinking = Telltales.blinking(signals), ignition = v?.ignition?.takeIf { state.linkUp },
         )
     }
 }
@@ -159,13 +182,21 @@ object ClusterConfig {
 
     fun load(context: Context) {
         val p = Prefs(context)
-        _settings.value = ClusterSettings(Units.of(p.units), p.clusterLightsOff)
+        _settings.value = ClusterSettings(Units.of(p.units), p.clusterLightsOff, p.clusterLayout)
     }
 
     fun setUnits(context: Context, units: Units) {
         Prefs(context).units = units.id
         load(context)
     }
+
+    fun setLayout(context: Context, layout: ClusterLayout) {
+        Prefs(context).clusterLayout = layout.id
+        load(context)
+    }
+
+    /** For the screenshot tests. */
+    internal fun setForPreview(s: ClusterSettings) { _settings.value = s }
 
     /** Switches an optional light on or off. Mandatory lights can't be switched off: the call is ignored. */
     fun setLight(context: Context, t: Telltale, on: Boolean) {

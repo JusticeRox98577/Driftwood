@@ -182,6 +182,18 @@ class LinkTest {
         assertFalse(s.state.linkUp)
     }
 
+    /** The link goes on, but the gear's own message stopped: the last gear must not stand for the car's now. */
+    @Test fun aReadingThatStopsIsForgotten() {
+        val s = Session(send = {}, firmware = "test")
+        s.hears(Msg.VEHICLE, 0, 1, 0, 0, 1)
+        for (t in 100L..900L step 100) { s.hears(Msg.STATUS, t, 2, 1, 0, 0, 0x30, 0); s.tick(t) }
+        assertNotNull(s.state.vehicle)
+        s.hears(Msg.STATUS, 1_010, 2, 1, 0, 0, 0x30, 0); s.tick(1_010)
+        assertNull("no gear for a second", s.state.vehicle); assertTrue(s.state.linkUp); assertNotNull(s.state.status)
+        for (t in 1_100L..2_200L step 100) { s.hears(Msg.VEHICLE, t, 1, 0, 0, 1); s.tick(t) }
+        assertNotNull(s.state.vehicle); assertNull("and the other way round", s.state.status)
+    }
+
     @Test fun frameCountersAloneDontRedrawTheScreens() {
         var states = 0
         val s = Session(send = {}, firmware = "test", onState = { states++ })

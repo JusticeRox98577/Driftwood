@@ -13,8 +13,11 @@ import kotlin.math.sin
  * already set up (colour, alpha, width). Nothing here touches the car.
  */
 object StripIcons {
-    private val path = Path()
-    private val rect = RectF()
+    /** One for each thread: OV Oops draws some of its pictures ahead, off the main thread (ui/StockStripArt.kt). */
+    private val paths = object : ThreadLocal<Path>() { override fun initialValue() = Path() }
+    private val rects = object : ThreadLocal<RectF>() { override fun initialValue() = RectF() }
+    private val path: Path get() = paths.get()!!
+    private val rect: RectF get() = rects.get()!!
 
     private fun Paint.stroke(): Paint { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; return this }
 
@@ -128,12 +131,12 @@ object StripIcons {
         c.drawPath(path, p.stroke())
     }
 
-    /** Seat heat: the seat and three waves; [level] dots (0..3) under it. */
-    fun seatHeat(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, level: Int, mirror: Boolean) {
+    /** Seat heat: the seat and three waves; [level] dots (0..3) under it (null: no dots). */
+    fun seatHeat(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, level: Int?, mirror: Boolean) {
         seat(c, p, cx - (if (mirror) -1 else 1) * s * .14f, cy, s * .9f, mirror)
         val x0 = cx + (if (mirror) -1 else 1) * s * .14f
         for (k in 0..2) wave(c, p, x0 + (if (mirror) -1 else 1) * k * s * .12f, cy + s * .05f, cy - s * .38f, s * .04f)
-        dots(c, p, cx, cy + s * .46f, s, level)
+        if (level != null) dots(c, p, cx, cy + s * .46f, s, level)
     }
 
     /** Seat cooling: the seat with air rising through it. */

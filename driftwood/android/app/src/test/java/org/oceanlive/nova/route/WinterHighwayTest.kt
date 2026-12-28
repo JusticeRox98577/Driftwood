@@ -159,8 +159,8 @@ class WinterHighwayTest {
     @Test fun gatewaySpeedLimitsAndEdgeSpeedsReachTheProfile() {
         val dLon = 1.0 / (111.195 * Math.cos(Math.toRadians(47.0)))
         val pts = List(21) { LatLon(47.0, -117.0 - it * dLon) }
-        val body = JSONObject().put("polyline", Polyline.encode(pts, 6)).put("km", 20.0).put("min", 20.0 / 74 * 60)
-            .put("maneuvers", JSONArray().put(JSONObject().put("type", "start").put("shape_index", 0).put("km", 20.0).put("min", 20.0 / 74 * 60))
+        val body = JSONObject().put("polyline", Polyline.encode(pts, 6)).put("km", 20.0).put("min", 19.5)
+            .put("maneuvers", JSONArray().put(JSONObject().put("type", "start").put("shape_index", 0).put("km", 20.0).put("min", 19.5))
                 .put(JSONObject().put("type", "destination").put("shape_index", 20).put("km", 0.0).put("min", 0.0)))
             .put("speed_limits", JSONArray().put(JSONObject().put("km_from_start", 0.0).put("kmh", 50))
                 .put(JSONObject().put("km_from_start", 5.0).put("kmh", 105)).put(JSONObject().put("km_from_start", 15.0).put("kmh", JSONObject.NULL)))
@@ -171,8 +171,9 @@ class WinterHighwayTest {
         assertEquals(50f, lim[2], 0f)
         assertEquals(105f, lim[10], 0f)
         assertTrue(lim[17].isNaN())
-        assertEquals(40f, raw.edgeSpeedKmh[2], 0f)
-        assertEquals(75f, raw.edgeSpeedKmh[10], 0f)
+        assertEquals("town: the router's", 40f, raw.edgeSpeedKmh[2], 0.3f)
+        assertEquals("open road: route/DriveTime's floor", 105 * DriveTime.FLOOR_OF_LIMIT.toFloat(), raw.edgeSpeedKmh[10], 0.3f)
+        assertEquals("no limit known: the router's", 75f, raw.edgeSpeedKmh[17], 0.5f)
         assertEquals(3, nav.speedLimits.size)                                  // the guidance's limits as before
         val p = ProfileBuilder.build(raw)
         assertTrue("town ${p.cruiseKmh[2]}", p.cruiseKmh[2] < 60f)             // town: the router's speed

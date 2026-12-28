@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.oceanlive.nova.icc.HistoryProvider
+import org.oceanlive.nova.ui.kit.OutlinedButton
 
 /** The card's text (HistoryProviderTest). */
 const val TRIPS_SHARED_TITLE = "Share your trips with CoastPlay?"
@@ -45,7 +45,7 @@ fun TripsSharedHint(modifier: Modifier = Modifier, tourShowing: Boolean) {
         color = NovaColors.Panel.copy(alpha = 1f), border = BorderStroke(1.dp, NovaColors.Muted), shadowElevation = 6.dp) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(TRIPS_SHARED_TITLE, color = NovaColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Secondary)
-            Text(TRIPS_SHARED_TEXT, color = NovaColors.Muted, fontSize = NovaType.Label)
+            Text(inThisLook(TRIPS_SHARED_TEXT), color = NovaColors.Muted, fontSize = NovaType.Label)
             // both alike: neither is the one to press
             Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(onClick = { HistoryProvider.setShared(context, false) }) { Text("No thanks") }

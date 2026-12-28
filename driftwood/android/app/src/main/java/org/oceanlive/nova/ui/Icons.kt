@@ -8,9 +8,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.Dp
 
@@ -24,6 +24,16 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     MUSIC("M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0"),
     CAR("M3 15.5v-3l2.2-4.6A2 2 0 0 1 7 6.8h10a2 2 0 0 1 1.8 1.1L21 12.5v3a1 1 0 0 1-1 1h-1.2M5.2 16.5H4a1 1 0 0 1-1-1M9.5 16.5a2 2 0 1 1-4 0a2 2 0 1 1 4 0M18.5 16.5a2 2 0 1 1-4 0a2 2 0 1 1 4 0M9.5 16.5h5M3.5 12h17"),
     APPS("M6.2 4h2.1a2.2 2.2 0 0 1 2.2 2.2v2.1a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 8.3V6.2A2.2 2.2 0 0 1 6.2 4zM15.7 4h2.1A2.2 2.2 0 0 1 20 6.2v2.1a2.2 2.2 0 0 1-2.2 2.2h-2.1a2.2 2.2 0 0 1-2.2-2.2V6.2A2.2 2.2 0 0 1 15.7 4zM6.2 13.5h2.1a2.2 2.2 0 0 1 2.2 2.2v2.1A2.2 2.2 0 0 1 8.3 20H6.2A2.2 2.2 0 0 1 4 17.8v-2.1a2.2 2.2 0 0 1 2.2-2.2zM15.7 13.5h2.1a2.2 2.2 0 0 1 2.2 2.2v2.1a2.2 2.2 0 0 1-2.2 2.2h-2.1a2.2 2.2 0 0 1-2.2-2.2v-2.1a2.2 2.2 0 0 1 2.2-2.2z"),
+    /** Calls (ui/PhoneScreen.kt): a handset, its two ends and the grip between them. */
+    PHONE("M5.2 3.6h2.6a1.4 1.4 0 0 1 1.35 1l.85 2.9a1.4 1.4 0 0 1-.36 1.4L8.3 10.2a13 13 0 0 0 5.5 5.5l1.3-1.34a1.4 1.4 0 0 1 1.4-.36l2.9.85a1.4 1.4 0 0 1 1 1.35v2.6a1.6 1.6 0 0 1-1.6 1.6A15.2 15.2 0 0 1 3.6 5.2 1.6 1.6 0 0 1 5.2 3.6z"),
+    /** Hanging up: the same handset lying down. */
+    HANG_UP("M3.2 14.6v-1.8a1.9 1.9 0 0 1 1-1.7 16.6 16.6 0 0 1 15.6 0 1.9 1.9 0 0 1 1 1.7v1.8a1.2 1.2 0 0 1-1.5 1.16l-3-.8a1.2 1.2 0 0 1-.9-1.16v-1.7a12 12 0 0 0-6.8 0v1.7a1.2 1.2 0 0 1-.9 1.16l-3 .8A1.2 1.2 0 0 1 3.2 14.6z", filled = true),
+    MIC("M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.8 11.2a6.2 6.2 0 0 0 12.4 0M12 17.4v3.1"),
+    MIC_OFF("M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.8 11.2a6.2 6.2 0 0 0 12.4 0M12 17.4v3.1M4.5 4l15 16"),
+    KEYPAD("M7 5.5a1 1 0 1 1-2 0a1 1 0 1 1 2 0M13 5.5a1 1 0 1 1-2 0a1 1 0 1 1 2 0M19 5.5a1 1 0 1 1-2 0a1 1 0 1 1 2 0M7 12a1 1 0 1 1-2 0a1 1 0 1 1 2 0M13 12a1 1 0 1 1-2 0a1 1 0 1 1 2 0M19 12a1 1 0 1 1-2 0a1 1 0 1 1 2 0M7 18.5a1 1 0 1 1-2 0a1 1 0 1 1 2 0M13 18.5a1 1 0 1 1-2 0a1 1 0 1 1 2 0M19 18.5a1 1 0 1 1-2 0a1 1 0 1 1 2 0"),
+    /** Which way a call went: an arrow in, an arrow out. */
+    CALL_IN("M18.5 5.5 6 18M6 9v9h9"),
+    CALL_OUT("M5.5 18.5 18 6M9 6h9v9"),
     PULSE("M3 12h4l2.5-6 5 12 2.5-6h4"),
     ROAD("M8.5 3 4 21M15.5 3 20 21M12 4v3M12 10.5v3M12 17v3"),
     TV("M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8.5 21h7M10 8.8v5.4l4.6-2.7z"),
@@ -62,6 +72,11 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     GAUGE("M4 17a8 8 0 1 1 16 0M12 17l3.5-4.5M7.5 12.5l-1-.8M12 9V8M16.5 12.5l1-.8"),
     /** The dock strip: the dashcam (a camera). */
     CAMERA("M4 7.5h3l1.5-2h7l1.5 2h3a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1zM15.5 13a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0"),
+    /** Apps, "Arrange" (ui/AppsArrange.kt): an app that comes first, and one that is shown or hidden. */
+    STAR("M12 3.4l2.7 5.5 6 .9-4.4 4.2 1.1 6L12 17.1 6.6 20l1.1-6-4.4-4.2 6-.9z"),
+    STAR_ON("M12 3l2.8 5.7 6.3.9-4.6 4.4 1.1 6.3L12 17.3 6.4 20.3l1.1-6.3-4.6-4.4 6.3-.9z", filled = true),
+    EYE("M2.5 12Q7 5.5 12 5.5T21.5 12Q17 18.5 12 18.5T2.5 12M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0"),
+    EYE_OFF("M2.5 12Q7 5.5 12 5.5T21.5 12Q17 18.5 12 18.5T2.5 12M5.5 4l13 16"),
     /** The dock strip: Fisker's 3D car view (two circular arrows). */
     ROTATE("M4.5 11a7.5 7.5 0 0 1 13.4-3.8M19.5 13a7.5 7.5 0 0 1-13.4 3.8M18.5 3.5v4h-4M5.5 20.5v-4h4"),
     /** Settings' start page (ui/SettingsStart.kt), drawn for it: the SVGs are in android/icons/settings (CC0 1.0). */
@@ -80,15 +95,30 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     CHEVRON_RIGHT("M8.5 5.5 15 12 8.5 18.5"),
     ;
 
-    val path: Path = PathParser().parsePathString(d).toPath()
+    /** Made when it is first drawn: the plain unit tests name icons and tabs without Android's graphics. */
+    val path: Path by lazy(LazyThreadSafetyMode.PUBLICATION) { PathParser().parsePathString(d).toPath() }
 }
 
 @Composable
 fun Icon(icon: NovaIcon, color: Color, size: Dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
         val s = this.size.minDimension / 24f
-        scale(s, s, pivot = androidx.compose.ui.geometry.Offset.Zero) {
-            drawPath(icon.path, color, style = if (icon.filled) Fill else Stroke(1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
+        drawPath(atSize(icon.path, s), color, style = if (icon.filled) Fill else Stroke(1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+private data class AtSize(val path: Path, val by: Float)
+private val sized by lazy { android.util.LruCache<AtSize, Path>(128) }
+
+/**
+ * [path] made [by] times as large, kept for the next time. Android 8 makes pixels of a path at the size its own numbers have and then
+ * stretches those by what the canvas is scaled: an icon of 24 units came out with steps at its edges. So the path itself is made as
+ * large as it is seen, and the canvas isn't scaled.
+ */
+internal fun atSize(path: Path, by: Float): Path {
+    if (by == 1f) return path
+    val key = AtSize(path, by)
+    return sized.get(key) ?: Path().also { to ->
+        path.asAndroidPath().transform(android.graphics.Matrix().apply { setScale(by, by) }, to.asAndroidPath()); sized.put(key, to)
     }
 }

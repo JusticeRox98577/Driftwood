@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The floating Back button (icc/BackButtonService.kt). Window content only for the FiPilot shortcut (FiPilotShortcut.kt);
-     the window list only to tell the keyboard's window apart (it must never take the floating Nova away). Gestures only to
+     the window list only to tell the keyboard's window apart (it must never take the floating Nova away) and, once at the
+     start, which app is in front. Gestures only to
      give a touch on the quick settings strip that wasn't a pull down back to the app under it (icc/QuickStrip.kt). -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged"

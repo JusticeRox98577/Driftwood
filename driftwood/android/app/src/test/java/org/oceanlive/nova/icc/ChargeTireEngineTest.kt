@@ -47,6 +47,28 @@ class ChargeTireEngineTest {
         markRate = { rates += it },
     )
 
+    @Test fun multipleStepsUseOneVerifiedWriteAndPreserveRollback() {
+        status[ChargeTire.LIMIT_STATUS] = 70
+        assertEquals(Outcome.Confirmed(85), engine.setLimit(70, 85))
+        assertEquals(listOf(85), writes.map { it.third })
+        follow = false
+        assertEquals(Outcome.NotConfirmed(85, 65, true), engine.setLimit(85, 65))
+        assertEquals(listOf(85, 65, 85), writes.map { it.third })
+    }
+
+    @Test fun refuseStaleUnsupportedAndUnparkedRequests() {
+        status[ChargeTire.LIMIT_STATUS] = 80
+        assertTrue(engine.setLimit(75, 95) is Outcome.Refused)
+        assertTrue(engine.setLimit(80, 82) is Outcome.Refused)
+        assertTrue(engine.setLimit(80, 105) is Outcome.Refused)
+        parked = false
+        assertTrue(engine.setLimit(80, 85) is Outcome.Refused)
+        parked = true
+        demo = true
+        assertTrue(engine.setLimit(80, 85) is Outcome.Refused)
+        assertTrue(writes.isEmpty())
+    }
+
     @Test fun aFollowedChangeIsKeptAndRemembered() {
         status[ChargeTire.LIMIT_STATUS] = 80
         val o = engine.step(Target.LIMIT, 1)

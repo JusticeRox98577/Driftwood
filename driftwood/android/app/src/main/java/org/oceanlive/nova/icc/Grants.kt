@@ -24,16 +24,17 @@ object Grants {
 
     /**
      * The setup's "Try again" (blocking): grants now, whatever was tried before, and says what Android answered if
-     * READ_LOGS is still missing. When it worked, Nova restarts once so the permission applies.
+     * READ_LOGS is still missing. When it worked, Nova restarts once so the permission applies. [all] false: only what the
+     * car data and the car's settings need (Car buttons, "Keys over other apps"), nothing the owner may have switched off.
      */
-    fun grantNow(context: Context): String? {
+    fun grantNow(context: Context, all: Boolean = true): String? {
         val app = context.applicationContext
         val bridge = runCatching { BridgeSetup.ensureStarted(app) }.getOrDefault(false)   // start the bridge if it's installed
         val adb = LocalAdb.available()
         if (!bridge && !adb) return "The car's ADB didn't answer."
         val pkg = app.packageName
         val out = StringBuilder()
-        runGrants(app, commands(pkg), out, adb)              // the bridge's system shell first, then the car's adbd
+        runGrants(app, if (all) commands(pkg) else carDataCommands(pkg), out, adb)   // the bridge's system shell first, then the car's adbd
         val listed = if (adb) runCatching { LocalAdb.exec("dumpsys package $pkg | grep -i 'read_logs'", 20_000).trim() }
             .getOrElse { "" } else ""
         DriveLog.add("permissions: " + out.toString().replace('\n', ' ') + "| dumpsys: " + listed.replace('\n', ' ').ifEmpty { "nothing" })
@@ -42,7 +43,7 @@ object Grants {
         if (!granted) return "Android didn't grant it. " + out.lineSequence().firstOrNull().orEmpty().take(150) +
             (if (listed.isNotEmpty()) " | Android lists: " + listed.take(120) else "")
         // the whole list was given now: from here on [ensure] only puts back what the car data needs
-        app.getSharedPreferences("grants", Context.MODE_PRIVATE).let { p -> if (!p.contains("tried")) p.edit().putString("tried", "set-up").commit() }
+        if (all) app.getSharedPreferences("grants", Context.MODE_PRIVATE).let { p -> if (!p.contains("tried")) p.edit().putString("tried", "set-up").commit() }
         restart(app)
         return null
     }
@@ -75,7 +76,7 @@ object Grants {
      * else from here. [VhalBridge.grant] refuses any line not in this set. Checked in FiskerLauncherTest.
      */
     fun bridgeGrantLines(pkg: String): Set<String> =
-        (commands(pkg) + "pm grant $pkg $MIC" + "pm grant $pkg $PHONE").map(::sh).toSet()
+        (commands(pkg) + "pm grant $pkg $MIC" + "pm grant $pkg $PHONE" + if (org.oceanlive.nova.phone.Calls.OFFERED) PHONE_BOOK.map { "pm grant $pkg $it" } else emptyList()).map(::sh).toSet()
 
     /**
      * Runs each of [cmds] (plain pm/cmd lines) once: through the bridge's system shell first (it survives the car's
@@ -137,6 +138,31 @@ object Grants {
 
     /** [grantLocation]'s answer when the car's ADB doesn't answer. */
     const val NO_ADB = "The car's ADB didn't answer."
+
+    /** The phone's contacts and its last calls, for the Phone page (phone/PhoneBook.kt); only in a build that has the page. */
+    val PHONE_BOOK = listOf(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.READ_CALL_LOG)
+
+    /** The Phone page's reading of names and last calls is allowed; without it calls still work, with numbers. */
+    fun phoneBookGranted(c: Context): Boolean = PHONE_BOOK.all { c.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    /**
+     * What the Phone page reads (blocking: off the main thread), as [grantLocation]: through the bridge, then the car's ADB,
+     * without a restart. Null when it worked, else why not; [NO_ADB]: the caller asks Android's own question.
+     */
+    fun grantPhone(context: Context): String? {
+        val app = context.applicationContext
+        fun missing() = (PHONE_BOOK + PHONE).filter { app.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (!org.oceanlive.nova.phone.Calls.OFFERED || missing().isEmpty()) return null
+        val pkg = app.packageName
+        if (runCatching { VhalBridge.available() }.getOrDefault(false)) {
+            VhalBridge.ownPackage = pkg
+            for (p in missing()) runCatching { VhalBridge.grant(sh("pm grant $pkg $p")) }
+            if (missing().isEmpty()) return null
+        }
+        if (!runCatching { LocalAdb.answersNow() }.getOrDefault(false)) return if (phoneBookGranted(app)) null else NO_ADB
+        for (p in missing()) runCatching { LocalAdb.exec("pm grant $pkg $p 2>&1", 20_000) }
+        return if (phoneBookGranted(app)) null else "Android didn't grant it."
+    }
 
     /** The microphone, for voice commands (voice/VoiceEngine.kt). Needs no restart: Android checks it per recording. */
     const val MIC = "android.permission.RECORD_AUDIO"
@@ -394,6 +420,7 @@ object Grants {
                 installing = org.oceanlive.nova.update.InstallCenter.jobs.value.isNotEmpty(),
                 audioPlaying = org.oceanlive.nova.bb.InApp.active,
                 staying = CampingMode.active || DogMode.active,
+                inCall = org.oceanlive.nova.phone.Calls.live,
             )
             if (ok) {
                 DriveLog.add(why)

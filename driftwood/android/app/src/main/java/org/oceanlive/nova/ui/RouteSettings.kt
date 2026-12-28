@@ -1,12 +1,8 @@
 package org.oceanlive.nova.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -14,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -45,7 +40,9 @@ object RouteSettingsText {
 fun RoutePlannerSettings() {
     val context = LocalContext.current
     val settings by ClusterConfig.settings.collectAsState()
-    var loaded by remember { mutableStateOf(false) }
+    // a picture test draws the choices as they are before the saved ones are read
+    val preview = androidx.compose.ui.platform.LocalInspectionMode.current
+    var loaded by remember { mutableStateOf(preview) }
     var reserve by remember { mutableStateOf(15) }
     var stopMin by remember { mutableStateOf(10) }
     var minKw by remember { mutableStateOf(50) }
@@ -62,22 +59,18 @@ fun RoutePlannerSettings() {
     fun save(block: (RoutePrefs) -> Unit) = Thread { block(RoutePrefs(context)) }.start()
 
     Column(Modifier.fillMaxWidth()) {
-        Text(RouteSettingsText.ABOUT, color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        SettingNote(RouteSettingsText.ABOUT, line = "Plans with what your car really uses")
         if (!loaded) return@Column
-        Choice("Arrive with at least", RouteSettingsText.RESERVE.map { "$it%" to it }, reserve) { reserve = it; save { p -> p.reservePct = it } }
-        Choice("Reach each charging stop with", RouteSettingsText.STOP_MIN.map { "$it%" to it }, stopMin) { stopMin = it; save { p -> p.stopMinPct = it } }
-        Choice("Chargers to plan with", RouteSettingsText.MIN_KW.map { "$it kW+" to it }, minKw) { minKw = it; save { p -> p.minChargerKw = it } }
+        OnFirst(StockFirst.RESERVE) { Choice("Arrive with at least", RouteSettingsText.RESERVE.map { "$it%" to it }, reserve) { reserve = it; save { p -> p.reservePct = it } } }
+        OnFirst(StockFirst.STOPS) { Choice("Reach each charging stop with", RouteSettingsText.STOP_MIN.map { "$it%" to it }, stopMin) { stopMin = it; save { p -> p.stopMinPct = it } } }
+        OnFirst(StockFirst.MIN_KW) { Choice("Chargers to plan with", RouteSettingsText.MIN_KW.map { "$it kW+" to it }, minKw) { minKw = it; save { p -> p.minChargerKw = it } } }
         Choice("Plan for consumption", RouteSettingsText.CAUTION, RouteSettingsText.CAUTION.minByOrNull { kotlin.math.abs(it.second - z) }!!.second) {
             z = it; save { p -> p.cautiousZ = it }
         }
-        Choice("Units", listOf("Miles" to Units.MI, "Kilometres" to Units.KM), settings.units) { ClusterConfig.setUnits(context, it) }
+        OnFirst(StockFirst.UNITS) { Choice("Units", listOf("Miles" to Units.MI, "Kilometres" to Units.KM), settings.units) { ClusterConfig.setUnits(context, it) } }
     }
 }
 
 @Composable
-private fun <T> Choice(title: String, options: List<Pair<String, T>>, selected: T, onPick: (T) -> Unit) {
-    RowTitle(title, color = NovaColors.Ink, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
-    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        for ((label, v) in options) FilterChip(selected = v == selected, onClick = { onPick(v) }, label = { Text(label) })
-    }
-}
+private fun <T> Choice(title: String, options: List<Pair<String, T>>, selected: T, onPick: (T) -> Unit) =
+    SettingPick(title, options.map { it.first }, options.indexOfFirst { it.second == selected }, Modifier.padding(top = 14.dp), 18.sp, modifier = Modifier.padding(top = 6.dp)) { onPick(options[it].second) }

@@ -16,7 +16,7 @@ class ThemeTest {
         assertSame(NovaLooks.Midnight, NovaLooks.byName("Midnight"))
         assertSame(NovaLooks.Aurora, NovaLooks.byName("aurora"))
         assertSame(NovaLooks.Graphite, NovaLooks.byName(" GRAPHITE "))
-        assertEquals(listOf("Driftwood", "Ocean", "Midnight", "Aurora", "Ember", "Forest", "Graphite",
+        assertEquals(listOf("Driftwood", "Stock", "Ocean", "Midnight", "Aurora", "Ember", "Forest", "Graphite",
             "Synthwave", "Terminal", "Arcade", "Night Sky", "Blossom", "Carbon", "Deep Sea"), NovaLooks.all.map { it.name })
         for (l in NovaLooks.all) assertSame(l, NovaLooks.byName(l.name))
         assertSame(NovaLooks.DeepSea, NovaLooks.byName("deep sea"))
@@ -25,9 +25,9 @@ class ThemeTest {
         assertSame(NovaLooks.NightSky, NovaLooks.byName("starfield"))
     }
 
-    /** The picker's rows: the seven classic looks first (Driftwood leading), then the seven fun ones; every look has its one-line description. */
+    /** The picker's rows: the eight classic looks first (Driftwood leading, then the car's own), then the seven fun ones; every look has its one-line description. */
     @Test fun groupsAndDescriptions() {
-        assertEquals(7, NovaLooks.all.takeWhile { it.group == LookGroup.CLASSIC }.size)
+        assertEquals(8, NovaLooks.all.takeWhile { it.group == LookGroup.CLASSIC }.size)
         assertEquals(7, NovaLooks.all.dropWhile { it.group == LookGroup.CLASSIC }.count { it.group == LookGroup.FUN })
         for (l in NovaLooks.all) assertTrue("${l.name} has a description", l.description.isNotBlank() && '\n' !in l.description)
     }
@@ -69,10 +69,12 @@ class ThemeTest {
         assertEquals(Color(0xFFFFC861), night.warn)   // Sunshine stays the same at night
         assertTrue(!night.light)
         assertSame(Sora, NovaLooks.Driftwood.heading); assertSame(NunitoSans, NovaLooks.Driftwood.body)
-        // only Driftwood changes after dark; the name stays (Settings shows one Driftwood)
-        assertEquals("Driftwood", NovaLooks.Driftwood.after(true).name)
-        for (l in NovaLooks.all) if (l !== NovaLooks.Driftwood) assertSame(l, l.after(true))
-        assertSame(NovaLooks.Driftwood, NovaLooks.Driftwood.after(false))
+        // only Driftwood and Stock change after dark; the name stays (Settings shows one of each)
+        for (l in listOf(NovaLooks.Driftwood, NovaLooks.Stock)) {
+            assertEquals(l.name, l.after(true).name); assertTrue(l.palette.light && !l.after(true).palette.light)
+            assertSame(l, l.after(false))
+        }
+        for (l in NovaLooks.all) if (l !== NovaLooks.Driftwood && l !== NovaLooks.Stock) assertSame(l, l.after(true))
     }
 
     /** The greeting card's panel over the beach scene, at its brightest (the sun) and darkest (the deep wave): Ink reads at 7:1. */
@@ -120,7 +122,7 @@ class ThemeTest {
     }
 
     /** Every look, and Night Sky at every quarter hour of the day (its accent follows the sky). */
-    private val looks: List<NovaLook> get() = NovaLooks.all + NovaLooks.Galaxy + NovaLooks.Driftwood.after(true).copy(name = "Driftwood night") + (0 until 96).map { NovaLooks.NightSky.at(it / 4f).let { l -> l.copy(name = "Night Sky ${it / 4f} h") } }
+    private val looks: List<NovaLook> get() = NovaLooks.all + NovaLooks.Galaxy + NovaLooks.Driftwood.after(true).copy(name = "Driftwood night") + NovaLooks.Stock.after(true).copy(name = "Stock night") + (0 until 96).map { NovaLooks.NightSky.at(it / 4f).let { l -> l.copy(name = "Night Sky ${it / 4f} h") } }
 
     private val funLooks get() = looks.filter { it.group == LookGroup.FUN }
 
@@ -134,7 +136,7 @@ class ThemeTest {
                     assertTrue("${l.name}: $n on $name ${ratio(c, bg)}", ratio(c, bg) >= 4.5)
             }
             assertTrue("${l.name}: accent text on OnAccent ${ratio(p.accent, p.onAccent)}", ratio(p.accent, p.onAccent) >= 4.5)
-            // the backgrounds are dark (it's a car screen), but for Driftwood by day: a light Shell ground (dark at night)
+            // the backgrounds are dark (it's a car screen), but for Driftwood and Stock by day: a light ground (dark at night)
             if (p.light) assertTrue("${l.name}: Deep is light", luminance(p.deep) > .8)
             // (.021: Driftwood's night ground, the brand's #062A3A, sits right at the old line)
             else assertTrue("${l.name}: Deep is dark", luminance(p.deep) < .021)
@@ -332,6 +334,11 @@ class ThemeTest {
         assertTrue(car.body.value >= 18f); assertTrue(car.lead.value >= car.body.value)
         assertTrue(car.secondary.value >= 16f); assertTrue(car.label.value >= 14f); assertTrue(car.caption.value >= 13f)
         assertSame(car, NovaLooks.Driftwood.after(true).type)   // the same sizes at night
+        // OV Oops: no size smaller than Driftwood's, and nothing under 18 sp
+        val own = NovaLooks.Stock.type
+        assertSame(own, NovaLooks.Stock.after(true).type)
+        for ((a, b) in listOf(own.lead to car.lead, own.body to car.body, own.secondary to car.secondary, own.label to car.label, own.caption to car.caption))
+            assertTrue(a.value >= b.value && a.value >= StockType.Small.value)
         for (l in NovaLooks.all) {
             assertTrue("${l.name}: scale in order", l.type.ordered)
             assertTrue("${l.name}: nothing under 13 sp", l.type.caption.value >= 13f)

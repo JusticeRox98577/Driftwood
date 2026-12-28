@@ -11,7 +11,9 @@
      On the car only: favourite and recent places (route/RoutePrefs.kt) and the trip and charging history
      (car/TripLog.kt); camping mode's own settings (icc/CampingMode.kt), as the agreement and what has to be put back
      belong to this car, never to another one; and what this car has told Driftwood (car_state: icc/VhalBridge.kt,
-     icc/SideCamera.kt); and the history sharing switch (icc/HistoryProvider.kt).
+     icc/SideCamera.kt); and the history sharing switch (icc/HistoryProvider.kt); and the songs played last (media/Played.kt);
+     and which of this car's doors and lamps have answered so far (icc/OpenWatch.kt, car/HealthWatch.kt), and its service jobs
+     (car/ServiceBook.kt).
      Trip routes are in noBackupFilesDir, which no backup takes (car/TripRoutes.kt). A test (BackupRulesTest) keeps both files the same. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="chargers.xml" />
@@ -25,10 +27,14 @@
     <exclude domain="sharedpref" path="abrp.xml" />
     <exclude domain="sharedpref" path="reverse_bridge.xml" />
     <exclude domain="sharedpref" path="history_share.xml" />
+    <exclude domain="sharedpref" path="played.xml" />
+    <exclude domain="sharedpref" path="open_parts.xml" />
+    <exclude domain="sharedpref" path="car_health.xml" />
     <exclude domain="file" path="profiles/" />
     <exclude domain="file" path="adbkey/" />
     <exclude domain="file" path="trips.json" />
     <exclude domain="file" path="trips_open.json" />
+    <exclude domain="file" path="service.json" />
     <exclude domain="root" path="app_webview/" />
     <exclude domain="root" path="." />
     <exclude domain="file" path="." />
