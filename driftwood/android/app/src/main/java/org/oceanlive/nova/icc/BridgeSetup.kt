@@ -105,7 +105,7 @@ object BridgeSetup {
     /** The bridge now. Asks it, so off the main thread. */
     fun look(context: Context): Look {
         val up = bridgeUp()
-        return Look(installedVersion(context.applicationContext), up, if (up) runCatching { CameraBridge.version()?.first }.getOrNull() else null)
+        return Look(installedVersion(context.applicationContext), up, if (up) runCatching { CameraBridge.running() }.getOrNull() else null)
     }
 
     /** What the check by itself did: whether the store answered (else it is asked again sooner). */

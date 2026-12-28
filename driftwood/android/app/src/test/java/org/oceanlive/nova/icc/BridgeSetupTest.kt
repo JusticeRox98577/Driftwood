@@ -131,6 +131,17 @@ class BridgeSetupTest {
         assertEquals("Version 3, running. Up to date", line(BridgeSetup.Look(3, true, 3), "Up to date"))
     }
 
+    /** An update runs only after the screen has restarted, and the first bridge doesn't know its own version. */
+    @Test fun theFirstBridgeIsNotTakenForTheInstalledOne() {
+        assertEquals(1, CameraBridge.running("ERR unknown sub VER")); assertEquals(3, CameraBridge.running("OK 3 3.0-own-camera"))
+        assertNull("no answer isn't an old one", CameraBridge.running(null))
+        val old = BridgeSetup.Look(3, true, CameraBridge.running("ERR unknown sub VER"))
+        assertTrue(old.waits); assertEquals("Version 3 installed, version 1 still runs. Restart the screen to use the new one", old.line)
+        assertEquals("Version 1, running", BridgeSetup.Look(1, true, 1).line)
+        val r = VhalBridge.parse("ERR java.lang.NumberFormatException: For input string: \"22.0\"")
+        assertEquals(VhalBridge.OLD_BRIDGE, (r as VhalBridge.Result.Err).message); assertFalse(VhalBridge.unanswered(r.message))
+    }
+
     @Test fun theButtonsAnswer() {
         val v3 = BridgeSetup.Look(3, true, 3)
         assertNull("newer: installed", BridgeSetup.answer(v3, info(4))); assertEquals("Up to date", BridgeSetup.answer(v3, info(3)))

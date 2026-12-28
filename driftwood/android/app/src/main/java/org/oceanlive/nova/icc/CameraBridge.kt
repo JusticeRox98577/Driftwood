@@ -29,6 +29,14 @@ object CameraBridge {
 
     fun version(): Pair<Int, String>? = parseVersion(ask("VER", ANSWER_MS))
 
+    /**
+     * Pure: the version that runs, by its [reply] to VER; null: it didn't answer. The very first one doesn't know the question and
+     * says so (ERR): that is version 1. Until 2.11.4 it was taken for the installed one, so an update that waited for a restart was
+     * shown as running.
+     */
+    fun running(reply: String?): Int? = parseVersion(reply)?.first ?: if (reply?.trim()?.startsWith("ERR") == true) 1 else null
+    fun running(): Int? = running(ask("VER", ANSWER_MS))
+
     /** Whether the car's picture is up, where, and whether it moves, in the bridge's own lines; null: this bridge can't look, or didn't answer. */
     fun probe(version: Int?): String? = if (version == null || version < LOOKS) null else ask("CAM PROBE", PROBE_MS, MAX_LINES)?.trim()
 
