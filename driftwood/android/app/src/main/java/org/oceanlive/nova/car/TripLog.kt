@@ -695,7 +695,14 @@ object TripLog {
             val data = withContext(Dispatchers.IO) { TripStore.load(file) }
             val savedOpen = withContext(Dispatchers.IO) { TripStore.loadOpen(openFile) } ?: data.open
             val sp = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            energyHistory.restore(sp.getString("cruise", null))
+            fun restoreEnergy(history: EnergyHistory) {
+                history.restore(sp.getString("cruise", null))
+                history.restoreRecent(sp.getString("recentEnergy", null))
+            }
+            fun saveRecent(now: Long, force: Boolean = false) {
+                energyHistory.checkpointRecent(now, force)?.let { sp.edit().putString("recentEnergy", it).apply() }
+            }
+            restoreEnergy(energyHistory)
             var demo = false
             _price.value = sp.getFloat("price", -1f).takeIf { it >= 0f }?.toDouble()
             val prefs = Prefs(app)
@@ -719,7 +726,7 @@ object TripLog {
             while (true) {
                 if (clearAsked) {
                     energyHistory = EnergyHistory()
-                    sp.edit().remove("cruise").apply()
+                    sp.edit().remove("cruise").remove("recentEnergy").apply()
                     clearAsked = false; _trips.value = emptyList(); _charges.value = emptyList(); det.lastCharge = null; dirty = true }
                 det.pricePerKwh = _price.value
                 det.capacityKwh = capacity()     // the battery size may be chosen (or corrected) while this runs
@@ -730,8 +737,9 @@ object TripLog {
                 val now = SystemClock.elapsedRealtime()
                 val simulated = org.oceanlive.nova.Demo.on.value
                 if (simulated != demo) {
+                    if (!demo) saveRecent(now, force = true)
                     demo = simulated
-                    energyHistory = EnergyHistory().also { if (!demo) it.restore(sp.getString("cruise", null)) }
+                    energyHistory = EnergyHistory().also { if (!demo) restoreEnergy(it) }
                 }
                 if (reading != null) {
                     val adapter = Obd.state.value
@@ -741,6 +749,7 @@ object TripLog {
                     val fallback = if (!demo && sample.powerKw?.takeIf { it in -500.0..500.0 } == null)
                         runCatching { cachedPackKw() }.getOrNull() else null
                     energyHistory.record(sample, live, fallback)
+                    if (!demo) saveRecent(now)
                     if (!demo) energyHistory.checkpoint(now)?.let { sp.edit().putString("cruise", it).apply() }
                 }
                 val history = dirty || legacyOpen
@@ -768,7 +777,7 @@ object TripLog {
         _trips.value = emptyList(); _charges.value = emptyList()
         TripRoutes.clearFinished(context)
         if (started) { clearAsked = true; return }   // the recorder's own loop writes the file (no race with a new trip)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("cruise").apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("cruise").remove("recentEnergy").apply()
         val f = File(context.applicationContext.filesDir, FILE)
         scope.launch(Dispatchers.IO) { runCatching { f.delete() } }
     }

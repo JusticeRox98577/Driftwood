@@ -145,8 +145,13 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
         note(REMAINING, live.capacity?.takeIf { capacity -> capacity >= it }?.let { total -> "Of %.1f kWh".format(total) })) }
     val rangeMetric = Metric(if (live.estimatedRange) "Estimated range" else "Current range",
         range?.let { distance(it) } ?: "—")
-    val arrivalMetric = arrival?.let { Metric(if (route?.stop == true) "Est. at stop" else "Charge at arrival",
-        if (it < 0) "Charge needed" else "%.0f%%".format(it)) }
+    val arrivalMetric = if (arrival != null || route != null) Metric(
+        if (route?.stop == true) "Est. at stop" else "Charge at arrival",
+        when {
+            arrival == null -> "—"
+            arrival < 0 -> "Charge needed"
+            else -> "%.0f%%".format(arrival)
+        }) else null
     val rate = efficiency?.let { Metric("Current efficiency", "%.3f kWh/".format(units.whPer(it)) + units.distance,
         "Last 5 seconds", if (it < 0) green else ink) }
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -158,15 +163,22 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (page == "Now" || page == "Range") {
                     Column(panel) {
-                        if (page == "Now") {
-                            NowHeadline(rate, rangeMetric)
-                        } else {
-                            Metrics(rangeMetric, forecast?.km?.let { Metric("Driving estimate", distance(it),
-                                note(REMAINING, "Recent consumption")) }, large = true)
+                        val minimum = org.oceanlive.nova.car.FORECAST_MIN_KM
+                        val drivingNote = when {
+                            forecast == null -> null
+                            forecast.km != null -> note(REMAINING, "Recent consumption")
+                            forecast.measuredKm < minimum -> {
+                                val done = kotlin.math.floor(units.distance(forecast.measuredKm)).toInt()
+                                "Learning · $done / ${distance(minimum)}"
+                            }
+                            live.remaining == null -> "Waiting for battery"
+                            else -> "Collecting data"
                         }
+                        val driving = Metric("Driving estimate", forecast?.km?.let { distance(it) } ?: "—", drivingNote)
+                        val current = if (page == "Now") rate ?: Metric("Current efficiency", "—", "Last 5 seconds") else null
+                        EnergyHeadline(*listOfNotNull(current, rangeMetric, driving, arrivalMetric).toTypedArray())
                         Level(live.soc, reserve = true)
                         if (route != null || arrivalMetric != null) {
-                            EnergyFact(arrivalMetric?.label ?: "Charge at arrival", arrivalMetric?.value ?: "—")
                             if (route != null) CoastRouteLine(route, units, quiet, page == "Range")
                             if (arrival != null && stops) Text("Arrival includes planned charging", color = quiet)
                         }
@@ -195,8 +207,8 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                             Text((if (details) "−  " else "+  ") + "How this estimate works", color = ink,
                                 fontSize = 21.sp, modifier = Modifier.fillMaxWidth().clickable { details = !details }.padding(vertical = 10.dp))
                             if (details) {
-                                Text(if (forecast?.km == null) "Current range comes from the vehicle when available. A separate driving estimate needs at least ${if (units == Units.MI) "20 mi" else "32.2 km"} of measured driving."
-                                    else "The driving estimate divides remaining energy by recent consumption. The last minute counts for 10% when available. It does not account for terrain.", color = quiet)
+                                Text(if (forecast?.km == null) "Current range comes from the vehicle when available. A separate driving estimate needs at least ${if (units == Units.MI) "20 mi" else "32.2 km"} of measured driving across trips and a reading for remaining energy."
+                                    else "The driving estimate divides remaining energy by consumption over the last ${if (units == Units.MI) "20–40 mi" else "32–64 km"} across trips. The last minute counts for 10% when available. It does not account for terrain.", color = quiet)
                                 Text("Speed comparisons require at least ${if (units == Units.MI) "20 mi" else "32.2 km"} of steady driving at that speed across two drives.", color = quiet)
                             }
                         }

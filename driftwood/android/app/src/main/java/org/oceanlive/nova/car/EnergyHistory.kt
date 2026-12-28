@@ -13,7 +13,7 @@ internal const val FORECAST_MIN_KM = 20 * 1.609344
 
 internal data class ChargePoint(val km: Double, val percent: Double)
 internal data class Cruise(val mph: Int, val km: Double, val sampledKm: Double)
-internal data class Forecast(val km: Double?, val speeds: List<Cruise>)
+internal data class Forecast(val km: Double?, val speeds: List<Cruise>, val measuredKm: Double = 0.0)
 internal data class EnergyReading(val sample: TripSample, val instant: Double?, val points: List<ChargePoint>,
     val parkedKwh: Double?, val parkedMinutes: Long, val consumption: List<Pair<Double, Double>> = emptyList())
 
@@ -44,6 +44,47 @@ internal class EnergyHistory {
     private var parkedEnergy = 0.0
     private var dirty = false
     private var lastSave = 0L
+    private var recentDirty = false
+    private var recentSavedAt = 0L
+    private var savedEnough = false
+
+    // Only distance and net energy survive a reboot. No wall clock, location,
+    // active trip, instant power or last-minute samples cross this boundary.
+    @Synchronized fun restoreRecent(saved: String?) {
+        if (latest != null || recent.isNotEmpty() || saved == null || saved.length > 16000) return
+        val rows = saved.split('|')
+        if (rows.size !in 1..260) return
+        val buckets = rows.mapIndexed { index, row ->
+            val km = row.substringBefore(',').toDoubleOrNull() ?: return
+            val kwh = row.substringAfter(',', "").toDoubleOrNull() ?: return
+            if (!kwh.isFinite() || abs(kwh) > 200.0) return
+            if (index == rows.lastIndex) {
+                if (km !in 0.0..0.25) return
+            } else if (km !in 0.25..0.64) return
+            Bucket(km, kwh)
+        }
+        val total = buckets.sumOf { it.km }
+        if (total > 2 * FORECAST_MIN_KM + 1e-6) return
+        recent.addAll(buckets.dropLast(1))
+        bucketKm = buckets.last().km
+        bucketKwh = buckets.last().kwh
+        distance = total
+        energy = buckets.sumOf { it.kwh }
+        savedEnough = distance >= FORECAST_MIN_KM
+    }
+
+    @Synchronized fun checkpointRecent(now: Long, force: Boolean = false): String? {
+        val enough = distance >= FORECAST_MIN_KM
+        if (!recentDirty || (!force && drive != null && enough == savedEnough &&
+                now - recentSavedAt < 60_000L)) return null
+        recentSavedAt = now
+        savedEnough = enough
+        recentDirty = false
+        return buildString {
+            for (b in recent) append("${b.km},${b.kwh}|")
+            append("$bucketKm,$bucketKwh")
+        }
+    }
 
     @Synchronized fun restore(saved: String?) {
         saved?.split('|')?.takeIf { it.size == speeds.size }?.forEachIndexed { i, row ->
@@ -152,6 +193,7 @@ internal class EnergyHistory {
         val slice = Slice(s.mono, ms, km, kwh)
         minute.addLast(slice)
         while (minute.size > 64 || minute.first().end <= s.mono - 60000) minute.removeFirst()
+        if (km != 0.0 || kwh != 0.0) recentDirty = true
         bucketKm += km
         bucketKwh += kwh
         if (bucketKm >= .25) {
@@ -200,7 +242,7 @@ internal class EnergyHistory {
     }
 
     @Synchronized fun forecast(available: Double?): Forecast {
-        if (available == null || available !in 0.0..200.0) return Forecast(null, emptyList())
+        if (available == null || available !in 0.0..200.0) return Forecast(null, emptyList(), distance)
         val rows = speeds.mapIndexedNotNull { i, mph ->
             val b = bands[i]
             if (b.km < FORECAST_MIN_KM || b.drives < 2) return@mapIndexedNotNull null
@@ -210,6 +252,6 @@ internal class EnergyHistory {
         val base = if (distance >= FORECAST_MIN_KM && energy / distance in 0.08..0.65) energy / distance else null
         val live = average(60000)?.takeIf { it in 0.08..0.65 }
         val rate = if (base != null && live != null) base * .9 + live * .1 else base
-        return Forecast(RangeCheck.validKm(rate?.let { available / it }, kwh = available), rows)
+        return Forecast(RangeCheck.validKm(rate?.let { available / it }, kwh = available), rows, distance)
     }
 }

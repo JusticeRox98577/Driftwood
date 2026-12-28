@@ -52,7 +52,7 @@ class EnergyLayoutTest {
             spread = 18.0, cold = 23.0, hot = 28.0, limit = 80.0, plugged = false)
         val draw = (0..30).map { it*2.0 to 8 + 18*kotlin.math.sin(it*.63) }
         val reading = EnergyReading(TripSample(0), .225, (0..10).map { ChargePoint(it*3.86,80-it*.9) }, .4, 110)
-        val forecast = Forecast(381.0, (0..3).map { Cruise(45+it*10,530-it*70.0,52.0) })
+        val forecast = Forecast(344.0, (0..3).map { Cruise(45+it*10,530-it*70.0,52.0) })
         val now = System.currentTimeMillis()
         val days = (0..6).map { now-it*86400000L }
         val trips = days.mapIndexed { i, t -> Trip(t-2400000,t,30+i*2.0,true,9.2,1.6) }
@@ -60,7 +60,7 @@ class EnergyLayoutTest {
         val date = LocalDate.now()
         for (look in listOf(NovaLooks.Stock, NovaLooks.Ocean)) {
             Themes.setForPreview(look, hour = 20f, night = true)
-            for (page in listOf("Now","Stopped","Missing","Range","Trips","Battery","Charging","SolarSky")) {
+            for (page in listOf("Now","Arrival","Stopped","Missing","Range","Trips","Battery","Charging","SolarSky")) {
                 screen.snapshot((if (look.stock) "stock" else "ocean") + page) {
                     CompositionLocalProvider(LocalInspectionMode provides true) {
                         NovaTheme {
@@ -68,11 +68,11 @@ class EnergyLayoutTest {
                                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 if (page == "SolarSky") SolarCards(trips, Units.MI, tile, energyInk, energyQuiet, date,
                                     SolarReport(watts = 186.0, lifetimeKwh = 587.3, days = (0..6).associate { date.minusDays(it.toLong()) to 1.3-it*.1 }))
-                                else EnergyContent(if (page == "Stopped" || page == "Missing") "Now" else page, {}, {}, Units.MI,
+                                else EnergyContent(if (page in listOf("Stopped", "Missing", "Arrival")) "Now" else page, {}, {}, Units.MI,
                                     if (page == "Missing") EnergyData() else live,
                                     if (page == "Missing") emptyList() else draw,
-                                    if (page == "Stopped" || page == "Missing") null else reading, forecast, null,
-                                    null, false, trips, charges, true)
+                                    if (page == "Stopped" || page == "Missing") null else reading, if (page == "Missing") Forecast(null, emptyList(), 12.0) else forecast, null,
+                                    if (page == "Arrival" || page == "Range") 38.0 else null, false, trips, charges, true)
                             }
                         }
                     }

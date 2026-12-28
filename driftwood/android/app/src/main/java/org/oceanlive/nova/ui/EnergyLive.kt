@@ -21,28 +21,39 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
-@Composable internal fun NowHeadline(efficiency: Metric?, range: Metric) {
+@Composable internal fun EnergyHeadline(vararg stats: Metric) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (stats.size == 4 && maxWidth < 860.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                EnergyHeadline(stats[0], stats[1])
+                EnergyHeadline(stats[2], stats[3])
+            }
+            return@BoxWithConstraints
+        }
         val size = when {
+            stats.size == 4 -> if (maxWidth >= 1050.dp) 50 else 38
+            stats.size == 3 && maxWidth < 650.dp -> 28
+            stats.size == 3 && maxWidth < 900.dp -> 40
+            stats.size == 3 && maxWidth < 1080.dp -> 54
             maxWidth >= 900.dp -> 68
             maxWidth >= 650.dp -> 48
             else -> 30
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            for (metric in listOf(efficiency ?: Metric("Current efficiency", "—", "Last 5 seconds"), range)) {
+            for (metric in stats) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(metric.label, color = energyQuiet, fontSize = 19.sp, lineHeight = 25.sp, maxLines = 1)
+                    Text(metric.label, color = energyQuiet, fontSize = (if (this@BoxWithConstraints.maxWidth < 550.dp) 15 else 19).sp, lineHeight = 25.sp, maxLines = 1)
                     val number = metric.value.substringBefore(' ')
                     val unit = metric.value.substringAfter(' ', "")
                     Row(Modifier.height((size * 1.38f).dp)) {
                         Text(number, color = metric.tint ?: energyInk, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.alignByBaseline(), maxLines = 1,
-                            fontSize = (if (number.length > 6) size * .76f else size.toFloat()).sp,
+                            fontSize = (if (metric.value == "Charge needed") 23f else if (number.length > 6) size * .76f else size.toFloat()).sp,
                             lineHeight = (size * 1.22f).sp)
                         Text(" $unit", color = energyQuiet, modifier = Modifier.alignByBaseline(),
                             maxLines = 1, fontSize = (if (size >= 48) 22 else 15).sp)
                     }
-                    Text(metric.note ?: " ", color = energyQuiet, fontSize = NovaType.Secondary, lineHeight = 22.sp, maxLines = 1)
+                    Text(metric.note ?: " ", color = energyQuiet, fontSize = if (stats.size >= 3) 17.sp else NovaType.Secondary, lineHeight = 22.sp, maxLines = 1)
                 }
             }
         }

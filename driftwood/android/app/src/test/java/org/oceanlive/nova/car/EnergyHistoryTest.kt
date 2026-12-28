@@ -48,6 +48,41 @@ class EnergyHistoryTest {
         assertNull(history.forecast(180.0).km)
     }
 
+    @Test fun restartRestoresSlowDrivingAndUsesNewBatteryEnergy() {
+        for (i in 0..3200) feed(i, kw = -4.0, kmh = 20.0)
+        val restored = EnergyHistory()
+        restored.restoreRecent(history.checkpointRecent(6400000))
+        assertEquals(250.0, restored.forecast(50.0).km!!, .01)
+        assertNull(restored.forecast(null).km)
+        assertNull(restored.reading(500))
+        assertTrue(restored.packDraw(500).isEmpty())
+        assertTrue(restored.forecast(50.0).speeds.isEmpty())
+    }
+
+    @Test fun shortDrivesAccumulateAndThresholdIsSavedImmediately() {
+        for (i in 0..550) feed(i)
+        val restored = EnergyHistory()
+        restored.restoreRecent(history.checkpointRecent(1100000))
+        assertNull(restored.forecast(60.0).km)
+        assertEquals(550 * speed / 1800, restored.forecast(null).measuredKm, .001)
+        for (i in 0..10) restored.record(TripSample(i*2000L, speedKmh = speed, powerKw = -speed*.2),
+            LiveRecording(true, 2, i*speed/1800, 0.0, -speed*.2, 70.0))
+        val again = EnergyHistory()
+        again.restoreRecent(restored.checkpointRecent(20000))
+        assertEquals(300.0, again.forecast(60.0).km!!, .01)
+        assertNull(restored.checkpointRecent(20001))
+    }
+
+    @Test fun parkSavesPartialHistoryAndMalformedDataIsIgnored() {
+        feed(0); feed(1)
+        assertNull(history.checkpointRecent(2000))
+        history.record(TripSample(4000), null)
+        assertNotNull(history.checkpointRecent(4000))
+        val restored = EnergyHistory()
+        restored.restoreRecent("0.25,0.05|NaN,0.2")
+        assertNull(restored.forecast(60.0).km)
+    }
+
     @Test fun slowDrivingStillBuildsHistory() {
         for (i in 0..3200) feed(i, kw = -4.0, kmh = 20.0)
         assertEquals(300.0, history.forecast(60.0).km!!, .01)
