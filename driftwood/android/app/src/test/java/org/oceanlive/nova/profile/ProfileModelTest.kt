@@ -238,6 +238,8 @@ class ProfileWireTest {
         assertFalse(ProfileWire.putBody(p).toString().contains("tock"))
         // kept on this car, for this driver
         assertTrue(Profile.fromJson(p.toJson())!!.stock); assertFalse(Profile.fromJson(p.copy(stock = false).toJson())!!.stock)
+        // a file from before every driver was put on Stock says nothing, and means yes
+        assertTrue(Profile.fromJson(p.copy(stock = false).toJson().apply { remove("stock") })!!.stock)
         // the account's copy changes the look before it, never whether Stock shows
         val remote = RemoteProfile(3, 900, "Jane", 0, ProfileData(mapOf("look" to JSONObject().put("theme", "Ember").put("_updated", 900))))
         for (v in listOf(0, 2)) ProfileWire.mergeRemote(p.copy(version = v), remote).let { assertTrue(it.stock); assertEquals("Ember", it.data.section("look").getString("theme")) }

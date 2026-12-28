@@ -97,6 +97,22 @@ class StockSafetyTest {
         Themes.reload(context); assertEquals("Stock", Themes.chosenName); assertEquals("Stock", start())
     }
 
+    /** Stock is the look Driftwood comes with: every car is put on it once, and what is picked after that stays. */
+    @Test fun everyCarIsPutOnStockOnce() {
+        val was = Themes.ocean
+        try {
+            Themes.ocean = { false }; nova.edit().clear().apply(); assertEquals("not on another screen", "Driftwood", start()); assertFalse(nova.contains("themeStockForAll"))
+            Themes.ocean = { true }
+            assertEquals("a new car", "Stock", start())
+            nova.edit().clear().putString("theme", "Midnight").putBoolean("themeStock", false).apply()
+            assertEquals("not in a safe start", "Midnight", start(safeStart = true)); assertFalse(StockTrial.gaveUp.value)
+            assertEquals("a car with another look", "Stock", start()); assertEquals("which is kept", "Midnight", nova.getString("theme", null))
+            Themes.set(context, NovaLooks.Aurora); repeat(3) { assertEquals("picked since", "Aurora", start()) }
+            nova.edit().clear().apply(); start(); crash.edit().clear().apply()
+            repeat(3) { start() }; assertEquals("it can't start there", "Driftwood", start()); assertEquals("and doesn't come back", "Driftwood", start())
+        } finally { Themes.ocean = was; nova.edit().clear().apply() }
+    }
+
     /** [Themes.KEY] goes to the driver's account: Stock never stands there, and a name from there never brings it. */
     @Test fun stockStaysInTheCarItWasChosenIn() {
         Themes.set(context, NovaLooks.Midnight); Themes.set(context, NovaLooks.Stock)

@@ -167,7 +167,7 @@ data class Profile(
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("colour", colour).put("version", version)
         .put("updated", updated).put("dirty", dirty).put("needsSignIn", needsSignIn).put("data", data.toJson())
-        .apply { email?.let { put("email", it) }; token?.let { put("token", it) }; if (stock) put("stock", true); if (picture.isNotEmpty()) put("picture", picture)
+        .apply { email?.let { put("email", it) }; token?.let { put("token", it) }; put("stock", stock); if (picture.isNotEmpty()) put("picture", picture)
              phone?.let { put("phone", it) }; phoneName?.let { put("phoneName", it) }; climate?.let { put("climate", it) }; sound?.let { put("sound", it) }
              if (apps.first.isNotEmpty()) put("appsFirst", apps.first.joinToString(",")); if (apps.hidden.isNotEmpty()) put("appsHidden", JSONArray(apps.hidden.sorted())) }
 
@@ -185,7 +185,8 @@ data class Profile(
                 data = ProfileData.fromJson(o.optJSONObject("data")),
                 dirty = o.optBoolean("dirty", false),
                 needsSignIn = o.optBoolean("needsSignIn", false),
-                stock = o.optBoolean("stock", false),
+                // not written: from before every driver was put on Stock (Themes.everyoneOnce); since then a no is written too
+                stock = o.optBoolean("stock", true),
                 picture = ProfilePicture.clean(o.optString("picture")),
                 phone = o.optString("phone").takeIf { it.isNotEmpty() },
                 phoneName = o.optString("phoneName").takeIf { it.isNotEmpty() },

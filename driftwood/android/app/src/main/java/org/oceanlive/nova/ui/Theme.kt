@@ -841,6 +841,10 @@ object Themes {
      * one with an older Driftwood, which doesn't know the name, keeps its look.
      */
     const val STOCK_KEY = "themeStock"
+    /** Every car was put on Stock once ([everyoneOnce]); whoever picks another look after that keeps it. */
+    const val EVERYONE_KEY = "themeStockForAll"
+    /** Whether this is the Ocean's own screen, which Stock is drawn for (replaceable in tests). */
+    internal var ocean: (android.content.Context) -> Boolean = { org.oceanlive.nova.Platform.get(it) == org.oceanlive.nova.Platform.ICC }
     /**
      * The chosen look, at the current [hour] (only Night Sky changes with the hour) and by day or [night] (only
      * Driftwood and Stock change). Changed only through [show].
@@ -929,12 +933,22 @@ object Themes {
 
     private fun prefs(c: android.content.Context) = c.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE)
 
+    /**
+     * Stock is the look Driftwood comes with: the first start of a version that has this puts it on, in a new car and in one
+     * with another look. Once: [KEY] keeps the look they had. Not in a safe start, where Stock would be given up at once.
+     */
+    private fun everyoneOnce(context: android.content.Context, p: android.content.SharedPreferences) {
+        if (p.getBoolean(EVERYONE_KEY, false) || org.oceanlive.nova.SafeStart.paused || !ocean(context)) return
+        p.edit().putBoolean(STOCK_KEY, true).putBoolean(EVERYONE_KEY, true).commit()
+    }
+
     /** Reads the saved look (once per process). Call before the first frame. */
     fun load(context: android.content.Context) {
         if (loaded) return
         loaded = true
         if (!pinned) hour = clockHour()
         val p = prefs(context)
+        everyoneOnce(context, p)
         chosen = if (p.getBoolean(STOCK_KEY, false)) NovaLooks.Stock
             // the name alone (from an account) isn't a choice made in this car
             else NovaLooks.byName(p.getString(KEY, null)).let { if (it.stock) NovaLooks.Driftwood else it }
@@ -956,7 +970,7 @@ object Themes {
     }
 
     fun set(context: android.content.Context, look: NovaLook) {
-        prefs(context).edit().putBoolean(STOCK_KEY, look.stock).also { if (!look.stock) it.putString(KEY, look.name) }.apply()
+        prefs(context).edit().putBoolean(STOCK_KEY, look.stock).putBoolean(EVERYONE_KEY, true).also { if (!look.stock) it.putString(KEY, look.name) }.apply()
         org.oceanlive.nova.StockTrial.seen(context, stock = look.stock)
         // picking a look while Galaxy shows means "my look now": Galaxy steps aside (for today, or for good if it was On)
         if (galaxy) { GalaxyTheme.ownerPickedLook(context); galaxy = false }

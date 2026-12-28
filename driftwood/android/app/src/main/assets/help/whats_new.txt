@@ -1,3 +1,7 @@
+2.11.0
+• OV Oops is now the look Driftwood comes with, and this update switches every car to it once. Want your old one back? Settings, Display, Theme. It stays then.
+• The floating buttons are see-through, the swap button wears the icon of the app it opens, and a word beside each says once, in Park, what it does. By cariacou.
+
 2.10.0
 • A new Energy page, by lwarrenthompson: live power for the last minute, range, battery, trips, charging and SolarSky. Readings that aren't confirmed say so.
 • Charge limit: several quick taps go to the car as one change. In Park only, as before.

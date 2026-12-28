@@ -369,7 +369,7 @@ object Profiles {
             val clean = Profile.cleanName(name) ?: ProfileMigration.nextName(s.profiles.map { it.name })
             val base = s.current?.data ?: kv?.let { ProfileCodec.read(it) } ?: ProfileData()
             val p = ProfileMigration.newDriver(id, clean, ProfileColours.next(s.profiles.map { it.colour }), base, System.currentTimeMillis())
-                .copy(stock = s.current?.stock ?: false, apps = s.current?.apps ?: org.oceanlive.nova.ui.AppOrder.Arranged(), sound = s.current?.sound)
+                .copy(stock = s.current?.stock ?: kv?.let { ProfileCodec.stock(it) } ?: true, apps = s.current?.apps ?: org.oceanlive.nova.ui.AppOrder.Arranged(), sound = s.current?.sound)
             runCatching { store?.save(p) }
             _state.update { it.copy(profiles = it.profiles + p) }
             saveIndex()

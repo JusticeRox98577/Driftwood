@@ -15,7 +15,7 @@
       "• Follow the 10-step tour. It makes Driftwood the home screen and turns on the floating Back and Home buttons.",
       "• Five spaces (Home, Drive, Media, Car and Apps) keep working while you drive. Other apps, such as maps and music, can be opened too, but the car may cover them once you leave Park. Video, games, photo galleries, web browsers and typing wait for Park.",
       "• Swipe down from the top of the screen for quick settings.",
-      "• Want it laid out like the screen you know from the car? Choose the look OV Oops.",
+      "• It comes laid out like the screen you know from the car: the look OV Oops. Want the beach, or one of the others? Settings → Display → Theme.",
       "• Navigation and the route planner need a free Ocean Live sign-in. You can also plan a trip on your phone and send it to the car.",
       "• Have a test build (0.1.x)? Driftwood offers the move to the regular Driftwood in Park; no key needed.",
       "• Voice is off until you switch it on in Settings → Voice and download the voice model.",
@@ -1843,7 +1843,7 @@
      "id": "theme",
      "title": "Theme",
      "lines": [
-      "Look: Driftwood (default; light by day, deep sea at night), then OV Oops (laid out like the screen you know from the car), Ocean, Midnight, Aurora, Ember, Forest, Graphite, Synthwave, Terminal, Arcade, Night Sky, Blossom, Carbon and Deep Sea (14 more). Applies at once. Default: Driftwood.",
+      "Look: OV Oops (default; laid out like the screen you know from the car), Driftwood (light by day, deep sea at night), Ocean, Midnight, Aurora, Ember, Forest, Graphite, Synthwave, Terminal, Arcade, Night Sky, Blossom, Carbon and Deep Sea (14 more). Applies at once. Default: OV Oops.",
       "Galaxy theme: A deep-space look for one day a year. Choose Off, On or Only on May 4. Default: Only on May 4."
      ],
      "actions": [
@@ -2151,7 +2151,7 @@
      "id": "about",
      "title": "About",
      "lines": [
-      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.10.0 (build 78)\"."
+      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.11.0 (build 79)\"."
      ],
      "actions": [
       {
