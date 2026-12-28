@@ -61,12 +61,36 @@ object Setup {
 
     fun makeNovaHome(context: Context): String? {
         if (!adbWorks()) return "The car's ADB didn't answer."
-        val out = runCatching { LocalAdb.exec("cmd package set-home-activity ${context.packageName}/org.oceanlive.nova.ui.MainActivity 2>&1", 15_000).trim() }
-            .getOrElse { return it.message ?: "Couldn't set it." }
-        DriveLog.add("home screen: " + out.ifEmpty { "no output" })
-        return if (novaIsHome(context)) null else "Android kept Fisker's home" +
-            (if (out.isNotEmpty() && !out.startsWith("Success")) ": ${out.take(200)}" else ".") + " Try again from Developer tools, Home screen."
+        val out = runCatching { LocalAdb.exec(homeCommand(context.packageName), 15_000).trim() }
+            .getOrElse { return (it.message ?: "Couldn't set it.") + " " + PICK_HOME }
+        DriveLog.add("home screen: " + out.replace('\n', ' '))
+        return if (novaIsHome(context)) null else homeKept(out)
     }
+
+    /** Pure: the command that makes [pkg] the home screen. It always says how it ended: on some cars it prints nothing else. */
+    fun homeCommand(pkg: String): String =
+        "cmd package set-home-activity $pkg/org.oceanlive.nova.ui.MainActivity 2>&1; echo \"exit \$?\""
+
+    /** What to do when Android doesn't take the command: its own list of home apps always works. */
+    const val PICK_HOME = "Tap \"Pick it myself\" and choose Driftwood."
+
+    /** Pure: what the owner reads when the home screen didn't change, with what Android said to [homeCommand]. */
+    fun homeKept(out: String): String {
+        val lines = out.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val said = lines.filter { !it.startsWith("exit ") && !it.startsWith("Success") }.joinToString(" ").take(200)
+        val exit = lines.lastOrNull { it.startsWith("exit ") }
+        val why = when {
+            said.isNotEmpty() -> ": $said"
+            lines.any { it.startsWith("Success") } -> ", though it said it changed"
+            else -> " and didn't say why" + (exit?.let { " ($it)" } ?: "")
+        }
+        return "Android kept the old home screen$why. $PICK_HOME"
+    }
+
+    /** Android's own list of home apps, where the owner picks one. Returns whether it opened. */
+    fun homeSettings(context: Context): Boolean = runCatching {
+        context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
 
     fun mediaAccessOn(context: Context) =
         Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty().contains(context.packageName)

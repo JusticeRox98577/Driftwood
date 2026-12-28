@@ -69,7 +69,7 @@
       "2. Driving side: left- or right-hand drive. The floating buttons, the driver's climate controls and, with the screen upright, the dock's Home key move to your side.",
       "3. Setting up: Driftwood gives itself the permissions it needs. It may close and reopen once; the tour carries on. If Car data bridge says Not yet, tap Set up (see The vehicle-data bridge).",
       "4. Floating Back and Home: small buttons over every app. Drag one to move them all to another spot on the left or right edge. Android lists them under Accessibility as \"Driftwood back button\". If Do it for me doesn't work, tap Open Android's settings, then Accessibility, Driftwood back button, and switch it on.",
-      "5. Home screen and driving: makes Driftwood the home screen and keeps it on while driving. Hold the floating Back or Home button to get Fisker's screen.",
+      "5. Home screen and driving: makes Driftwood the home screen and keeps it on while driving. If \"Do it for me\" doesn't work, tap \"Pick it myself\" and choose Driftwood in Android's list. Hold the floating Back or Home button to get Fisker's screen.",
       "6. Music: lets Driftwood show what's playing from any app or a Bluetooth phone. Pair the phone in Fisker's screen first.",
       "7. A voice for maps: installs the free eSpeak voice so map apps such as Organic Maps and ABRP don't crash when they speak. If Android asks, tap Install. That screen may also appear by itself earlier in the tour.",
       "8. Climate strip: with the vehicle-data bridge, Driftwood shows its own strip on the lower screen. Without it, Fisker's strip stays. To switch between them, swipe down from the top and tap Climate bar. The physical buttons keep working.",
@@ -2151,7 +2151,7 @@
      "id": "about",
      "title": "About",
      "lines": [
-      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.11.2 (build 81)\"."
+      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.11.3 (build 82)\"."
      ],
      "actions": [
       {

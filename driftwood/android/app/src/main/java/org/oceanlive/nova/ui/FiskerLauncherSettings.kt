@@ -76,7 +76,28 @@ fun FiskerLauncherSettings() {
             Text(FiskerLauncher.buttonText(cmd))
         }
         if (why != null) SettingStatus(why)
+        // hiding needs Driftwood as the home screen: both ways to make it that, right here
+        if (cmd == FiskerLauncher.Command.REMOVE && !isHome) Row(Modifier.padding(top = 6.dp)) {
+            OutlinedButton(enabled = parked && !busy, onClick = {
+                busy = true; msg = ""
+                scope.launch {
+                    val app = context.applicationContext
+                    val said = withContext(Dispatchers.IO) {
+                        org.oceanlive.nova.icc.HomeRecovery.setOwnerChoseFisker(app, false)
+                        org.oceanlive.nova.icc.Setup.makeNovaHome(app)
+                    }
+                    msg = said ?: "Driftwood is the home screen now"
+                    refresh()
+                    busy = false
+                }
+            }) { Text("Make Driftwood the home screen") }
+            OutlinedButton(enabled = parked && !busy, modifier = Modifier.padding(start = 8.dp), onClick = {
+                if (!org.oceanlive.nova.icc.Setup.homeSettings(context)) msg = "Android's list of home apps didn't open"
+            }) { Text("Pick it myself") }
+        }
     }
+    // back from Android's list of home apps: the button above follows the choice
+    WhileShown { while (true) { kotlinx.coroutines.delay(2_000); isHome = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.Setup.novaIsHome(context) } } }
     // The commands themselves, to run by hand (bridge SH, ADB from a computer, or a shell app): always shown, both ways.
     // On Stock behind a button: words for a computer have no place on that page.
     var commands by remember { mutableStateOf(false) }

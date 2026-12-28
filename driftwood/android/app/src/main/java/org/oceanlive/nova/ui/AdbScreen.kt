@@ -375,7 +375,7 @@ fun AdbSettings() {
         Row(Modifier.padding(top = 6.dp)) {
             Button(enabled = !busy, onClick = {
                 org.oceanlive.nova.icc.HomeRecovery.setOwnerChoseFisker(context, false)
-                run("home screen", false, "cmd package set-home-activity ${context.packageName}/org.oceanlive.nova.ui.MainActivity",
+                run("home screen", false, org.oceanlive.nova.icc.Setup.homeCommand(context.packageName),
                     "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
             }) { RowTitle("Make Driftwood the home screen") }
             OutlinedButton(enabled = !busy, modifier = Modifier.padding(start = 8.dp), onClick = {
@@ -391,6 +391,9 @@ fun AdbSettings() {
                 }
             }) { Text("Back to Fisker's") }
         }
+        OutlinedButton(modifier = Modifier.padding(top = 6.dp), onClick = {
+            if (!org.oceanlive.nova.icc.Setup.homeSettings(context)) output = "Android's list of home apps didn't open."
+        }) { Text("Pick it myself") }
     }
 
     Group("Stream test (Driftwood Box)") {

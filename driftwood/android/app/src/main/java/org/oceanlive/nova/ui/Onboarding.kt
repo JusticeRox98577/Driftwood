@@ -95,7 +95,8 @@ private val STEPS = listOf(
         "While driving, the car normally blocks other apps. Driftwood stays on top so you keep your music and map. The car's warning lights and driver display aren't touched.",
     ), listOf(
         Check("Driftwood is the home screen", Setup::novaIsHome,
-            fix = { c, _ -> org.oceanlive.nova.icc.HomeRecovery.setOwnerChoseFisker(c, false); Setup.makeNovaHome(c) }),
+            fix = { c, _ -> org.oceanlive.nova.icc.HomeRecovery.setOwnerChoseFisker(c, false); Setup.makeNovaHome(c) },
+            manual = { c -> Setup.homeSettings(c) }, manualLabel = "Pick it myself"),
         Check("Driftwood stays on while driving", DriveOverlay::enabled, fix = { c, _ -> DriveOverlay.setEnabled(c, true); null }, fixLabel = "Turn on"),
     )),
     Step("Music", listOf(
