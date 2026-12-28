@@ -91,7 +91,7 @@ private fun MediaView(modifier: Modifier, extras: List<StockExtra>, onExtra: (St
     val apps = rememberMusicApps()
     val watch = extras.firstOrNull { it.tab == Tab.WATCH }
     val options = listOfNotNull<@Composable () -> Unit>(
-        { StockOption("Play music from", if (bluetooth) "Your phone, over Bluetooth" else "The apps on this screen") {
+        { StockOption("Music source", if (bluetooth) "Your phone, over Bluetooth" else "The apps on this screen") {
             StockChoices(listOf("Apps", "Bluetooth"), setOf(if (bluetooth) 1 else 0)) { BluetoothAudio.select(context, if (it == 1) BluetoothAudio.Source.BLUETOOTH else BluetoothAudio.Source.APPS) }
         } },
         { StockOption("Karaoke", "The words of the song, in time with it") {

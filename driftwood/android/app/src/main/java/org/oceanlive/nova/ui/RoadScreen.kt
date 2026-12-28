@@ -68,7 +68,7 @@ object RoadCardPref {
 }
 
 /**
- * "Left and right are swapped" (Settings, Road view; off by default), for a car that signs its objects' sides the other
+ * "Swap left and right" (Settings, Road view; off by default), for a car that signs its objects' sides the other
  * way round ([RoadDecode.LAT_POSITIVE_LEFT]). It goes for every Road view at once, as they all draw the same scene.
  */
 object RoadSidesPref {
@@ -83,7 +83,7 @@ object RoadSidesPref {
         context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
         (flow(context) as kotlinx.coroutines.flow.MutableStateFlow<Boolean>).value = on
         RoadData.swapped = on
-        org.oceanlive.nova.icc.DriveLog.add("Road view: \"Left and right are swapped\" ${if (on) "on" else "off"}")
+        org.oceanlive.nova.icc.DriveLog.add("Road view: \"Swap left and right\" ${if (on) "on" else "off"}")
     }
 }
 

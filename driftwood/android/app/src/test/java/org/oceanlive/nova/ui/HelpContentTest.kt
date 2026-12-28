@@ -48,7 +48,7 @@ class HelpContentTest {
         for (w in listOf("Side cameras while driving", "also open while you drive", "emergency braking")) assertFalse(w, HelpContent.parse(json, owners = false).sections.any { s -> s.entries.any { e -> e.lines.any { w in it } } })
         // what every car has now, and that it is new, each once
         val all = HelpContent.parse(json, owners = false).sections.flatMap { it.entries }
-        for (t in listOf("Sound: equalizer, and where it plays", "Charge in the cheap hours", "Screen sleep time", "Side camera with the turn signal")) assertTrue(t, all.filter { it.title == t }.maxBy { it.lines.size }.lines.count { "New, not tried in every car yet" in it } == 1)
+        for (t in listOf("Sound: equalizer, and where it plays", "Charge in the cheap hours", "Screen sleep time", "Turn signal camera")) assertTrue(t, all.filter { it.title == t }.maxBy { it.lines.size }.lines.count { "New, not tried in every car yet" in it } == 1)
         assertTrue(all.single { it.title == "Climate power, SYNC and the rear seats" }.lines.any { "haven't been tried in every car yet" in it })
     }
 

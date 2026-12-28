@@ -181,20 +181,20 @@
      "• Surround and Rear are no longer on this page. The shortcuts Surround view and 3D view open the car's own.",
      "• None of this has been confirmed in a car yet. Try it in Park first."],
      "actions": ["tab:CAR", "settings:Dock shortcuts"]},
-    {"title": "Side camera with the turn signal", "lines": [
+    {"title": "Turn signal camera", "lines": [
      "Off at first. Signal left or right below 14 km/h (9 mph) and that side opens over Driftwood; it closes 2 seconds after the signal, and above 16 km/h (10 mph).",
      "• Hazard lights, reverse, Park, a phone call and another app in front leave it closed. Close it yourself and it stays closed until you signal again.",
      "• A parking aid, not a blind-spot camera. Look around the car yourself too.",
      "• If the picture stays, tap Close. If the page says that Driftwood can't reach the car, let the person beside you tap Left or Right, or stop.",
      "• New, not tried in every car yet. Check once, on an empty lot, that the rear camera still comes at once in reverse with the signal on. If it doesn't, turn this off and tell us."],
-     "actions": ["settings:Side camera with the turn signal"]},
+     "actions": ["settings:Turn signal camera"]},
     {"title": "Side cameras while driving", "owner": true, "lines": [
-     "A switch under Side camera with the turn signal. It is off at first and goes on in Park only. The computer that makes this picture also runs the car's emergency braking. Nobody knows yet whether it brakes as quickly with the picture up, and Driftwood can't tell.",
+     "A switch under Turn signal camera. It is off at first and goes on in Park only. The computer that makes this picture also runs the car's emergency braking. Nobody knows yet whether it brakes as quickly with the picture up, and Driftwood can't tell.",
      "• With it Left and Right also open while you drive: with the signal for 15 seconds at most, by hand for 30. Not tried at speed yet: start on an empty road, with somebody beside you who looks at the screen.",
      "• Mirrors and a look over your shoulder first. Cars further away can look different in the picture or be missing.",
      "• If the car reports a change in its brakes or driver assistance meanwhile, the picture closes. Then the switch turns itself off, or the cameras stay shut while you drive until the reading is as before; the reason stands under the switch.",
      "• This is being tried in this car first; other Driftwoods don't have the switch yet."],
-     "actions": ["settings:Side camera with the turn signal"]}
+     "actions": ["settings:Turn signal camera"]}
    ]
   },
   {
@@ -228,7 +228,7 @@
      "• The CoastPlay key opens CoastPlay. If it can't come up, a line at the top says why after a few seconds: connect your phone, start the vehicle-data bridge when the gear isn't known, or open it in Park.",
      "• The icons and the font are the car's own, read on the car. Where Driftwood can't read them, its own icons stand in at the same place.",
      "• Settings has nine names there: General, Driving, Audio, Connectivity, Display, Profile, Voice Assistant, Software, and Vehicle and Service. Each shows what people look for most; its More has the rest.",
-     "• Rather have it all in one place? Settings → Display → Settings page → One list puts every setting on one page to scroll, each control beside its name. The names on the left then jump to their part of it. Pages brings the nine pages back.",
+     "• Rather have it all in one place? Settings → Display → Settings layout → One list puts every setting on one page to scroll, each control beside its name. The names on the left then jump to their part of it. Pages brings the nine pages back.",
      "• Where this Help says Settings → Updates or About, look under Software. Driftwood while driving, Map, Route planner, Road view, Trips, Chargers, Charging and Tires are under Driving; Wi-Fi, Copilot and ABRP live data under Connectivity; Screen, Driver display and the dock's settings under Display; Driving side, Start with the car, Quick settings and Car buttons under General; Car data, 12 V battery, Camping mode and Developer tools under Vehicle and Service. The buttons in this Help open the right place by themselves.",
      "• Driftwood's climate bar on the lower screen looks like the car's own with OV Oops. Slide it sideways for two more views, and the thin line under it shows where you are: first seat and wheel heat, A/C, AUTO, SYNC, recirculation and air direction, then minus and plus for the temperatures, the fan and the volume, with MAX A/C and Climate. Front and rear defrost and the speaker switch with a tap. On the first view a tap on a temperature switches SYNC, and a tap on the fan switches the climate off or on; for minus and plus slide to the third view. In a car that doesn't report SYNC or climate power, that tap slides there by itself. After 20 seconds without a touch it goes back to the first view, where the defrosts are.",
      "• OV Oops is kept in this car only. With a profile on your Ocean Live account, the account keeps the look you had before it, so your other cars don't change.",
@@ -477,7 +477,7 @@
   "settings:Camping mode": "Camping mode",
   "settings:Close apps in the background": "Close apps settings",
   "settings:Screen sleep time": "Screen sleep time",
-  "settings:Side camera with the turn signal": "Side camera with the turn signal",
+  "settings:Turn signal camera": "Turn signal camera",
   "settings:Voice": "Voice settings",
   "settings:Profiles": "Profiles",
   "settings:Map": "Map settings",

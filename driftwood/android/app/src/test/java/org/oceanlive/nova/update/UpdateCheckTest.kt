@@ -58,7 +58,7 @@ class UpdateCheckTest {
         assertEquals("Driftwood app 0.1.2 is downloaded: it installs in Park: tap Install on Android's screen",
             afterCheckStatus(CheckResult.Downloaded("0.1.2"), CheckResult.UpToDate, Updater.CHECK_MS))
         assertTrue(afterCheckStatus(CheckResult.Cancelled, null, 60 * min).startsWith("Driftwood app download cancelled; next try in about 1 h"))
-        assertTrue(afterCheckStatus(CheckResult.Available("0.1.2"), null, Updater.CHECK_MS).contains("Install updates by themselves"))
+        assertTrue(afterCheckStatus(CheckResult.Available("0.1.2"), null, Updater.CHECK_MS).contains("Automatic updates"))
         // Nova up to date, CoastPlay waiting: CoastPlay's line stays
         assertEquals("CoastPlay 5.1 is downloaded: Install CoastPlay now installs it in Park",
             afterCheckStatus(CheckResult.UpToDate, CheckResult.AlreadyWaiting("5.1"), Updater.CHECK_MS))

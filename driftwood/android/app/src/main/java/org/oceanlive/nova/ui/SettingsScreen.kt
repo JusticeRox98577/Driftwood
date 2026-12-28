@@ -187,7 +187,7 @@ fun SettingsScreen() {
         }
 
         // On the Ocean's ICC: the car's side camera with the turn signal (icc/TurnCamera.kt); off by default.
-        if (shows("Side camera with the turn signal")) Group("Side camera with the turn signal") {
+        if (shows("Turn signal camera")) Group("Turn signal camera") {
             TurnCameraSettings()
         }
 
@@ -291,7 +291,7 @@ fun SettingsScreen() {
                 mini, { MiniRadarPref.set(context, it) }, Modifier.padding(top = 12.dp), line = "A small road view over other apps", stockTitle = "Floating mini radar")
             // for a car that has its sides the other way round (road/RoadDecode.kt)
             val swapped by RoadSidesPref.flow(context).collectAsState()
-            SettingSwitch("Left and right are swapped", "Only if the Road view draws a car on your right on the left: it then draws the cars on the other side. The lane lines stay as they are.",
+            SettingSwitch("Swap left and right", "Only if the Road view draws a car on your right on the left: it then draws the cars on the other side. The lane lines stay as they are.",
                 swapped, { RoadSidesPref.set(context, it) }, Modifier.padding(top = 12.dp), line = "Only if cars on your right are drawn on your left")
         }
 
@@ -400,7 +400,7 @@ fun SettingsScreen() {
         var auto by remember { mutableStateOf(prefs.autoUpdate) }
         var beta by remember { mutableStateOf(prefs.channel == "beta") }
         val updateStatus by Hub.updateStatus.collectAsState()
-        OnFirst(StockFirst.AUTO_UPDATE) { SettingSwitch("Install updates by themselves", "Firmware and the Driftwood app install in Park (for the Driftwood app, tap Install on Android's screen); Android installs in the background and starts next time.",
+        OnFirst(StockFirst.AUTO_UPDATE) { SettingSwitch("Automatic updates", "Firmware and the Driftwood app install in Park (for the Driftwood app, tap Install on Android's screen); Android installs in the background and starts next time.",
             auto, { auto = it; prefs.autoUpdate = it }, line = "In Park, as soon as they are out") }
         if (!hardware) {
             var coast by remember { mutableStateOf(org.oceanlive.nova.icc.CoastPlayInstall.enabled(context)) }

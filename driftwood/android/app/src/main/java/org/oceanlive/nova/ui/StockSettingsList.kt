@@ -43,7 +43,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /*
- * Settings as one long list, the other way OV Oops can lay them out (Settings, Display, "Settings page"): every section under its
+ * Settings as one long list, the other way OV Oops can lay them out (Settings, Display, "Settings layout"): every section under its
  * name on one page to scroll, small, each control in one row beside its name. The names on the left stay as the way to jump.
  *
  * Only what is on screen is built, and with it its readings: each section hands in what it has to say
