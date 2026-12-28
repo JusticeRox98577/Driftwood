@@ -14,11 +14,18 @@ class StockSizesTest {
     @Test fun portraitThemesKeepTheSameVideoRectangle() {
         val panel = portraitPanel(1350f, 2400f)!!
         assertEquals(80f, panel.y * .8f, .5f)
-        assertEquals(1042f, panel.w * .8f, .5f)
-        assertEquals(793f, panel.h * .8f, .5f)
-        for (rhd in listOf(false, true)) {
-            val stock = StockSizes.of(1350f, 2400f, 8, Slot.HOME, 44f, rhd).withProjection(8, true)!!
-            assertEquals(stock.map, panel)
+        assertEquals(0f, panel.x, 0f)
+        assertEquals(1080f, panel.w * .8f, .5f)
+        assertEquals(800f, panel.h * .8f, .5f)
+        for (rhd in listOf(false, true)) for (lift in listOf(0f, 44f, 120f, 240f)) {
+            for (height in listOf(2255f, 2400f)) {
+                val base = StockSizes.of(1350f, height, 8, Slot.HOME, lift, rhd)
+                val stock = base.withProjection(8, true)!!
+                assertEquals(panel, stock.map)
+                assertEquals(base.page.bottom, stock.page.bottom, .01f)
+                assertFalse(panel.overlaps(stock.car!!))
+                assertFalse(stock.car.overlaps(stock.page))
+            }
         }
         assertEquals(setOf(Tab.HOME, Tab.SETTINGS, Tab.APPS, Tab.BATTERY, Tab.MEDIA, Tab.CLIMATE, Tab.CAR),
             Tab.entries.filter { it.supportsPanel() }.toSet())

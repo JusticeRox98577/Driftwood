@@ -431,23 +431,26 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                         }
                     }
                 } else {
-                    Column(Modifier.fillMaxSize().padding(horizontal = PANEL_INSET.dp)) {
+                    Column(Modifier.fillMaxSize()) {
                         if (panel != null && region != null) {
                             DockedCoastPlay(region, panel) {
                                 host?.dismiss { restorePanel = it } ?: run { restorePanel = false }
                             }
                         }
-                        Spacer(Modifier.height(18.dp))
-                        SpaceHeader(space, segments, shown, brand = true) { tab = it }
-                        Spacer(Modifier.height(14.dp))
-                        pages(Modifier.weight(1f).fillMaxWidth())
-                        // On the Ocean's screen the owner sets how high the bar sits (Settings, Dock position),
-                        // so it lands just above Fisker's climate buttons.
-                        val lift by DockLift.flow(context).collectAsState()
-                        // Right-hand drive: the bar runs the other way, so Home is nearest the driver.
-                        val rhd by org.oceanlive.nova.icc.DriveSide.flow(context).collectAsState()
-                        SpaceBar(space, spaces, rhd == true, Modifier.fillMaxWidth()
-                            .padding(top = 18.dp, bottom = if (platform == org.oceanlive.nova.Platform.ICC) lift.dp else 20.dp), pickSpace)
+                        // Only CoastPlay reaches the screen edges. Keep the original page and dock margins.
+                        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp)) {
+                            Spacer(Modifier.height(18.dp))
+                            SpaceHeader(space, segments, shown, brand = true) { tab = it }
+                            Spacer(Modifier.height(14.dp))
+                            pages(Modifier.weight(1f).fillMaxWidth())
+                            // On the Ocean's screen the owner sets how high the bar sits (Settings, Dock position),
+                            // so it lands just above Fisker's climate buttons.
+                            val lift by DockLift.flow(context).collectAsState()
+                            // Right-hand drive: the bar runs the other way, so Home is nearest the driver.
+                            val rhd by org.oceanlive.nova.icc.DriveSide.flow(context).collectAsState()
+                            SpaceBar(space, spaces, rhd == true, Modifier.fillMaxWidth()
+                                .padding(top = 18.dp, bottom = if (platform == org.oceanlive.nova.Platform.ICC) lift.dp else 20.dp), pickSpace)
+                        }
                     }
                 }
             }
