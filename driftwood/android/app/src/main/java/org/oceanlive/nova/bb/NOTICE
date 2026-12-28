@@ -4,7 +4,7 @@ The files in this folder (except NovaFeed.kt and BbHostView.kt, which are Nova's
 https://github.com/DarrenHD23/BatteryBuddy, Copyright (c) 2026 DarrenHD23, MIT License (LICENSE-BatteryBuddy.txt).
 They were changed for Nova: package name, resources renamed with a bb_ prefix, the dashboard turned from an Activity into
 a view (BbDashboard), data from Nova's read-only OBD reader, and every CAN transmit, updater, log upload, root shell and
-microphone feature removed. Each change is marked "Nova port:" in the code.
+microphone feature removed; its short messages are shown in Driftwood's own message pill. Each change is marked "Nova port:" in the code.
 
 BatteryBuddy's CAN reader helper (canbridge/) and the CAN reader and frame decoding in its PulseCan.kt, which the notice
 below says come from the sunnypilot "oceanfront-view" project, are NOT included in Nova: PulseCan.kt here keeps only

@@ -3,8 +3,9 @@ package org.oceanlive.nova.ui
 import android.app.Activity
 import android.content.pm.LauncherApps
 import android.os.Bundle
-import android.widget.Toast
 import org.oceanlive.nova.media.PrimeVideo
+import org.oceanlive.nova.message.MessageIcon
+import org.oceanlive.nova.message.Messages
 
 /**
  * Android asks the home screen (Driftwood) to confirm "Add to Home screen" requests. Driftwood has no home-screen
@@ -19,9 +20,9 @@ class PrimePinActivity : Activity() {
         if (info != null && PrimeVideo.isPrimeWebApp(info.`package`, info.id) && runCatching { req.accept() }.getOrDefault(false)) {
             PrimeLaunch.keepWebApp(this, info.`package`, info.id)
             PrimeLaunch.setEngine(this, PrimeVideo.Engine.FIREFOX)
-            Toast.makeText(this, "Prime Video's Firefox app added: the Prime Video tile opens it", Toast.LENGTH_LONG).show()
+            Messages.show(this, "Prime Video's Firefox app added: the Prime Video tile opens it", MessageIcon.DONE)
         } else {
-            Toast.makeText(this, "Driftwood only adds Firefox's Prime Video app", Toast.LENGTH_LONG).show()
+            Messages.show(this, "Driftwood only adds Firefox's Prime Video app")
         }
         // after the launch completes, not inside onCreate (the Android 8.1 launch race: DogModeActivity.finishAfterLaunch)
         window.decorView.post { if (!isFinishing && !isDestroyed) finish() }

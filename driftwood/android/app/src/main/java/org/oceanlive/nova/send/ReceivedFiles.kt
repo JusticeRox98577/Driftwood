@@ -5,10 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
-import android.os.Handler
-import android.os.Looper
 import android.webkit.MimeTypeMap
-import android.widget.Toast
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +14,8 @@ import org.json.JSONObject
 import java.io.File
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.Driving
+import org.oceanlive.nova.message.MessageIcon
+import org.oceanlive.nova.message.Messages
 import org.oceanlive.nova.ui.OpenApp
 
 /** One received file as the Send to car screen lists it. */
@@ -96,7 +95,7 @@ object ReceivedFiles {
         save(app, ReceivedList.add(items(app), f.path, System.currentTimeMillis()))
         refresh(app)
         scan(app, f)
-        Handler(Looper.getMainLooper()).post { runCatching { Toast.makeText(app, "Received ${f.name}", Toast.LENGTH_SHORT).show() } }
+        Messages.show(app, "Received ${f.name}", MessageIcon.DOWNLOAD)
     }
 
     private fun known(context: Context, f: ReceivedFile) = items(context).any { it.first == f.path }

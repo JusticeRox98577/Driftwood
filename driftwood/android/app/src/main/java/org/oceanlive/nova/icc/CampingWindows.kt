@@ -6,14 +6,14 @@ import android.view.View
 import android.view.WindowManager
 
 /**
- * Camping mode's own windows (the chip, the dark screen, the Workshop Mode prompt), above the floating Driftwood
+ * Camping mode's own windows (the chip, the dark screen, the Workshop Mode prompt) and Driftwood's short messages (message/Messages.kt), above the floating Driftwood
  * (DriveOverlay.kt) and the floating buttons (BackButtonService.kt). Those are accessibility overlays, which Android 8.1
  * draws above every ordinary overlay, so while the buttons service runs these windows go through it too, and are raised
  * again whenever the buttons are ([again]). Without the service they are ordinary overlays. Main thread only.
  */
 internal object CampingWindows {
     /** From the bottom up. */
-    enum class Level { CHIP, DARK, PROMPT }
+    enum class Level { CHIP, DARK, MESSAGE, PROMPT }
 
     private class Entry(val app: Context, val view: View, val lp: WindowManager.LayoutParams, val level: Level) { var wm: WindowManager? = null }
 

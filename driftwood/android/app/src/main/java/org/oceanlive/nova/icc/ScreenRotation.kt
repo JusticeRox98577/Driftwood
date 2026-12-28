@@ -174,7 +174,7 @@ object ScreenRotator {
 
     private fun say(text: String, c: Context?) {
         statusState.value = text
-        ClimateOverlay.flash(text, c, refresh = false)
+        ClimateOverlay.flash(text, c, refresh = false, icon = org.oceanlive.nova.message.MessageIcon.SCREEN)
     }
 
     /** Toggles the centre screen (any thread). */

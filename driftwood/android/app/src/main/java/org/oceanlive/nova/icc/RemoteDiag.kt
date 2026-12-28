@@ -85,11 +85,7 @@ object RemoteDiag {
     fun fresh(n: String, serverNowMs: Long): Boolean =
         n.toLongOrNull()?.let { serverNowMs - it in -60_000L..MAX_AGE_MS } == true
 
-    private fun say(c: Context, text: String) {
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            runCatching { android.widget.Toast.makeText(c, text, android.widget.Toast.LENGTH_LONG).show() }
-        }
-    }
+    private fun say(c: Context, text: String) = org.oceanlive.nova.message.Messages.show(c, text)
 
     private fun stop() {
         running = false

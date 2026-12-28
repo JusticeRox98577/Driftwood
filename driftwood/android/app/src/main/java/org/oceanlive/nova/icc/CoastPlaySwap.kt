@@ -369,7 +369,7 @@ object CoastPlaySwap {
         // on the main screen (display 0), named: this also runs from the climate display strip's page 2
         pm.getLaunchIntentForPackage(pkg)?.let { org.oceanlive.nova.ui.startOnMainDisplay(context, it) }
         if (r == Route.PLAIN_UPDATE && !BackButtonService.coastUpdateNotice()) {
-            runCatching { android.widget.Toast.makeText(context, UPDATE_NOTICE, android.widget.Toast.LENGTH_LONG).show() }
+            org.oceanlive.nova.message.Messages.show(context, UPDATE_NOTICE, org.oceanlive.nova.message.MessageIcon.DOWNLOAD)
         }
         return true
     }

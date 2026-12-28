@@ -159,7 +159,7 @@ class CampingModeTest {
         assertTrue(b.substringAfter("private fun raiseButtons()").substringBefore("override fun onInterrupt()").contains("CampingWindows.again()"))
         assertTrue(b.substringAfter("override fun onDestroy()").contains("CampingWindows.again()"))
         assertTrue(b.substringAfter("override fun onServiceConnected()").substringBefore("private var fiskerChosen").contains("CampingWindows.again()"))
-        assertEquals(listOf("CHIP", "DARK", "PROMPT"), CampingWindows.Level.entries.map { it.name })
+        assertEquals(listOf("CHIP", "DARK", "MESSAGE", "PROMPT"), CampingWindows.Level.entries.map { it.name })
     }
 
     /** Quiet also ends what would come back by itself: a station that is reconnecting, or a pause for a call. */

@@ -5,7 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,6 +21,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.oceanlive.nova.link.Gear
 import java.util.Locale
+import org.oceanlive.nova.message.MessageIcon
+import org.oceanlive.nova.message.Messages
 
 /**
  * Camping mode (Settings, "Camping mode"; ICC only): for resting or sleeping in the parked car. While it is on,
@@ -636,7 +637,7 @@ object CampingMode {
         else if (canKeepOn) runCatching { WorkshopPrompt.start(c) }      // it stood back while camping mode ran
         if (why != CampingModeLogic.ENDED_BY_OWNER && (notice == null || !CampingWindows.allowed(c))) {
             val more = if (st.limited) "" else " ${CampingModeLogic.CLIMATE_LEFT_ON}"
-            main.post { runCatching { Toast.makeText(c, "Camping mode ended: $why.$more", Toast.LENGTH_LONG).show() } }
+            Messages.show(c, "Camping mode ended: $why.$more", MessageIcon.CAMPING)
         }
     }
 
@@ -730,7 +731,7 @@ object CampingMode {
         }
     }
 
-    private fun toast(c: Context, text: String) { main.post { runCatching { Toast.makeText(c, text, Toast.LENGTH_LONG).show() } } }
+    private fun toast(c: Context, text: String) = Messages.show(c, text, MessageIcon.CAMPING)
 
     /** Workshop Mode is off, but its request not to power off still reads on (or can't be read): the owner checks the car. */
     private fun tellPowerOff(c: Context, parts: CampingCar, message: Boolean = true) {

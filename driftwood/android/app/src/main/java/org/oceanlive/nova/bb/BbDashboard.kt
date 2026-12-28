@@ -90,6 +90,8 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import org.oceanlive.nova.message.MessageIcon
+import org.oceanlive.nova.message.Messages
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
@@ -646,13 +648,13 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
 
     /** Shows one of the project's text files (bundled in the app) in a scrolling window. */
     private fun showAssetText(title: String, asset: String) {
-        val txt = try { assets.open(asset).bufferedReader().readText().trim() } catch (e: Exception) { toast("$title is missing from this build."); return }
+        val txt = try { assets.open(asset).bufferedReader().readText().trim() } catch (e: Exception) { toast("$title is missing from this build.", MessageIcon.WARNING); return }
         val tv = TextView(this).apply { text = txt; textSize = 14f; setTextColor(Color.parseColor("#E6EBF2")); setPadding(dp(20), dp(8), dp(20), dp(8)); setLineSpacing(0f, 1.1f); setTextIsSelectable(true) }
         darkDialog().setTitle(title).setView(ScrollView(this).apply { addView(tv) }).setPositiveButton("Close", null).showDark()
     }
 
     private fun showDisclaimerReadOnly() {
-        val (title, body) = disclaimerParts() ?: run { toast("The disclaimer text is missing."); return }
+        val (title, body) = disclaimerParts() ?: run { toast("The disclaimer text is missing.", MessageIcon.WARNING); return }
         val tv = TextView(this).apply { text = body; textSize = 14f; setTextColor(Color.parseColor("#E6EBF2")); setPadding(dp(20), dp(8), dp(20), dp(8)); setLineSpacing(0f, 1.1f) }
         val at = prefs().getString("disclaimerAt", null)
         val note = if (at != null) "\n\nAccepted on $at." else ""
@@ -1167,7 +1169,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             val bmp = try { loadPickedBitmap { val src = java.io.File(path); if (src.canRead()) java.io.FileInputStream(src) else if (tmp.exists()) java.io.FileInputStream(tmp) else null } } catch (e: Throwable) { null }
             tmp.delete()
             ui.post {
-                if (bmp == null) { toast("That picture could not be opened."); return@post }
+                if (bmp == null) { toast("That picture could not be opened.", MessageIcon.WARNING); return@post }
                 if (bmp.width == 1080 && bmp.height == 1920) saveCustomBg(bmp) else showCropDialog(bmp)
             }
         }.start()
@@ -1181,7 +1183,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             Thread {
                 // (not a presets file, a film say, must not be read into the memory whole)
                 val txt = try { contentResolver.openInputStream(u)?.let { readCapped(it, 12_000_000).toString(Charsets.UTF_8) } } catch (e: Throwable) { null }
-                ui.post { if (txt == null) toast("That file could not be read.") else importPresetsText(txt) }
+                ui.post { if (txt == null) toast("That file could not be read.", MessageIcon.WARNING) else importPresetsText(txt) }
             }.start()
             return
         }
@@ -1202,7 +1204,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         Thread {
             val bmp = try { loadPickedBitmap { contentResolver.openInputStream(uri) } } catch (e: Throwable) { null }
             ui.post {
-                if (bmp == null) { toast("That picture could not be opened."); return@post }
+                if (bmp == null) { toast("That picture could not be opened.", MessageIcon.WARNING); return@post }
                 if (bmp.width == 1080 && bmp.height == 1920) saveCustomBg(bmp) else showCropDialog(bmp)
             }
         }.start()
@@ -1239,8 +1241,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             prefs().edit().putInt("bgPic", CUSTOM_BG).apply()
             applyTheme(themeIndex)
             EventLog.add("custom background picture saved")
-            toast("Your picture is now the background.")
-        } catch (e: Throwable) { toast("The picture could not be saved.") }
+            toast("Your picture is now the background.", MessageIcon.DONE)
+        } catch (e: Throwable) { toast("The picture could not be saved.", MessageIcon.WARNING) }
     }
 
     /** Full-screen: drag to move, pinch to zoom, then "Use picture" saves exactly what is inside the frame as 1080 x 1920. */
@@ -1775,7 +1777,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             setOnClickListener {
                 val pre = "cardPos_L${if (curLayout5()) 5 else curLayout()}_"
                 val ed = prefs().edit(); for (k in prefs().all.keys) if (k.startsWith(pre)) ed.remove(k); ed.apply()
-                applyCards(); Toast.makeText(this@BbDashboard, "Cards are back in their normal places", Toast.LENGTH_SHORT).show()
+                applyCards(); toast("Cards are back in their normal places", MessageIcon.DONE)
             }
         }, 8)
         box.add(CheckBox(this).apply {
@@ -1874,7 +1876,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                         darkDialog().setTitle("CAN diagnostics").setView(sv)
                             .setNeutralButton("Copy") { _, _ ->
                                 (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(ClipData.newPlainText("can", report))
-                                toast("Copied")
+                                toast("Copied", MessageIcon.DONE)
                             }.setPositiveButton("Close", null).showDark()
                     }
                 }.start()
@@ -1953,7 +1955,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                             armed = true; text = "Tap again to delete the saved log for good"
                             postDelayed({ armed = false; text = "Delete log" }, 4000)
                         } else {
-                            armed = false; text = "Delete log"; EventLog.clear(); cleared = 0; refresh(true); toast("Log deleted")
+                            armed = false; text = "Delete log"; EventLog.clear(); cleared = 0; refresh(true); toast("Log deleted", MessageIcon.DONE)
                         }
                     }
                 }
@@ -1968,8 +1970,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                                 try {
                                     (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(ClipData.newPlainText("log", txt))
                                     val last = txt.substringAfterLast("\n", txt).take(19)      // the time stamp on the newest line copied
-                                    toast("Copied ${txt.lines().size} lines, newest: $last")
-                                } catch (e: Throwable) { toast("Could not copy: ${e.message}") }
+                                    toast("Copied ${txt.lines().size} lines, newest: $last", MessageIcon.DONE)
+                                } catch (e: Throwable) { toast("Could not copy: ${e.message}", MessageIcon.WARNING) }
                             }
                         }
                     }.setNegativeButton("Clear log buffer", null).setPositiveButton("Close", null).showDark()
@@ -2393,7 +2395,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                 }
                 got.add(Got(name, clean, bg))
             }
-        } catch (e: Exception) { toast("That file is not a presets file (${e.message?.take(60)})."); return }
+        } catch (e: Exception) { toast("That file is not a presets file (${e.message?.take(60)}).", MessageIcon.WARNING); return }
         if (got.isEmpty()) { toast("No presets found in that file."); return }
         val checked = BooleanArray(got.size) { true }
         val labels = Array(got.size) { i -> got[i].name + (if (got[i].bg != null) "  \u00B7  with its own background picture" else "") }
@@ -2415,7 +2417,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                     list.add(n to d); added++
                 }
                 writePresets(list)
-                toast(if (added == 0) "Nothing added: 16 presets are saved already (delete one in Load Preset)" else "Added $added preset${if (added == 1) "" else "s"}" + (if (full > 0) ", $full did not fit (12 is the most)" else "") + ". Use Load to open one.")
+                toast(if (added == 0) "Nothing added: 16 presets are saved already (delete one in Load Preset)" else "Added $added preset${if (added == 1) "" else "s"}" + (if (full > 0) ", $full did not fit (16 is the most)" else "") + ". Use Load to open one.")
             }.setNegativeButton("Cancel", null).showDark()
     }
     private fun isBuiltin(name: String?) = name != null && builtinPresets().any { it.first.equals(name, true) }
@@ -2454,9 +2456,9 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                     if (noBg) toast("Shared without the background picture: it is too big to go along.")
                     try { startActivity(Intent.createChooser(i, "Share a Preset")) }
                     catch (e: android.content.ActivityNotFoundException) { toast("No app to share with on this device.") }
-                    catch (e: Exception) { toast("Could not share the presets.") }
+                    catch (e: Exception) { toast("Could not share the presets.", MessageIcon.WARNING) }
                 }
-            } catch (e: Throwable) { ui.post { toast("Could not prepare the presets: ${e.message}") } }
+            } catch (e: Throwable) { ui.post { toast("Could not prepare the presets: ${e.message}", MessageIcon.WARNING) } }
         }.also { it.isDaemon = true }.start()
     }
 
@@ -2737,7 +2739,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             .setMessage("Update current preset or Save as a new preset?\n\nCurrent preset loaded: \"$name\". Updating replaces it with the screen and settings as they are now.")
             .setPositiveButton("Update current") { _, _ ->
                 val l2 = readPresets(); val i = l2.indexOfFirst { it.first.equals(name, true) }
-                if (i >= 0) { l2[i] = l2[i].first to snapshotPrefs(); writePresets(l2); Toast.makeText(this, "Current preset \"$name\" updated", Toast.LENGTH_SHORT).show() }
+                if (i >= 0) { l2[i] = l2[i].first to snapshotPrefs(); writePresets(l2); toast("Current preset \"$name\" updated", MessageIcon.DONE) }
             }
             .setNeutralButton("Save as new") { _, _ -> showSaveNewPreset() }
             .setNegativeButton("Cancel", null).showDark()
@@ -2760,18 +2762,18 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             .setView(box).setNegativeButton("Cancel", null).setPositiveButton("Save", null).showDark()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val name = input.text.toString().trim()
-            if (name.isEmpty()) { Toast.makeText(this, "Type a name for the preset", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
-            if (isBuiltin(name)) { Toast.makeText(this, "That name belongs to a built-in preset: use a name of your own", Toast.LENGTH_LONG).show(); return@setOnClickListener }
+            if (name.isEmpty()) { toast("Type a name for the preset"); return@setOnClickListener }
+            if (isBuiltin(name)) { toast("That name belongs to a built-in preset: use a name of your own"); return@setOnClickListener }
             val list = readPresets()
             val at = list.indexOfFirst { it.first.equals(name, true) }
-            if (at < 0 && list.size >= 16) { Toast.makeText(this, "16 presets are saved already: use a saved name to replace one, or delete one in Load Preset", Toast.LENGTH_LONG).show(); return@setOnClickListener }
+            if (at < 0 && list.size >= 16) { toast("16 presets are saved already: use a saved name to replace one, or delete one in Load Preset"); return@setOnClickListener }
             val entry = name to snapshotPrefs()
             if (at >= 0) list[at] = entry else list.add(entry)
             writePresets(list)
             prefs().edit().putString("currentPreset", name).apply()
             if (startCb.isChecked) prefs().edit().putString("startupPreset", name).apply()
             else if (name.equals(prefs().getString("startupPreset", null), true)) prefs().edit().remove("startupPreset").apply()
-            Toast.makeText(this, "Preset \"$name\" saved", Toast.LENGTH_SHORT).show()
+            toast("Preset \"$name\" saved", MessageIcon.DONE)
             d.dismiss()
         }
     }
@@ -2838,12 +2840,12 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val d = darkDialog().setTitle("Load Preset").setView(col)
             .setPositiveButton("Load", null).setNeutralButton("Delete", null).setNegativeButton("Cancel", null).showDark()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            if (sel < 0) { Toast.makeText(this, "Select a preset first", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+            if (sel < 0) { toast("Select a preset first"); return@setOnClickListener }
             d.dismiss(); applyPreset(list[sel].first, list[sel].second)
         }
         d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            if (sel < 0) { Toast.makeText(this, "Select a preset first", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
-            if (sel < nBuilt) { Toast.makeText(this, "Built-in presets cannot be deleted", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+            if (sel < 0) { toast("Select a preset first"); return@setOnClickListener }
+            if (sel < nBuilt) { toast("Built-in presets cannot be deleted"); return@setOnClickListener }
             if (list[sel].first.equals(prefs().getString("startupPreset", null), true)) prefs().edit().remove("startupPreset").apply()
             if (list[sel].first.equals(prefs().getString("currentPreset", null), true)) prefs().edit().remove("currentPreset").apply()
             userList.removeAt(sel - nBuilt); writePresets(userList); d.dismiss(); showLoadPreset()
@@ -2870,7 +2872,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             val lay = data.optJSONObject("layout")?.optInt("v", 0) ?: 0
             ed.putInt("layout", if (lay in 1..5) lay else prefs().getInt("layout", 1))
         } catch (e: Exception) {
-            EventLog.add("preset: could not be read: ${e.message}"); toast("This preset is damaged and could not be loaded.")
+            EventLog.add("preset: could not be read: ${e.message}"); toast("This preset is damaged and could not be loaded.", MessageIcon.WARNING)
             return false
         }
         restorePresetBg(data)
@@ -3294,7 +3296,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     private inner class PageSet {
         val trip = TripPanelView(this@BbDashboard).apply {
             cols = 2; title = "Trip Information"; cornerDp = 22f
-            onReset = { pulse?.resetDrive(); novaFeed.resetTrip(); Toast.makeText(context, "Trip reset", Toast.LENGTH_SHORT).show() }
+            onReset = { pulse?.resetDrive(); novaFeed.resetTrip(); toast("Trip reset", MessageIcon.DONE) }
         }
         val compass = CompassCardView(this@BbDashboard)
         val nav = NavCardView(this@BbDashboard).apply {
@@ -3825,7 +3827,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         arrangeUndo = null
         for ((n, v, t) in u) moveCardBy(n, v, t.first - v.translationX, t.second - v.translationY)
         applyCards()
-        toast("Arrange undone")
+        toast("Arrange undone", MessageIcon.DONE)
     }
     private fun autoDrawButton(c: Canvas) {
         if (!magShown()) { arrangeUndo = null; return }
@@ -4065,7 +4067,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (name == "light" && ::dashLightDist.isInitialized) { dashLightDist.visibility = View.VISIBLE; trashHidden.remove(dashLightDist) }
         applyCards()
         if (::cardOverlay.isInitialized) cardOverlay.invalidate()
-        toast("${trashLabel(name)} is back on the screen")
+        toast("${trashLabel(name)} is back on the screen", MessageIcon.DONE)
     }
     private fun trashUndoLast() {
         while (trashUndo.isNotEmpty()) {
@@ -5696,7 +5698,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             maxCount = 4
             setShown(savedList("rowShown", "rowOrder"), listOf("Range", "Regen", "Cells", "Thermal"))
             onChange = { prefs().edit().putString("rowShown", it.joinToString("|")).apply(); refreshPool() }
-            onDoubleTap = { t -> if (t == "Regen") { pulse?.resetDrive(); novaFeed.resetTrip(); Toast.makeText(context, "Trip and regen counters reset", Toast.LENGTH_SHORT).show() } }
+            onDoubleTap = { t -> if (t == "Regen") { pulse?.resetDrive(); novaFeed.resetTrip(); toast("Trip and regen counters reset", MessageIcon.DONE) } }
         }
         dashHeading = TextView(this).apply {
             textSize = 20f; setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-light", Typeface.ITALIC); gravity = Gravity.CENTER
@@ -5727,7 +5729,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             cols = 2
             title = "Trip Information"
             visibility = View.GONE
-            onReset = { pulse?.resetDrive(); novaFeed.resetTrip(); Toast.makeText(context, "Trip reset", Toast.LENGTH_SHORT).show() }
+            onReset = { pulse?.resetDrive(); novaFeed.resetTrip(); toast("Trip reset", MessageIcon.DONE) }
         }
         // the speed sign and the traffic light share one slot at the top of the middle column: one fades out as the other fades in
         dashSlot = FrameLayout(this).apply {
@@ -7590,7 +7592,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     // Nova updates itself; this stays so the callers are unchanged.
     @Suppress("UNUSED_PARAMETER") private fun checkForUpdate(manual: Boolean) {}
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    /** Nova port: Driftwood's own message pill instead of Android's Toast. */
+    private fun toast(msg: String, icon: MessageIcon = MessageIcon.INFO) = Messages.show(this, msg, icon)
 
     // Nova port: no root shell (rootRun / rootCheck removed)
 
@@ -7648,7 +7651,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             } catch (e: Exception) { /* try the next one */ }
         }
         // Nova port: no root "monkey" fallback
-        toast("$name could not be opened")
+        toast("$name could not be opened", MessageIcon.WARNING)
     }
 
     /** Read the screen size (wm size) and show it on the button. */
@@ -8116,7 +8119,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         d.setOnDismissListener { tripDlgView = null }
         safeShow(d)
         d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            pulse?.resetDrive(); novaFeed.resetTrip(); Toast.makeText(this, "Trip reset", Toast.LENGTH_SHORT).show()
+            pulse?.resetDrive(); novaFeed.resetTrip(); toast("Trip reset", MessageIcon.DONE)
         }
         styleDark(d)
     }

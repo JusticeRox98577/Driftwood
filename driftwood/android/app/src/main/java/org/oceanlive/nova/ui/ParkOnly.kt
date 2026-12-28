@@ -3,8 +3,9 @@ package org.oceanlive.nova.ui
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
-import android.widget.Toast
 import org.oceanlive.nova.media.PrimeVideo
+import org.oceanlive.nova.message.MessageIcon
+import org.oceanlive.nova.message.Messages
 
 /**
  * Park-only screens that show moving pictures (box mirror, box view, stream test): they close themselves as soon as
@@ -36,7 +37,7 @@ class ParkOnly(private val activity: Activity, private val what: String) {
 
     private fun close() {
         main.removeCallbacks(check)
-        runCatching { Toast.makeText(activity, "$what works in Park", Toast.LENGTH_SHORT).show() }
+        Messages.show(activity, "$what works in Park only", MessageIcon.VIDEO)
         if (!activity.isFinishing) activity.finish()
     }
 }
