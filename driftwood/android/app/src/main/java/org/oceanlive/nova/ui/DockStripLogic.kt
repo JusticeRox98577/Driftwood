@@ -18,7 +18,7 @@ enum class ShortcutId(val key: String, val label: String, val short: String, val
     CLIMATE_AUTO("auto", "Climate AUTO", "AUTO", fisker = true),
     FIPILOT("fipilot", "FiPilot speed warning", "Speed", fisker = true),
     DRIVER_DISPLAY("driver_display", "Driver display directions", "Directions", qsTile = QsTileId.DRIVER_DISPLAY),
-    LOOK("look", "Day or night", "Day/night", qsTile = QsTileId.LOOK),
+    LOOK("look", "Appearance", "Day/night", qsTile = QsTileId.LOOK),
     DND("dnd", "Do not disturb", "Quiet", qsTile = QsTileId.DND),
     DASHCAM("dashcam", "Dashcam", "Dashcam"),
     FISKER("fisker", "Fisker's screen", "Fisker"),

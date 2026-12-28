@@ -108,7 +108,7 @@ internal fun StockMapCard(modifier: Modifier = Modifier) {
             if (app != null) context.packageManager.getLaunchIntentForPackage(app.first)?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             else toast("Install a navigation app (Organic Maps is in the Store) to navigate")
         }.semantics { contentDescription = "Map" })
-        StockTurn.next(trip, NavSession.imperial())?.let { NextTurn(it, Modifier.align(Alignment.TopStart).padding(16.dp)) }
+        StockNextTurn(Modifier.align(Alignment.TopStart).padding(16.dp))
     }
 }
 
@@ -195,6 +195,13 @@ internal fun StockNoChargers(says: String, busy: Boolean, noPosition: Boolean, l
 
 private val CORNER = 20.dp
 
+/** The next turn of the trip that guides now; nothing without one. */
+@Composable
+internal fun StockNextTurn(modifier: Modifier) {
+    val trip by NavSession.ui.collectAsState()
+    StockTurn.next(trip, NavSession.imperial())?.let { NextTurn(it, modifier) }
+}
+
 /** The next turn on a black pill (white by day), in the Stock look. */
 @Composable
 private fun NextTurn(n: StockTurn.Next, modifier: Modifier) {
@@ -203,7 +210,7 @@ private fun NextTurn(n: StockTurn.Next, modifier: Modifier) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         TurnArrow(n.turn, if (n.offRoute) NovaColors.Warn else c.ink, 44.dp)
         if (n.distance != null) Text(n.distance, color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = stockHeading(StockType.Title), maxLines = 1)
-        Text(n.street, Modifier.widthIn(max = 520.dp), color = c.ink, fontFamily = Body, fontSize = StockType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(n.street, Modifier.weight(1f, fill = false).widthIn(max = 520.dp), color = c.ink, fontFamily = Body, fontSize = StockType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

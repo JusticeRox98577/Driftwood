@@ -117,8 +117,21 @@ class StockSizesTest {
         for (t in Tab.entries) assertEquals("$t", when (t) {
             Tab.HOME -> Slot.HOME
             Tab.NAVIGATE, Tab.ROUTE, Tab.CHARGE, Tab.ROAD -> Slot.WIDE
+            Tab.SETTINGS -> Slot.TALL
             else -> Slot.UNDER_MAP
         }, StockSizes.slot(t))
+    }
+
+    /** Settings has the map's room, between the same car and media bar; on its side the car has it, beside the page. */
+    @Test fun settingsTakesTheMapsRoom() {
+        for (h in listOf(2400f, 2255f)) {
+            val z = StockSizes.of(1350f, h, 8, Slot.TALL); val other = StockSizes.of(1350f, h, 8, Slot.UNDER_MAP)
+            assertNull(z.map); assertEquals(other.map!!.y, z.page.y, 0f); assertEquals(other.page.bottom, z.page.bottom, .01f)
+            assertEquals(other.car, z.car); assertEquals(other.media, z.media)
+        }
+        val z = StockSizes.of(2400f, 1205f, 8, Slot.TALL); val other = StockSizes.of(2400f, 1205f, 8, Slot.UNDER_MAP)
+        assertNull(z.map); assertEquals(other.page, z.page); assertEquals(other.media, z.media); assertEquals(other.map!!.bottom, z.car!!.bottom, .01f)
+        for ((w, h) in listOf(1024f to 600f, 800f to 480f)) assertEquals(StockSizes.of(w, h, 8, Slot.UNDER_MAP), StockSizes.of(w, h, 8, Slot.TALL))
     }
 
     @Test fun withoutTheStripsHeightTheCarGivesItUp() {

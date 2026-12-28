@@ -28,12 +28,10 @@ fun NavMapSettings() {
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { MapTheme.load(context) } }
     val mode by MapTheme.mode.collectAsState()
     Column(Modifier.fillMaxWidth()) {
-        val small = Stock.on && LocalStockCompact.current
-        if (small) SettingPick("Map", MapTheme.Mode.entries.map { it.label }, mode.ordinal, line = "Light by day, dark at night, or always the same") { MapTheme.set(context, MapTheme.Mode.entries[it]) }
+        if (Stock.on) SettingPick("Map", MapTheme.Mode.entries.map { it.label }, mode.ordinal, line = "Light by day, dark at night, or always the same") { MapTheme.set(context, MapTheme.Mode.entries[it]) }
         else {
-            SettingNote(NavMapSettingsText.ABOUT, line = "Light by day, dark at night, or always the same")
-            if (!Stock.on) SettingTitle("Map colours", Modifier.padding(top = 14.dp), 18.sp)
-            SettingChoices(MapTheme.Mode.entries.map { it.label }, mode.ordinal, Modifier.padding(top = 6.dp)) { MapTheme.set(context, MapTheme.Mode.entries[it]) }
+            SettingNote(NavMapSettingsText.ABOUT)
+            SettingPick("Map colours", MapTheme.Mode.entries.map { it.label }, mode.ordinal, Modifier.padding(top = 14.dp), 18.sp) { MapTheme.set(context, MapTheme.Mode.entries[it]) }
         }
     }
 }

@@ -77,8 +77,6 @@ class StockColours(
     val footer: Color,
     /** The fill of seats, wheel, knobs and square keys. */
     val control: Color,
-    /** The open name in the settings' list. */
-    val chosenRow: Color,
     /** What is on: the power circle, a chosen bubble, the rear lock. */
     val on: Color,
     /** The same on Home's climate card. */
@@ -115,7 +113,7 @@ object Stock {
 
     val Night = StockColours(
         ground = Color(0xFF000000), card = Color(0xFF232426), body = Color(0xFF2F3033), footer = Color(0xFF232426),
-        control = Color(0xFF434546), chosenRow = Color(0xFF232426),
+        control = Color(0xFF434546),
         on = Color(0xFF7174A7), homeOn = Color(0xFF5A5D8A), key = Color(0xFF5A5D8A), onKey = Color(0xFFFFFFFF),
         ink = Color(0xFFFFFFFF), quiet = Color(0xFF999B9E), faint = Color(0xFF808285),
         divider = Color(0xFF808285), dotOff = Color(0xFF808285), switchOff = Color(0xFF808285),
@@ -125,7 +123,7 @@ object Stock {
 
     val Day = StockColours(
         ground = Color(0xFFFFFFFF), card = Color(0xFFEAEAEE), body = Color(0xFFD6D7DC), footer = Color(0xFFD6D7DC),
-        control = Color(0xFFEAEAEE), chosenRow = Color(0xFFEFF1FB),
+        control = Color(0xFFEAEAEE),
         on = Color(0xFF8187BF), homeOn = Color(0xFF8187BF), key = Color(0xFF8187BF), onKey = Color(0xFFFFFFFF),
         ink = Color(0xFF000000), quiet = Color(0xFF434546), faint = Color(0xFF808285),
         divider = Color(0xFF808285), dotOff = Color(0xFF999B9E), switchOff = Color(0xFFB5B6BD),
@@ -184,6 +182,9 @@ object StockType {
     val Title = 25.sp
     val Section = 30.sp
     val Page = 40.sp
+    /** The open name of Settings over its page; on a small screen. */
+    val PageTitle = 54.sp
+    val PageSmall = 38.sp
     val Temp = 90.sp
 }
 
@@ -278,9 +279,9 @@ fun StockChoices(
         val rows = if (small) stockRows(items, maxWidth, SMALL_AIR, 6) else stockRows(items, maxWidth)
         val across = rows.maxOf { it.size }
         val height = if (small) 60.dp else 70.dp
-        // the pill is as wide as its place, or as its bubbles want, whichever is less (two short words stay a short pill)
+        // the pill is as wide as its place, or as its bubbles want, whichever is less (two short words stay a short pill, and so does one beside its name)
         val tab = if (fills) maxWidth / across else if (small) minOf(maxWidth / across, stockTabWidth(items, 88.dp, SMALL_AIR))
-            else minOf(maxWidth / across, maxOf(stockTabWidth(items, 155.dp), if (items.size >= 3) maxWidth / across else 0.dp))
+            else minOf(maxWidth / across, maxOf(stockTabWidth(items, 155.dp, 56f), if (items.size >= 3 && !LocalBeside.current) maxWidth / across else 0.dp))
         Column(Modifier.width(tab * across).background(c.ground, RoundedCornerShape(height / 2))) {
             var at = 0
             for (row in rows) {
@@ -451,13 +452,11 @@ internal val LocalStockFlat = androidx.compose.runtime.staticCompositionLocalOf 
 
 /**
  * One option as the stock pages lay it out: its name as a big heading, one short plain line, then its control (whose
- * pill starts 10 dp further left than the words, as there). [page]: on the settings page (the bigger heading and the
- * wide gap after it); else as on a page under "More". [found]: the name the settings search knows it by.
+ * pill starts 10 dp further left than the words, as there). Settings has its own: [StockSettingAs].
  */
 @Composable
-fun StockOption(title: String, line: String?, modifier: Modifier = Modifier, page: Boolean = false, found: String = title, control: (@Composable () -> Unit)? = null) {
-    if (page && LocalStockCompact.current) { StockCompactSetting(title, line, control, found); return }
-    if (!page && control != null && LocalStockFlat.current) {
+fun StockOption(title: String, line: String?, modifier: Modifier = Modifier, control: (@Composable () -> Unit)? = null) {
+    if (control != null && LocalStockFlat.current) {
         Row(modifier.fillMaxWidth().padding(bottom = LocalStockAir.current), horizontalArrangement = Arrangement.spacedBy(30.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 StockHeading(title)
@@ -467,9 +466,9 @@ fun StockOption(title: String, line: String?, modifier: Modifier = Modifier, pag
         }
         return
     }
-    Column(modifier.padding(bottom = if (page) 64.dp else LocalStockAir.current).settingsRow(found)) {
-        StockHeading(title, Modifier.padding(start = 10.dp), page = page)
-        if (!line.isNullOrBlank()) StockLine(line, Modifier.padding(start = 10.dp, top = if (page) 12.dp else 8.dp))
-        if (control != null) Box(Modifier.padding(top = if (page) 36.dp else 18.dp)) { control() }
+    Column(modifier.padding(bottom = LocalStockAir.current).settingsRow(title)) {
+        StockHeading(title, Modifier.padding(start = 10.dp))
+        if (!line.isNullOrBlank()) StockLine(line, Modifier.padding(start = 10.dp, top = 8.dp))
+        if (control != null) Box(Modifier.padding(top = 18.dp)) { control() }
     }
 }

@@ -1,5 +1,7 @@
 package org.oceanlive.nova.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -28,7 +30,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -71,6 +75,8 @@ fun SettingsScreen() {
     val dev by DevMode.flow(context).collectAsState()
 
     // saveable: the floating Nova, made again after a hide, comes back on the same page
+    // the page of a category, by a section on it; null: the start page (ui/SettingsStart.kt)
+    val place = rememberSaveable { mutableStateOf(SettingsFocus.flow.value?.takeIf { SettingsFocus.isFor(it, it.group) && !it.dev && !Stock.on }?.let { SettingsCategory.asked(it) }) }
     var devPage by rememberSaveable { mutableStateOf(false) }
     var drivePage by rememberSaveable { mutableStateOf(false) }
     var helpPage by rememberSaveable { mutableStateOf(false) }
@@ -84,11 +90,15 @@ fun SettingsScreen() {
             org.oceanlive.nova.voice.VoiceNav.pendingTaken(r.id)
         }
     }
-    // asked for a section from elsewhere (a shortcut, the quick settings): a page left open over the sections closes
+    // asked for a section from elsewhere (a shortcut, the quick settings): a page left open over the sections closes, and
+    // the section's own opens (OV Oops finds it itself: ui/StockSettings.kt)
     val focus by SettingsFocus.flow.collectAsState()
     LaunchedEffect(focus) {
         val r = focus ?: return@LaunchedEffect
-        if (SettingsFocus.isFor(r, r.group)) { helpPage = false; drivePage = false; devPage = r.dev; search.close() }
+        if (SettingsFocus.isFor(r, r.group)) {
+            helpPage = false; drivePage = false; devPage = r.dev; search.close()
+            if (!r.dev && !Stock.on) place.value = SettingsCategory.asked(r)
+        }
     }
     if (helpPage) {
         val openTab = LocalOpenTab.current
@@ -114,6 +124,7 @@ fun SettingsScreen() {
         return
     }
     if (drivePage) {
+        if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler { drivePage = false }
         Column(Modifier.fillMaxSize().glass().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 8.dp)) {
             DriveCheckPage(onBack = { drivePage = false })
             Spacer(Modifier.height(24.dp))
@@ -128,7 +139,7 @@ fun SettingsScreen() {
         beta = prefs.channel == "beta", displays = org.oceanlive.nova.cluster.ClusterDisplay.all.value.size > 1, product = prefs.product,
         oops = Stock.on, list = StockSettingsLayout.isList, pages = pages, sound = sound) }
     if (devPage) {
-        SettingsPage("Developer tools", search, here, toDev = { devPage = it }, onBack = { devPage = false }) {
+        SettingsPage("Developer tools", search, here, toDev = { devPage = it }, onBack = { devPage = false }, icon = NovaIcon.WRENCH) {
             AdbSettings()
             CarProbeSettings()
             VhalSettings()
@@ -138,18 +149,11 @@ fun SettingsScreen() {
         }
         return
     }
-    SettingsFrame(search, here, toDev = { devPage = it }) {
-        // Help first: the Nova guide inside Nova (ui/HelpScreen.kt), with buttons back to the right setting. On Stock it
-        // stands under Software, like every other section under its name (ui/StockSettings.kt).
+    SettingsFrame(search, here, toDev = { devPage = it }, onHelp = { helpPage = true }, place) {
+        // The Nova guide inside Nova (ui/HelpScreen.kt), with buttons back to the right setting. On Stock it stands under
+        // Software, like every other section under its name (ui/StockSettings.kt); elsewhere it is the start page's first row.
         if (Stock.on) Group("Help") {
             StockSetting("Help", "Every page, voice command and setting explained") { StockButton("Open the guide") { helpPage = true } }
-        } else Row(Modifier.fillMaxWidth().padding(top = 12.dp).glass(rounded(22.dp), CardFill).press { helpPage = true }
-            .padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Help", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, color = NovaColors.Ink)
-                Text("The Driftwood guide: every tab, voice command and setting. Or say \"help\".", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
-            Text("›", fontSize = 26.sp, color = NovaColors.Cyan)
         }
         if (hardware) {
             Group("Demo") {
@@ -251,7 +255,7 @@ fun SettingsScreen() {
         }
 
         // Who drives this car: each driver's look, places, route settings and media (profile/Profiles.kt).
-        Group("Profiles") {
+        Group("Profiles", open = true) {        // alone on its page
             ProfileSettings()
         }
 
@@ -261,7 +265,7 @@ fun SettingsScreen() {
             if (!Stock.on) GalaxySettings()
         }
         // Stock has it beside the theme, as the car's own page does; it is the same choice as Map's colours
-        if (Stock.on) Group("Day or night") { StockDayNight() }
+        if (Stock.on) Group("Appearance") { StockDayNight() }
 
         if (shows("Motion effects")) Group("Motion effects") {
             val motion by Motion.flow(context, default = false).collectAsState()
@@ -271,7 +275,7 @@ fun SettingsScreen() {
 
         // On the Ocean's ICC: how long the centre screen stays ready after the driver left (icc/ScreenSleep.kt)
         if (shows("Screen sleep time")) Group("Screen sleep time") {
-            if (!LocalStockCompact.current) SettingNote(ScreenSleepText.WHAT + ". The car keeps this time itself.", line = ScreenSleepText.WHAT)
+            if (!Stock.on) SettingNote(ScreenSleepText.WHAT + ". The car keeps this time itself.")
             ScreenSleepControl()
         }
 
@@ -523,11 +527,21 @@ internal fun LibraryIdRow(beta: Boolean) {
     OutlinedButton(onClick = { fullId = !fullId }, modifier = Modifier.padding(top = 6.dp).settingsRow("Library ID")) { Text(if (fullId) "Hide the ID" else "Show full ID") }
 }
 
-/** The page round the sections, with their search: a card that scrolls, or on Stock the names on the left and the open one's sections. */
+/** The page round the sections, with their search: the start page or the sections of the open category; Stock's own is in ui/StockSettings.kt. */
 @Composable
-private fun SettingsFrame(search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, sections: @Composable () -> Unit) {
-    if (Stock.on) StockSettingsFrame(search, here, toDev, sections = sections)
-    else SettingsPage("Settings", search, here, toDev) { sections() }
+private fun SettingsFrame(search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, onHelp: () -> Unit, place: MutableState<String?>, sections: @Composable () -> Unit) {
+    if (Stock.on) { StockSettingsFrame(search, here, toDev, place, sections = sections); return }
+    val now = here()
+    val pages = remember(now) { SettingsCategory.listed(now) }
+    val open = place.value?.let { SettingsCategory.of(it) }?.takeIf { it in pages }
+    SettingsPage(open?.label ?: "Settings", search, here, toDev, onBack = { place.value = null }.takeIf { open != null }, icon = open?.icon) {
+        if (open != null) CompositionLocalProvider(LocalSettingsCategory provides open) { sections() }
+        else SettingsStart(buildList {
+            add(StartRow(NovaIcon.HELP, "Help", onHelp))
+            for (c in pages) add(StartRow(c.icon, c.label) { place.value = c.groups.first() })
+            if (now.icc && now.dev) add(StartRow(NovaIcon.WRENCH, "Developer tools") { toDev(true) })
+        })
+    }
 }
 
 /** Show Nova at start, the supervisor UART, which Nova this is and phone pairing: only with Nova hardware. */
@@ -591,14 +605,12 @@ private fun HardwareSettings(prefs: Prefs) {
 fun DriveSidePicker() {
     val context = LocalContext.current
     val rhd by org.oceanlive.nova.icc.DriveSide.flow(context).collectAsState()
-    if (Stock.on && LocalStockCompact.current) {
+    if (Stock.on) {
         SettingPick("Driving side", listOf("Left", "Right"), if (rhd == true) 1 else 0, line = "Which side the steering wheel is on") { if ((it == 1) != (rhd == true)) org.oceanlive.nova.icc.DriveSide.set(context, it == 1) }
         return
     }
-    SettingNote("Which side the steering wheel is on. The dock, the floating buttons and the climate controls move to the driver's side.",
-        line = "Which side the steering wheel is on")
-    if (Stock.on) SettingChoices(listOf("Left-hand drive", "Right-hand drive"), if (rhd == true) 1 else 0) { if ((it == 1) != (rhd == true)) org.oceanlive.nova.icc.DriveSide.set(context, it == 1) }
-    else Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    SettingNote("Which side the steering wheel is on. The dock, the floating buttons and the climate controls move to the driver's side.")
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(false to "Left-hand drive", true to "Right-hand drive").forEach { (r, label) ->
             val on = (rhd == true) == r
             if (on) Button(onClick = {}, Modifier.weight(1f).height(56.dp)) { Text(label, fontSize = NovaType.Lead) }

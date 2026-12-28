@@ -160,7 +160,7 @@ object QsTiles {
                 i.bluetoothDevice != null -> i.bluetoothDevice; else -> "On" }, on, more = true))
         }
         i.dndOn?.let { on -> add(QsTile(QsTileId.DND, "Do not disturb", if (on) "On" else "Off", on)) }
-        add(QsTile(QsTileId.LOOK, "Day or night", when (i.look) {
+        add(QsTile(QsTileId.LOOK, "Appearance", when (i.look) {
             QsLook.AUTO -> "Auto (by the sun)"; QsLook.DAY -> "Always day"; QsLook.NIGHT -> "Always night" }, null))
         i.driverDisplay?.let { on -> add(QsTile(QsTileId.DRIVER_DISPLAY, "Driver display", if (on) "Directions on" else "Directions off", on)) }
         i.climateBar?.let { d -> add(QsTile(QsTileId.CLIMATE_BAR, "Climate bar", org.oceanlive.nova.icc.ClimateBar.tileState(d), null, more = true)) }

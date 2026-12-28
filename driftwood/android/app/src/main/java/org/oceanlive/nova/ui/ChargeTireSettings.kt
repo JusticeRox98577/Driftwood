@@ -66,10 +66,11 @@ fun ChargingSettings() {
 /**
  * The charge limit control (Settings, "Charging", and the Battery page's charging card): one step per press, checked
  * against the car's status and undone if the car doesn't follow (ChargeTireEngine.step). [snap]: the latest statuses
- * (null until the first read); [onBusy]: true while a press runs, so the caller can pause its reads.
+ * (null until the first read); [onBusy]: true while a press runs, so the caller can pause its reads; [first]: its line on
+ * the first view of OV Oops' Settings.
  */
 @Composable
-internal fun ChargeLimitRow(snap: ChargeTireRunner.Snapshot?, onBusy: (Boolean) -> Unit = {}, compact: Boolean = false) {
+internal fun ChargeLimitRow(snap: ChargeTireRunner.Snapshot?, onBusy: (Boolean) -> Unit = {}, compact: Boolean = false, first: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
@@ -93,15 +94,6 @@ internal fun ChargeLimitRow(snap: ChargeTireRunner.Snapshot?, onBusy: (Boolean) 
                 }
             }
         }
-        val can = why == null && !working
-        if (compact && snap != null) EnergyStepper(ChargeTire.statusText(t, current), can, can) { press(if (it) 1 else -1) }
-        else SettingStepper(t.label, if (snap == null) "…" else ChargeTire.statusText(t, current), canLess = can, canMore = can, onStep = { press(if (it) 1 else -1) }) { Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(t.label, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
-            OutlinedButton(onClick = { press(-1) }, enabled = why == null && !working) { Text("−") }
-            Text(if (snap == null) "…" else ChargeTire.statusText(t, current), fontSize = 18.sp,
-                modifier = Modifier.padding(horizontal = 14.dp))
-            OutlinedButton(onClick = { press(1) }, enabled = why == null && !working) { Text("+") }
-        } }
         // the reason the buttons are off goes first; the last press's result stands until that reason changes
         LaunchedEffect(why) { if (!working) message = null }
         val note = when {
@@ -111,7 +103,19 @@ internal fun ChargeLimitRow(snap: ChargeTireRunner.Snapshot?, onBusy: (Boolean) 
             !confirmed -> "Not confirmed on this car yet"
             else -> null
         }
-        note?.let { SettingStatus(it, Modifier.padding(top = 4.dp), size = NovaType.Label) }
+        val said = @Composable { note?.let { SettingStatus(it, Modifier.padding(top = 4.dp), size = NovaType.Label) }; Unit }
+        val can = why == null && !working
+        if (first != null) StockSettingAs(t.label, t.label, first, page = true, under = said) {
+            StockStepper(if (snap == null) "…" else ChargeTire.statusText(t, current), canLess = can, canMore = can) { press(if (it) 1 else -1) }
+        } else if (compact && snap != null) EnergyStepper(ChargeTire.statusText(t, current), can, can) { press(if (it) 1 else -1) }
+        else SettingStepper(t.label, if (snap == null) "…" else ChargeTire.statusText(t, current), canLess = can, canMore = can, onStep = { press(if (it) 1 else -1) }) { Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(t.label, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
+            OutlinedButton(onClick = { press(-1) }, enabled = why == null && !working) { Text("−") }
+            Text(if (snap == null) "…" else ChargeTire.statusText(t, current), fontSize = 18.sp,
+                modifier = Modifier.padding(horizontal = 14.dp))
+            OutlinedButton(onClick = { press(1) }, enabled = why == null && !working) { Text("+") }
+        } }
+        if (first == null) said()
     }
 }
 
