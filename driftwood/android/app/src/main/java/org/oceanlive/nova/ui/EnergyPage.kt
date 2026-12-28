@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -192,7 +191,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                         SpeedCard(speeds, units)
                         Column(panel) {
                             var details by remember { mutableStateOf(false) }
-                            Text((if (details) "−  " else "+  ") + "How this estimate works", color = ink,
+                            Text((if (details) "−  " else "+  ") + Lang.t("How this estimate works"), color = ink,
                                 fontSize = 21.sp, modifier = Modifier.fillMaxWidth().clickable { details = !details }.padding(vertical = 10.dp))
                             if (details) {
                                 Text(if (forecast?.km == null) "Current range comes from the vehicle when available. A separate driving estimate needs at least ${if (units == Units.MI) "20 mi" else "32.2 km"} of measured driving."
@@ -414,7 +413,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                 net?.let { Metric("Net energy", "%.2f kWh".format(it)) })
             if (current != null && consumption.size >= 2) {
                 Spacer(Modifier.height(16.dp))
-                Heading("Efficiency · kWh/" + units.distance)
+                Heading(Lang.t("Efficiency · kWh/" + units.distance))
                 Trace(consumption.map { it.first to units.whPer(it.second) }, energyAccent,
                     "%.1f ".format(units.distance(consumption.first().first)) + units.distance,
                     "%.1f ".format(units.distance(consumption.last().first)) + units.distance, signed = true)
@@ -426,7 +425,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                 DailyChart(daily, units.distance, energyAccent)
             }
         }
-        if (custom) EnergyLink("Reset $period", ink) { confirming = true }
+        if (custom) EnergyLink(Lang.t("Reset {0}").replace("{0}", Lang.t(period)), ink) { confirming = true }
     }
     if (current == null && selected.isNotEmpty()) {
         if (net != null) Column(panel) {
@@ -458,7 +457,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
         if (price != null && net != null) EnergyFact("Estimated cost", TripText.money(net * price!!))
     }
     if (confirming) NovaAlertDialog(
-        onDismissRequest = { confirming = false }, title = { Text("Reset $period?") },
+        onDismissRequest = { confirming = false }, title = { Text(Lang.t("Reset {0}?").replace("{0}", Lang.t(period))) },
         text = { Text("Only drives starting after this reset will count. Saved trips stay in history.") },
         confirmButton = { androidx.compose.material3.TextButton(onClick = {
             reset = System.currentTimeMillis()

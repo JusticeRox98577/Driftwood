@@ -1,5 +1,5 @@
 /**
- * The sign-in code email: subject, plain text and HTML in five languages.
+ * The sign-in code email: subject, plain text and HTML in six languages.
  *
  * The HTML is "bulletproof" email markup: table layout, inline styles, no web fonts, no scripts, no tracking,
  * one hosted image (the Driftwood beach-scene banner, made by Ocean Live, so no credit line) whose cell is Shell
@@ -8,7 +8,7 @@
  * Outlook desktop gets solid-colour fallbacks.
  */
 
-export type EmailLang = "en" | "de" | "nl" | "fr" | "es";
+export type EmailLang = "en" | "de" | "nl" | "fr" | "es" | "uk";
 
 export interface SignInEmail {
   subject: string;
@@ -114,6 +114,21 @@ const STRINGS: Record<EmailLang, Strings> = {
     sentBecause: "Te llega porque alguien escribió esta dirección en Ocean Live.",
     footer: "Ocean Live · app independiente para el Fisker Ocean · oceanlive.org",
     textIntro: "Tu código para entrar en Ocean Live:",
+  },
+  uk: {
+    subject: (c) => `${c} — ваш код Ocean Live`,
+    preheader: (m) => `Введіть його в програмі, щоб увійти. Він діє ${m} хвилин.`,
+    label: "Код входу",
+    heading: "Ваш код для входу",
+    intro: "Введіть цей код в Ocean Live.",
+    sentence: (c) => `Ваш код для входу в Ocean Live: ${c}.`,
+    expiry: (m) => `Він діє ${m} хвилин.`,
+    digits: "6 цифр",
+    chips: (m) => [`Діє ${m} хв`, "Одноразовий", "Нікому не повідомляйте"],
+    ignore: "Не запитували цей код? Проігноруйте цей лист — без коду ніхто не зможе увійти.",
+    sentBecause: "Цей лист надіслано, бо хтось указав цю адресу в Ocean Live.",
+    footer: "Ocean Live · незалежна програма для Fisker Ocean · oceanlive.org",
+    textIntro: "Ваш код для входу в Ocean Live:",
   },
 };
 

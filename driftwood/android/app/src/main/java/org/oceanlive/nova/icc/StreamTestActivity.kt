@@ -34,6 +34,11 @@ import java.util.concurrent.TimeUnit
  * comes over Wi-Fi, which is slower than USB, so a USB box should do as well or better.
  */
 class StreamTestActivity : Activity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        org.oceanlive.nova.ui.Lang.load(newBase)
+        super.attachBaseContext(org.oceanlive.nova.ui.Lang.wrap(newBase))
+    }
+
     private val parkOnly by lazy { org.oceanlive.nova.ui.ParkOnly(this, "The stream test") }
     private data class Au(val frame: Int, val tag: Int, val data: ByteArray)
 
@@ -67,9 +72,9 @@ class StreamTestActivity : Activity() {
         val surface = SurfaceView(this)
         stats = TextView(this).apply {
             setTextColor(Color.WHITE); setBackgroundColor(0xAA000000.toInt()); textSize = 15f; setPadding(16, 12, 16, 12)
-            text = "Connecting to $host:$port…"
+            text = org.oceanlive.nova.ui.Lang.t("Connecting to $host:$port…")
         }
-        val stop = Button(this).apply { text = "Stop and upload"; setOnClickListener { finishAndUpload() } }
+        val stop = Button(this).apply { text = org.oceanlive.nova.ui.Lang.t("Stop and upload"); setOnClickListener { finishAndUpload() } }
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(surface, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -207,7 +212,7 @@ class StreamTestActivity : Activity() {
             "Ran ${(SystemClock.uptimeMillis() - started) / 1000} s, $shown frames shown\n" +
             "Tap times (ms): " + synchronized(tapMs) { tapMs.joinToString(" ") } + "\n" +
             "Decode times, last 300 (ms): " + synchronized(decodeMs) { decodeMs.takeLast(300).joinToString(" ") } + "\n"
-        stats.text = "Uploading…"
+        stats.text = org.oceanlive.nova.ui.Lang.t("Uploading…")
         Thread {
             val r = CarProbe.upload(report)
             main.post { org.oceanlive.nova.message.Messages.show(this, r); finish() }

@@ -172,11 +172,11 @@ object WorkshopPrompt {
                 return@post
             }
             val unreachable = s.show == WorkshopPromptLogic.Show.UNREACHABLE
-            title?.text = if (unreachable) WorkshopPromptLogic.TITLE_UNREACHABLE else WorkshopPromptLogic.TITLE
-            text?.text = msg
+            title?.text = org.oceanlive.nova.ui.Lang.t(if (unreachable) WorkshopPromptLogic.TITLE_UNREACHABLE else WorkshopPromptLogic.TITLE)
+            text?.text = org.oceanlive.nova.ui.Lang.t(msg)
             offButton?.visibility = if (unreachable) View.GONE else View.VISIBLE
             second?.visibility = if (s.show == WorkshopPromptLogic.Show.OURS) View.GONE else View.VISIBLE
-            second?.text = if (unreachable) "OK" else "Leave it on"
+            second?.text = org.oceanlive.nova.ui.Lang.t(if (unreachable) "OK" else "Leave it on")
         }
     }
 
@@ -185,14 +185,14 @@ object WorkshopPrompt {
         val d = c.resources.displayMetrics.density
         fun px(dp: Int) = Math.round(dp * d)
         fun button(label: String, fill: Long, ink: Long, tap: () -> Unit) = TextView(c).apply {
-            this.text = label; textSize = 22f; setTextColor(ink.toInt()); typeface = Typeface.DEFAULT_BOLD
+            this.text = org.oceanlive.nova.ui.Lang.t(label); textSize = 22f; setTextColor(ink.toInt()); typeface = Typeface.DEFAULT_BOLD
             setPadding(px(28), px(16), px(28), px(16))
             background = GradientDrawable().apply { cornerRadius = px(28).toFloat(); setColor(fill.toInt()) }
             setOnClickListener { tap() }
         }
         val t = TextView(c).apply { textSize = 28f; setTextColor(0xFFE8EEF4.toInt()); typeface = Typeface.DEFAULT_BOLD }
         val m = TextView(c).apply { textSize = 20f; setTextColor(0xFFE8EEF4.toInt()); setPadding(0, px(12), 0, px(22)) }
-        val off = button("Turn it off now", 0xFF7FD3C4, 0xFF05080D) { offNow = true; text?.text = "Turning Workshop Mode off…" }
+        val off = button("Turn it off now", 0xFF7FD3C4, 0xFF05080D) { offNow = true; text?.text = org.oceanlive.nova.ui.Lang.t("Turning Workshop Mode off…") }
         val other = button("Leave it on", 0xFF26313D, 0xFFE8EEF4) { dismissNow = true; detach() }
         val row = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL

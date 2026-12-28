@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -147,7 +146,7 @@ private fun Figure(text: String, pattern: String, color: Color, size: Float, roo
     val k = remember(pattern, style, density) { (room * density.density / measure.measure(pattern, style, softWrap = false, maxLines = 1).size.width).coerceAtMost(1f) }
     val s = size * k
     // the figures stand a little over the middle of their line
-    BasicText(text, modifier.wrapContentSize(unbounded = true).offset(y = (s * .0235f).dp), style.copy(fontSize = s.sp, letterSpacing = (-s * .03f).sp), softWrap = false, maxLines = 1)
+    BasicText(Lang.t(text), modifier.wrapContentSize(unbounded = true).offset(y = (s * .0235f).dp), style.copy(fontSize = s.sp, letterSpacing = (-s * .03f).sp), softWrap = false, maxLines = 1)
 }
 
 @Composable

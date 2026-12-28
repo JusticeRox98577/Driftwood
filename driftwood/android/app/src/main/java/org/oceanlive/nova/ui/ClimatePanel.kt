@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -136,7 +135,7 @@ fun ClimateFullPanel(live: Map<String, LiveCarData.Value>, fahrenheit: Boolean, 
             for (driver in listOf(true, false)) {
                 val level = seats[driver]           // null: no seat press seen since Driftwood started, so not known
                 val c = if (driver) Control.DRIVER_SEAT_HEAT else Control.PASSENGER_SEAT_HEAT
-                Tile((if (driver) "Driver" else "Passenger") + " seat " + when (level) { null -> "–"; 0 -> "off"; else -> "$level" },
+                Tile(Lang.t(if (driver) "Driver seat" else "Passenger seat") + " " + when (level) { null -> "–"; 0 -> Lang.t("off"); else -> "$level" },
                     level?.let { it > 0 }, Modifier.weight(1f),
                     { cv, p, x, y, s -> StripIcons.seatHeat(cv, p, x, y, s, level ?: 0, mirror = !driver) }) {
                     ClimateActions.send(c, ClimatePages.seatNext(level), result(c.label))
@@ -144,11 +143,11 @@ fun ClimateFullPanel(live: Map<String, LiveCarData.Value>, fahrenheit: Boolean, 
             }
         }
         // airflow
-        Text("Airflow" + (ClimateControl.airflowLabel(airflow)?.let { ": $it" } ?: ""), color = Quiet,
+        Text(Lang.t("Airflow") + (ClimateControl.airflowLabel(airflow)?.let { ": ${Lang.t(it)}" } ?: ""), color = Quiet,
             fontSize = NovaType.Body, modifier = Modifier.padding(top = 18.dp))
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (m in 1..5) {
-                Tile(ClimateControl.airflowLabel(m) ?: "$m", airflow == m, Modifier.weight(1f),
+                Tile(ClimateControl.airflowLabel(m)?.let { Lang.t(it) } ?: "$m", airflow == m, Modifier.weight(1f),
                     { c, p, x, y, s -> StripIcons.airflow(c, p, x, y, s, m, mirror = false) }, small = true) {
                     ClimateActions.send(Control.AIRFLOW, m, result("Airflow"))
                 }

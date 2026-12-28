@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -240,7 +239,7 @@ private fun FitText(text: String, color: Color, size: Float, room: Float) {
     val measure = rememberTextMeasurer(4)
     val density = LocalDensity.current
     val k = remember(text, style, density) { (room * density.density / measure.measure(text, style, softWrap = false, maxLines = 1).size.width).coerceAtMost(1f) }
-    androidx.compose.foundation.text.BasicText(text, Modifier.wrapContentSize(unbounded = true), if (k < 1f) style.copy(fontSize = (size * k).sp) else style, softWrap = false, maxLines = 1)
+    androidx.compose.foundation.text.BasicText(Lang.t(text), Modifier.wrapContentSize(unbounded = true), if (k < 1f) style.copy(fontSize = (size * k).sp) else style, softWrap = false, maxLines = 1)
 }
 
 /** P R N D beside each other as the rules want them, the one that is in big over a bar in the accent; none while it isn't read. */

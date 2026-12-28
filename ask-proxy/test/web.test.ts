@@ -366,6 +366,7 @@ describe("the Sources label", () => {
     expect(sourcesLabel("es")).toBe("Fuentes:");
     expect(sourcesLabel("fr-FR")).toBe("Sources :");
     expect(sourcesLabel("nl-BE;q=1")).toBe("Bronnen:");
+    expect(sourcesLabel("uk-UA")).toBe("Джерела:");
     expect(sourcesLabel("en-US")).toBe("Sources:");
     expect(sourcesLabel("ja")).toBe("Sources:");
     expect(sourcesLabel(null)).toBe("Sources:");

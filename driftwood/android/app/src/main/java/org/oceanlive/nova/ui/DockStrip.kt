@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -554,7 +553,7 @@ fun DockShortcutsPicker(slots: Int? = null) {
         chosen.forEachIndexed { i, s ->
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${i + 1}. " + if (s.id == ShortcutId.APP) "App: ${shortcutAppName(s.pkg)}" else s.id.label, fontFamily = Body,
+                Text("${i + 1}. " + Lang.t(if (s.id == ShortcutId.APP) "App: ${shortcutAppName(s.pkg)}" else s.id.label), fontFamily = Body,
                     fontSize = NovaType.Body, color = NovaColors.Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 SmallSquare("↑", "Move up", enabled = i > 0) { save(DockShortcuts.move(chosen, i, up = true)) }
                 SmallSquare("↓", "Move down", enabled = i < chosen.size - 1) { save(DockShortcuts.move(chosen, i, up = false)) }
@@ -572,7 +571,7 @@ fun DockShortcutsPicker(slots: Int? = null) {
             if (id == ShortcutId.APP) apps = true else save(DockShortcuts.toggle(chosen, Shortcut(id)))
         }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("+", fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = if (full) NovaColors.Muted else NovaColors.Ink)
-            Text(id.label + if (id.fisker) " (Park only)" else "", fontFamily = Body, fontSize = NovaType.Body,
+            Text(Lang.t(id.label) + if (id.fisker) Lang.t(" (Park only)") else "", fontFamily = Body, fontSize = NovaType.Body,
                 color = if (full) NovaColors.Muted else NovaColors.Ink, modifier = Modifier.weight(1f))
         }
     }
@@ -584,7 +583,7 @@ fun DockShortcutsPicker(slots: Int? = null) {
 @Composable
 private fun StockShortcutRows(chosen: List<Shortcut>, place: ShortcutPlace, save: (List<Shortcut>) -> Unit, onApps: () -> Unit) {
     val context = LocalContext.current
-    @Composable fun name(s: Shortcut) = if (s.id == ShortcutId.APP) shortcutAppName(s.pkg) else s.id.label
+    @Composable fun name(s: Shortcut) = if (s.id == ShortcutId.APP) shortcutAppName(s.pkg) else Lang.t(s.id.label)
     StockSetting("Your shortcuts", if (chosen.isEmpty()) "None yet" else "${chosen.size} of ${DockShortcuts.MAX}", null)
     chosen.forEachIndexed { i, s ->
         val name = name(s)

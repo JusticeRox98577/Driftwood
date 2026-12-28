@@ -32,6 +32,11 @@ import java.util.concurrent.Executors
  * The car's driving lock covers it while driving, as it does every app but Nova's home screen.
  */
 class BoxMirrorActivity : Activity() {
+    override fun attachBaseContext(newBase: Context) {
+        org.oceanlive.nova.ui.Lang.load(newBase)
+        super.attachBaseContext(org.oceanlive.nova.ui.Lang.wrap(newBase))
+    }
+
     private val parkOnly by lazy { org.oceanlive.nova.ui.ParkOnly(this, "Mirroring") }
     private val main = Handler(Looper.getMainLooper())
     private val sender = Executors.newSingleThreadExecutor()
@@ -48,12 +53,12 @@ class BoxMirrorActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         surface = SurfaceView(this)
-        label = TextView(this).apply { setTextColor(Color.WHITE); textSize = 20f; gravity = Gravity.CENTER; setPadding(40, 40, 40, 40); text = "Connecting to the box…" }
+        label = TextView(this).apply { setTextColor(Color.WHITE); textSize = 20f; gravity = Gravity.CENTER; setPadding(40, 40, 40, 40); text = org.oceanlive.nova.ui.Lang.t("Connecting to the box…") }
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(surface, FrameLayout.LayoutParams(1, 1))
             addView(label, FrameLayout.LayoutParams(-1, -1))
-            addView(Button(this@BoxMirrorActivity).apply { text = "Close"; setOnClickListener { finish() } },
+            addView(Button(this@BoxMirrorActivity).apply { text = org.oceanlive.nova.ui.Lang.t("Close"); setOnClickListener { finish() } },
                 FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
         }
         setContentView(root)
@@ -203,7 +208,7 @@ class BoxMirrorActivity : Activity() {
         sender.execute { runCatching { session?.control?.write(msg) } }
     }
 
-    private fun say(t: String) = main.post { label.visibility = View.VISIBLE; label.text = t }
+    private fun say(t: String) = main.post { label.visibility = View.VISIBLE; label.text = org.oceanlive.nova.ui.Lang.t(t) }
 
     /** Gone from the screen (Home, screen off): closed, so it never comes back as a dead picture or keeps streaming unseen. */
     override fun onStop() {

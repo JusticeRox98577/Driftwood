@@ -78,9 +78,9 @@ class CastService : Service() {
 
     private fun foreground() {
         val nm = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("link", "Driftwood Link", NotificationManager.IMPORTANCE_LOW))
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("link", org.oceanlive.nova.ui.Lang.t("Driftwood Link"), NotificationManager.IMPORTANCE_LOW))
         val n = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "link") else @Suppress("DEPRECATION") Notification.Builder(this))
-            .setContentTitle("Showing on the car's screen").setContentText("Driftwood Link").setSmallIcon(android.R.drawable.ic_menu_upload).build()
+            .setContentTitle(org.oceanlive.nova.ui.Lang.t("Showing on the car's screen")).setContentText(org.oceanlive.nova.ui.Lang.t("Driftwood Link")).setSmallIcon(android.R.drawable.ic_menu_upload).build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) else startForeground(7, n)
     }
 
@@ -207,13 +207,13 @@ class CastService : Service() {
 
     private fun askNotification(ip: String) {
         val nm = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("link-ask", "Driftwood Link: a car asks", NotificationManager.IMPORTANCE_HIGH))
-        fun action(what: String, label: String): Notification.Action = Notification.Action.Builder(null as android.graphics.drawable.Icon?, label,
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("link-ask", org.oceanlive.nova.ui.Lang.t("Driftwood Link: a car asks"), NotificationManager.IMPORTANCE_HIGH))
+        fun action(what: String, label: String): Notification.Action = Notification.Action.Builder(null as android.graphics.drawable.Icon?, org.oceanlive.nova.ui.Lang.t(label),
             PendingIntent.getService(this, what.hashCode(), Intent(this, CastService::class.java).setAction(what), PendingIntent.FLAG_IMMUTABLE)).build()
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "link-ask")
             else @Suppress("DEPRECATION") Notification.Builder(this).setPriority(Notification.PRIORITY_HIGH)
         runCatching {
-            nm.notify(ASK_NOTE, b.setContentTitle("Show and control this box?").setContentText("$ip on this Wi-Fi asks. Allow only your own car.")
+            nm.notify(ASK_NOTE, b.setContentTitle(org.oceanlive.nova.ui.Lang.t("Show and control this box?")).setContentText(org.oceanlive.nova.ui.Lang.t("$ip on this Wi-Fi asks. Allow only your own car."))
                 .setSmallIcon(android.R.drawable.ic_menu_upload).addAction(action(ALLOW, "Allow")).addAction(action(BLOCK, "Block")).build())
         }
     }

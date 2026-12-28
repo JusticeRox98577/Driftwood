@@ -55,11 +55,11 @@ class SettingsEntry internal constructor(val section: String, val row: String?, 
     fun offered(here: SettingsHere): Boolean = (!dev || (here.icc && here.dev)) && (if (page != null) page.tab in here.pages
         else SettingsSections.shown(section, here.hardware, here.icc, here.tabs, here.display)) && here.only()
 
-    internal val titleTokens by lazy { SettingsSearch.tokens(title) }
-    internal val placeTokens by lazy { SettingsSearch.tokens(where ?: listOfNotNull(outer, section).joinToString(" ")) }
-    internal val wordTokens by lazy { SettingsSearch.tokens(words) }
-    internal val alsoTokens by lazy { SettingsSearch.tokens(also) }
-    internal val aboutTokens by lazy { SettingsSearch.tokens(about) }
+    internal val titleTokens get() = SettingsSearch.tokens(title) + SettingsSearch.tokens(Lang.t(title))
+    internal val placeTokens get() = SettingsSearch.tokens(where ?: listOfNotNull(outer, section).joinToString(" ")).let { it + SettingsSearch.tokens(Lang.t(where ?: listOfNotNull(outer, section).joinToString(" "))) }
+    internal val wordTokens get() = SettingsSearch.tokens(words) + SettingsSearch.tokens(Lang.t(words))
+    internal val alsoTokens get() = SettingsSearch.tokens(also) + SettingsSearch.tokens(Lang.t(also))
+    internal val aboutTokens get() = SettingsSearch.tokens(about) + SettingsSearch.tokens(Lang.t(about))
 }
 
 /**
@@ -258,6 +258,7 @@ object SettingsIndex {
         section("Theme", "The whole look: background, cards, corners, dock, fonts and colours.", "colors appearance style skin dark light night wallpaper look how your screen looks") {
             row("Galaxy theme", "Deep space, drifting stars and glowing energy accents.", "may 4 stars space", line = "Deep space and drifting stars, for May 4 or any day", within = StockFirst.THEME)
         }
+        section("Language", "Ukrainian for Driftwood's screens", "ukrainian ukraine мова")
         section("Appearance", words = "day or night dark mode light bright theme sun automatic auto colors", line = "Follows the sun, or stays how you like it", only = { oops })
         section("Motion effects", words = "animation performance slow") {
             row("Moving background and animations", "Off keeps Driftwood fastest on this car: the background, wheels, equalizer and art stay still.", "slow smooth lag", oops = "Motion effects", line = "Moving glow and animations")

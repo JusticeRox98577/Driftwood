@@ -13,6 +13,11 @@ import org.oceanlive.nova.message.Messages
  * opens (PrimeLaunch.openFirefox), standalone, without Firefox's toolbar. Every other request is declined.
  */
 class PrimePinActivity : Activity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        Lang.load(newBase)
+        super.attachBaseContext(Lang.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val req = runCatching { getSystemService(LauncherApps::class.java)?.getPinItemRequest(intent) }.getOrNull()

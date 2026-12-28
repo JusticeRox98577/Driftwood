@@ -63,6 +63,11 @@ import org.oceanlive.nova.message.Messages
  *   no zoom, no scrollbars or overscroll glow, no geolocation, file or content access, no pre-rendering off screen.
  */
 class PrimeVideoActivity : Activity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        Lang.load(newBase)
+        super.attachBaseContext(Lang.wrap(newBase))
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private lateinit var root: FrameLayout
     private lateinit var web: WebView
@@ -137,7 +142,7 @@ class PrimeVideoActivity : Activity() {
             progressTintList = android.content.res.ColorStateList.valueOf(ACCENT)
         }
         splash = TextView(this).apply {
-            text = "Prime Video"; setTextColor(Color.WHITE); textSize = 34f; gravity = Gravity.CENTER
+            text = org.oceanlive.nova.ui.Lang.t("Prime Video"); setTextColor(Color.WHITE); textSize = 34f; gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setBackgroundColor(Color.BLACK)
         }
@@ -424,11 +429,11 @@ class PrimeVideoActivity : Activity() {
 
     private fun showCover(text: String, vararg buttons: Pair<String, () -> Unit>) {
         errorCover = false
-        coverText.text = text
+        coverText.text = Lang.t(text)
         coverButtons.removeAllViews()
         buttons.forEachIndexed { i, (label, act) ->
             coverButtons.addView(Button(this).apply {
-                this.text = label; isAllCaps = false; textSize = 20f
+                this.text = Lang.t(label); isAllCaps = false; textSize = 20f
                 setTextColor(if (i == 0) Color.BLACK else Color.WHITE)
                 background = GradientDrawable().apply { cornerRadius = 60f; setColor(if (i == 0) ACCENT else 0x33FFFFFF) }
                 setPadding(48, 20, 48, 20)

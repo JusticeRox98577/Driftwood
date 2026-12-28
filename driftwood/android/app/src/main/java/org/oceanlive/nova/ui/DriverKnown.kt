@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -100,7 +99,7 @@ internal fun KnownLine(p: Profile, by: WhoDrives.By, modifier: Modifier = Modifi
 
 /** Pure: how the car knows a driver, in a few words ([key]: the number of their key). */
 internal fun knownWords(p: Profile, key: Int?): String =
-    listOfNotNull(p.phoneName?.takeIf { p.phone != null } ?: p.phone?.let { "A phone" }, key?.let { "Key $it" }).joinToString(" · ").ifEmpty { "Not yet" }
+    listOfNotNull(p.phoneName?.takeIf { p.phone != null } ?: p.phone?.let { Lang.t("A phone") }, key?.let { Lang.t("Key $it") }).joinToString(" · ").ifEmpty { Lang.t("Not yet") }
 
 /** Settings, Profiles: the phone or key of each driver; picking one is for Park. */
 @Composable
@@ -222,6 +221,15 @@ internal fun climateWords(c: CarProfileModel.Climate, fahrenheit: Boolean): Stri
     if (c.vents.isNotEmpty()) add("vents")
 }.joinToString(", ").ifEmpty { "nothing yet" }
 
+/** [climateWords] with each part in the current language, for the line under My climate. */
+internal fun climateWordsShown(c: CarProfileModel.Climate, fahrenheit: Boolean): String = buildList {
+    listOfNotNull(c.driverC, c.passengerC).map { ClimateControl.tempDisplay(it, fahrenheit) }.distinct().let { if (it.isNotEmpty()) add(it.joinToString(Lang.t(" and "))) }
+    if (c.autoStatus == 1) add("AUTO") else if (c.acStatus == 1) add("A/C")
+    c.fanLevel?.let { add(Lang.t("fan $it")) }
+    ClimateControl.airflowLabel(c.airflow)?.let { add(Lang.t("air to the ${it.lowercase()}")) }
+    if (c.vents.isNotEmpty()) add(Lang.t("vents"))
+}.joinToString(", ").ifEmpty { Lang.t("nothing yet") }
+
 /** The climate as it is now becomes the driver's own; the words for it. */
 internal suspend fun saveMyClimate(context: Context, fahrenheit: Boolean): String = withContext(Dispatchers.IO) {
     val s = Profiles.state.value
@@ -231,7 +239,7 @@ internal suspend fun saveMyClimate(context: Context, fahrenheit: Boolean): Strin
     val p = CarProfileModel.mine(CarProfiles.load(context), me.climate, othersClimates(me), me.name, CarProfiles.newId(), got)
     CarProfiles.save(context, p)?.let { return@withContext it }
     Profiles.setClimate(me.id, p.id)
-    "Saved for ${me.name}: ${climateWords(p.climate, fahrenheit)}"
+    "Saved for ${me.name}: ${climateWordsShown(p.climate, fahrenheit)}"
 }
 
 /** "My climate": saves it as it is now, sets it, and leads to everyone's ([onAll]). [buttons] gets the line about it and its buttons. */
@@ -249,7 +257,7 @@ internal fun MyClimate(onAll: () -> Unit, buttons: @Composable (line: String, co
     val mine = s.current?.let { me -> CarProfileModel.of(list, me.climate, othersClimates(me), me.name) }?.takeIf { !it.climate.isEmpty }
     var busy by remember { mutableStateOf(false) }
     fun run(job: suspend () -> String) { if (!busy) { busy = true; scope.launch { toast(job()); busy = false } } }
-    buttons(mine?.let { climateWords(it.climate, fahrenheit).replaceFirstChar { c -> c.uppercaseChar() } } ?: "Set the air the way you like it, then save it") {
+    buttons(mine?.let { climateWordsShown(it.climate, fahrenheit).replaceFirstChar { c -> c.uppercaseChar() } } ?: "Set the air the way you like it, then save it") {
         Button(enabled = !busy, onClick = { run { saveMyClimate(context, fahrenheit) } }) { Text("Save now") }
         if (mine != null) OutlinedButton(enabled = !busy, onClick = { run { s.current?.let { Profiles.setClimate(it.id, mine.id) }; stockReport(withContext(Dispatchers.IO) { CarProfiles.apply(mine) }) } }) { Text("Use mine") }
         OutlinedButton(onClick = onAll) { Text("All") }

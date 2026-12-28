@@ -7,7 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,7 +85,7 @@ internal data class Metric(val label: String, val value: String, val note: Strin
                         append(number)
                         if (unit.isNotEmpty()) {
                             pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = 22.sp, color = energyQuiet))
-                            append(" $unit")
+                            append(" " + Lang.t(unit))
                             pop()
                         }
                     }, color = m.tint ?: energyInk, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = (size * 1.18f).sp)
@@ -167,7 +166,7 @@ internal data class Metric(val label: String, val value: String, val note: Strin
     var chosen by remember { mutableIntStateOf(65) }
     val current = speeds.firstOrNull { it.mph == chosen } ?: speeds.first()
     val longest = speeds.maxOf { it.km }
-    fun speed(c: Cruise) = units.speed(c.mph * Units.KM_PER_MI).roundToInt().toString() + " " + units.speed
+    fun speed(c: Cruise) = units.speed(c.mph * Units.KM_PER_MI).roundToInt().toString() + " " + Lang.t(units.speed)
     Column(tile) {
         Heading("Range at speed")
         for (row in speeds) {
@@ -180,10 +179,10 @@ internal data class Metric(val label: String, val value: String, val note: Strin
                     if (longest > 0) Box(Modifier.fillMaxHeight().fillMaxWidth((row.km/longest).toFloat())
                         .background(if (selected) mint else energyQuiet, RoundedCornerShape(50)))
                 }
-                Text("   "+units.distance(row.km).roundToInt()+" "+units.distance, color = energyInk, fontSize = 19.sp)
+                Text("   "+units.distance(row.km).roundToInt()+" "+Lang.t(units.distance), color = energyInk, fontSize = 19.sp)
             }
         }
-        Text("Based on %.1f %s near %s".format(units.distance(current.sampledKm),units.distance,speed(current)), color = mint)
+        Text("Based on %.1f %s near %s".format(units.distance(current.sampledKm), Lang.t(units.distance), speed(current)), color = mint)
     }
 }
 internal fun energyTemperature(c: Double, units: Units) =
@@ -226,10 +225,10 @@ internal fun dailyTotals(records: List<Pair<Long,Double>>): Map<java.time.LocalD
     val max = ceil(visible.maxOf { it.value }).coerceAtLeast(1.0)
     val fmt = java.time.format.DateTimeFormatter.ofPattern("MMM d")
     var day by remember(daily) { mutableStateOf(visible.last().key) }
-    EnergyFact(day.format(fmt), "%.1f ".format(daily.getValue(day)) + unit, tint)
+    EnergyFact(day.format(fmt), "%.1f ".format(daily.getValue(day)) + Lang.t(unit), tint)
     Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
         Column(Modifier.height(166.dp).padding(end = 12.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            for (v in listOf(max, max/2, 0.0)) Text("%.1f ".format(v)+unit, color = energyQuiet, fontSize = NovaType.Secondary)
+            for (v in listOf(max, max/2, 0.0)) Text("%.1f ".format(v)+Lang.t(unit), color = energyQuiet, fontSize = NovaType.Secondary)
         }
         val grid = energyQuiet.copy(alpha=.22f)
         Box(Modifier.weight(1f)) {

@@ -69,6 +69,8 @@ class SettingsSearchTest {
         assertEquals(titles("camera"), titles("CÁMERA"))
         assertEquals(titles("theme"), titles("Thème"))
         assertEquals("Camara", SettingsSearch.fold("Cámara"))
+        assertEquals("Їжак", SettingsSearch.fold("Їжак"))
+        assertEquals("йцукен", SettingsSearch.fold("йцукен"))
     }
 
     @Test fun everyWordCounts() {

@@ -49,7 +49,7 @@ fun ScreenAtStartSettings() {
     LaunchedEffect(Unit) { round = withContext(Dispatchers.IO) { runCatching { ScreenRotator.otherWay(app) }.getOrNull() } }
     OutlinedButton(onClick = {
         kotlin.concurrent.thread(isDaemon = true, name = "turn-round") { runCatching { ScreenRotator.turnRound(app); round = ScreenRotator.otherWay(app) } }
-    }, modifier = Modifier.padding(top = 6.dp)) { androidx.compose.material3.Text("Turn it round") }
+    }, modifier = Modifier.padding(top = 6.dp)) { Text("Turn it round") }
     // a tap while the screen stands upright shows nothing else, and a second one takes it back
     round?.let { SettingStatus(if (it) "Landscape: turned round" else "Landscape: not turned round", Modifier.padding(top = 6.dp)) }
 }

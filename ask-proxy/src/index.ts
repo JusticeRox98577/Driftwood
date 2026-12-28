@@ -895,7 +895,7 @@ function notePages(blocks: Anthropic.Beta.BetaContentBlock[], fetched: FetchedPa
   }
 }
 
-const SOURCES_LABELS: Record<string, string> = { de: "Quellen:", es: "Fuentes:", fr: "Sources :", nl: "Bronnen:" };
+const SOURCES_LABELS: Record<string, string> = { de: "Quellen:", es: "Fuentes:", fr: "Sources :", nl: "Bronnen:", uk: "Джерела:" };
 
 /** The "Sources:" label in the phone's language (the first Accept-Language entry), English otherwise. */
 export function sourcesLabel(lang: string | null | undefined): string {

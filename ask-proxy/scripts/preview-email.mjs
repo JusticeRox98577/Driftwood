@@ -1,4 +1,4 @@
-// Writes the sign-in email in all five languages to .email-preview/ so it can be opened in a browser.
+// Writes the sign-in email in all six languages to .email-preview/ so it can be opened in a browser.
 //   node scripts/preview-email.mjs
 // Node 22.18+ runs src/email.ts directly (type stripping). Nothing is sent.
 // Each language gets <lang>.html (banner from the local site build, as it looks once the site is live),
@@ -19,7 +19,7 @@ const logoUrl = dataUrl(resolve(here, "../../site/public/icons/logo-rounded-96.p
 mkdirSync(out, { recursive: true });
 
 const index = [];
-for (const lang of ["en", "de", "nl", "fr", "es"]) {
+for (const lang of ["en", "de", "nl", "fr", "es", "uk"]) {
   const mail = signInEmail(lang, "482913", 10);
   writeFileSync(resolve(out, `${lang}.html`), mail.html.replace(HEADER_IMAGE, headerUrl).replace(LOGO_IMAGE, logoUrl));
   writeFileSync(resolve(out, `${lang}.images-off.html`), mail.html.replace(HEADER_IMAGE, "about:blank").replace(LOGO_IMAGE, "about:blank"));

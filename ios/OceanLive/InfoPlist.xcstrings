@@ -32,6 +32,12 @@
             "state": "translated",
             "value": "Ocean Live leest de accu en foutcodes van je auto via je Bluetooth OBD-adapter."
           }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocean Live зчитує батарею й коди несправностей вашого авто через Bluetooth OBD-адаптер."
+          }
         }
       }
     },
@@ -66,6 +72,12 @@
             "state": "translated",
             "value": "Wordt gebruikt als je een rit plant vanaf je locatie, en als je locatie delen met A Better Route Planner aanzet."
           }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Потрібне, коли ви плануєте поїздку зі свого місцезнаходження і коли вмикаєте передачу місцезнаходження для A Better Route Planner."
+          }
         }
       }
     },
@@ -99,6 +111,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Controleert of jij het bent voordat deze telefoon je auto ontgrendelt."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перевіряє, що це ви, перш ніж цей телефон відімкне ваше авто."
           }
         }
       }

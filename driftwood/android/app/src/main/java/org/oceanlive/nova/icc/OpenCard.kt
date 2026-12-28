@@ -99,14 +99,14 @@ object OpenCard {
         val palette = Themes.current.palette
         fun font(id: Int) = runCatching { c.resources.getFont(id) }.getOrDefault(Typeface.DEFAULT)
         val says = TextView(c).apply {
-            text = OpenParts.stillOpen(parts, amount); textSize = 28f; maxWidth = px(520)
+            text = org.oceanlive.nova.ui.Lang.t(OpenParts.stillOpen(parts, amount)); textSize = 28f; maxWidth = px(520)
             typeface = font(R.font.sora_bold); setTextColor((if (stock) s.ink else NovaColors.Ink).toArgb())
         }
         val guess = if (!OwnerPreview.tellsGuess(OpenParts.CONFIRMED) || parts.all { it.settled }) null else TextView(c).apply {
-            text = "Unconfirmed: look for yourself"; textSize = 20f; typeface = font(R.font.inter); setTextColor((if (stock) s.quiet else NovaColors.Muted).toArgb())
+            text = org.oceanlive.nova.ui.Lang.t("Unconfirmed: look for yourself"); textSize = 20f; typeface = font(R.font.inter); setTextColor((if (stock) s.quiet else NovaColors.Muted).toArgb())
         }
         val ok = TextView(c).apply {
-            text = "OK"; textSize = 22f; gravity = Gravity.CENTER; minWidth = px(140); minHeight = px(70)
+            text = org.oceanlive.nova.ui.Lang.t("OK"); textSize = 22f; gravity = Gravity.CENTER; minWidth = px(140); minHeight = px(70)
             typeface = font(R.font.inter); setTextColor((if (stock) s.onKey else palette.onPrimary).toArgb())
             background = GradientDrawable().apply { cornerRadius = px(35).toFloat(); setColor((if (stock) s.on else palette.primary).toArgb()) }
             setOnClickListener { onOk() }
