@@ -90,7 +90,7 @@ We have no plans to, but this is a fair question. Here is what the code would do
 - Installing apps by hand from a file (see below).
 
 **Stops working**
-- Updates from our server. The update card shows a failed check and retries about once an hour. That costs a tiny amount of data and nothing else. You can turn off **Install updates by themselves** (Settings, Updates) to stop it.
+- Updates from our server. The update card shows a failed check and retries about once an hour. That costs a tiny amount of data and nothing else. You can turn off **Automatic updates** (Settings, Updates) to stop it.
 - Navigate screen and online route planning (because of the security issue above).
 - Ocean Live map tiles in North America. OpenFreeMap would be tried instead, but this hasn't been verified on the car.
 - Voice copilot, natural online voice and online speech recognition. Simple offline voice commands and the offline voice remain.
@@ -152,7 +152,7 @@ How often updates come out depends on our release schedule, not on the app. We g
 
 ### Tips to save mobile data
 
-- **Update on Wi-Fi.** Updates are the biggest single download. On mobile data, turn off **Install updates by themselves** (Settings, Updates). With it off, **Check for updates now** only tells you whether there is a new version; it doesn't download it. On Wi-Fi, turn the switch back on (or tap Check for updates now to see if there is one, then turn the switch on to download it).
+- **Update on Wi-Fi.** Updates are the biggest single download. On mobile data, turn off **Automatic updates** (Settings, Updates). With it off, **Check for updates now** only tells you whether there is a new version; it doesn't download it. On Wi-Fi, turn the switch back on (or tap Check for updates now to see if there is one, then turn the switch on to download it).
 - **Download once, on Wi-Fi.** Get the offline speech model and, when available, the fault-code list while on Wi-Fi. After that, both work with no data.
 - **Plan your trip before you leave.** The route is stored, and rerouting only uses data if you leave it.
 - **Use simple voice commands where you can.** The car handles those itself and sends no audio. Each copilot question costs a few hundred KB.

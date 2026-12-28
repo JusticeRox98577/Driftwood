@@ -452,7 +452,7 @@ are done without it.
 **Test.** The vent that starts shut: Climate, Vents, "Do it now". Does it close, and does air come out afterwards? Then the
 switch on, only that vent, and the next morning again. The Drive log has "Vents (the car started): …".
 
-### Side camera with the turn signal (Settings; to confirm in the car)
+### Turn signal camera (Settings; to confirm in the car)
 
 **In every build, as a setting that is off at first, and still not confirmed in a car: using it is at your own risk. Its page says
 that it is new and what to check. Don't send it by hand.**
@@ -481,7 +481,7 @@ or removed**: only that launcher writes 0 when the rear camera comes up. Whether
 the rear camera is ever slower with the request standing, Driftwood has to send one 0 once `VIEWSTS` reads 4 (the rear camera), as
 Fisker's launcher does.
 
-**Test, after the one above went well.** Settings, Driving, Side camera with the turn signal: on. The line under the switch says
+**Test, after the one above went well.** Settings, Driving, Turn signal camera: on. The line under the switch says
 what the last signal did.
 
 1. In Park, Car data (VHAL): what do 557842917, 557842918 and 557842913 read with the left signal, the right one and the hazard
@@ -1025,7 +1025,7 @@ right on the left, beside lane lines that were on their right sides.
 | `LEFTLANETYPE`, `RIGHTLANETYPE`, `LEFTLANEWIDTH`, `RIGHTLANEWIDTH` | their side by name, no code |
 | `LANECRVT` | the bend's radius in metres, + to the left, 0 or from 3150 on straight. **A guess**: the owner's car has only ever read straight, so neither the radius nor its side was seen |
 
-No recording has the two sign codes yet. Settings, Road view, "Left and right are swapped" turns the cars, never the lines, for a car that
+No recording has the two sign codes yet. Settings, Road view, "Swap left and right" turns the cars, never the lines, for a car that
 has it the other way.
 
 **Test, with a passenger looking.** 1. Two lanes one way, overtaken on the left: the car comes up and passes on the left of the picture.

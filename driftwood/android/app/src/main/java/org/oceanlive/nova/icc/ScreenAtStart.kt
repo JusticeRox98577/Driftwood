@@ -9,7 +9,7 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
 /**
- * Settings, Car buttons, "Screen at start" (ICC only): the centre screen turned to the owner's orientation after every
+ * Settings, Car buttons, "Screen orientation" (ICC only): the centre screen turned to the owner's orientation after every
  * car start or wake. The pure part (ScreenAtStartTest); the runner is [ScreenAtStartRunner].
  *
  * Seen in the owner's car (2026-12-19): 2 min after a start POS_ROTATOR read 7 (moving) with Android at user_rotation

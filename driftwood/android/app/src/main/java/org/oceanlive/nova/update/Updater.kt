@@ -1507,7 +1507,7 @@ fun afterCheckStatus(app: CheckResult?, coast: CheckResult?, retryInMs: Long, co
     return when (app) {
         is CheckResult.Downloaded -> "Driftwood app ${app.label} is downloaded: $how"
         is CheckResult.AlreadyWaiting -> "Driftwood app ${app.label} is downloaded: $how"
-        is CheckResult.Available -> "Driftwood app ${app.label} is available. Turn on \"Install updates by themselves\" to install it"
+        is CheckResult.Available -> "Driftwood app ${app.label} is available. Turn on \"Automatic updates\" to install it"
         is CheckResult.Failed -> "Update check failed: ${app.why}. Trying again in ${waitText(retryInMs)}"
         is CheckResult.Refused -> if (app.why == org.oceanlive.nova.handover.UPDATES_PAUSED) app.why else "Driftwood app update refused: ${app.why}"
         CheckResult.Cancelled -> "Driftwood app download cancelled; next try in ${waitText(retryInMs)} (Retry on the card downloads it now)"

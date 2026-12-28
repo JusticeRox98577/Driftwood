@@ -35,7 +35,7 @@ enum class SettingsCategory(val label: String, val icon: NovaIcon, vararg val gr
     LOOK("Look, screen and sound", NovaIcon.LOOK, "Theme", "Motion effects", "Screen sleep time", "Road view", "Media", "Sound", "Map"),
     DOCK("Dock and car buttons", NovaIcon.DOCK, "Car buttons", "Quick settings", "Driving side", "Dock position", "Dock tabs", "Dock shortcuts"),
     CLIMATE("Climate and comfort", NovaIcon.SEAT, "Automatic heated seats", "Camping mode"),
-    DRIVING("Driving and start-up", NovaIcon.WHEEL, "Screen", "Driftwood while driving", "Driver warnings", "Side camera with the turn signal", "Start with the car",
+    DRIVING("Driving and start-up", NovaIcon.WHEEL, "Screen", "Driftwood while driving", "Driver warnings", "Turn signal camera", "Start with the car",
         "Close apps in the background", "Fisker's launcher"),
     NAVIGATION("Navigation and charging", NovaIcon.ROUTE_CHARGE, "Driver display", "Charging", "ABRP live data", "Trips", "Chargers", "Route planner"),
     VOICE("Voice and copilot", NovaIcon.VOICE, "Voice", "Copilot"),

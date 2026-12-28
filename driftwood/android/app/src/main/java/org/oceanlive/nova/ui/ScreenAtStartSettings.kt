@@ -21,7 +21,7 @@ import org.oceanlive.nova.icc.ScreenRotator
 import org.oceanlive.nova.ui.kit.OutlinedButton
 
 /**
- * Settings, Car buttons, "Screen at start" (ICC): the centre screen's orientation after every car start or wake
+ * Settings, Car buttons, "Screen orientation" (ICC): the centre screen's orientation after every car start or wake
  * (icc/ScreenAtStart.kt). "Leave as is" by default; "Same as last time" follows the last turn made with Home held.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -32,14 +32,14 @@ fun ScreenAtStartSettings() {
     val last = remember { ScreenAtStartRunner.last(context) }
 
     if (!Stock.on) Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-        SettingTitle("Screen at start")
+        SettingTitle("Screen orientation")
         SettingNote("The car turns the centre screen back toward portrait when it starts. Driftwood can turn it to your " +
             "orientation once the car is in Park and the screen has stopped moving (at most two turns per start).")
     }
     val modes = ScreenAtStart.Mode.entries
     fun pick(i: Int) { if (modes[i] != mode) { mode = modes[i]; ScreenAtStartRunner.setMode(context, modes[i]) } }
     // on Stock the first view has the choice; what follows is only here
-    if (Stock.on) OnFirst(StockFirst.SCREEN) { SettingPick("Screen at start", modes.map { it.label }, mode.ordinal, line = "How the screen stands when the car has started", onPick = ::pick) }
+    if (Stock.on) OnFirst(StockFirst.SCREEN) { SettingPick("Screen orientation", modes.map { it.label }, mode.ordinal, line = "How the screen stands when the car has started", onPick = ::pick) }
     else SettingChoices(modes.map { it.label }, mode.ordinal, Modifier.padding(top = 8.dp), buttons = true, lay = ChoiceRow.FLOW, onPick = ::pick)
     if (mode == ScreenAtStart.Mode.LAST && !leftOut(StockFirst.SCREEN)) SettingStatus(last?.let { "Last time: ${it.label}" } ?: "No turn with Home held yet: nothing happens until there is one.")
     // the screen turns one way in left-hand-drive cars and the other in right-hand-drive ones (icc/ScreenRotation.kt)

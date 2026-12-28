@@ -13,7 +13,7 @@ import org.oceanlive.nova.icc.ScreenAtStart.State
 import org.oceanlive.nova.icc.ScreenAtStart.Step
 import org.oceanlive.nova.icc.ScreenRotation.Orientation
 
-/** "Screen at start": target choice, settle detection, Park gating, the turn limit, the move-back retry. */
+/** "Screen orientation": target choice, settle detection, Park gating, the turn limit, the move-back retry. */
 class ScreenAtStartTest {
     @Test fun looksSeldomWithNothingToDoButStillNoticesAWake() {
         assertEquals(ScreenAtStart.POLL_MS, ScreenAtStart.nextLookMs(true))

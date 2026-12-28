@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.oceanlive.nova.icc.SideCamera.Side
 
 /**
- * Settings, "Side camera with the turn signal": signalling to one side at parking speed opens that side's camera view on
+ * Settings, "Turn signal camera": signalling to one side at parking speed opens that side's camera view on
  * the Cameras page (icc/LiveCamera.kt), over whatever Driftwood shows. Off until the owner switches it on. A parking aid,
  * not a blind-spot camera. When it opens and closes is [TurnRule]; every request goes through [GatedWrites.cameraTurn],
  * which asks the car again, and [SideCamera] remembers what is open. Everything is read from the car, nothing but the
@@ -15,10 +15,10 @@ import org.oceanlive.nova.icc.SideCamera.Side
 object TurnCamera {
     /**
      * Whether it was seen to work in a car, the reverse checks included, with Fisker's launcher as that car has it
-     * (docs/vhal-confirmed.md, "Side camera with the turn signal"); until then the setting says that it is new, and what to check.
+     * (docs/vhal-confirmed.md, "Turn signal camera"); until then the setting says that it is new, and what to check.
      */
     const val CONFIRMED = false
-    const val TITLE = "Side camera with the turn signal"
+    const val TITLE = "Turn signal camera"
 
     private const val PREFS = "nova"
     private const val KEY = "turnCamera"
