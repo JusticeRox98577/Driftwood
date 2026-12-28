@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,14 +35,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +46,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /*
- * Settings as one long list, the other way OV Oops can lay them out (Settings, Display, "Settings page"): every section under its
+ * Settings as one long list, the other way OV Oops can lay them out (Settings, Display, "Settings layout"): every section under its
  * name on one page to scroll, small, each control in one row beside its name. The names on the left stay as the way to jump.
  *
  * Only what is on screen is built, and with it its readings: each section hands in what it has to say
@@ -97,7 +92,7 @@ internal object StockList {
     }
 
     /** Sections that begin with the option they are named after: that one's row has the section's name, and the control beside it. */
-    val ONE = setOf("Driving side", "Map", "Theme", "Day or night", "Screen sleep time", "Motion effects", "12 V battery", "Car health", "Tell me what's open", "Car data", "Automatic heated seats", "Close apps in the background", "Demo", "Help")
+    val ONE = setOf("Driving side", "Map", "Theme", "Appearance", "Screen sleep time", "Motion effects", "12 V battery", "Car health", "Tell me what's open", "Car data", "Automatic heated seats", "Close apps in the background", "Demo", "Help")
 
     fun at(rows: List<Row>, name: StockName): Int = rows.indexOfFirst { it is Name && it.name == name }.coerceAtLeast(0)
 
@@ -109,8 +104,8 @@ internal object StockList {
 }
 
 /**
- * The list and, beside it, the names: the lit one is where the list stands, a tap jumps to it. [look]: the key of [search] at
- * its top right (null: no search here), [find]: the open search in the list's place.
+ * The list and, beside it, the names: the lit one is where the list stands, a tap jumps to it. [look]: opens the [search], whose
+ * field is over the list (null: no search here), [find]: the open search in the list's place.
  */
 @Composable
 internal fun StockSettingsList(st: StockSettingsState, wide: Boolean, high: Float, look: (() -> Unit)? = null, search: SettingsSearchState? = null, find: (@Composable (Boolean) -> Unit)? = null, sections: @Composable () -> Unit) {
@@ -130,8 +125,7 @@ private fun ListPage(st: StockSettingsState, wide: Boolean, high: Float, look: (
     // the parts of a section that an option of the list's own already is
     st.firsts = remember(options) { (StockFirst.TOP + StockFirst.END).filter { it in options }.toSet() }
     val start = remember { st.at ?: st.whole?.let { StockList.at(rows, it) }?.takeIf { it >= 0 } ?: StockList.at(rows, st.open) }
-    // room for the strip with the search's key: what the list jumps to stops under it, with little air over its heading
-    val strip = if (look == null) 0.dp else if (wide) StockFindStrip else StockFindStripSmall
+    // what the list jumps to stops with little air over its heading
     val density = LocalDensity.current
     fun over(i: Int): Int = if (look == null || i <= 0) 0 else with(density) { (if (rows.getOrNull(i) is StockList.Name) 54.dp else 14.dp).roundToPx() }
     val list = rememberLazyListState(start, over(start))
@@ -155,31 +149,25 @@ private fun ListPage(st: StockSettingsState, wide: Boolean, high: Float, look: (
     Row(Modifier.fillMaxSize()) {
         Names(remember(rows) { StockName.entries.filter { n -> rows.any { it.name == n } } }, { here.value }, wide, high) { n -> search?.close(); scope.launch { StockList.at(rows, n).let { list.scrollToItem(it, over(it)) } } }
         Box(Modifier.weight(1f).fillMaxHeight().background(c.card, RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))) {
-            CompositionLocalProvider(LocalStockSettings provides st, LocalStockNarrow provides !wide, LocalStockCompact provides true) {
-                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = if (wide) 40.dp else 14.dp, end = if (wide) 31.dp else 14.dp, top = strip, bottom = 40.dp)) {
+            StockFindCard(look, wide) {
+                CompositionLocalProvider(LocalStockSettings provides st, LocalStockNarrow provides !wide, LocalStockCompact provides true) {
+                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = if (wide) 40.dp else 14.dp, end = if (wide) 31.dp else 14.dp, bottom = 40.dp)) {
                     itemsIndexed(rows, key = { _, r -> r.key }, contentType = { _, r -> if (r is StockList.Section) r.title else r::class }) { i, r ->
                         // a layer of its own: a scrolled frame moves it and draws none of its words again
-                        // (the very first heading stands beside the search's key, in the strip that is free at the list's top)
-                        Column(Modifier.graphicsLayer().fillMaxWidth().then(if (i == 0 && wide) Modifier.raised(strip - 6.dp) else Modifier)) { ListRow(r, first = i == 0, st.sections) }
+                        Column(Modifier.graphicsLayer().fillMaxWidth()) { ListRow(r, first = i == 0, st.sections) }
                     }
                 }
-                if (look != null) { val px = with(LocalDensity.current) { StockFindFade.toPx() }; StockFindOver({ list.goneUnder(px) }, list, look) }
+                }
+                ListMark(list, rows.size)
             }
-            ListMark(list, rows.size)
             find?.invoke(true)
         }
     }
 }
 
-/** Drawn [by] higher than it stands, and that much less high (a hair is left: a list has no rows without any height). */
-private fun Modifier.raised(by: Dp): Modifier = layout { m, k ->
-    val p = m.measure(k); val up = by.roundToPx().coerceIn(0, (p.height - 1).coerceAtLeast(0))
-    layout(p.width, p.height - up) { p.place(0, -up) }
-}
-
 /** On its own, so that a scroll into another name redraws these and not the list. */
 @Composable
-private fun Names(names: List<StockName>, here: () -> StockName, wide: Boolean, high: Float, onPick: (StockName) -> Unit) = StockNamesColumn(names, here(), wide, high, onPick = onPick)
+private fun Names(names: List<StockName>, here: () -> StockName, wide: Boolean, high: Float, onPick: (StockName) -> Unit) = StockNamesColumn(names, here(), wide && StockNames.fit(high), high, onPick = onPick)
 
 @Composable
 private fun ListRow(r: StockList.Row, first: Boolean, sections: Map<String, @Composable ColumnScope.() -> Unit>) {
@@ -208,41 +196,5 @@ private fun androidx.compose.foundation.layout.BoxScope.ListMark(list: LazyListS
     })
 }
 
-/** Set round the one list: names, lines and controls are smaller there, and stand in one row ([StockBeside]). */
+/** Set round the one list: names, lines and controls are smaller there. */
 internal val LocalStockCompact = androidx.compose.runtime.staticCompositionLocalOf { false }
-
-/** One option of the one list: its name and a short line, and its control in the same row. In a section named after it ([StockList.ONE]) its name is that heading. */
-@Composable
-internal fun StockCompactSetting(title: String, line: String?, control: (@Composable () -> Unit)?, found: String = title) {
-    val section = LocalStockGroup.current
-    val own = section.equals(title, ignoreCase = true)
-    StockBeside(Modifier.fillMaxWidth().padding(top = 14.dp).then(if (own && section in StockList.ONE) Modifier.foundMark(LocalSettingsSection.current, null) else Modifier.settingsRow(found)), {
-        Column(Modifier.padding(start = 10.dp).heightIn(min = if (control == null) 0.dp else 60.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
-            if (own && section in StockList.ONE) StockHeading(section!!, Modifier.semantics { heading() })
-            else if (!own) Text(title, color = Stock.colours.ink, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = StockType.Body, lineHeight = 28.sp)
-            if (!line.isNullOrBlank()) StockLine(line, color = NovaColors.Muted, small = true)
-        }
-    }, control)
-}
-
-/** Pure: how wide a control may be in a row of [width] dp, so that its name keeps its room; and the least a name gets. */
-internal object StockRowShares {
-    const val GAP = 20f
-    fun words(width: Float): Float = if (width >= 460f) 200f else width
-    fun control(width: Float): Float = if (width >= 460f) width - words(width) - GAP else width
-}
-
-/** [words] at the left and [control] at the right of one row; a control that leaves them no room stands under them. */
-@Composable
-internal fun StockBeside(modifier: Modifier, words: @Composable () -> Unit, control: (@Composable () -> Unit)?) = Layout({ Box { words() }; if (control != null) Box { control() } }, modifier) { m, k ->
-    val w = k.maxWidth
-    val keys = m.getOrNull(1)?.measure(Constraints(maxWidth = StockRowShares.control(w.toDp().value).dp.roundToPx().coerceIn(0, w)))
-    val gap = StockRowShares.GAP.dp.roundToPx()
-    val beside = keys != null && w - keys.width - gap >= StockRowShares.words(w.toDp().value).dp.roundToPx() - 1
-    val said = m[0].measure(Constraints(maxWidth = if (beside) w - keys!!.width - gap else w))
-    val h = if (beside) maxOf(said.height, keys!!.height) else said.height + (keys?.let { it.height + gap / 2 } ?: 0)
-    layout(w, h) {
-        said.place(0, if (beside) (h - said.height) / 2 else 0)
-        keys?.place(if (beside) w - keys.width else 0, if (beside) (h - keys.height) / 2 else said.height + gap / 2)
-    }
-}

@@ -124,7 +124,7 @@ class NovaService : Service() {
         // put back, and the owner is asked about a Workshop Mode that is still on. ICC only.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.CampingMode.atServiceStart(this) }
-        // Settings, Car buttons, "Screen at start": the centre screen turned to the owner's orientation after every start
+        // Settings, Car buttons, "Screen orientation": the centre screen turned to the owner's orientation after every start
         // and wake (icc/ScreenAtStart.kt), Park only. "Leave as is" by default (nothing sent then); ICC only; never Demo.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.ScreenAtStartRunner.start(this) }

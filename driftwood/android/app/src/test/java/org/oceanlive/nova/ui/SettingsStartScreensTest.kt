@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import app.cash.paparazzi.DeviceConfig
@@ -24,6 +25,12 @@ import org.junit.Test
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.Platform
 import org.oceanlive.nova.link.NovaState
+import org.oceanlive.nova.nav.NavPhase
+import org.oceanlive.nova.nav.NavSession
+import org.oceanlive.nova.nav.NavUi
+import org.oceanlive.nova.nav.guide.GuidanceState
+import org.oceanlive.nova.nav.guide.NavRoute
+import org.oceanlive.nova.nav.guide.NavStep
 
 /**
  * Settings' start page and the pages it opens, on the Ocean's own screen (upright and turned) and on the small screens of
@@ -38,8 +45,11 @@ class SettingsStartScreensTest {
     private val cached = Platform::class.java.getDeclaredField("cached").apply { isAccessible = true }
     private var was: Any? = null
 
+    private val context by lazy { KeptSettings(paparazzi.context) }
+
     @Before fun onTheCar() {
         was = cached.get(null); cached.set(null, Platform.ICC)
+        org.oceanlive.nova.SecretPrefs.of(context)
         Motion.setForPreview(false)
         (Tour.flow(paparazzi.context) as MutableStateFlow<Boolean?>).value = false
         OpenTab.flow.value = null
@@ -48,7 +58,7 @@ class SettingsStartScreensTest {
 
     @After fun back() {
         cached.set(null, was)
-        developer(false); noFocus()
+        developer(false); noFocus(); NavSession.setForPreview(NavUi())
         Themes.setForPreview(NovaLooks.Ocean, night = false)
     }
 
@@ -65,7 +75,7 @@ class SettingsStartScreensTest {
         Themes.setForPreview(look, hour = if (night) 20f else 12f, night = night)
         var taken: Boolean? = null
         paparazzi.snapshot("$name-${look.name.lowercase().replace(' ', '-')}${if (night) "-night" else ""}") {
-            CompositionLocalProvider(LocalMotion provides false, LocalNow provides PREVIEW_NOW, LocalInspectionMode provides true, LocalOnBackPressedDispatcherOwner provides backs, LocalStockSettings provides open) {
+            CompositionLocalProvider(LocalMotion provides false, LocalNow provides PREVIEW_NOW, LocalInspectionMode provides true, LocalOnBackPressedDispatcherOwner provides backs, LocalStockSettings provides open, LocalContext provides context) {
                 NovaTheme { Box(Modifier.drawWithContent { drawContent(); taken = backs.onBackPressedDispatcher.hasEnabledCallbacks() }) { NovaApp(start = Tab.SETTINGS, hardware = false) } }
             }
         }
@@ -82,6 +92,15 @@ class SettingsStartScreensTest {
         }
     }
 
+    /** A trip guides: Settings has the map's room, and the next turn stands over the car's foot. */
+    @Test fun onATrip() {
+        val step = NavStep("right", "Turn right", null, null, null, "Pacific Coast Hwy", 1.0, 1.0, 0, 0, emptyList(), null, null, null)
+        val route = NavRoute(doubleArrayOf(33.60, 33.57), doubleArrayOf(-117.88, -117.84), doubleArrayOf(0.0, 3000.0), listOf(step), doubleArrayOf(3000.0), emptyList(), 3.0, 5.0, "", "", "")
+        NavSession.setForPreview(NavUi(phase = NavPhase.GUIDING, route = route, guidance = GuidanceState(true, 33.6, -117.88, 180.0, 0.0, 3000.0, 300.0, 0, 640.0, false, false, null, 0.0)))
+        shot("trip", NovaLooks.Stock, night = true, ours = false)
+        paparazzi.unsafeUpdateConfig(screen(1920, 1080)); shot("trip-turned", NovaLooks.Stock, ours = false)
+    }
+
     @Test fun startPageInEveryLook() { for (look in NovaLooks.all) shot("start-look", look, night = true, ours = false) }
 
     /** A link opens the page its section is on, with the section open. */
@@ -92,11 +111,17 @@ class SettingsStartScreensTest {
         }
     }
 
-    /** OV Oops' pages with everything on them (on the car it follows a frame or two later). */
-    @Test fun pagesOfOvOops() {
-        for (night in listOf(false, true)) for (n in listOf(StockName.DISPLAY, StockName.VEHICLE)) {
-            val open = StockSettingsState(n, StockSettingsState.ALL, place = mutableStateOf(n.groups.first()))
-            shot("page-${n.name.lowercase()}", NovaLooks.Stock, night, ours = true, open)
+    /** Every page of the two looks, as a tap on its row opens it; one by day too, and one on the smallest screens. */
+    @Test fun everyPage() {
+        fun stock(n: StockName, night: Boolean, name: String = "open") = shot("$name-${n.name.lowercase()}", NovaLooks.Stock, night, ours = true,
+            open = StockSettingsState(n, StockSettingsState.ALL, place = mutableStateOf(n.groups.first())))
+        fun other(c: SettingsCategory, night: Boolean, name: String = "open") { noFocus(); SettingsFocus.request(c.groups.first()); shot("$name-${c.name.lowercase()}", NovaLooks.Driftwood, night, ours = true) }
+        for (n in StockName.entries) stock(n, night = true)
+        for (c in SettingsCategory.entries) other(c, night = true)
+        stock(StockName.DISPLAY, night = false); other(SettingsCategory.LOOK, night = false)
+        for ((w, h) in listOf(1024 to 600, 800 to 480)) {
+            paparazzi.unsafeUpdateConfig(screen(w, h, 160))
+            stock(StockName.DISPLAY, night = true, "open-${w}x$h"); other(SettingsCategory.NAVIGATION, night = true, "open-${w}x$h")
         }
     }
 

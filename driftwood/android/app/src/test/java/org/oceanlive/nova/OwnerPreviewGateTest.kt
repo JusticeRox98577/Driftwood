@@ -92,7 +92,7 @@ class OwnerPreviewGateTest {
         assertEquals(2, Regex("only = \\{ OwnerPreview\\.untriedCommands }").findAll(index).count()); assertEquals(1, Regex("only = \\{ DrivingCameras\\.offeredHere }").findAll(index).count())
         for (gone in listOf("ScreenSleep.", "TurnCamera.offered", "OffPeakRunner", "OwnerPreview.enabled")) assertTrue(gone, gone !in index)
         fun titles(owners: Boolean) = HelpContent.parse(asset("nova_help.json"), preview = false, owners = owners).sections.flatMap { s -> s.entries.map { it.title } }
-        for (t in listOf("Side camera with the turn signal", "Screen sleep time", "Sound: equalizer, and where it plays", "Charge in the cheap hours", "Climate power, SYNC and the rear seats")) assertTrue(t, t in titles(owners = false))
+        for (t in listOf("Turn signal camera", "Screen sleep time", "Sound: equalizer, and where it plays", "Charge in the cheap hours", "Climate power, SYNC and the rear seats")) assertTrue(t, t in titles(owners = false))
         assertEquals("only the owner's car has these", listOf("Side cameras while driving"), titles(true) - titles(false).toSet())
         val news = asset("whats_new.txt").substringAfter("2.8.0\n").substringBefore("\n\n")
         for (w in listOf("SYNC", "rear", "equalizer", "Screen sleep time", "Charge in the cheap hours", "Side camera with the turn signal")) assertTrue(w, w in news)

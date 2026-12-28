@@ -171,7 +171,7 @@ class LiveCameraScreensTest {
                 on.value = o; last.value = if (o) "left: closed, the signal ended" else null
                 shot("turn-camera-${look.name.lowercase()}${if (o) "-on" else ""}", look) {
                     Column(Modifier.fillMaxSize().background(if (Stock.on) Stock.colours.card else NovaColors.Deep).padding(40.dp)) {
-                        if (Stock.on) StockOption(TurnCamera.TITLE, TurnCameraText.LINE, page = true) { TurnCameraSwitch() } else TurnCameraSettings()
+                        if (Stock.on) TurnCameraSwitch() else TurnCameraSettings()
                     }
                 }
             }
@@ -181,7 +181,7 @@ class LiveCameraScreensTest {
                 if (off) (DrivingCameras.shut as MutableStateFlow<String?>).value = "Side cameras while driving turned itself off at 52 km/h (32 mph): the blind-spot warning changed what it reports while the left camera was open. Turn it on again in Park."
                 shot("driving-cameras-${look.name.lowercase()}${if (off) "-shut" else "-on"}", look) {
                     Column(Modifier.fillMaxSize().background(if (Stock.on) Stock.colours.card else NovaColors.Deep).padding(40.dp)) {
-                        if (Stock.on) StockOption(TurnCamera.TITLE, TurnCameraText.line(!off), page = true) { TurnCameraSwitch() } else TurnCameraSettings()
+                        if (Stock.on) TurnCameraSwitch() else TurnCameraSettings()
                     }
                 }
             }

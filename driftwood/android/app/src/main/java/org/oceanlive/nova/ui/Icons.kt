@@ -60,7 +60,7 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     BLUETOOTH("M7 7.5l10 9-5 4.5V3l5 4.5-10 9"),
     MOON("M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z"),
     VOLUME("M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"),
-    /** Quick settings' "Day or night" on Auto: a disc half shaded (by the sun). */
+    /** Quick settings' "Appearance" on Auto: a disc half shaded (by the sun). */
     DAY_NIGHT("M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 3v18M12 7h7M12 11h9M12 15h8"),
     /** Quick settings' Settings tile: sliders, clearly not the brightness sun at tile size. */
     TUNE("M3 6h11M18 6h3M3 12h3M10 12h11M3 18h13M20 18h1M16 3.5v5M8 9.5v5M18 15.5v5"),

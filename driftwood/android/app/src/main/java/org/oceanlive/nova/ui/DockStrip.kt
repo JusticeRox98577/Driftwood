@@ -585,7 +585,7 @@ fun DockShortcutsPicker(slots: Int? = null) {
 private fun StockShortcutRows(chosen: List<Shortcut>, place: ShortcutPlace, save: (List<Shortcut>) -> Unit, onApps: () -> Unit) {
     val context = LocalContext.current
     @Composable fun name(s: Shortcut) = if (s.id == ShortcutId.APP) shortcutAppName(s.pkg) else s.id.label
-    StockSetting("Yours, in order", if (chosen.isEmpty()) "None yet" else "${chosen.size} of ${DockShortcuts.MAX}", null)
+    StockSetting("Your shortcuts", if (chosen.isEmpty()) "None yet" else "${chosen.size} of ${DockShortcuts.MAX}", null)
     chosen.forEachIndexed { i, s ->
         val name = name(s)
         StockListRow(name) {
@@ -597,7 +597,7 @@ private fun StockShortcutRows(chosen: List<Shortcut>, place: ShortcutPlace, save
         }
     }
     val full = chosen.size >= DockShortcuts.MAX
-    StockSetting("Add one", if (full) "Remove one first: ${DockShortcuts.MAX} is the most" else "AUTO and FiPilot work in Park only", null)
+    StockSetting("Add a shortcut", if (full) "Remove one first: ${DockShortcuts.MAX} is the most" else "AUTO and FiPilot work in Park only", null)
     for (id in DockShortcuts.available(place)) {
         if (id != ShortcutId.APP && chosen.any { it.id == id }) continue
         StockListRow(id.label, if (id.fisker) "In Park only" else null) {

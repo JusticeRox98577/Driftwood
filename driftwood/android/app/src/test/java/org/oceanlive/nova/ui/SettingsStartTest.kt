@@ -29,7 +29,6 @@ class SettingsStartTest {
         val listed = SettingsCategory.entries.flatMap { it.groups.toList() }
         assertEquals("a section on two pages", emptySet<String>(), listed.groupBy { it }.filterValues { it.size > 1 }.keys)
         assertEquals("every section, and none that isn't there any more", screens.flatMap { sections(it) }.toSet(), listed.toSet())
-        for (h in screens) assertEquals(sections(h).sorted(), SettingsCategory.listed(h).values.flatten().sorted())
         // OV Oops has them under its nine names
         val names = StockName.entries.flatMap { it.groups.toList() }
         assertEquals(names.size, names.toSet().size)
@@ -37,11 +36,10 @@ class SettingsStartTest {
     }
 
     @Test fun aPageWithNothingOnItIsNotListed() {
-        assertEquals(SettingsCategory.entries.toList(), SettingsCategory.listed(car).keys.toList())
-        for (h in screens) assertTrue(SettingsCategory.listed(h).values.none { it.isEmpty() })
+        assertEquals(SettingsCategory.entries.toList(), SettingsCategory.listed(car))
+        for (h in screens) assertEquals(sections(h).map { SettingsCategory.of(it) }.toSet(), SettingsCategory.listed(h).toSet())
         assertFalse(SettingsCategory.CLIMATE in SettingsCategory.listed(here(hardware = true, icc = false)))
         assertFalse(SettingsCategory.DRIVING in SettingsCategory.listed(here(hardware = false, icc = false)))
-        assertTrue(SettingsCategory.listed(car).values.flatten().none { it == "Developer tools" || it == "Dashcam (test)" })
     }
 
     /** Help's buttons, the shortcuts, the tiles and the search name a section: it is on a page there is. */
@@ -54,7 +52,7 @@ class SettingsStartTest {
         for (t in (help + code).toSet()) assertTrue(t, SettingsCategory.entries.count { c -> c.groups.any { it.equals(t, ignoreCase = true) } } == 1)
         for (h in screens) for (e in SettingsIndex.of(h)) if (!e.dev && e.page == null) {
             val section = e.outer ?: e.section
-            assertTrue("$section / ${e.title}", section in SettingsCategory.listed(h)[SettingsCategory.of(section)].orEmpty())
+            assertTrue("$section / ${e.title}", section in SettingsCategory.of(section).groups && SettingsCategory.of(section) in SettingsCategory.listed(h))
         }
     }
 
@@ -75,12 +73,5 @@ class SettingsStartTest {
         assertEquals(SettingsCategory.LOOK, SettingsCategory.of(StockName.DISPLAY.groups.first()))
         assertEquals("a link to Map opens the same page", "Theme", SettingsCategory.asked(SettingsFocus.Request("Map", 1, 0)))
         assertEquals("a section inside another", SettingsCategory.CAR.groups.first(), SettingsCategory.asked(SettingsFocus.Request("Adapter", 1, 0, outer = "Car data")))
-    }
-
-    @Test fun theLineNamesWhatFitsAndCutsNothing() {
-        assertEquals("Voice, Copilot", startLine(listOf("Voice", "Copilot"), 40))
-        assertEquals("One, Two, and more", startLine(listOf("One", "Two", "Three", "Four"), 18))
-        assertEquals("", startLine(emptyList(), 18))
-        for (h in screens) for (has in SettingsCategory.listed(h).values) assertTrue(startLine(has, 110).length <= 110)
     }
 }

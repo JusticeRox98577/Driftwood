@@ -95,7 +95,7 @@ fun CarButtonsSettings() {
     KeysOverAppsSetting()
 
     // ---- the car keys service: only for keys of an ordinary keypad (icc/CarKeysService.kt) ----
-    if (Stock.on) StockSettingAs("Accessibility key service", "Accessibility key service: " + if (service) "on" else "off", "Only for a keypad plugged into the car. The car's own keys don't need it", null)
+    if (Stock.on) StockSettingAs("Accessibility key service", "Accessibility key service: " + if (service) "on" else "off", "Only for a keypad plugged into the car. The car's own keys don't need it", control = null)
     else Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(14.dp).background(if (service) NovaColors.Cyan else NovaColors.Muted.copy(alpha = .25f), CircleShape))

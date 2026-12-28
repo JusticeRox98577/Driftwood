@@ -152,9 +152,9 @@ fun StockMoreKey(modifier: Modifier = Modifier, onClick: () -> Unit) {
     }
 }
 
-/** The stock header over a page that has a way back: a white chevron and the page's name, on the card's colour. [end]: a key at its right. */
+/** The stock header over a page that has a way back: a white chevron and the page's name, on the card's colour. */
 @Composable
-fun StockBackHeader(title: String, modifier: Modifier = Modifier, tall: Boolean = true, end: (@Composable () -> Unit)? = null, onBack: () -> Unit) {
+fun StockBackHeader(title: String, modifier: Modifier = Modifier, tall: Boolean = true, onBack: () -> Unit) {
     val c = Stock.colours
     if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler { onBack() }
     Row(modifier.fillMaxWidth().height(if (tall) 120.dp else 68.dp).background(c.card, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
@@ -166,7 +166,6 @@ fun StockBackHeader(title: String, modifier: Modifier = Modifier, tall: Boolean 
         })
         Text(title, Modifier.padding(start = 10.dp).weight(1f).semantics { heading() }, color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold,
             fontSize = stockHeading(StockType.Section), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        end?.invoke()
     }
 }
 

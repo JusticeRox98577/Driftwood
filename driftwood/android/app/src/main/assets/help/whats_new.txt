@@ -1,3 +1,7 @@
+2.11.3
+• Driftwood doesn't become the home screen, so Hide Fisker's launcher stays grey? There is a new button, Pick it myself: it opens Android's own list of home apps, where you choose Driftwood. It's in the tour, next to Hide Fisker's launcher, and in Developer tools, Home screen.
+• When Android doesn't take the change, Driftwood now says why, if Android does.
+
 2.11.2
 • The button that turns off Fisker's launcher now says what it does: Hide Fisker's launcher. Nothing is deleted, and Bring back returns it. Settings, Software (or its own section).
 

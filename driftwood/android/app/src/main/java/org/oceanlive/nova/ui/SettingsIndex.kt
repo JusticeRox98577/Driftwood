@@ -163,7 +163,7 @@ object SettingsIndex {
         }
         section("Driver warnings", words = "isa speed limit adas blind spot traffic light door exit driver attention drowsiness warning chime tsr turn off",
             line = "Turn off the ISA chime and the other alert-only driver warnings")
-        section("Side camera with the turn signal", words = "cameras camera blinker indicator blind spot left right parking view",
+        section("Turn signal camera", words = "cameras side camera blinker indicator blind spot left right parking view",
             line = "Signal below 14 km/h (9 mph) and that side's camera opens") {
             row("Open that side when I signal", "Signal left or right below 14 km/h (9 mph) and that side's camera opens over Driftwood.", "cameras blinker indicator blind spot",
                 line = "Signal below 14 km/h (9 mph) and that side's camera opens", first = StockFirst.TURN)
@@ -219,7 +219,7 @@ object SettingsIndex {
             row("Button lights", "The backlight of the floating buttons.", "brightness backlight", first = StockFirst.LIGHTS, rest = "How bright they are")
             row("Ambient lighting", "Fisker's launcher used to switch the ambient lighting on; Driftwood does now.", "cabin interior lamps brightness colour color",
                 line = "The coloured light in the cabin", first = StockFirst.AMBIENT, rest = "How bright it is")
-            row("Screen at start", "The car turns the centre screen back toward portrait when it starts.", "orientation landscape portrait rotate turn revolve",
+            row("Screen orientation", "The car turns the centre screen back toward portrait when it starts.", "when at start orientation landscape portrait rotate turn revolve",
                 line = "How the screen stands when the car has started", first = StockFirst.SCREEN)
             row("Picture upside down in landscape?", words = "turn it round flip rotate right-hand drive wrong way up")
         }
@@ -259,7 +259,7 @@ object SettingsIndex {
             line = "How your screen looks") {
             row("Galaxy theme", "Deep space, drifting stars and glowing energy accents.", "may 4 stars space", line = "Deep space and drifting stars, for May 4 or any day", within = StockFirst.THEME)
         }
-        section("Day or night", words = "dark mode light bright theme sun automatic auto colors", line = "Follows the sun, or stays how you like it", only = { oops })
+        section("Appearance", words = "day or night dark mode light bright theme sun automatic auto colors", line = "Follows the sun, or stays how you like it", only = { oops })
         section("Motion effects", words = "animation performance slow") {
             row("Moving background and animations", "Off keeps Driftwood fastest on this car: the background, wheels, equalizer and art stay still.", "slow smooth lag", oops = "Motion effects", line = "Moving glow and animations")
         }
@@ -268,10 +268,10 @@ object SettingsIndex {
             row("Road view card on Home (Beta)", "What driver assist sees around the car: lanes, other cars and their brake lights, drawn calmly.", "adas radar camera",
                 oops = "Road view on Home", line = "Shows the lanes and cars around you on Home", first = StockFirst.ROAD)
             row("Floating mini radar (Beta)", "A small Road view over other apps", "adas", oops = "Floating mini radar", line = "A small road view over other apps")
-            row("Left and right are swapped", "Only if the Road view draws a car on your right on the left", "mirrored mirror wrong side", line = "Only if cars on your right are drawn on your left")
+            row("Swap left and right", "Only if the Road view draws a car on your right on the left", "swapped mirrored mirror wrong side", line = "Only if cars on your right are drawn on your left")
         }
         section("Quick settings", words = "control center shade panel pull down", tells = "Where the swipe works, and your notifications") {
-            row("Swipe down for quick settings", "Pull down from the very top of the screen for Wi-Fi, Bluetooth, brightness, volume, day or night and more.", "gesture control center",
+            row("Swipe down for quick settings", "Pull down from the very top of the screen for Wi-Fi, Bluetooth, brightness, volume, appearance and more.", "gesture control center",
                 line = "Pull down from the top edge of the screen", first = StockFirst.QUICK)
             row("Over other apps", "The same swipe over maps, music and other apps, through Driftwood's buttons service (Accessibility).", "swipe gesture",
                 line = "The same swipe over maps, music and other apps", only = { icc })
@@ -318,8 +318,8 @@ object SettingsIndex {
         section("Dock shortcuts", "Shortcuts: the ones you choose here.", "buttons strip defrost camera surround view favorites",
             line = "On Home, behind More") {
             row("Climate strip on the dock too", "Climate, AUTO, defrost and these shortcuts at the foot of the dock.", "bar", only = { !oops })
-            row("Yours, in order", words = "chosen move remove", only = { oops })
-            row("Add one", "AUTO and FiPilot work in Park only", "more", only = { oops })
+            row("Your shortcuts", words = "yours in order chosen move remove", only = { oops })
+            row("Add a shortcut", "AUTO and FiPilot work in Park only", "one more", only = { oops })
         }
         section("12 V battery", words = "12v low voltage") {
             row("12 V battery alerts", "A message and a highlighted card on Home when the 12 V battery's grade gets worse.", "12v warning low voltage notification",
@@ -369,14 +369,14 @@ object SettingsIndex {
         }
         section("Route planner", "Driftwood learns this car's consumption from your own drives (speed, temperature, wind, hills) and predicts the charge you'll arrive with.",
             "navigation navigate charging stops", line = "Plans with what your car really uses") {
-            row("Arrive with at least", words = "arrival reserve percent battery", first = StockFirst.RESERVE)
-            row("Reach each charging stop with", words = "minimum percent battery reserve", first = StockFirst.STOPS)
-            row("Chargers to plan with", words = "kw power fast minimum", first = StockFirst.MIN_KW)
+            row("Battery at arrival", words = "arrive with at least arrival reserve percent battery", first = StockFirst.RESERVE)
+            row("Battery at charging stops", words = "reach minimum percent battery reserve", first = StockFirst.STOPS)
+            row("Minimum charger power", words = "chargers to plan with kw power fast minimum", first = StockFirst.MIN_KW)
             row("Plan for consumption", words = "careful average cautious efficiency")
             row("Units", words = "miles kilometres km mi metric imperial distance", first = StockFirst.UNITS)
         }
         section("Updates", words = "version upgrade software firmware") {
-            row("Install updates by themselves", "Firmware and the Driftwood app install in Park", "automatic auto update", line = "In Park, as soon as they are out", first = StockFirst.AUTO_UPDATE)
+            row("Automatic updates", "Firmware and the Driftwood app install in Park", "automatic auto update by itself themselves", line = "In Park, as soon as they are out", first = StockFirst.AUTO_UPDATE)
             row("Install CoastPlay", "CarPlay and Android Auto, as a separate app next to Driftwood.", "carplay apple iphone android auto turn off on disable hide remove swap button",
                 line = "CarPlay and Android Auto, as an app of its own that updates itself", only = { !hardware })
             row("Beta updates (earlier, less tested)", words = "channel preview early test", oops = "Beta updates",
@@ -415,7 +415,7 @@ object SettingsIndex {
         elsewhere("Sleep timer", "Pauses the music by itself", "music stop pause fall asleep", OtherPage(Tab.MEDIA, StockMore.MORE))
         elsewhere("Cameras", "The car's own side views", "camera left right side view parking", OtherPage(Tab.CAR), only = { icc && cameras })
         // over the sections in the other looks, where the open search stands in its place
-        elsewhere("Help", "The Driftwood guide: every tab, voice command and setting", HELP, OtherPage(Tab.SETTINGS, "help"), only = { !oops })
+        elsewhere("Help", "Every page, voice command and setting explained", HELP, OtherPage(Tab.SETTINGS, "help"), only = { !oops })
 
         // ---------------------------------------------------------------- Developer tools
         section("Driver display test", "Whether a picture of Driftwood's can be seen on the driver display, and where.", "cluster instrument inlay fields", dev = true, only = { OwnerPreview.untriedCommands }) {

@@ -187,7 +187,7 @@ fun SettingsScreen() {
         }
 
         // On the Ocean's ICC: the car's side camera with the turn signal (icc/TurnCamera.kt); off by default.
-        if (shows("Side camera with the turn signal")) Group("Side camera with the turn signal") {
+        if (shows("Turn signal camera")) Group("Turn signal camera") {
             TurnCameraSettings()
         }
 
@@ -265,7 +265,7 @@ fun SettingsScreen() {
             if (!Stock.on) GalaxySettings()
         }
         // Stock has it beside the theme, as the car's own page does; it is the same choice as Map's colours
-        if (Stock.on) Group("Day or night") { StockDayNight() }
+        if (Stock.on) Group("Appearance") { StockDayNight() }
 
         if (shows("Motion effects")) Group("Motion effects") {
             val motion by Motion.flow(context, default = false).collectAsState()
@@ -275,7 +275,7 @@ fun SettingsScreen() {
 
         // On the Ocean's ICC: how long the centre screen stays ready after the driver left (icc/ScreenSleep.kt)
         if (shows("Screen sleep time")) Group("Screen sleep time") {
-            if (!LocalStockCompact.current) SettingNote(ScreenSleepText.WHAT + ". The car keeps this time itself.", line = ScreenSleepText.WHAT)
+            if (!Stock.on) SettingNote(ScreenSleepText.WHAT + ". The car keeps this time itself.")
             ScreenSleepControl()
         }
 
@@ -291,7 +291,7 @@ fun SettingsScreen() {
                 mini, { MiniRadarPref.set(context, it) }, Modifier.padding(top = 12.dp), line = "A small road view over other apps", stockTitle = "Floating mini radar")
             // for a car that has its sides the other way round (road/RoadDecode.kt)
             val swapped by RoadSidesPref.flow(context).collectAsState()
-            SettingSwitch("Left and right are swapped", "Only if the Road view draws a car on your right on the left: it then draws the cars on the other side. The lane lines stay as they are.",
+            SettingSwitch("Swap left and right", "Only if the Road view draws a car on your right on the left: it then draws the cars on the other side. The lane lines stay as they are.",
                 swapped, { RoadSidesPref.set(context, it) }, Modifier.padding(top = 12.dp), line = "Only if cars on your right are drawn on your left")
         }
 
@@ -400,7 +400,7 @@ fun SettingsScreen() {
         var auto by remember { mutableStateOf(prefs.autoUpdate) }
         var beta by remember { mutableStateOf(prefs.channel == "beta") }
         val updateStatus by Hub.updateStatus.collectAsState()
-        OnFirst(StockFirst.AUTO_UPDATE) { SettingSwitch("Install updates by themselves", "Firmware and the Driftwood app install in Park (for the Driftwood app, tap Install on Android's screen); Android installs in the background and starts next time.",
+        OnFirst(StockFirst.AUTO_UPDATE) { SettingSwitch("Automatic updates", "Firmware and the Driftwood app install in Park (for the Driftwood app, tap Install on Android's screen); Android installs in the background and starts next time.",
             auto, { auto = it; prefs.autoUpdate = it }, line = "In Park, as soon as they are out") }
         if (!hardware) {
             var coast by remember { mutableStateOf(org.oceanlive.nova.icc.CoastPlayInstall.enabled(context)) }
@@ -537,9 +537,9 @@ private fun SettingsFrame(search: SettingsSearchState, here: () -> SettingsHere,
     SettingsPage(open?.label ?: "Settings", search, here, toDev, onBack = { place.value = null }.takeIf { open != null }) {
         if (open != null) CompositionLocalProvider(LocalSettingsCategory provides open) { sections() }
         else SettingsStart(buildList {
-            add(StartRow(NovaIcon.HELP, "Help", "The Driftwood guide: every tab, voice command and setting. Or say \"help\".", onHelp))
-            for ((c, has) in pages) add(StartRow(c.icon, c.label, startLine(has, 110)) { place.value = c.groups.first() })
-            if (now.icc && now.dev) add(StartRow(NovaIcon.WRENCH, "Developer tools", DEVELOPER_LINE) { toDev(true) })
+            add(StartRow(NovaIcon.HELP, "Help", onHelp))
+            for (c in pages) add(StartRow(c.icon, c.label) { place.value = c.groups.first() })
+            if (now.icc && now.dev) add(StartRow(NovaIcon.WRENCH, "Developer tools") { toDev(true) })
         })
     }
 }
@@ -605,14 +605,12 @@ private fun HardwareSettings(prefs: Prefs) {
 fun DriveSidePicker() {
     val context = LocalContext.current
     val rhd by org.oceanlive.nova.icc.DriveSide.flow(context).collectAsState()
-    if (Stock.on && LocalStockCompact.current) {
+    if (Stock.on) {
         SettingPick("Driving side", listOf("Left", "Right"), if (rhd == true) 1 else 0, line = "Which side the steering wheel is on") { if ((it == 1) != (rhd == true)) org.oceanlive.nova.icc.DriveSide.set(context, it == 1) }
         return
     }
-    SettingNote("Which side the steering wheel is on. The dock, the floating buttons and the climate controls move to the driver's side.",
-        line = "Which side the steering wheel is on")
-    if (Stock.on) SettingChoices(listOf("Left-hand drive", "Right-hand drive"), if (rhd == true) 1 else 0) { if ((it == 1) != (rhd == true)) org.oceanlive.nova.icc.DriveSide.set(context, it == 1) }
-    else Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    SettingNote("Which side the steering wheel is on. The dock, the floating buttons and the climate controls move to the driver's side.")
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(false to "Left-hand drive", true to "Right-hand drive").forEach { (r, label) ->
             val on = (rhd == true) == r
             if (on) Button(onClick = {}, Modifier.weight(1f).height(56.dp)) { Text(label, fontSize = NovaType.Lead) }

@@ -69,7 +69,7 @@
       "2. Driving side: left- or right-hand drive. The floating buttons, the driver's climate controls and, with the screen upright, the dock's Home key move to your side.",
       "3. Setting up: Driftwood gives itself the permissions it needs. It may close and reopen once; the tour carries on. If Car data bridge says Not yet, tap Set up (see The vehicle-data bridge).",
       "4. Floating Back and Home: small buttons over every app. Drag one to move them all to another spot on the left or right edge. Android lists them under Accessibility as \"Driftwood back button\". If Do it for me doesn't work, tap Open Android's settings, then Accessibility, Driftwood back button, and switch it on.",
-      "5. Home screen and driving: makes Driftwood the home screen and keeps it on while driving. Hold the floating Back or Home button to get Fisker's screen.",
+      "5. Home screen and driving: makes Driftwood the home screen and keeps it on while driving. If \"Do it for me\" doesn't work, tap \"Pick it myself\" and choose Driftwood in Android's list. Hold the floating Back or Home button to get Fisker's screen.",
       "6. Music: lets Driftwood show what's playing from any app or a Bluetooth phone. Pair the phone in Fisker's screen first.",
       "7. A voice for maps: installs the free eSpeak voice so map apps such as Organic Maps and ABRP don't crash when they speak. If Android asks, tap Install. That screen may also appear by itself earlier in the tour.",
       "8. Climate strip: with the vehicle-data bridge, Driftwood shows its own strip on the lower screen. Without it, Fisker's strip stays. To switch between them, swipe down from the top and tap Climate bar. The physical buttons keep working.",
@@ -138,7 +138,7 @@
       "• With the screen upright, the dock is a bar along the bottom, with a small strip at its end. Sideways, the dock runs down the left, with the Driftwood mark at the top and the strip at its foot. Each key has a label: Home, Drive, Media, Car and Apps.",
       "• The strip has two pages: Climate (Climate, AUTO and Defrost, as many as fit) and Shortcuts, which you choose yourself. Swipe it, or tap the dots, to change page.",
       "• Climate and Defrost open Fisker's climate screen, where you press the button yourself (without Fisker's launcher, they open Car → Climate). AUTO works in Park, after you teach it once; see Set climate to Auto at start.",
-      "• Choose up to 4 shortcuts in Settings → Dock shortcuts, or press and hold the strip in Park: Climate AUTO, FiPilot speed warning, Driver display directions, Day or night, Do not disturb, Fisker's screen, Surround view, 3D view, Left camera, Right camera, Cameras, Driftwood Settings or a favourite app.",
+      "• Choose up to 4 shortcuts in Settings → Dock shortcuts, or press and hold the strip in Park: Climate AUTO, FiPilot speed warning, Driver display directions, Appearance, Do not disturb, Fisker's screen, Surround view, 3D view, Left camera, Right camera, Cameras, Driftwood Settings or a favourite app.",
       "• With the screen upright, right-hand drive puts Home nearest the driver.",
       "• With the screen upright, move the dock up or down with Settings → Dock position so it sits just above the climate buttons. Other apps end at the dock too."
      ],
@@ -165,7 +165,7 @@
      "id": "quick-settings",
      "title": "Quick settings",
      "lines": [
-      "Swipe down from the very top of the screen for big buttons that are fine to use while driving: Wi-Fi, Bluetooth, brightness, volume, day or night, Do not disturb and more. Climate bar, Car data, Driver display, Send to car and, while charging in Park, Stop charging are here too. Hold Wi-Fi or Bluetooth for more. Turning either off takes a second tap, so it can't happen by accident.",
+      "Swipe down from the very top of the screen for big buttons that are fine to use while driving: Wi-Fi, Bluetooth, brightness, volume, appearance, Do not disturb and more. Climate bar, Car data, Driver display, Send to car and, while charging in Park, Stop charging are here too. Hold Wi-Fi or Bluetooth for more. Turning either off takes a second tap, so it can't happen by accident.",
       "The volume slider needs the vehicle-data bridge. Without it, use the car's own volume control.",
       "Automatic brightness: where Fisker's launcher is hidden, the center screen can follow the light outside, with the vehicle-data bridge. Tap Auto beside the brightness slider, or see Settings → Quick settings. Move the slider and it gets brighter or darker by day and by night. While the sun is up it never goes dark by itself. It is new and hasn't been confirmed in a car yet, and the driver display doesn't follow yet.",
       "Over other apps, swipe down from the middle of the top edge (it needs the Driftwood back button). It doesn't work over CoastPlay or AutoKit. Switch the swipe off, or choose whether notifications show there, in Settings → Quick settings.",
@@ -219,7 +219,7 @@
       "• The CoastPlay key opens CoastPlay. If it can't come up, a line at the top says why after a few seconds: connect your phone, start the vehicle-data bridge when the gear isn't known, or open it in Park.",
       "• The icons and the font are the car's own, read on the car. Where Driftwood can't read them, its own icons stand in at the same place.",
       "• Settings has nine names there: General, Driving, Audio, Connectivity, Display, Profile, Voice Assistant, Software, and Vehicle and Service. Each shows what people look for most; its More has the rest.",
-      "• Rather have it all in one place? Settings → Display → Settings page → One list puts every setting on one page to scroll, each control beside its name. The names on the left then jump to their part of it. Pages brings the nine pages back.",
+      "• Rather have it all in one place? Settings → Display → Settings layout → One list puts every setting on one page to scroll, each control beside its name. The names on the left then jump to their part of it. Pages brings the nine pages back.",
       "• Where this Help says Settings → Updates or About, look under Software. Driftwood while driving, Map, Route planner, Road view, Trips, Chargers, Charging and Tires are under Driving; Wi-Fi, Copilot and ABRP live data under Connectivity; Screen, Driver display and the dock's settings under Display; Driving side, Start with the car, Quick settings and Car buttons under General; Car data, 12 V battery, Camping mode and Developer tools under Vehicle and Service. The buttons in this Help open the right place by themselves.",
       "• Driftwood's climate bar on the lower screen looks like the car's own with OV Oops. Slide it sideways for two more views, and the thin line under it shows where you are: first seat and wheel heat, A/C, AUTO, SYNC, recirculation and air direction, then minus and plus for the temperatures, the fan and the volume, with MAX A/C and Climate. Front and rear defrost and the speaker switch with a tap. On the first view a tap on a temperature switches SYNC, and a tap on the fan switches the climate off or on; for minus and plus slide to the third view. In a car that doesn't report SYNC or climate power, that tap slides there by itself. After 20 seconds without a touch it goes back to the first view, where the defrosts are.",
       "• OV Oops is kept in this car only. With a profile on your Ocean Live account, the account keeps the look you had before it, so your other cars don't change.",
@@ -827,8 +827,8 @@
      ]
     },
     {
-     "id": "side-camera-with-the-turn-signal",
-     "title": "Side camera with the turn signal",
+     "id": "turn-signal-camera",
+     "title": "Turn signal camera",
      "lines": [
       "Off at first. Signal left or right below 14 km/h (9 mph) and that side opens over Driftwood; it closes 2 seconds after the signal, and above 16 km/h (10 mph).",
       "• Hazard lights, reverse, Park, a phone call and another app in front leave it closed. Close it yourself and it stays closed until you signal again.",
@@ -838,8 +838,8 @@
      ],
      "actions": [
       {
-       "id": "settings:Side camera with the turn signal",
-       "label": "Side camera with the turn signal"
+       "id": "settings:Turn signal camera",
+       "label": "Turn signal camera"
       }
      ]
     },
@@ -973,7 +973,7 @@
       "• It needs the vehicle-data bridge.",
       "• The car shares only a few vehicles, mostly ahead of you and going your way. An empty road on the screen doesn't mean the road is empty, so keep looking out of the window.",
       "• Vehicles show best with adaptive cruise on.",
-      "• It hasn't been confirmed on the road yet: distances, bends and sides may be off. If a car on your right is drawn on your left, switch on Left and right are swapped in Settings → Road view.",
+      "• It hasn't been confirmed on the road yet: distances, bends and sides may be off. If a car on your right is drawn on your left, switch on Swap left and right in Settings → Road view.",
       "• You can add a Road view card to Home in Settings → Road view. There you can also switch on a small floating Road view over your other apps.",
       "The way the car encodes these values hasn't been confirmed yet, so positions may be off in this beta. Long-press the title for the raw values and to record three minutes of them (saved on the head unit only)."
      ],
@@ -992,7 +992,7 @@
      "id": "side-cameras-while-driving",
      "title": "Side cameras while driving",
      "lines": [
-      "A switch under Side camera with the turn signal. It is off at first and goes on in Park only. The computer that makes this picture also runs the car's emergency braking. Nobody knows yet whether it brakes as quickly with the picture up, and Driftwood can't tell.",
+      "A switch under Turn signal camera. It is off at first and goes on in Park only. The computer that makes this picture also runs the car's emergency braking. Nobody knows yet whether it brakes as quickly with the picture up, and Driftwood can't tell.",
       "• With it Left and Right also open while you drive: with the signal for 15 seconds at most, by hand for 30. Not tried at speed yet: start on an empty road, with somebody beside you who looks at the screen.",
       "• Mirrors and a look over your shoulder first. Cars further away can look different in the picture or be missing.",
       "• If the car reports a change in its brakes or driver assistance meanwhile, the picture closes. Then the switch turns itself off, or the cameras stay shut while you drive until the reading is as before; the reason stands under the switch.",
@@ -1000,8 +1000,8 @@
      ],
      "actions": [
       {
-       "id": "settings:Side camera with the turn signal",
-       "label": "Side camera with the turn signal"
+       "id": "settings:Turn signal camera",
+       "label": "Turn signal camera"
       }
      ],
      "owner": true
@@ -1105,7 +1105,7 @@
      "title": "Settings",
      "lines": [
       "Settings is the third chip in Apps. In Park, type what you look for in the field at its top (\"dark\", \"home and work\", \"km\") and tap a result: its place opens, scrolls to it and lights up for a moment. Every setting is also listed in the Settings reference below.",
-      "• Can't find something? Tap the magnifier at the top right, in Park, and type a word: heat, camera, dark. Each result says where it stands; tap it, and Settings opens there and lights it up for a moment. Developer tools has the magnifier too.",
+      "• Can't find something? Tap Search settings at the top, in Park, and type a word: heat, camera, dark. Each result says where it stands; tap it, and Settings opens there and lights it up for a moment. Developer tools has it too.",
       "• Back closes the search first."
      ],
      "actions": []
@@ -1681,15 +1681,15 @@
      ]
     },
     {
-     "id": "side-camera-with-the-turn-signal",
-     "title": "Side camera with the turn signal",
+     "id": "turn-signal-camera",
+     "title": "Turn signal camera",
      "lines": [
-      "Open that side when I signal: At parking speed only. See Side camera with the turn signal. Needs the vehicle-data bridge. Default: Off."
+      "Open that side when I signal: At parking speed only. See Turn signal camera. Needs the vehicle-data bridge. Default: Off."
      ],
      "actions": [
       {
-       "id": "settings:Side camera with the turn signal",
-       "label": "Side camera with the turn signal"
+       "id": "settings:Turn signal camera",
+       "label": "Turn signal camera"
       }
      ]
     },
@@ -1757,7 +1757,7 @@
       "Keys over other apps: The volume roller, the left scroll wheel and the left pad also work while another app is in front, such as Apple Music or a map. Over CoastPlay too: next, previous and play go to CarPlay's or Android Auto's music. With CoastPlay installed, next, previous and play over other apps need Driftwood's floating buttons switched on. The line under the switch says whether it works in your car or what is missing: if it shows Allow it, tap that, and Driftwood restarts once. While Fisker's launcher is still there, it keeps these keys. Changing the volume needs the vehicle-data bridge. This is new and not confirmed in a car yet: if a key does something else than you expect, switch it off here. Default: On.",
       "Keys over AutoKit: The volume and media keys work while AutoKit is in front. Default: On.",
       "Button lights, Ambient lighting: The light behind the car's buttons and the cabin's ambient lighting. While Fisker's launcher is there, it looks after both; once it's hidden, Driftwood does. Needs the vehicle-data bridge. Default: On.",
-      "Screen at start: Turns the centre screen the way you choose after every start, in Park. Needs the vehicle-data bridge. Default: Leave as is."
+      "Screen orientation: Turns the centre screen the way you choose after every start, in Park. Needs the vehicle-data bridge. Default: Leave as is."
      ],
      "actions": [
       {
@@ -1889,7 +1889,7 @@
      "lines": [
       "Road view card on Home (Beta): A small version of Road on Home. Default: Off.",
       "Floating mini radar (Beta): A small Road view over your other apps. Default: Off.",
-      "Left and right are swapped: Only if the Road view draws a car on your right on the left. The lane lines stay as they are. Default: Off."
+      "Swap left and right: Only if the Road view draws a car on your right on the left. The lane lines stay as they are. Default: Off."
      ],
      "actions": [
       {
@@ -2121,9 +2121,9 @@
      "id": "route-planner",
      "title": "Route planner",
      "lines": [
-      "Arrive with at least: 5–30%. Default: 15%.",
-      "Reach each charging stop with: 5–20%. Default: 10%.",
-      "Chargers to plan with: 50, 100 or 150 kW+. Default: 50 kW+.",
+      "Battery at arrival: 5–30%. Default: 15%.",
+      "Battery at charging stops: 5–20%. Default: 10%.",
+      "Minimum charger power: 50, 100 or 150 kW+. Default: 50 kW+.",
       "Plan for consumption: Average, Careful or Very careful. Default: Careful.",
       "Units: Miles or Kilometres, for all of Driftwood and voice replies. Default: By country."
      ],
@@ -2138,7 +2138,7 @@
      "id": "updates",
      "title": "Updates",
      "lines": [
-      "Install updates by themselves, Beta updates, Check for updates now, What's new, Car data bridge, Install CoastPlay, Install or Update CoastPlay now, Turn CoastPlay off: See Updates and CoastPlay."
+      "Automatic updates, Beta updates, Check for updates now, What's new, Car data bridge, Install CoastPlay, Install or Update CoastPlay now, Turn CoastPlay off: See Updates and CoastPlay."
      ],
      "actions": [
       {
@@ -2151,7 +2151,7 @@
      "id": "about",
      "title": "About",
      "lines": [
-      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.11.2 (build 81)\"."
+      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.11.3 (build 82)\"."
      ],
      "actions": [
       {
@@ -2201,10 +2201,10 @@
      "id": "updates",
      "title": "Updates",
      "lines": [
-      "• Install updates by themselves (on): Driftwood checks about every 6 hours and downloads what's new. In Park, Android's install screen asks you to tap Install.",
+      "• Automatic updates (on): Driftwood checks about every 6 hours and downloads what's new. In Park, Android's install screen asks you to tap Install.",
       "• While you drive, an update waits. If another app is in front, a card says \"Update ready – tap to install\".",
       "• Beta updates (off): earlier, less tested builds.",
-      "• Check for updates now checks straight away. If Install updates by themselves is off, it only tells you there's a new version: turn that switch on to install it.",
+      "• Check for updates now checks straight away. If Automatic updates is off, it only tells you there's a new version: turn that switch on to install it.",
       "• What's new lists what your version brings. After an update, a line on Home opens it too, in Park.",
       "• Car data bridge shows the version of the vehicle-data bridge and whether it runs. Update now checks for a newer one and installs it, in Park; Android asks you to tap Update. Driftwood also looks by itself and offers the same version once a day at most.",
       "• After a bridge update, restart the screen: until then the old one keeps running, and the row says so.",
@@ -2235,7 +2235,7 @@
       "CoastPlay brings CarPlay and Android Auto as a separate app next to Driftwood. It's made by another developer.",
       "• Install CoastPlay (on) installs CoastPlay's stable release when it isn't there. It comes from fiskercharm.com, CoastPlay's own site. Install CoastPlay now downloads it straight away and opens Android's install screen in Park.",
       "• Turn CoastPlay off beside it (with the OV Oops look: Turn off under Connectivity), in Park: CoastPlay neither shows nor starts any more, its floating button goes, and it isn't installed again. The same button turns it back on, with your settings.",
-      "• By itself, Driftwood offers to install each CoastPlay version once, in Park with Driftwood in front (while Install updates by themselves is on). If the car leaves Park before the install screen opens, a card waits and you can tap Install in Park.",
+      "• By itself, Driftwood offers to install each CoastPlay version once, in Park with Driftwood in front (while Automatic updates is on). If the car leaves Park before the install screen opens, a card waits and you can tap Install in Park.",
       "• CoastPlay gets its own updates, on the stable or beta track you choose in CoastPlay, and offers them when you open it. Driftwood asks it to check whenever Driftwood checks for updates.",
       "• Update CoastPlay now downloads and installs the update in Park and shows its progress.",
       "• An older CoastPlay that can't update itself still gets its updates from Driftwood, in Park, once CoastPlay is closed and no CarPlay or Android Auto session is running in it.",

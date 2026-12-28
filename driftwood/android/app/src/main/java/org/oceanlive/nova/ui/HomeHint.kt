@@ -68,10 +68,7 @@ fun HomeHint(modifier: Modifier = Modifier, icc: Boolean, tourShowing: Boolean) 
                 Text(HOME_HINT_TEXT, color = NovaColors.Muted, fontSize = NovaType.Label)
             }
             TextButton(onClick = {
-                runCatching {
-                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_HOME_SETTINGS)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
+                org.oceanlive.nova.icc.Setup.homeSettings(context)
             }) { Text("Settings") }
             Button(onClick = { visible = false }) { Text("Got it") }
         }

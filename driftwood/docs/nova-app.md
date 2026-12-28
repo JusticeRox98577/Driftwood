@@ -331,15 +331,17 @@ stale fix. When the website catches up, move those parts into the guide and dele
 
 ## Settings' start page
 
-Settings opens on a list of categories (`ui/SettingsStart.kt`), each with the names of what is in it; Android's Back goes from a
-page to the list, and from there out. `SettingsCategory` says which section is on which page. OV Oops has the car's own nine names
-instead (`StockName`), with the names beside the open page and "Settings" over them as the way back; its one list has no start
-page. Developer tools is the last row while Developer options are on. **A new section goes into both tables**:
+Settings opens on a list of categories (`ui/SettingsStart.kt`), each a picture and a name; Android's Back goes from a
+page to the list, and from there out. `SettingsCategory` says which section is on which page. OV Oops has the car's own nine
+names instead (`StockName`), with the names beside the open page and "Settings" over them as the way back; its one list has
+no start page. Settings has the map card's room there (`StockSizes.Slot.TALL`); a trip's next turn then stands over the car's
+foot. A setting's control stands at the right of its name and line where it fits, else under them (`Beside`, one rule for
+every look). Developer tools is the last row while Developer options are on. **A new section goes into both tables**:
 `SettingsStartTest` fails while one is on no page or on two.
 
 ## Search in Settings
 
-The magnifier at the top right of Settings and of Developer tools finds every section, row and switch, by its name, other
+The field at the top of every page of Settings and of Developer tools (`SettingsSearchField`) finds every section, row and switch, by its name, other
 words for it ("dark", "blinker", "home and work") and the text under it (`ui/SettingsSearch.kt`; made by cariacou). Typing is for Park.
 A result opens its place, scrolls to it and lights it up for a moment. A few things people look for in Settings stand on
 another page (Home and Work, the sleep timer, your apps first, the cameras): their result opens that page. Home and Work is on
@@ -355,7 +357,7 @@ OV Oops has other names and places: `oops` and `line` are a row's name and line 
 the row already is, `within` the option it stands in. `ui/StockFound.kt` has the first views' options themselves and works
 out where each thing stands: on a first view, behind "More", or in the one list, each once. Where the same name is in two
 places ("Natural voice", "Automatic heated seats"), the target says which one is meant (`SettingsFound.Target.option`), and
-`tells` is the line that tells the second one apart. It has the search's own key, field and results too.
+`tells` is the line that tells the second one apart. It has the search's own results too.
 
 ## Build and test
 
