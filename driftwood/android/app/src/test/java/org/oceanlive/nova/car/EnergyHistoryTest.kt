@@ -48,6 +48,28 @@ class EnergyHistoryTest {
         assertNull(history.forecast(180.0).km)
     }
 
+    @Test fun aHighDrawMinuteCountsOnceRegardlessOfWhenItOccurs() {
+        // 600 intervals at 0.2 kWh/km and 30 at 0.4, all at the same speed.
+        for (highFirst in listOf(false, true)) {
+            val h = EnergyHistory()
+            var tick = 0L
+            for (high in listOf(highFirst, !highFirst)) {
+                val kw = -speed * (if (high) .4 else .2)
+                val driveId = tick
+                for (i in 0..(if (high) 30 else 600)) {
+                    h.record(TripSample(tick, speedKmh = speed, powerKw = kw),
+                        LiveRecording(true, driveId, i * speed / 1800, 0.0, kw, 70.0))
+                    tick += 2000
+                }
+            }
+            val expected = 60.0 / ((600 * .2 + 30 * .4) / 630)
+            assertEquals(expected, h.forecast(60.0).km!!, .001)
+            val restored = EnergyHistory()
+            restored.restoreRecent(h.checkpointRecent(tick))
+            assertEquals(expected, restored.forecast(60.0).km!!, .001)
+        }
+    }
+
     @Test fun restartRestoresSlowDrivingAndUsesNewBatteryEnergy() {
         for (i in 0..3200) feed(i, kw = -4.0, kmh = 20.0)
         val restored = EnergyHistory()

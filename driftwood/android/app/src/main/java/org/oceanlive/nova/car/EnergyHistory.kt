@@ -23,8 +23,9 @@ internal class EnergyHistory {
     private data class Slice(val end: Long, val ms: Long, val km: Double, val kwh: Double)
     private val speeds = listOf(45, 55, 65, 75)
     private val bands = speeds.map { Band() }
-    private val minute = ArrayDeque<Slice>()
-    // Bound memory by distance even in slow traffic. The minute buffer keeps full resolution.
+    private val efficiencyWindowMs = 5000L
+    private val instantSlices = ArrayDeque<Slice>()
+    // Bound memory by distance even in slow traffic. Only current efficiency needs full-resolution slices.
     private data class Bucket(val km: Double, val kwh: Double)
     private val recent = ArrayDeque<Bucket>()
     private var bucketKm = 0.0
@@ -49,7 +50,7 @@ internal class EnergyHistory {
     private var savedEnough = false
 
     // Only distance and net energy survive a reboot. No wall clock, location,
-    // active trip, instant power or last-minute samples cross this boundary.
+    // active trip, instant power or short-term samples cross this boundary.
     @Synchronized fun restoreRecent(saved: String?) {
         if (latest != null || recent.isNotEmpty() || saved == null || saved.length > 16000) return
         val rows = saved.split('|')
@@ -139,10 +140,10 @@ internal class EnergyHistory {
             segmentKm = 0.0
             segmentKwh = 0.0
             step = 0.5
-            minute.clear()
+            instantSlices.clear()
         }
         if (id == null || s.reportsCharging) {
-            minute.clear()
+            instantSlices.clear()
             segmentKm = 0.0
             segmentKwh = 0.0
             return
@@ -162,7 +163,7 @@ internal class EnergyHistory {
             old.speedKmh == null || s.speedKmh == null || old.powerKw == null || s.powerKw == null ||
             old.speedKmh !in 0.0..250.0 || s.speedKmh !in 0.0..250.0 ||
             old.powerKw !in -800.0..800.0 || s.powerKw !in -800.0..800.0) {
-            minute.clear()
+            instantSlices.clear()
             segmentKm = 0.0
             segmentKwh = 0.0
             return
@@ -191,8 +192,8 @@ internal class EnergyHistory {
             segmentKwh = 0.0
         }
         val slice = Slice(s.mono, ms, km, kwh)
-        minute.addLast(slice)
-        while (minute.size > 64 || minute.first().end <= s.mono - 60000) minute.removeFirst()
+        instantSlices.addLast(slice)
+        while (instantSlices.size > 64 || instantSlices.first().end <= s.mono - efficiencyWindowMs) instantSlices.removeFirst()
         if (km != 0.0 || kwh != 0.0) recentDirty = true
         bucketKm += km
         bucketKwh += kwh
@@ -221,12 +222,12 @@ internal class EnergyHistory {
         dirty = true
     }
 
-    private fun average(window: Long): Double? {
-        val start = (latest?.mono ?: return null) - window
+    private fun currentEfficiency(): Double? {
+        val start = (latest?.mono ?: return null) - efficiencyWindowMs
         var km = 0.0
         var kwh = 0.0
-        for (i in minute.indices.reversed()) {
-            val s = minute[i]
+        for (i in instantSlices.indices.reversed()) {
+            val s = instantSlices[i]
             if (s.end <= start) break
             val fraction = minOf(s.ms, s.end - start).toDouble() / s.ms
             km += s.km * fraction
@@ -237,7 +238,7 @@ internal class EnergyHistory {
 
     @Synchronized fun reading(now: Long): EnergyReading? {
         val s = latest?.takeIf { now - it.mono in 0..5500L && !it.empty } ?: return null
-        return EnergyReading(s, if ((s.speedKmh ?: 0.0) > 3) average(5000) else null, trace.toList(),
+        return EnergyReading(s, if ((s.speedKmh ?: 0.0) > 3) currentEfficiency() else null, trace.toList(),
             parkedEnergy.takeIf { parkedMs >= 60000L }, parkedMs / 60000L, consumption.toList())
     }
 
@@ -249,9 +250,7 @@ internal class EnergyHistory {
             val km = RangeCheck.validKm(available / (b.kwh / b.km), kwh = available) ?: return@mapIndexedNotNull null
             Cruise(mph, km, b.km)
         }
-        val base = if (distance >= FORECAST_MIN_KM && energy / distance in 0.08..0.65) energy / distance else null
-        val live = average(60000)?.takeIf { it in 0.08..0.65 }
-        val rate = if (base != null && live != null) base * .9 + live * .1 else base
+        val rate = if (distance >= FORECAST_MIN_KM && energy / distance in 0.08..0.65) energy / distance else null
         return Forecast(RangeCheck.validKm(rate?.let { available / it }, kwh = available), rows, distance)
     }
 }

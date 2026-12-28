@@ -208,7 +208,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                                 fontSize = 21.sp, modifier = Modifier.fillMaxWidth().clickable { details = !details }.padding(vertical = 10.dp))
                             if (details) {
                                 Text(if (forecast?.km == null) "Current range comes from the vehicle when available. A separate driving estimate needs at least ${if (units == Units.MI) "20 mi" else "32.2 km"} of measured driving across trips and a reading for remaining energy."
-                                    else "The driving estimate divides remaining energy by consumption over the last ${if (units == Units.MI) "20–40 mi" else "32–64 km"} across trips. The last minute counts for 10% when available. It does not account for terrain.", color = quiet)
+                                    else "The driving estimate divides remaining energy by average consumption over the last ${if (units == Units.MI) "20–40 mi" else "32–64 km"} across trips. It does not account for terrain.", color = quiet)
                                 Text("Speed comparisons require at least ${if (units == Units.MI) "20 mi" else "32.2 km"} of steady driving at that speed across two drives.", color = quiet)
                             }
                         }
