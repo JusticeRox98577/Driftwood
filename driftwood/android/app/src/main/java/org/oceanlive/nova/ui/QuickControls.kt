@@ -102,7 +102,7 @@ object QuickControls {
 
     // Screen brightness: Android's own setting. Writing it needs WRITE_SETTINGS (Settings.System.canWrite) or, as on the
     // ICC, the WRITE_SECURE_SETTINGS permission Driftwood gives itself over the car's ADB (icc/Grants.kt). Without
-    // either the slider shows, disabled, with a hint: no settings page is opened for it.
+    // either the slider is disabled. Automatic brightness offers the Android permission page in Park.
     fun canSetBrightness(c: Context): Boolean = runCatching {
         Settings.System.canWrite(c) ||
             c.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
