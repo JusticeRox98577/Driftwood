@@ -23,9 +23,11 @@ import java.lang.reflect.Proxy
 internal class PanelWindow(val homeId: Int) {
     // One-shot handoff to Home after verifying the existing player was resized.
     var returned: Rect? = null
+    var observed: Rect? = null
     // Android may still list a covered freeform task as visible after Restore map.
     var dismissed by mutableStateOf(false)
     fun dismiss(close: (Boolean) -> Unit) {
+        observed = null
         dismissed = true
         returned = null
         close(false)

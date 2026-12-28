@@ -337,31 +337,15 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                         }
                     }
                 }
-                // Reconcile a retained freeform player after task recreation, late startup
-                // or theme changes. No polling while the cutout is already in place.
-                if (host != null && region != null && shown.supportsPanel() &&
-                    HomeProjection.localPanel() && !org.oceanlive.nova.SafeStart.paused &&
-                    host.slot == null && !restorePanel) {
-                    val density = androidx.compose.ui.platform.LocalDensity.current
-                    val focused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
-                    val dismissed = host.dismissed
-                    val target = with(density) {
-                        val x = region.x.dp.roundToPx()
-                        val y = region.y.dp.roundToPx()
-                        android.graphics.Rect(x, y, x + region.w.dp.roundToPx(), y + region.h.dp.roundToPx())
-                    }
-                    if (!dismissed || !focused) WhileShown(host, target, shown, LocalNovaLook.current, focused, dismissed) {
-                        delay(300)
-                        while (!restorePanel && host.slot == null && host.dismissed == dismissed) {
-                            if (OreoPanel.visiblePanel(host.homeId, target, dismissed) &&
-                                !restorePanel && host.slot == null && host.dismissed == dismissed &&
-                                OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
-                                host.dismissed = false
-                                host.returned = target
-                                restorePanel = true
-                                break
-                            }
-                            delay(5000)
+                if (host != null && region != null &&
+                    !org.oceanlive.nova.SafeStart.paused && !host.sheetVisible &&
+                    host.slot == null && (!restorePanel || !shown.supportsPanel())) {
+                    ObservePlayer(host, region, shown) { bounds ->
+                        if (!restorePanel && host.slot == null && !host.sheetVisible &&
+                            OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
+                            host.dismissed = false
+                            host.observed = bounds
+                            restorePanel = true
                         }
                     }
                 }

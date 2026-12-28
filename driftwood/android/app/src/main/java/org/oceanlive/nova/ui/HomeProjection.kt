@@ -164,6 +164,16 @@ internal fun rememberHomeProjection(
             withTimeoutOrNull(800) {
                 while (bounds.isEmpty) withFrameNanos { }
             }
+            // An independent launch already has a live player. Adopt it without
+            // refocusing, restarting or resizing it, even while Home is paused.
+            val observed = host?.observed
+            host?.observed = null
+            if (!expanded && observed != null && observed == bounds &&
+                OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
+                host.slot = Rect(observed)
+                restoring = false
+                return@LaunchedEffect
+            }
             val returned = host?.returned ?: priorSlot
             host?.returned = null
             val target = Rect(bounds)
@@ -202,7 +212,7 @@ internal fun ProjectionSlot(
         val y = pos.y.roundToInt()
         panel.bounds.set(x, y, x + layout.size.width, y + layout.size.height)
     }) {
-        if (!panel.restoring) content()
+        if (!panel.restoring && LocalPanelWindow.current?.sheetVisible != true) content()
     }
 }
 

@@ -5,6 +5,18 @@ import org.junit.Test
 import org.oceanlive.nova.link.Gear
 
 class OreoPanelTest {
+    @Test fun panelAdoptionIncludesWindowOriginAndOnlyAllowsRounding() {
+        val slot = requireNotNull(portraitPanel(1350f, 2320f))
+        val top = 19 + (slot.y * .8f).toInt()
+        val bottom = top + (slot.h * .8f).toInt()
+        assertEquals(99, top)
+        assertEquals(899, bottom)
+        assertTrue(fitsPlayer(0, 99 - top, 0, 899 - bottom))
+        assertTrue(fitsPlayer(0, 1, 0, -1))
+        assertFalse(fitsPlayer(0, -top, 0, 1920 - bottom))
+        assertFalse(fitsPlayer(250, 351, -250, 100))
+    }
+
     @org.junit.Test fun parkedHandoffExpiresAndNeverReplaysInDriveOrOverCamera() {
         for (state in OreoPanel.Entry.entries) {
             org.junit.Assert.assertEquals(state == OreoPanel.Entry.PANEL, OreoPanel.acceptHandoff(400, state))
