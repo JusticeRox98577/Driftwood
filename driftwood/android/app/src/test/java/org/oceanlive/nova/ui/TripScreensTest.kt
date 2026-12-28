@@ -26,11 +26,15 @@ class TripScreensTest {
         val now=System.currentTimeMillis()
         val day=86400000L
         val today=LocalDate.now()
-        val trips=(0..399).filter { it%7!=2 }.map { i ->
+        val measuredTrips=(0..399).filter { it%7!=2 }.map { i ->
             val end=now-i*day
             val km=20.0+(i*17)%34
             Trip(end-1800000,end,km,true,km*(.205+i%5*.019),km*.039,80.0,73.0,12.0+i%16,
                 mapOf("Driving" to km*.18, "Climate" to km*.02, "Conditioning" to km*.01, "Accessories" to km*.005))
+        }
+        // Include an older drive without power telemetry in the coverage examples.
+        val mixedTrips = measuredTrips.mapIndexed { index, t ->
+            if (index == 3) t.copy(usedKwh=0.0,regenKwh=0.0,counterDeltas=emptyMap()) else t
         }
         val charges=(0..14).map { i ->
             val end=now-(3+i*4)*day
@@ -60,6 +64,7 @@ class TripScreensTest {
             Themes.setForPreview(look,hour=20f,night=true)
             for (name in scenarios) {
                 val page=listOf("Trips","Range","Charging","SolarSky").firstOrNull { name.startsWith(it) } ?: "Now"
+                val trips = if (page == "Trips") mixedTrips else measuredTrips
                 val missing=name.endsWith("Missing")
                 val units=if(name.contains("Metric")) Units.KM else Units.MI
                 val current=name.endsWith("Thisdrive")

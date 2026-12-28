@@ -96,4 +96,24 @@ class SolarHistoryTest {
         assertEquals(0.0,bins.last().second!!,0.0)
         assertTrue(SolarLedger.load("damaged").snapshot(date,SolarReport()).empty)
     }
+
+    @Test fun clearRemovesRecordedSolarFromScreenAndStorage() {
+        val context = org.oceanlive.nova.ui.KeptSettings(android.content.ContextWrapper(null))
+        val store = context.getSharedPreferences("solar-history", 0)
+        sample(480, 120, 1000)
+        sample(490, 140, 1020)
+        store.edit().putString("v1", ledger.encode()).apply()
+        SolarHistory.latest.value = report()
+        assertTrue(SolarHistory.latest.value.days.isNotEmpty())
+
+        SolarHistory.clear(context)
+
+        assertFalse(store.contains("v1"))
+        assertEquals(SolarReport(), SolarHistory.latest.value)
+        val restarted = SolarLedger.load(store.getString("v1", null))
+        val fresh = restarted.snapshot(date, SolarBridge.parse(1000L, 150, 1040))
+        assertTrue(fresh.days.isEmpty())
+        assertTrue(fresh.hours.isEmpty())
+        assertEquals(1.04, fresh.lifetimeKwh!!, 1e-8)
+    }
 }

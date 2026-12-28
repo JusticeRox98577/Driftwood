@@ -53,7 +53,12 @@ class EnergyChargeScreensTest {
                     21.0,28.0,power,location=if(fast)"Rest area" else "Home"))
             return rates.priced(c)
         }
-        val sessions=(1..400 step 3).map { sample(it,it%4==0) }
+        val sessions=(1..400 step 3).map {
+            val session = sample(it,it%4==0)
+            // One inferred overnight charge with neither a measured curve nor a known tariff.
+            if (it == 4) session.copy(estimated=true,unseen=true,peakKw=0.0,takenKwh=null,
+                cost=null,detail=ChargeDetail()) else session
+        }
         val scenes = mutableListOf("Unplugged","AC","DC","Scheduled","Paused","Complete","Interrupted","Fault","Missing","Efficiency","Insights","Sessions","Rates","Session")
         for(period in listOf("7days","30days","365days","Allrecorded")) for(m in listOf("","Cost","Efficiency")) scenes.add(period+m)
         for (period in listOf("7days","365days","Allrecorded")) for(detail in listOf("Efficiency","Insights","Sessions","Session")) scenes.add(detail+period)
