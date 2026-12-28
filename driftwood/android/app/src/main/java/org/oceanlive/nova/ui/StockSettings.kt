@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -121,8 +120,8 @@ internal fun inThisLook(text: String, stock: Boolean = Stock.on, list: Boolean =
  * tabs decide), and how many of the open name's sections are built. They come one after the other, a frame or two
  * apart: a name has up to nine, and building them all in the tap's own frame would hold up the screen on the car.
  * [built] and [down] (how far it is scrolled) are given only by the picture tests: that many at once, and a part further down;
- * so are [list] (the one list or not, whatever the driver chose) and [at] (the row it stands on). [place]: a section of
- * the open name, or null while the start page shows (ui/SettingsStart.kt); without it there is no start page.
+ * so are [list] (the one list or not, whatever the driver chose) and [at] (the row it stands on). [place]: takes a
+ * section of the open name, by which another look chosen there opens the same page (ui/SettingsStart.kt).
  */
 class StockSettingsState(open: StockName = StockName.GENERAL, built: Int = 1, down: Int = 0, more: Boolean = false, internal val list: Boolean? = null, internal val at: Int? = null,
                          private val place: MutableState<String?>? = null) {
@@ -130,11 +129,6 @@ class StockSettingsState(open: StockName = StockName.GENERAL, built: Int = 1, do
     var open: StockName
         get() = name
         set(n) { name = n; place?.value = n.groups.first() }
-    internal val hasStart: Boolean get() = place != null
-    /** The start page shows, in place of a name. */
-    internal val start: Boolean get() = place != null && place.value == null
-    /** One step back: from "More" to the first view, from there to the start page. */
-    internal fun back() { if (more) more = false else place?.value = null }
     /** "More" of the open name: its sections whole, in place of its first view (ui/StockFirst.kt). */
     var more: Boolean by mutableStateOf(more)
     /** The section a link asked for: it is drawn whole. The others leave out what a first view has ([OnFirst]). */
@@ -182,7 +176,7 @@ internal fun OnFirst(o: StockFirst, so: Boolean = true, content: @Composable () 
 internal fun leftOut(o: StockFirst): Boolean = Stock.on && LocalStockSettings.current?.leaves(o, LocalStockGroup.current) == true
 
 /**
- * Settings on Stock: the start page ([place] null) or the names, and [sections] (all of Driftwood's [Group]s; only the open name's are drawn). [search]: its
+ * Settings on Stock: the names, and [sections] (all of Driftwood's [Group]s; only the open name's are drawn). [search]: its
  * field stands at the page's top, and open it takes the page's place beside the names (ui/StockFound.kt); [here], [toDev]:
  * as [SettingsPage] has them.
  */
@@ -196,11 +190,9 @@ internal fun StockSettingsFrame(search: SettingsSearchState = rememberSettingsSe
     val tabs = LocalTabs.current
     val chosen by StockSettingsLayout.flow(LocalContext.current).collectAsState()
     st.asList = st.list ?: chosen
-    val find: @Composable (Boolean) -> Unit = { wide -> if (search.open && here != null) StockFindPage(search, { here().copy(list = st.asList) }, toDev, wide, beside = wide && !st.start) }
+    val find: @Composable (Boolean) -> Unit = { wide -> if (search.open && here != null) StockFindPage(search, { here().copy(list = st.asList) }, toDev, wide, beside = wide) }
     val look = { search.show() }.takeIf { here != null }
     if (st.asList) {
-        // the one list is its own start page
-        SideEffect { if (st.start) st.open = st.open }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 900.dp
             StockSettingsList(st, wide, maxHeight.value, look, search, if (wide) find else null, sections)
@@ -231,9 +223,9 @@ internal fun StockSettingsFrame(search: SettingsSearchState = rememberSettingsSe
         SettingsFound.comes(f.group); SettingsFound.rowMissing(f.group, o.title)
         SettingsFocus.done(f)
     }
-    // the car's Back key leaves "More" first, then the name
-    if ((st.more || st.hasStart && !st.start) && androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) androidx.activity.compose.BackHandler { st.back() }
-    LaunchedEffect(st.open, st.more, st.start) {
+    // the car's Back key leaves "More" first
+    if (st.more && androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) androidx.activity.compose.BackHandler { st.more = false }
+    LaunchedEffect(st.open, st.more) {
         if (!st.stagger) return@LaunchedEffect
         st.scroll.scrollTo(0)
         if (!st.more) return@LaunchedEffect
@@ -244,21 +236,20 @@ internal fun StockSettingsFrame(search: SettingsSearchState = rememberSettingsSe
         val high = maxHeight
         val hasMore = !st.more && StockFirst.more(st.open, st.titles.ifEmpty { st.open.groups.asList() })
         Row(Modifier.fillMaxSize()) {
-            if (!st.start) StockNamesColumn(StockName.listed(st.titles), st.open, wide && StockNames.fit(high.value), high.value, toStart = { search.close(); st.more = false; st.back() }.takeIf { st.hasStart }, more = { search.close(); st.show(st.open, more = true) }.takeIf { hasMore }) { search.close(); st.show(it) }
-            Box(Modifier.weight(1f).fillMaxHeight().background(c.card, if (st.start) RoundedCornerShape(20.dp) else RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))) {
+            StockNamesColumn(StockName.listed(st.titles), st.open, wide && StockNames.fit(high.value), high.value, more = { search.close(); st.show(st.open, more = true) }.takeIf { hasMore }) { search.close(); st.show(it) }
+            Box(Modifier.weight(1f).fillMaxHeight().background(c.card, RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))) {
                 StockFindCard(look, wide) {
                     CompositionLocalProvider(LocalStockSettings provides st, LocalStockNarrow provides !wide) {
                     // the words stand 50 dp in, the pills start 10 dp further left (StockSetting), as on the car's own page
-                    BoxWithConstraints(Modifier.fillMaxSize()) { val room = maxHeight; Column(Modifier.fillMaxSize().verticalScroll(st.scroll).padding(start = if (wide) 40.dp else 14.dp, end = if (wide) 31.dp else 14.dp, top = if (look == null) 34.dp else if (wide) TOP else 8.dp, bottom = if (st.start) 0.dp else 40.dp)) {
-                        if (st.start) StockSettingsStart(buildList {
-                            for (n in StockName.listed(st.titles)) add(StartRow(n.icon, n.label) { st.show(n) })
-                            if (icc && here?.invoke()?.dev == true) add(StartRow(NovaIcon.WRENCH, "Developer tools") { toDev(true) })
-                        }, room - TOP)
-                        else if (st.more) StockMoreTitle(st.open.label) { st.more = false }
-                        else StockFirstView(shown(st.open), more = { SettingsFocus.request(it) }) { o, y -> tops[o] = y }
+                    Column(Modifier.fillMaxSize().verticalScroll(st.scroll).padding(start = if (wide) 40.dp else 14.dp, end = if (wide) 31.dp else 14.dp, top = if (look == null) 34.dp else if (wide) TOP else 8.dp, bottom = 40.dp)) {
+                        if (st.more) StockMoreTitle(st.open) { st.more = false }
+                        else {
+                            StockNameHeading(st.open, Modifier.padding(bottom = if (wide) 22.dp else 14.dp))
+                            StockFirstView(shown(st.open), more = { SettingsFocus.request(it) }) { o, y -> tops[o] = y }
+                        }
                         // always there, so that each section can say it is (StockGroup); drawn only behind "More"
                         SectionStack(Modifier.fillMaxWidth()) { sections() }
-                    } }
+                    }
                     }
                     StockScrollMark(st.scroll)
                 }
@@ -270,33 +261,28 @@ internal fun StockSettingsFrame(search: SettingsSearchState = rememberSettingsSe
     }
 }
 
-/** The names at the left, as wide as the longest of them, the [open] one lit; [toStart]: the way back to the start page (null: there is none); [more]: the key to what the first view leaves out (null: there is none). */
+/** The names at the left, as wide as the longest of them, the [open] one lit; [more]: the key to what the first view leaves out (null: there is none). */
 @Composable
-internal fun StockNamesColumn(listed: List<StockName>, open: StockName, wide: Boolean, high: Float, more: (() -> Unit)? = null, toStart: (() -> Unit)? = null, onPick: (StockName) -> Unit) {
+internal fun StockNamesColumn(listed: List<StockName>, open: StockName, wide: Boolean, high: Float, more: (() -> Unit)? = null, onPick: (StockName) -> Unit) {
     val c = Stock.colours
     val side = if (wide) 10.dp else 6.dp
-    // a row: its picture, as on the start page, and its name
+    // a row: its picture and its name
     val pad = if (wide) 12.dp else 6.dp; val pic = if (wide) 30.dp else 22.dp; val gap = if (wide) 14.dp else 8.dp
     Column(Modifier.width(IntrinsicSize.Max).fillMaxHeight().background(c.body, RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))) {
         val density = LocalDensity.current
         // a low screen shows a part of the names: the open one is always in it
-        val at = if (wide) 0 else with(density) { StockNames.scroll(listed.indexOf(open) + if (toStart != null) 1 else 0, high).dp.roundToPx() }
+        val at = if (wide) 0 else with(density) { StockNames.scroll(listed.indexOf(open), high).dp.roundToPx() }
         val names = remember { ScrollState(at) }
         LaunchedEffect(open) { if (!wide) names.animateScrollTo(at) }
         Column(Modifier.weight(1f).verticalScroll(names).padding(start = side, end = side, top = if (wide) 40.dp else StockNames.EDGE.dp, bottom = if (wide) 14.dp else StockNames.EDGE.dp),
             verticalArrangement = Arrangement.spacedBy(if (wide) 10.dp else StockNames.GAP.dp)) {
-            if (toStart != null) Row(Modifier.fillMaxWidth().stockTap(onClick = toStart).height(if (wide) 60.dp else StockNames.ROW.dp).padding(horizontal = pad),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
-                Icon(NovaIcon.CHEVRON_LEFT, c.ink, pic)
-                Text("Settings", color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = stockHeading(if (wide) StockType.Body else StockType.Small))
-            }
             for (n in listed) {
                 val on = n == open
                 Row(Modifier.fillMaxWidth().stockTap(role = Role.Tab) { onPick(n) }.semantics { selected = on }
-                    .then(if (on) Modifier.background(c.chosenRow, RoundedCornerShape(10.dp)) else Modifier).then(if (wide) Modifier.heightIn(min = 60.dp).padding(horizontal = pad, vertical = 6.dp) else Modifier.height(StockNames.ROW.dp).padding(horizontal = pad)),
+                    .then(if (on) Modifier.background(c.on, RoundedCornerShape(10.dp)) else Modifier).then(if (wide) Modifier.heightIn(min = 60.dp).padding(horizontal = pad, vertical = 6.dp) else Modifier.height(StockNames.ROW.dp).padding(horizontal = pad)),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    Icon(n.icon, c.ink, pic)
-                    Text(n.label, color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    Icon(n.icon, if (on) c.onKey else c.ink, pic)
+                    Text(n.label, color = if (on) c.onKey else c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                         fontSize = stockHeading(if (wide) StockType.Body else StockType.Small))
                 }
             }
@@ -325,16 +311,28 @@ internal object StockNames {
     fun scroll(at: Int, height: Float): Float = (EDGE + at.coerceAtLeast(0) * (ROW + GAP) + ROW / 2 - height / 2).coerceAtLeast(0f)
 }
 
+/** The open name over its page, its picture before it: larger than the names of the options under it. */
+@Composable
+internal fun StockNameHeading(name: StockName, modifier: Modifier = Modifier) {
+    val small = LocalStockNarrow.current; val list = LocalStockCompact.current
+    Row(modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (small) 14.dp else 20.dp)) {
+        Icon(name.icon, Stock.colours.on, if (small) 36.dp else if (list) 42.dp else 54.dp)
+        Text(name.label, Modifier.semantics { heading() }, color = Stock.colours.ink, fontFamily = Display, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+            fontSize = stockHeading(if (small) StockType.PageSmall else if (list) StockType.Page else StockType.PageTitle))
+    }
+}
+
 /** "More" over a name's sections: a white chevron back to its first view, as the car's own second pages have it. */
 @Composable
-private fun StockMoreTitle(name: String, onBack: () -> Unit) {
+private fun StockMoreTitle(name: StockName, onBack: () -> Unit) {
     val c = Stock.colours
     Row(Modifier.stockTap(label = "Back", onClick = onBack).heightIn(min = 60.dp).padding(end = 30.dp, bottom = 34.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.padding(start = 10.dp, end = 22.dp).size(18.dp, 34.dp)) {
             val p = androidx.compose.ui.graphics.Path().apply { moveTo(size.width - 2.dp.toPx(), 2.dp.toPx()); lineTo(2.dp.toPx(), size.height / 2); lineTo(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()) }
             drawPath(p, c.ink, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
-        StockHeading("More, $name", Modifier.semantics { heading() }, page = true)
+        Icon(name.icon, c.on, if (LocalStockNarrow.current) 34.dp else 42.dp)
+        StockHeading("More, ${name.label}", Modifier.padding(start = 16.dp).semantics { heading() }, page = true)
     }
 }
 
@@ -345,7 +343,7 @@ private fun rememberStockSettings(place: MutableState<String?>?): StockSettingsS
     val first = asked?.let { StockFirst.meant(it) }
     val section = asked?.let { it.outer ?: it.group }
     StockSettingsState(first?.under ?: (section ?: place?.value)?.let { StockName.of(it) } ?: lastOpen, more = asked != null && first == null, place = place)
-        .also { if (asked != null) it.open = it.open }          // that name's page, not the start page
+        .also { it.open = it.open }          // so that [place] has it
         .also { lastOpen = it.open; it.whole = section?.takeIf { first == null && !SettingsFound.waits(asked.group) } }
 }
 

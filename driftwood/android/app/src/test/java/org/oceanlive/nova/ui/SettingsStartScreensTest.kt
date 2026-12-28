@@ -5,7 +5,6 @@ import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -34,7 +33,7 @@ import org.oceanlive.nova.nav.guide.NavStep
 
 /**
  * Settings' start page and the pages it opens, on the Ocean's own screen (upright and turned) and on the small screens of
- * AI boxes; and that Android's Back is Settings' on a page and not on the start page. Record: ./gradlew :app:recordPaparazziDebug
+ * AI boxes; and that Android's Back is Settings' on a page and not on the start page (in OV Oops only behind "More"). Record: ./gradlew :app:recordPaparazziDebug
  */
 class SettingsStartScreensTest {
     private fun screen(w: Int, h: Int, dpi: Int = 128) = DeviceConfig(screenWidth = w, screenHeight = h, xdpi = dpi, ydpi = dpi,
@@ -83,6 +82,7 @@ class SettingsStartScreensTest {
     }
 
     @Test fun startPage() {
+        // OV Oops, which has none, opens on a name
         for (look in listOf(NovaLooks.Stock, NovaLooks.Driftwood)) {
             paparazzi.unsafeUpdateConfig(screen(1080, 1920))
             for (night in listOf(false, true)) shot("start", look, night, ours = false)
@@ -107,21 +107,22 @@ class SettingsStartScreensTest {
     @Test fun pages() {
         for (look in listOf(NovaLooks.Stock, NovaLooks.Driftwood)) for (night in listOf(false, true)) for (section in listOf("Theme", "Dock tabs", "12 V battery")) {
             noFocus(); SettingsFocus.request(section)
-            shot("page-${section.lowercase().replace(' ', '-')}", look, night, ours = true)
+            shot("page-${section.lowercase().replace(' ', '-')}", look, night, ours = look != NovaLooks.Stock || section == "Dock tabs")
         }
     }
 
     /** Every page of the two looks, as a tap on its row opens it; one by day too, and one on the smallest screens. */
     @Test fun everyPage() {
-        fun stock(n: StockName, night: Boolean, name: String = "open") = shot("$name-${n.name.lowercase()}", NovaLooks.Stock, night, ours = true,
-            open = StockSettingsState(n, StockSettingsState.ALL, place = mutableStateOf(n.groups.first())))
+        fun stock(n: StockName, night: Boolean, name: String = "open", list: Boolean = false) { noFocus(); shot("$name-${n.name.lowercase()}", NovaLooks.Stock, night, ours = false,
+            open = StockSettingsState(n, StockSettingsState.ALL, list = list)) }
         fun other(c: SettingsCategory, night: Boolean, name: String = "open") { noFocus(); SettingsFocus.request(c.groups.first()); shot("$name-${c.name.lowercase()}", NovaLooks.Driftwood, night, ours = true) }
         for (n in StockName.entries) stock(n, night = true)
         for (c in SettingsCategory.entries) other(c, night = true)
-        stock(StockName.DISPLAY, night = false); other(SettingsCategory.LOOK, night = false)
+        stock(StockName.GENERAL, night = false); stock(StockName.DISPLAY, night = false); stock(StockName.DISPLAY, night = true, "list", list = true); other(SettingsCategory.LOOK, night = false)
+        noFocus(); SettingsFocus.request("Automatic heated seats"); shot("open-climate", NovaLooks.Aurora, night = true, ours = true)
         for ((w, h) in listOf(1024 to 600, 800 to 480)) {
             paparazzi.unsafeUpdateConfig(screen(w, h, 160))
-            stock(StockName.DISPLAY, night = true, "open-${w}x$h"); other(SettingsCategory.NAVIGATION, night = true, "open-${w}x$h")
+            stock(StockName.DISPLAY, night = true, "open-${w}x$h"); stock(StockName.VEHICLE, night = true, "open-${w}x$h"); stock(StockName.DISPLAY, night = true, "list-${w}x$h", list = true); other(SettingsCategory.NAVIGATION, night = true, "open-${w}x$h")
         }
     }
 

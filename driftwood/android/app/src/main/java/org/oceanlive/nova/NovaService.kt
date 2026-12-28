@@ -145,6 +145,7 @@ class NovaService : Service() {
             runCatching { org.oceanlive.nova.ui.WhatsNew.start(svc) }         // one line on Home after an update
             runCatching { org.oceanlive.nova.car.Battery12VGuard.start(svc) } // the 12 V battery guard
             runCatching { org.oceanlive.nova.car.TripLog.start(svc) }         // trips and charging history
+            runCatching { org.oceanlive.nova.network.OceanNetwork.start(svc) }   // how chargers worked for other Oceans (test builds, off until switched on)
             runCatching { org.oceanlive.nova.car.TripRoutes.start(svc) }      // their routes, only while the owner shares them
             // What was left open as the driver gets out, and the car's health once per start
             if (org.oceanlive.nova.Platform.get(svc) == org.oceanlive.nova.Platform.ICC) {

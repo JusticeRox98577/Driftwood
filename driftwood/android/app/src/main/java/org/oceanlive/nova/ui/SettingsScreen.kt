@@ -139,7 +139,7 @@ fun SettingsScreen() {
         beta = prefs.channel == "beta", displays = org.oceanlive.nova.cluster.ClusterDisplay.all.value.size > 1, product = prefs.product,
         oops = Stock.on, list = StockSettingsLayout.isList, pages = pages, sound = sound) }
     if (devPage) {
-        SettingsPage("Developer tools", search, here, toDev = { devPage = it }, onBack = { devPage = false }) {
+        SettingsPage("Developer tools", search, here, toDev = { devPage = it }, onBack = { devPage = false }, icon = NovaIcon.WRENCH) {
             AdbSettings()
             CarProbeSettings()
             VhalSettings()
@@ -534,7 +534,7 @@ private fun SettingsFrame(search: SettingsSearchState, here: () -> SettingsHere,
     val now = here()
     val pages = remember(now) { SettingsCategory.listed(now) }
     val open = place.value?.let { SettingsCategory.of(it) }?.takeIf { it in pages }
-    SettingsPage(open?.label ?: "Settings", search, here, toDev, onBack = { place.value = null }.takeIf { open != null }) {
+    SettingsPage(open?.label ?: "Settings", search, here, toDev, onBack = { place.value = null }.takeIf { open != null }, icon = open?.icon) {
         if (open != null) CompositionLocalProvider(LocalSettingsCategory provides open) { sections() }
         else SettingsStart(buildList {
             add(StartRow(NovaIcon.HELP, "Help", onHelp))

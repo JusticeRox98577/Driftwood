@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -38,9 +37,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -172,8 +169,7 @@ private fun Names(names: List<StockName>, here: () -> StockName, wide: Boolean, 
 @Composable
 private fun ListRow(r: StockList.Row, first: Boolean, sections: Map<String, @Composable ColumnScope.() -> Unit>) {
     when (r) {
-        is StockList.Name -> Text(r.name.label, Modifier.padding(start = 10.dp, top = if (first) 24.dp else 64.dp, bottom = 8.dp).semantics { heading() }, color = Stock.colours.ink,
-            fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = stockHeading(if (LocalStockNarrow.current) StockType.Section else StockType.Page), lineHeight = 48.sp)
+        is StockList.Name -> StockNameHeading(r.name, Modifier.padding(top = if (first) 24.dp else 64.dp, bottom = 8.dp))
         is StockList.Option -> StockFirstView(listOf(r.option), more = { SettingsFocus.request(it) })
         is StockList.Section -> Column(Modifier.fillMaxWidth().padding(top = if (r.title in StockList.ONE) 26.dp else 34.dp)) {
             if (r.title !in StockList.ONE) StockHeading(r.title, Modifier.fillMaxWidth().padding(start = 10.dp, bottom = 2.dp).foundMark(r.title, null).semantics { heading() })

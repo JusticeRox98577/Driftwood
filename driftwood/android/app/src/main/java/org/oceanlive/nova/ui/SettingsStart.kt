@@ -16,18 +16,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /*
- * Settings' start page: one row for each category, which opens on a page of its own. In OV Oops the categories are its nine
- * names (StockName, ui/StockSettings.kt); in every other look they are the ones here. Which page is open is one saved word,
- * the title of the first section on it (null: the start page), so that it stays the same page when another look is chosen on it.
+ * Settings' start page: one row for each category, which opens on a page of its own. OV Oops has none: its nine names
+ * always stand beside the open page (StockName, ui/StockSettings.kt). Which page is open is one saved word, the title of the
+ * first section on it (null: the start page), so that it stays the same page when another look is chosen on it.
  */
 
 /** The pages of Settings in every look but OV Oops, and which section is on which, in the order they stand there. SettingsStartTest fails when a section isn't on exactly one. */
@@ -65,7 +62,7 @@ internal val LocalSettingsCategory = staticCompositionLocalOf<SettingsCategory?>
 /** One row of the start page: a picture and a name. */
 internal class StartRow(val icon: NovaIcon, val title: String, val onClick: () -> Unit)
 
-/** The rows as every look but OV Oops has them: one card, on a wide screen two, read down the first one and then the second. */
+/** The rows: one card, on a wide screen two, read down the first one and then the second. */
 @Composable
 internal fun SettingsStart(rows: List<StartRow>) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val two = maxWidth >= 1400.dp
@@ -85,21 +82,6 @@ internal fun SettingsStart(rows: List<StartRow>) = BoxWithConstraints(Modifier.f
                 }
             }
         }
-    }
-}
-
-/** The same in OV Oops, in its ink and type: under "Settings" the rows share the [height] there is, as long as each is good to tap. */
-@Composable
-internal fun StockSettingsStart(rows: List<StartRow>, height: Dp) {
-    val c = Stock.colours
-    val small = LocalStockNarrow.current
-    StockHeading("Settings", Modifier.padding(start = 10.dp, bottom = if (small) 4.dp else 12.dp).semantics { heading() }, page = true)
-    val row = if (small) 64.dp else ((height - 60.dp) / rows.size).coerceIn(72.dp, 120.dp)
-    for (r in rows) Row(Modifier.fillMaxWidth().stockTap(onClick = r.onClick).height(row).padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (small) 18.dp else 30.dp)) {
-        Icon(r.icon, c.ink, if (small) 30.dp else 46.dp)
-        Text(r.title, Modifier.weight(1f), color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = stockHeading(if (small) StockType.Title else StockType.Section), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Icon(NovaIcon.CHEVRON_RIGHT, c.ink, if (small) 22.dp else 30.dp)
     }
 }
 

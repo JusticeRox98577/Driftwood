@@ -4,7 +4,6 @@ import androidx.compose.runtime.mutableStateOf
 import app.cash.paparazzi.Paparazzi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,15 +55,12 @@ class SettingsStartTest {
         }
     }
 
-    /** "More", then the name, then the start page, where Back isn't Settings' own; a page that was given none (a picture's) has no start page. */
-    @Test fun backGoesToTheStartPageInOvOops() {
+    /** OV Oops has no start page: a name is always open, and the other looks open the same page. */
+    @Test fun ovOopsAlwaysHasANameOpen() {
         val place = mutableStateOf<String?>(null)
-        val st = StockSettingsState(StockName.GENERAL, place = place)
-        assertTrue(st.start)
-        st.show(StockName.DRIVING, more = true); assertFalse(st.start); assertEquals(StockName.DRIVING, StockName.of(place.value!!))
-        st.back(); assertFalse(st.more); assertFalse(st.start)
-        st.back(); assertTrue(st.start); assertNull(place.value)
-        assertFalse(StockSettingsState().start || StockSettingsState().hasStart)
+        val st = StockSettingsState(place = place)
+        assertEquals("the first time", StockName.GENERAL, st.open)
+        for (n in StockName.entries) { st.show(n); assertEquals(n, st.open); assertEquals(n, StockName.of(place.value!!)) }
     }
 
     /** The open page is kept by a section on it, so choosing another look under Theme stays with the themes. */

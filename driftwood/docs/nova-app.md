@@ -28,7 +28,7 @@ identified yet), touch (comes from the video card once cable #28 is understood).
 | Car | `ui/CarScreen.kt` | The car with tire pressures at the wheels and a health list (12 V, gear, HV battery, tires, doors, link, screen, app version) |
 | Apps | `ui/AppsScreen.kt` | Every installed Android app on rounded tiles, greyed out while driving if it isn't allowed |
 | Status | `ui/StatusScreen.kt` | Supervisor, video card (links, relays, the display wake line on cable #28: held at 12 V or not, read-back level, fault; DIP switch, ICC pixel clock), the cable #28 tap result and its live frames: the same as `fw/tools/novamon.py`, on the car's screen |
-| Settings | `ui/SettingsScreen.kt`, `ui/SettingsStart.kt` | A start page with one row for each category, and each category on a page of its own (below). Show Nova at start, the UART path, updates (on/off, beta), the driver display (`ui/ClusterSettings.kt`) |
+| Settings | `ui/SettingsScreen.kt`, `ui/SettingsStart.kt` | A start page with one row for each category, and each category on a page of its own; OV Oops always has a category open (below). Show Nova at start, the UART path, updates (on/off, beta), the driver display (`ui/ClusterSettings.kt`) |
 | Driver display | `cluster/`, `nav/`, `ui/Cluster*.kt`, `ui/TelltaleIcons.kt` | The instrument cluster on SuperNova's second video output: speed, gear, battery, power and efficiency, warning lights, turn-by-turn, the reverse camera in R. See "Driver display" below |
 | Updates | `update/Updater.kt`, `link/Flasher.kt` | Checks hardware.oceanlive.org every 6 h; flashes the supervisor and video card, installs its own APK, streams Android A/B updates ([updates.md](updates.md)) |
 | Developer access | `DevAccess.kt` | Check-ins and lease tokens for boxes with a developer certificate ([updates.md](updates.md)) |
@@ -332,9 +332,8 @@ stale fix. When the website catches up, move those parts into the guide and dele
 ## Settings' start page
 
 Settings opens on a list of categories (`ui/SettingsStart.kt`), each a picture and a name; Android's Back goes from a
-page to the list, and from there out. `SettingsCategory` says which section is on which page. OV Oops has the car's own nine
-names instead (`StockName`), with the names beside the open page and "Settings" over them as the way back; its one list has
-no start page. Settings has the map card's room there (`StockSizes.Slot.TALL`); a trip's next turn then stands over the car's
+page to the list, and from there out. `SettingsCategory` says which section is on which page. OV Oops has no start
+page: the car's own nine names (`StockName`) stand beside the open page, the one used last. Settings has the map card's room there (`StockSizes.Slot.TALL`); a trip's next turn then stands over the car's
 foot. A setting's control stands at the right of its name and line where it fits, else under them (`Beside`, one rule for
 every look). Developer tools is the last row while Developer options are on. **A new section goes into both tables**:
 `SettingsStartTest` fails while one is on no page or on two.

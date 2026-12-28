@@ -260,6 +260,12 @@ internal fun ChargerRow(n: NearCharger, units: Units, expanded: Boolean, ways: G
                 Text(ChargerText.kw(c.maxKw), color = if (c.dcFast) NovaColors.Cyan else NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
             }
         }
+        val network by org.oceanlive.nova.network.OceanNetwork.on.collectAsState()
+        val told by org.oceanlive.nova.network.OceanNetwork.results.collectAsState()
+        if (network) org.oceanlive.nova.network.NetworkRules.serverId(c.id)?.let { told[it] }?.let { r ->
+            Text(org.oceanlive.nova.network.NetworkRules.words(r), color = if (org.oceanlive.nova.network.NetworkRules.doubtful(r)) NovaColors.Warn else NovaColors.Good,
+                fontFamily = Body, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+        }
         if (c.plugs.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (p in c.plugs) Text(p.label, color = if (p.dc) NovaColors.Cyan else NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Label,
                 modifier = Modifier.glass(PillShape, NovaColors.haze(0x10)).padding(horizontal = 12.dp, vertical = 5.dp))
@@ -275,6 +281,10 @@ internal fun ChargerRow(n: NearCharger, units: Units, expanded: Boolean, ways: G
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (b in ways.buttons()) Toggle(b.text, b.main) { goTo(b.kind, c.name, c.lat, c.lon) }
                 Toggle("Copy address", false) { if (copy(context, c)) toast("Address copied") }
+                // only for a charger the car is at: nobody marks one from afar
+                if (network && c.dcFast && n.km <= 0.3) Toggle("Didn't charge here", false) {
+                    org.oceanlive.nova.network.OceanNetwork.share(context, c, null); toast("Thanks, other Oceans will see it")
+                }
             }
         }
     }
@@ -306,6 +316,26 @@ fun ChargersSettingsPanel() {
             toast(if (k.isEmpty()) "Open Charge Map key removed" else "Open Charge Map key saved")
         }
         if (Stock.on) StockButton("Save", onClick = save) else Toggle("Save", false, save)
+    }
+    if (org.oceanlive.nova.network.OceanNetwork.available) OceanNetworkSetting()
+}
+
+/** The Ocean network's switch (network/OceanNetwork.kt), and taking back what was shared. */
+@Composable
+private fun OceanNetworkSetting() {
+    val context = LocalContext.current
+    val toast = LocalToast.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val on by org.oceanlive.nova.network.OceanNetwork.on.collectAsState()
+    SettingSwitch("Ocean network", "See how fast chargers worked for other Oceans, and share how they worked for yours: the public charger, " +
+        "whether it charged, its highest speed, the energy, the minutes and the day. Never you, your car, the time, or a charge at home.",
+        on, { org.oceanlive.nova.network.OceanNetwork.setOn(context, it) }, Modifier.padding(top = 16.dp).settingsRow("Ocean network"),
+        line = "How fast chargers worked for other Oceans; off until you switch it on")
+    Toggle("Delete what I shared", false) {
+        scope.launch {
+            val why = withContext(Dispatchers.IO) { org.oceanlive.nova.network.OceanNetwork.forget(context) }
+            toast(why ?: "Deleted")
+        }
     }
 }
 

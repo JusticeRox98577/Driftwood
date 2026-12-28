@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -271,13 +272,13 @@ fun rememberSettingsSearch(): SettingsSearchState {
 }
 
 /**
- * A page of settings: the search's field, its [title] (and [onBack]), and the sections, which
+ * A page of settings: the search's field, its [title] with its picture [icon] (and [onBack]), and the sections, which
  * scroll. The open search takes the page's place, with the same field and results on every page; closed, the sections
  * come back as they were. [toDev]: turns to the page a result is on (Developer tools or the regular settings). OV Oops has
  * the car's own header over a page like this, and its nine names a frame of their own (ui/StockSettings.kt).
  */
 @Composable
-fun SettingsPage(title: String, search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun SettingsPage(title: String, search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, onBack: (() -> Unit)? = null, icon: NovaIcon? = null, content: @Composable ColumnScope.() -> Unit) {
     val kept = rememberSaveableStateHolder()
     if (Stock.on) {
         StockToolsPage(title, search, here, toDev, onBack = onBack ?: {}) {
@@ -291,12 +292,16 @@ fun SettingsPage(title: String, search: SettingsSearchState, here: () -> Setting
             SearchPane(search, here(), toDev = toDev)
             return@Column
         }
-        BoxWithConstraints { SettingsSearchField(Modifier.padding(top = if (maxWidth < 900.dp) 12.dp else 18.dp), maxWidth < 900.dp) { search.show() } }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) OutlinedButton(onClick = onBack) { Text("‹  Back to settings") }
-            Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead, color = NovaColors.Ink, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (onBack != null) 14.dp else 4.dp))
-        }
+        BoxWithConstraints { val small = maxWidth < 900.dp; Column {
+            SettingsSearchField(Modifier.padding(top = if (small) 12.dp else 18.dp), small) { search.show() }
+            Row(Modifier.fillMaxWidth().padding(top = if (small) 6.dp else 12.dp, bottom = if (small) 2.dp else 6.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) Box(Modifier.padding(end = if (small) 10.dp else 18.dp).size(56.dp).press(onClick = onBack).edge(1.dp, NovaColors.Edge, rounded(18.dp)).semantics { contentDescription = "Back to settings" },
+                    contentAlignment = Alignment.Center) { Icon(NovaIcon.CHEVRON_LEFT, NovaColors.Cyan, 28.dp) }
+                if (icon != null) Icon(icon, NovaColors.Cyan, if (small) 32.dp else 44.dp)
+                Text(title, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = if (small) 27.sp else 38.sp, color = NovaColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = if (icon != null) (if (small) 12.dp else 18.dp) else 4.dp).semantics { heading() })
+            }
+        } }
         kept.SaveableStateProvider(title) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) { content() }
         }

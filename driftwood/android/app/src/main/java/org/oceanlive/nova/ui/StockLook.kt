@@ -77,8 +77,6 @@ class StockColours(
     val footer: Color,
     /** The fill of seats, wheel, knobs and square keys. */
     val control: Color,
-    /** The open name in the settings' list. */
-    val chosenRow: Color,
     /** What is on: the power circle, a chosen bubble, the rear lock. */
     val on: Color,
     /** The same on Home's climate card. */
@@ -115,7 +113,7 @@ object Stock {
 
     val Night = StockColours(
         ground = Color(0xFF000000), card = Color(0xFF232426), body = Color(0xFF2F3033), footer = Color(0xFF232426),
-        control = Color(0xFF434546), chosenRow = Color(0xFF232426),
+        control = Color(0xFF434546),
         on = Color(0xFF7174A7), homeOn = Color(0xFF5A5D8A), key = Color(0xFF5A5D8A), onKey = Color(0xFFFFFFFF),
         ink = Color(0xFFFFFFFF), quiet = Color(0xFF999B9E), faint = Color(0xFF808285),
         divider = Color(0xFF808285), dotOff = Color(0xFF808285), switchOff = Color(0xFF808285),
@@ -125,7 +123,7 @@ object Stock {
 
     val Day = StockColours(
         ground = Color(0xFFFFFFFF), card = Color(0xFFEAEAEE), body = Color(0xFFD6D7DC), footer = Color(0xFFD6D7DC),
-        control = Color(0xFFEAEAEE), chosenRow = Color(0xFFEFF1FB),
+        control = Color(0xFFEAEAEE),
         on = Color(0xFF8187BF), homeOn = Color(0xFF8187BF), key = Color(0xFF8187BF), onKey = Color(0xFFFFFFFF),
         ink = Color(0xFF000000), quiet = Color(0xFF434546), faint = Color(0xFF808285),
         divider = Color(0xFF808285), dotOff = Color(0xFF999B9E), switchOff = Color(0xFFB5B6BD),
@@ -184,6 +182,9 @@ object StockType {
     val Title = 25.sp
     val Section = 30.sp
     val Page = 40.sp
+    /** The open name of Settings over its page; on a small screen. */
+    val PageTitle = 54.sp
+    val PageSmall = 38.sp
     val Temp = 90.sp
 }
 

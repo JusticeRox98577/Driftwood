@@ -161,9 +161,22 @@ class OwnerPreviewGateTest {
         assertTrue("fun enabled(c: Context) = prefs(c).getBoolean(\"remoteDiag\", false)" in diag)
     }
 
-    /** Nothing that is only shown waits for anybody: no place asks for the test builds but the version's own line, Help and the Road view's detection details. */
+    /** The Ocean network waits in the test builds: in everybody's it isn't shown, found, switched on or started, so nothing is sent. */
+    @Test fun theOceanNetworkWaits() {
+        assertEquals(OwnerPreview.enabled, org.oceanlive.nova.network.OceanNetwork.available)
+        val net = code("network/OceanNetwork.kt")
+        assertTrue("val available: Boolean get() = OwnerPreview.enabled" in net)
+        assertTrue("if (!available || started) return" in net)
+        assertTrue("if (!available) return" in net.substringAfter("fun setOn("))
+        assertTrue("if (!_on.value) return" in net.substringAfter("fun share("))
+        assertTrue("if (org.oceanlive.nova.network.OceanNetwork.available) OceanNetworkSetting()" in code("ui/ChargersScreen.kt"))
+        assertEquals(1, Regex("only = \\{ org\\.oceanlive\\.nova\\.network\\.OceanNetwork\\.available }").findAll(code("ui/SettingsIndex.kt")).count())
+        assertFalse("off until the driver says so", org.oceanlive.nova.network.OceanNetwork.on.value)
+    }
+
+    /** Nothing else that is only shown waits for anybody: no place asks for the test builds but the version's own line, Help, the Road view's detection details and the network above. */
     @Test fun nothingThatIsShownWaits() {
-        assertEquals(setOf("StockFirst.kt", "HelpContent.kt", "RadarScreen.kt"), everything.filter { (n, t) -> n != "OwnerPreview.kt" && "OwnerPreview.enabled" in t }.keys)
+        assertEquals(setOf("StockFirst.kt", "HelpContent.kt", "RadarScreen.kt", "OceanNetwork.kt"), everything.filter { (n, t) -> n != "OwnerPreview.kt" && "OwnerPreview.enabled" in t }.keys)
         assertTrue(everything.values.none { "fun offered(preview: Boolean" in it })
         assertTrue("\"preview\": true" !in asset("nova_help.json"))
     }

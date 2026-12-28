@@ -77,6 +77,8 @@
     // Fault-code descriptions for Ocean Live (src/dtccatalog.ts, GET /api/dtc-catalog). "0": the route answers 404
     // even when the file is in the bucket. Set "1" only once the owner approves sharing them.
     "DTC_CATALOG_PUBLIC": "0",
+    // The Ocean network (src/network.ts). Anything but "true" turns it off: every /api/net/ address then answers 404.
+    "NETWORK": "true",
 
     // The map gateway for Nova's navigation (src/maps.ts; limits, costs and terms are in its header comment).
     // Off until the self-hosted Valhalla (hardware/valhalla) is up: then set "true" here AND the secret

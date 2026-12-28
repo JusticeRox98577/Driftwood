@@ -9,7 +9,11 @@
 # the server's private signing store with it (GET /api/admin/signing), so nothing secret lives in this repository.
 # While the server has a separate key for that store (SIGNING_KEY_SHA256), also set SIGNING_KEY to that key.
 #
-#   RELEASE_KEY=<upload key> ./publish.sh "<what changed>" [both|owner|public]
+#   RELEASE_KEY=<upload key> ./publish.sh "<what changed>" [both|owner|public|tester]
+#
+# tester: the testers' build alone (iccTester: the public build with the test pages, signed with the same key), to channel
+# "owner" of app-icc-public, which only the cars on the owner's list get. After the public build of the same version, with
+# the number after it (it is taken from there).
 #
 # BUILD_NUMBER (owner) and PUBLIC_BUILD_NUMBER set the build numbers by hand. Do that after retiring the newest build in
 # /admin: the server only tells what is out now, so the retired build's number would be used again, and a car that
@@ -22,7 +26,8 @@
 # Run by hand from GitHub: Actions, "Publish Driftwood", Run workflow (.github/workflows/driftwood-publish.yml).
 set -euo pipefail
 LABEL="${1:?what changed}"; WHICH="${2:-both}"
-case "$WHICH" in both|owner|public) ;; *) echo "second argument: both, owner or public"; exit 1;; esac
+case "$WHICH" in both|owner|public|tester) ;; *) echo "second argument: both, owner, public or tester"; exit 1;; esac
+VARIANT=IccPublic; CHANNEL=stable; [ "$WHICH" != tester ] || { VARIANT=IccTester; CHANNEL=owner; }
 : "${RELEASE_KEY:?set RELEASE_KEY}"
 : "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}"
 export -n RELEASE_KEY ${SIGNING_KEY+SIGNING_KEY}   # this script's own: Gradle and the other tools never get them
@@ -77,11 +82,11 @@ sign() {  # $1 built apk $2 signed apk $3 its certificate, then apksigner's key 
   [ "$got" = "$want" ] || { echo "REFUSED: wrong signer (${got:-none}). Nothing published."; exit 1; }
 }
 enc() { python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "$1"; }
-upload() {  # $1 apk $2 target $3 version $4 label
+upload() {  # $1 apk $2 target $3 version $4 label $5 channel
   # Not retried by itself: a lost answer can still mean it arrived.
   curl -fsS -X POST --connect-timeout 15 --max-time 1200 --speed-limit 1000 --speed-time 60 \
     -H @<(printf 'Authorization: Bearer %s' "$RELEASE_KEY") --data-binary @"$1" \
-    "$API/api/admin/releases?target=$2&version=$3&label=$(enc "$4")&channel=stable" ||
+    "$API/api/admin/releases?target=$2&version=$3&label=$(enc "$4")&channel=$5" ||
     { echo; echo "Upload to $2 failed.${UP:+ Already published: $UP.} Look in /admin, Releases, before trying again: it may have arrived anyway."; exit 1; }
   echo " <- $2 ($3)"; UP="${UP:+$UP, }$2 ($3)"
 }
@@ -93,10 +98,10 @@ if [ "$WHICH" != owner ]; then
   number "$PUBLIC"
   # a wrong key for the signing store stops here, not after the build
   get -H @<(printf 'Authorization: Bearer %s' "${SIGNING_KEY:-$RELEASE_KEY}") "$API/api/admin/signing?name=nova-icc-release.jks" -o /dev/null
-  rm -rf app/build/outputs/apk/iccPublic
+  rm -rf "app/build/outputs/apk/${VARIANT/Icc/icc}"
   env -u NOVA_OWNER_KEY -u NOVA_ICC_STORE_FILE -u NOVA_ICC_STORE_PASSWORD -u NOVA_ICC_KEY_ALIAS -u NOVA_ICC_KEY_PASSWORD \
-    PUBLIC_BUILD_NUMBER="$PUBLIC" "${G[@]}" :app:assembleIccPublic
-  mv app/build/outputs/apk/iccPublic/*.apk "$TMP/public-unsigned.apk"   # app-iccPublic-unsigned.apk: no key, no signature
+    PUBLIC_BUILD_NUMBER="$PUBLIC" "${G[@]}" ":app:assemble$VARIANT"
+  mv "app/build/outputs/apk/${VARIANT/Icc/icc}/"*.apk "$TMP/public-unsigned.apk"   # app-iccPublic-unsigned.apk: no key, no signature
 fi
 
 key nova-icc-release.jks; key nova-icc-release.json
@@ -111,7 +116,7 @@ fi
 
 # 2. The owner's car (app-icc): signed with the owner test key, carries the owner key. This build does get the release
 # key: the Nova Switch bundled in it (android/switcher) is signed with it inside Gradle.
-if [ "$WHICH" != public ]; then
+if [ "$WHICH" != public ] && [ "$WHICH" != tester ]; then
   key nova-owner-key.txt; key nova-icc-owner-test.keystore
   NOVA_OWNER_KEY="$(tr -d '\r\n ' < "$TMP/nova-owner-key.txt")"; mask "$NOVA_OWNER_KEY"
   BUILD="${BUILD_NUMBER:-$(get -H @<(printf 'X-Nova-Owner-Key: %s' "$NOVA_OWNER_KEY") "$API/api/updates?target=app-icc" | next)}"
@@ -128,6 +133,6 @@ fi
 
 # 3. Everything built, signed and checked: publish.
 UP=
-[ "$WHICH" = public ] || upload "$OWN" app-icc "$OWN_V" "$OWN_NAME (build $BUILD) $LABEL"
-[ "$WHICH" = owner ] || upload "$PUB" app-icc-public "$PUB_V" "$PUB_NAME (build $PUBLIC) $LABEL"
+[ "$WHICH" = public ] || [ "$WHICH" = tester ] || upload "$OWN" app-icc "$OWN_V" "$OWN_NAME (build $BUILD) $LABEL" stable
+[ "$WHICH" = owner ] || upload "$PUB" app-icc-public "$PUB_V" "$PUB_NAME (build $PUBLIC) $LABEL" "$CHANNEL"
 echo "Done."
