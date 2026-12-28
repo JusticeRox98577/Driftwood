@@ -204,6 +204,14 @@ object NavSession {
         org.oceanlive.nova.nav.phone.PhoneTripPoll.report(c, p.id, p.etag, "dismissed")
     }
 
+    /** Read the active route model without starting or changing guidance. */
+    internal fun outlookInputs(snapshot: NavUi): Pair<RouteProfile, EnergyInputs>? {
+        val profile = live?.profile ?: return null
+        val inputs = planInputs ?: return null
+        if (snapshot.route !== ui.value.route || snapshot.rerouting || snapshot.guidance == null) return null
+        return profile to inputs
+    }
+
     fun imperial(): Boolean = ClusterConfig.settings.value.units == Units.MI
 
     /** One line on the Navigate tab, over the trip under way or the route on the preview, gone after a few seconds. */

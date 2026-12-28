@@ -12,7 +12,7 @@ The preview shows the intended design. The Android screen currently displays the
 
 SolarSky uses the same `car_top.webp` as the OV Oops overview. The animation follows the seven mirrored paths in [the stock car drawing script](../../tools/stock-car/comp.py#L51-L58).
 
-The main range is the validated vehicle reading or a labelled head-unit estimate. The separate driving estimate needs 20 miles (32.2 km) of measured driving. It uses up to the last 40 miles, weighting the most recent minute at 10% when usable. Speed comparisons need 20 miles at that speed over at least two drives. Unconfirmed remaining energy is flagged. Phone arrival charge uses the main range.
+The main range is the validated vehicle reading or a labelled head-unit estimate. The separate driving estimate needs 20 miles (32.2 km) of measured driving. It uses the last 20 to 40 measured miles across drives, weighted by distance. Speed comparisons need 10 miles (16.1 km) at that speed over at least two drives. Unconfirmed remaining energy is flagged. Phone arrival charge uses the main range.
 
 ### Vehicle checks and open questions
 
@@ -26,11 +26,11 @@ The original signal comparisons below used Driftwood 2.8.3. The standalone Energ
 | `FISKER_BUS1_BMS_PVIU_ENERGYOVERALL` | 292510 Wh gives 292.51 kWh. Stock showed 293 kWh. | Lifetime generation and value at the shared electricity rate. |
 | `FISKER_BUS1_BMS_PVIU_ACTPOWER` | 77–78 in sun, then 72 and 92. | Positive values drive the synchronized two-second roof pulse. The owner confirmed 92 W on this Ocean. Display the live value in watts. |
 
-[The SolarSky reader](../../android/app/src/main/java/org/oceanlive/nova/car/EnergySolar.kt) batches the two roof properties every five seconds while SolarSky is visible on the ICC. Trips reads the BCM odometer once a minute while visible. Neither reader runs in demo mode. Missing fields remain hidden. An all-zero roof response alone cannot establish that the car has a solar roof.
+[The SolarSky reader](../../android/app/src/main/java/org/oceanlive/nova/car/EnergySolar.kt) batches the two roof properties every five seconds while SolarSky is visible on the ICC, and every 30 seconds otherwise while the car is awake. [The solar history](../../android/app/src/main/java/org/oceanlive/nova/car/SolarHistory.kt) keeps daily totals and 31 days of hourly averages from them, saved at most every ten minutes, or hourly in the dark. Clear history (Settings, Trips) deletes it. Trips reads the BCM odometer once a minute while visible. Neither reader runs in demo mode. Missing readings show as a dash. An all-zero roof response alone cannot establish that the car has a solar roof.
 
 **Which units and status flags are valid?** Does the same watt scale apply across ICC versions? ACTUALPOWER_STATUS and ENERGYCOUNTERACTUAL_STATUS each returned both 0 and 1. Which values indicate valid readings? The annual and lifetime counters were unchanged across samples about 22 minutes apart. When do they update, and does ACTENGYYEAR count Wh since January 1?
 
-The stock screen showed 931.6 miles added. We have no verified formula for that figure. The app leaves out annual totals and daily history until validated readings are available. The interactive design preview demonstrates these with simulated data.
+The stock screen showed 931.6 miles added. We have no verified formula for that figure. Daily and yearly figures come only from what Driftwood recorded from the lifetime counter, not from the car’s annual counter. The interactive design preview shows simulated data.
 
 ### CoastPlay navigation
 
@@ -38,4 +38,4 @@ Enable notification access for Driftwood’s navigation listener in Driver displ
 
 Now and Range show the destination, remaining distance and ETA when supplied. Range also shows the current road. An active Driftwood route takes priority. For a phone route, estimated arrival charge equals current battery percentage multiplied by the fraction of current range left after driving the remaining distance. For example, at 80% with 200 km of range and 50 km to go, the estimate is 60%. A stop is labeled separately when CoastPlay identifies one. The estimate excludes future charging and route elevation. It disappears while rerouting or when inputs are missing.
 
-The receiver keeps only the latest snapshot in memory. It clears on arrival, removal or listener disconnect. No destination lookup or parallel routing is performed. The receiver has unit tests with sample extras. Live delivery on a Fisker ICC still needs verification.
+The receiver keeps only the latest snapshot in memory. It clears on arrival, removal or listener disconnect. By default no destination lookup or parallel routing is performed. If you turn on **Estimate CoastPlay terrain** on Range, Driftwood sends your position and the destination name to its map service for an approximate route, and asks for the weather along it. It is off until you turn it on. The receiver has unit tests with sample extras. Live delivery on a Fisker ICC still needs verification.

@@ -12,7 +12,7 @@ internal const val REMAINING = "FISKER_BUS2_VCU_PWRBATTAVLEGY"
 /** Only the bridge adapter knows property IDs. Missing fields stay null, including on reconnect. */
 internal data class EnergyData(
     val soc: Double? = null, val range: Double? = null, val remaining: Double? = null,
-    val capacity: Double? = null, val temperature: Double? = null, val volts: Double? = null,
+    val temperature: Double? = null, val volts: Double? = null,
     val amps: Double? = null, val aux: Double? = null, val auxSoc: Double? = null,
     val health: V12Health? = null, val minimum: Double? = null, val maximum: Double? = null,
     val spread: Double? = null, val limit: Double? = null, val added: Double? = null,
@@ -22,7 +22,7 @@ internal data class EnergyData(
     val estimatedRange: Boolean = false,
     val cold: Double? = null, val hot: Double? = null, val coolant: Double? = null
 ) {
-    val battery get() = listOf(soc, remaining, capacity, temperature, volts, amps, aux, auxSoc,
+    val battery get() = listOf(soc, remaining, temperature, volts, amps, aux, auxSoc,
         health, minimum, maximum, spread).any { it != null }
     val charging get() = listOf(limit, added, addedKm, minutes, chargingKw).any { it != null }
 }
@@ -44,7 +44,6 @@ internal fun energyData(read: (String) -> Double?, obd: Snapshot?, guard: V12Hea
         soc = value(C.SOC_SHOWN).valid(percent) ?: value(C.SOC_USABLE).valid(percent) ?: obd?.soc.valid(percent),
         range = value(C.RANGE).valid(0.0..2000.0).takeIf { value(C.RANGE_VALID) == 1.0 },
         remaining = measured(REMAINING, null, 0.0..200.0),
-        capacity = value(C.CAPACITY).valid(0.1..200.0),
         temperature = measured(C.PACK_TEMP, obd?.tempAvg, -80.0..120.0),
         volts = measured(C.PACK_V, obd?.packVolts, 0.1..1000.0),
         amps = measured(C.PACK_A, obd?.packA, -2000.0..2000.0),

@@ -93,7 +93,7 @@ class EnergyDataTest {
     @Test fun noPriorOrNominalCapacityFallback() {
         val history = EnergyHistory()
         assertNull(history.forecast(80.0).km)
-        assertTrue(history.forecast(80.0).speeds.isEmpty())
+        assertTrue(history.forecast(80.0).speeds.none { it.km != null })
         assertNull(history.forecast(Double.NaN).km)
     }
 }

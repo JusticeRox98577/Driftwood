@@ -21,23 +21,34 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
-@Composable internal fun NowHeadline(efficiency: Metric?, range: Metric) {
+@Composable internal fun EnergyHeadline(vararg stats: Metric) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (stats.size == 4 && maxWidth < 860.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                EnergyHeadline(stats[0], stats[1])
+                EnergyHeadline(stats[2], stats[3])
+            }
+            return@BoxWithConstraints
+        }
         val size = when {
+            stats.size == 4 -> if (maxWidth >= 1050.dp) 50 else 38
+            stats.size == 3 && maxWidth < 650.dp -> 28
+            stats.size == 3 && maxWidth < 900.dp -> 40
+            stats.size == 3 && maxWidth < 1080.dp -> 54
             maxWidth >= 900.dp -> 68
             maxWidth >= 650.dp -> 48
             else -> 30
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            for (metric in listOf(efficiency ?: Metric("Current efficiency", "—", "Last 5 seconds"), range)) {
+            for (metric in stats) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(metric.label, color = energyQuiet, fontSize = 19.sp, lineHeight = 25.sp, maxLines = 1)
+                    Text(metric.label, color = energyQuiet, fontSize = (if (this@BoxWithConstraints.maxWidth < 550.dp) 15 else 19).sp, lineHeight = 25.sp, maxLines = 1)
                     val number = metric.value.substringBefore(' ')
                     val unit = metric.value.substringAfter(' ', "")
                     Row(Modifier.height((size * 1.38f).dp)) {
                         Text(number, color = metric.tint ?: energyInk, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.alignByBaseline(), maxLines = 1,
-                            fontSize = (if (number.length > 6) size * .76f else size.toFloat()).sp,
+                            fontSize = (if (metric.value == "Charge needed") 23f else if (number.length > 6) size * .76f else size.toFloat()).sp,
                             lineHeight = (size * 1.22f).sp)
                         Text(" $unit", color = energyQuiet, modifier = Modifier.alignByBaseline(),
                             maxLines = 1, fontSize = (if (size >= 48) 22 else 15).sp)
@@ -87,12 +98,8 @@ internal fun powerScale(peak: Double) = when {
         val label = if (power != null && power < 0) "Into pack" else "Pack draw"
         Heading("$label · " + (power?.let { "%.1f kW".format(abs(it)) } ?: "—"))
         Row(Modifier.fillMaxWidth()) {
-            Column(Modifier.width(82.dp).height(chartHeight), verticalArrangement = Arrangement.SpaceBetween) {
-                val ticks = if (chartHeight >= 400.dp) listOf(axis, axis / 2.0, 0, -axis / 2.0, -axis)
-                    else listOf(axis, 0, -axis)
-                for (tick in ticks)
-                    Text(tick.toString().removeSuffix(".0"), color = quiet, fontSize = NovaType.Secondary, lineHeight = 20.sp, maxLines = 1)
-            }
+            EnergyYTicks(listOf(axis.toDouble(), axis/2.0, 0.0, -axis/2.0, -axis.toDouble()),
+                "kW", Modifier.width(112.dp).height(chartHeight))
             Column(Modifier.weight(1f)) {
                 Canvas(Modifier.fillMaxWidth().height(chartHeight).padding(vertical = 10.dp)) {
                     val middle = size.height / 2
@@ -120,10 +127,7 @@ internal fun powerScale(peak: Double) = when {
                         drawPath(path, accent, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Last 60 seconds", color = quiet, fontSize = NovaType.Secondary)
-                    Text("kW", color = quiet, fontSize = NovaType.Secondary)
-                }
+                EnergyXTicks(5, centred = false) { if (it == 4) "Now" else "−${60 - 15 * it} s" }
             }
         }
     }

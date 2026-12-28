@@ -45,6 +45,8 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     var reading by remember { mutableStateOf<EnergyReading?>(null) }
     var forecast by remember { mutableStateOf<Forecast?>(null) }
     var phoneRoute by remember { mutableStateOf<CoastRoute?>(null) }
+    var outlook by remember { mutableStateOf(OutlookState()) }
+    var effects by remember { mutableStateOf<RangeEffects?>(null) }
     var nativeArrival by remember { mutableStateOf<Double?>(null) }
     var stops by remember { mutableStateOf(false) }
     val trips by TripLog.trips.collectAsState()
@@ -53,7 +55,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     // Read the head-unit feed before LiveCatalog.overlay, which otherwise replaces
     // it with the raw bridge range even when RANGE_VALID is false.
     val signals by org.oceanlive.nova.Hub.signals.collectAsState()
-    LaunchedEffect(owner, demo) {
+    LaunchedEffect(owner, demo, units) {
         if (demo) {
             live = EnergyData()
             draw = emptyList()
@@ -80,12 +82,28 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                     phoneRoute = if (guiding == null) NavNotifications.coastRoute else null
                     val nav = guiding?.takeUnless { it.rerouting }
                     nativeArrival = nav?.energy?.destPct?.takeIf { it.isFinite() && it <= 100 }
+                    val snapshot = EnergyOutlook.state
+                    val phone = phoneRoute
+                    outlook = when {
+                        guiding != null && !guiding.rerouting && snapshot.revision == guiding.routeRev -> snapshot
+                        phone != null && !phone.recalculating && snapshot.phone && snapshot.destination == phone.destination &&
+                            phone.remainingMeters != null && (snapshot.chart == null || snapshot.chart.stop == phone.stop) -> snapshot
+                        guiding != null || phone != null -> OutlookState(reason = forecastReason(true,
+                            guiding?.rerouting == true || phone?.recalculating == true,
+                            phone?.remainingMeters?.div(1000.0) ?: guiding?.guidance?.remainingM?.div(1000.0), live.soc, phone != null))
+                        else -> OutlookState()
+                    }
                     stops = nav?.stops?.isNotEmpty() == true
                     val key = history to (live.remaining != null)
                     if (now >= deadline || key != previous) {
                         previous = key
                         deadline = now + 30000
-                        forecast = history.forecast(live.remaining)
+                        forecast = history.forecast(live.remaining, units)
+                        effects = withContext(Dispatchers.Default) {
+                            val params = runCatching { org.oceanlive.nova.route.RoutePlanner.currentFit(context).params }
+                                .getOrDefault(org.oceanlive.nova.route.EnergyParams.PRIOR)
+                            drivingEffects(live.remaining, forecast?.km, org.oceanlive.nova.nav.NavEnergy.carTempC(), units, params)
+                        }
                     }
                     delay(2000)
                 }
@@ -103,7 +121,8 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
         // Use the space freed by removing the map. Keep the chart independent of incoming data.
         val chartHeight = if (Stock.on && maxHeight > 1250.dp) 510.dp else 267.dp
         EnergyContent(page, select, openDetail, units, live.withSignals(signals), if (demo) emptyList() else draw,
-            reading, forecast, phoneRoute, nativeArrival, stops, trips, charges, demo, chartHeight)
+            reading, forecast, phoneRoute, nativeArrival, stops, trips, charges, demo, chartHeight,
+            if (demo) OutlookState() else outlook, effects.takeUnless { demo })
     }
 }
 
@@ -111,7 +130,13 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     page: String, select: (String) -> Unit, openDetail: (String) -> Unit, units: Units,
     live: EnergyData, draw: List<Pair<Double, Double>>, reading: EnergyReading?, forecast: Forecast?,
     phoneRoute: CoastRoute?, nativeArrival: Double?, stops: Boolean, trips: List<Trip>,
-    charges: List<ChargeSession>, demo: Boolean, chartHeight: androidx.compose.ui.unit.Dp = 267.dp
+    charges: List<ChargeSession>, demo: Boolean, chartHeight: androidx.compose.ui.unit.Dp = 267.dp,
+    outlook: OutlookState = OutlookState(), effects: RangeEffects? = null,
+    initialSection: BatterySection = BatterySection.Overview,
+    parking: List<ParkObservation>? = null,
+    tripSection: TripSection = TripSection.Summary, tripPeriod: String? = null,
+    tripDistance: Boolean = false, sampleRate: Double? = null, sampleDrive: LiveRecording? = null,
+    initialHistory: String? = null, solar: SolarReport? = null, showExplanation: Boolean = false, chargingExample: ChargingExample? = null
 ) {
     val ink = if (Stock.on) Stock.colours.ink else NovaColors.Ink
     val quiet = energyQuiet
@@ -122,10 +147,11 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     val speeds = forecast?.speeds.orEmpty()
     val range = live.range
     val route = phoneRoute
-    val arrival = nativeArrival ?: route?.arrivalPercent(live.soc, range)
+    val arrival = outlook.chart?.future?.last()?.percent ?: nativeArrival ?: route?.arrivalPercent(live.soc, range)
     val efficiency = reading?.instant
-    val active = if (page != "Trips") null else TripLog.live.collectAsState().value?.takeIf { it.trip && it.km.isFinite() && it.km > 0 && reading != null }
-    val recorded = remember(charges) { charges.filter { !it.estimated && it.addedKwh.isFinite() && it.addedKwh > 0 } }
+    val active = if (page != "Trips") null else sampleDrive ?: TripLog.live.collectAsState().value?.takeIf { it.trip && it.km.isFinite() && it.km > 0 }
+    // With the ones worked out from the battery %: most of what goes in overnight, while the screen sleeps.
+    val recorded = remember(charges) { charges.filter { it.addedKwh.isFinite() && it.addedKwh > 0 } }
     val pages = listOf("Now", "Range", "Battery", "Trips", "Charging", "SolarSky")
     val openTab = LocalOpenTab.current
     val tabs = LocalTabs.current
@@ -133,8 +159,17 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     val stock = Stock.on
     val tools = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
     fun note(id: String, text: String? = null) = if (id in live.unconfirmed) "Unconfirmed" else text
-    val temperature = live.temperature?.let { Metric("Pack temperature", energyTemperature(it, units), note(Catalog.PACK_TEMP)) }
-    val highVoltage = live.volts?.let { Metric("High voltage", "%.0f V".format(it), note(Catalog.PACK_V, note(Catalog.PACK_A, live.amps?.let { a -> "%.1f A".format(a) }))) }
+    val temperature = live.temperature?.takeIf { it.isFinite() }?.let { c ->
+        val band = packBand(c).takeUnless { Catalog.PACK_TEMP in live.unconfirmed }
+        val color = when (band) {
+            PackBand.Cool -> packBlue
+            PackBand.Normal -> green
+            PackBand.Warm -> Color(0xffe5ab38)
+            null -> null
+        }
+        Metric("Pack temperature", energyTemperature(c, units),
+            note(Catalog.PACK_TEMP, band?.let { "● ${it.name}" }), status = color)
+    }
     val status = when (live.health) {
         V12Health.Ok -> green
         V12Health.Weak, V12Health.Critical -> Color(0xffe55751)
@@ -142,152 +177,167 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     }
     val aux = live.aux?.let { Metric("12 V battery", "%.2f V".format(it), note(Catalog.V12_VOLTS, live.health?.let { h -> if (h == V12Health.Ok) "● Healthy" else "● ${h.name}" }), status = status.takeUnless { Catalog.V12_VOLTS in live.unconfirmed }) }
     val remaining = live.remaining?.let { Metric("Usable energy", "%.1f kWh".format(it),
-        note(REMAINING, live.capacity?.takeIf { capacity -> capacity >= it }?.let { total -> "Of %.1f kWh".format(total) })) }
+        note(REMAINING)) }
     val rangeMetric = Metric(if (live.estimatedRange) "Estimated range" else "Current range",
         range?.let { distance(it) } ?: "—")
-    val arrivalMetric = arrival?.let { Metric(if (route?.stop == true) "Est. at stop" else "Charge at arrival",
-        if (it < 0) "Charge needed" else "%.0f%%".format(it)) }
+    val arrivalMetric = Metric(
+        if (route?.stop == true) "Est. at stop" else "Charge at arrival",
+        when {
+            arrival == null -> "—"
+            arrival < 0 -> "Charge needed"
+            else -> "%.0f%%".format(arrival)
+        }, if (arrival == null && route == null) "No forecast" else null)
     val rate = efficiency?.let { Metric("Current efficiency", "%.3f kWh/".format(units.whPer(it)) + units.distance,
         "Last 5 seconds", if (it < 0) green else ink) }
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Energy", fontSize = 42.sp, lineHeight = 50.sp, color = ink, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-        EnergyTabs(pages, page, pick = select)
-        if (icc && !demo && page != "Charging") EnergyChargeNotice(null, ink)
-        key(page) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = 50.dp),horizontalArrangement=Arrangement.spacedBy(24.dp)) {
+            Text("Energy", fontSize = 42.sp, lineHeight = 50.sp, color = ink, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            if (icc && !demo && page != "Charging") Column(Modifier.weight(1f)) { EnergyChargeNotice(null, ink) }
+        }
+        var section by remember(page) { mutableStateOf(initialSection) }
+        val fromNow = page == "Now" && section == BatterySection.Thermal
+        val visiblePage = if (fromNow) "Battery" else page
+        EnergyTabs(pages, visiblePage) { tab ->
+            if (fromNow) section = BatterySection.Overview
+            select(tab)
+        }
+        var tripView by remember(page) { mutableStateOf(tripSection) }
+        val example = chargingExample.takeIf { androidx.compose.ui.platform.LocalInspectionMode.current }
+        var chargeView by remember(page) { mutableStateOf(example?.view ?: ChargeView.Main) }
+        key(page, section) {
+            val scroll = rememberScrollState()
+            LaunchedEffect(tripView,chargeView) { scroll.scrollTo(0) }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (page == "Now" || page == "Range") {
+                if (visiblePage == "Now" || visiblePage == "Range") {
                     Column(panel) {
-                        if (page == "Now") {
-                            NowHeadline(rate, rangeMetric)
-                        } else {
-                            Metrics(rangeMetric, forecast?.km?.let { Metric("Driving estimate", distance(it),
-                                note(REMAINING, "Recent consumption")) }, large = true)
+                        val minimum = org.oceanlive.nova.car.FORECAST_MIN_KM
+                        val drivingNote = when {
+                            forecast == null -> null
+                            forecast.km != null -> note(REMAINING, "Recent consumption")
+                            forecast.measuredKm < minimum -> {
+                                val done = kotlin.math.floor(units.distance(forecast.measuredKm)).toInt()
+                                "Learning · $done / ${distance(minimum)}"
+                            }
+                            live.remaining == null -> "Waiting for battery"
+                            else -> "Collecting data"
                         }
+                        val driving = Metric("Driving estimate", forecast?.km?.let { distance(it) } ?: "—", drivingNote)
+                        val current = if (page == "Now") rate ?: Metric("Current efficiency", "—", "Last 5 seconds") else null
+                        EnergyHeadline(*listOfNotNull(current, rangeMetric, driving, arrivalMetric).toTypedArray())
                         Level(live.soc, reserve = true)
-                        if (route != null || arrivalMetric != null) {
-                            EnergyFact(arrivalMetric?.label ?: "Charge at arrival", arrivalMetric?.value ?: "—")
-                            if (route != null) CoastRouteLine(route, units, quiet, page == "Range")
-                            if (arrival != null && stops) Text("Arrival includes planned charging", color = quiet)
+                        Box(Modifier.fillMaxWidth().height(if (page == "Range") 72.dp else 48.dp)) {
+                            Column {
+                                if (route != null) CoastRouteLine(route, units, quiet, page == "Range")
+                                if (arrival != null && stops) Text("Arrival includes planned charging", color = quiet, maxLines = 1)
+                            }
                         }
                     }
                 }
-                when (page) {
+                when (visiblePage) {
                     "Now" -> {
                         LivePowerCard(draw, chartHeight)
-                        Metrics(temperature ?: Metric("Pack temperature", "—"),
-                            highVoltage ?: Metric("High voltage", "—"), aux ?: Metric("12 V battery", "—"),
-                            cards = true)
-                        if (range == null && live.soc == null && !live.battery && draw.none { it.second.isFinite() })
+                        Metrics(
+                            (temperature ?: Metric("Pack temperature", "—")).copy(onClick = { section = BatterySection.Thermal }),
+                            (remaining ?: Metric("Usable energy", "—")).copy(label = "Energy remaining", onClick = { select("Battery") }),
+                            (aux ?: Metric("12 V battery", "—")).copy(onClick = { openDetail("12v") }),
+                            cards = true
+                        )
+                        if (!androidx.compose.ui.platform.LocalInspectionMode.current)
                             EnergyLink("Car data settings", ink, carDataLink())
                     }
                     "Range" -> {
-                        if (REMAINING in live.unconfirmed && (forecast?.km != null || speeds.isNotEmpty()))
-                            Text("Driving estimates use an unconfirmed reading for energy left.", color = quiet)
-                        if (points.size > 1) Column(panel) {
-                            Heading("Battery this drive")
-                            Trace(points.map { it.km to it.percent }, mint, distance(points.first().km),
-                                "Now · %.1f ".format(units.distance(points.last().km)) + units.distance, suffix = "%")
+                        val chart = outlook.chart
+                        Box(Modifier.fillMaxWidth().heightIn(min = 492.dp)) {
+                            if (chart != null) OutlookCard(chart, units)
+                            else Column(panel.height(444.dp)) {
+                                Heading("Battery this drive")
+                                Text(outlook.reason, color = quiet, fontSize = NovaType.Secondary, minLines = 2)
+                                Box(Modifier.fillMaxWidth().height(270.dp),contentAlignment=androidx.compose.ui.Alignment.Center) {
+                                    if (points.size > 1) Trace(points.map { it.km to it.percent }, mint, units, suffix = "%")
+                                    else Text("Waiting for drive readings",color=quiet)
+                                }
+                            }
                         }
-                        SpeedCard(speeds, units)
+                        val factors = chart?.effects ?: effects
+                        val rows = speeds.ifEmpty { cruiseTargets.getValue(units).map { Cruise(it,null,0.0,0) } }
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (maxWidth >= 860.dp) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    Box(Modifier.weight(1f)) { SpeedCard(rows, units) }
+                                    Box(Modifier.weight(1f)) { EffectsCard(factors, units) }
+                                }
+                            } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                SpeedCard(rows, units)
+                                EffectsCard(factors, units)
+                            }
+                        }
+                        Text(if (REMAINING in live.unconfirmed) "Driving estimates use an unconfirmed reading for energy left." else " ",color=quiet)
+                        if (!demo && (route != null || icc)) ParallelRouteSwitch()
                         Column(panel) {
-                            var details by remember { mutableStateOf(false) }
+                            var details by remember { mutableStateOf(showExplanation) }
                             Text((if (details) "−  " else "+  ") + "How this estimate works", color = ink,
                                 fontSize = 21.sp, modifier = Modifier.fillMaxWidth().clickable { details = !details }.padding(vertical = 10.dp))
                             if (details) {
-                                Text(if (forecast?.km == null) "Current range comes from the vehicle when available. A separate driving estimate needs at least ${if (units == Units.MI) "20 mi" else "32.2 km"} of measured driving."
-                                    else "The driving estimate divides remaining energy by recent consumption. The last minute counts for 10% when available. It does not account for terrain.", color = quiet)
-                                Text("Speed comparisons require at least ${if (units == Units.MI) "20 mi" else "32.2 km"} of steady driving at that speed across two drives.", color = quiet)
+                                Text("Arrival outlook compares the first plan with the current forecast. CoastPlay uses remaining distance and vehicle range unless an approximate Driftwood route is available.", color = quiet)
+                                Text("Range effects are estimates. Heating and cooling includes cabin and battery loads. The driving adjustment includes differences the model cannot separate.", color = quiet)
+                                Text(if (forecast?.km == null) "Current range comes from the vehicle when available. A separate driving estimate needs at least ${if (units == Units.MI) "20 mi" else "32.2 km"} of measured driving across trips and a reading for remaining energy."
+                                    else "The driving estimate divides remaining energy by average consumption over the last ${if (units == Units.MI) "20–40 mi" else "32–64 km"} across trips. It does not account for terrain.", color = quiet)
+                                Text("Speed comparisons require at least ${cruiseDistance(units)} of steady driving at that speed across two drives.", color = quiet)
                             }
                         }
                     }
-                    "Battery" -> {
-                        if (remaining != null || temperature != null || aux != null || live.soc != null) Column(panel) {
-                            Metrics(remaining, temperature, aux)
-                            Level(live.soc)
-                        }
-                        if (live.capacity != null || highVoltage != null || live.amps != null) Column(panel) {
-                            Heading("High-voltage battery")
-                            Metrics(live.capacity?.let { Metric("Pack capacity", "%.1f kWh".format(it)) },
-                                live.volts?.let { Metric("Voltage", "%.1f V".format(it), note(Catalog.PACK_V)) },
-                                live.amps?.let { Metric("Current", "%.1f A".format(it), note(Catalog.PACK_A)) })
-                        }
-                        if (live.minimum != null || live.maximum != null) Column(panel) {
-                            Heading("Cell balance")
-                            Metrics(live.spread?.let { Metric("Voltage spread", "%.0f mV".format(it)) },
-                                live.minimum?.let { Metric("Lowest cell", "%.3f V".format(it)) },
-                                live.maximum?.let { Metric("Highest cell", "%.3f V".format(it)) })
-                        }
-                        if (live.cold != null || live.hot != null || live.coolant != null) Column(panel) {
-                            Heading("Thermal management")
-                            Metrics(live.cold?.let { Metric("Coldest", energyTemperature(it, units)) },
-                                temperature, live.hot?.let { Metric("Warmest", energyTemperature(it, units)) })
-                            live.coolant?.let { EnergyFact("Coolant inlet", energyTemperature(it, units)) }
-                        }
-                        if (live.auxSoc != null || (live.health != null && aux == null)) Column(panel) {
-                            Heading("12 V battery")
-                            Metrics(live.auxSoc?.let { Metric("Charge", "%.0f%%".format(it)) },
-                                live.health?.let { Metric("Health", it.name, tint = status) })
-                        }
-                        reading?.let { current -> current.parkedKwh?.let {
-                            Column(panel) {
-                                Heading("While parked")
-                                Metrics(Metric("Energy used", "%.3f kWh".format(it)), Metric("Observed time", "${current.parkedMinutes} min"))
-                            }
-                        } }
-                    }
-                    "SolarSky" -> SolarSkyPage(trips, units, panel, ink, quiet, icc && !demo)
+                    "Battery" -> EnergyBattery(section, { section = it }, openDetail, live, charges,
+                        parking ?: if (demo) emptyList() else TripLog.energyHistory.parking(), units, temperature, remaining, aux, fromNow)
+                    "SolarSky" -> if (solar != null && androidx.compose.ui.platform.LocalInspectionMode.current)
+                        SolarCards(trips, units, panel, ink, quiet, java.time.LocalDate.now(), solar, initialHistory ?: "Today", sampleRate)
+                    else SolarSkyPage(trips, units, panel, ink, quiet, icc && !demo, scroll)
                     "Trips" -> {
-                        EnergyTrips(trips, units, panel, ink, active, charges.maxOfOrNull { it.end }, reading?.consumption.orEmpty())
-                        if (icc && !demo) VehicleOdometer(panel, units)
+                        EnergyTrips(trips, units, active, remember(charges) { charges.maxOfOrNull { it.end } },
+                            reading?.consumption.orEmpty(), tripView, { tripView = it }, tripPeriod, tripDistance, sampleRate)
+                        if (icc && !demo && tripView == TripSection.Summary) VehicleOdometer(panel, units)
                     }
                     "Charging" -> {
                         var busy by remember { mutableStateOf(false) }
                         val edit = if (icc && !demo) energyLimit.state.collectAsState().value else ChargeLimitEdit.State()
-                        val reads = if (icc && !demo) rememberChargingReads(busy, edit.revision) else null
+                        val reads = if (icc && !demo && chargeView == ChargeView.Main) rememberChargingReads(busy, edit.revision) else null
                         // Hold a verified choice until the refresh after a write arrives.
                         val target = edit.desired ?: edit.verified?.takeIf { reads?.revision != edit.revision }
                             ?: reads?.tire?.limit
-                        if (reads != null) EnergyChargeNotice(reads, ink)
-                        if (live.charging || live.soc != null || range != null) Column(panel) {
-                            live.plugged?.let { Heading(if (it) "Plugged in" else "Unplugged") }
-                            val level = live.soc
-                            val limit = target?.toDouble() ?: live.limit
-                            Metrics(level?.let { Metric("Current charge", "%.0f%%".format(it), remaining?.value?.takeUnless { REMAINING in live.unconfirmed }) }, rangeMetric,
-                                if (level != null && level > 0 && limit != null && range != null && limit > level)
-                                    Metric("Range at %.0f%%".format(limit), distance(range * limit / level), "Estimated") else null)
-                            Level(level, limit)
-                            limit?.let { EnergyFact("Target", "%.0f%%".format(it)) }
-                            Metrics(live.chargingKw?.let { Metric("Charging power", "%.1f kW".format(it)) },
-                                live.minutes?.let { Metric("Time to limit", "%.0f min".format(it), "Unconfirmed") },
-                                live.added?.let { Metric("Energy added", "%.1f kWh".format(it), live.addedKm?.let { km -> distance(km) + " added (unconfirmed)" }) })
-                            if (live.added == null) live.addedKm?.let { EnergyFact("Range added (unconfirmed)", distance(it)) }
-                        }
-                        if (reads != null) {
-                            EnergyControls(panel, reads, target, busy) { busy = it }
-                            edit.error?.let { SettingStatus(it, size = NovaType.Label) }
-                        }
-                        if (icc) EnergyLink("Charge scheduling", ink) {
-                            if (stock) openDetail("cheap") else {
-                                SettingsFocus.request("Charging")
-                                openTab(Tab.SETTINGS)
-                            }
-                        }
-                        if (recorded.isNotEmpty()) ChargeHistoryCards(recorded)
+                        if (reads != null && chargeView == ChargeView.Main) EnergyChargeNotice(reads, ink)
+                        ChargingPage(live,units,recorded,initialHistory ?: "30 days",chargeView,{chargeView=it},
+                            icc && !demo,example,rangeMetric,settings = {
+                                if (reads != null) {
+                                    EnergyControls(panel, reads, target, busy) { busy = it }
+                                    edit.error?.let { SettingStatus(it, size = NovaType.Label) }
+                                    Column(tile) {
+                                        Heading("Charge scheduling")
+                                        OffPeakControls(reads.startStop?.state)
+                                    }
+                                } else if (example != null) Column(tile) {
+                                    Heading("Settings · Preview")
+                                    Row {
+                                        for ((name,value) in listOf("Charge limit" to "80%", "AC current" to "32 A"))
+                                            Column(Modifier.weight(1f)) {
+                                                Heading(name)
+                                                EnergyStepper(value,false,false) {}
+                                            }
+                                    }
+                                    Heading("Charge scheduling")
+                                    TripLine("Home AC  ·  11:00 PM – 6:00 AM")
+                                }
+                            }, target=target?.toDouble(), reads=reads)
+
                     }
                 }
                 when (page) {
-                    "Battery" -> Row(tools) {
-                        EnergyLink(if (stock) "12 V details" else "Battery details", ink) { openDetail("details") }
-                        if (stock) EnergyLink("Pack details", ink) { openDetail("pack") }
-                        EnergyLink("BatteryBuddy", ink) { openDetail("dash") }
-                    }
-                    "Trips" -> EnergyLink("Trip and charging history", ink) { openDetail("trips") }
-                    "Charging" -> Row(tools) {
+                    "Trips" -> if (tripView == TripSection.Summary) EnergyLink("Trip and charging history", ink) { openDetail("trips") }
+                    "Charging" -> if (chargeView == ChargeView.Main) Row(tools) {
                         if (Tab.CHARGE in tabs) EnergyLink("Chargers", ink) { openTab(Tab.CHARGE) }
                         EnergyLink("Charging history", ink) { openDetail("trips") }
                     }
                 }
+
             }
         }
     }
@@ -297,7 +347,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     EnergyLink(price?.let { "Edit electricity rate  ·  %.3f / kWh".format(it) } ?: "Set price per kWh", ink, edit)
 }
 
-@Composable private fun EnergyLink(label: String, ink: Color, open: () -> Unit) {
+@Composable internal fun EnergyLink(label: String, ink: Color, open: () -> Unit) {
     Text(label, color = ink, fontSize = 19.sp, modifier = Modifier.padding(4.dp)
         .background(ink.copy(alpha = .09f), RoundedCornerShape(24.dp)).clickable(onClick = open)
         .padding(horizontal = 20.dp, vertical = 14.dp))
@@ -322,15 +372,18 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     val limit = controls.limit && target != null
     val rate = controls.rate && reads.tire != null
     val startStop = controls.startStop && reads.startStop?.button != null
-    if (!limit && !rate && !startStop) return
     Column(panel) {
         Heading("Settings")
-        if (startStop) ChargeStartStopControl(reads.startStop, onBusy = onBusy, showState = true)
+        Box(Modifier.fillMaxWidth().heightIn(min = 100.dp)) {
+            if (startStop) ChargeStartStopControl(reads.startStop, onBusy = onBusy, showState = true)
+            else Text("Start and stop unavailable", color = energyQuiet)
+        }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val field: @Composable (Boolean, Modifier) -> Unit = { isRate, modifier ->
-                Column(modifier, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                Column(modifier.heightIn(min = 160.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                     Heading(if (isRate) "AC current" else "Charge limit")
-                    if (isRate) ChargeRateRow(reads.tire, stepper = true)
+                    if ((isRate && !rate) || (!isRate && !limit)) Box(Modifier.height(78.dp)) { Text("—",color=energyQuiet) }
+                    else if (isRate) ChargeRateRow(reads.tire, stepper = true)
                     else if (target != null) {
                         val t = ChargeTire.Target.LIMIT
                         val available = !busy && reads.tire?.parked == true && !reads.tire.demo &&
@@ -345,20 +398,25 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                 }
             }
             if (maxWidth >= 900.dp) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                if (limit) field(false, Modifier.weight(1f))
-                if (rate) field(true, Modifier.weight(1f))
+                field(false, Modifier.weight(1f))
+                field(true, Modifier.weight(1f))
             } else Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                if (limit) field(false, Modifier.fillMaxWidth())
-                if (rate) field(true, Modifier.fillMaxWidth())
+                field(false, Modifier.fillMaxWidth())
+                field(true, Modifier.fillMaxWidth())
             }
         }
     }
 }
 
 @Composable internal fun EnergyFact(title: String, value: String, color: Color? = null) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(title, color = if (Stock.on) Stock.colours.quiet else NovaColors.Muted, fontSize = 19.sp)
-        Text(value, color = color ?: if (Stock.on) Stock.colours.ink else NovaColors.Ink, fontSize = 21.sp)
+    Metrics(Metric(title, value, tint = color), stable = true)
+}
+
+@Composable internal fun ChartReading(label: String, value: String, tint: Color) {
+    Row(Modifier.fillMaxWidth().height(45.dp), horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(label, color = energyQuiet, fontSize = 21.sp, maxLines = 1)
+        Text(value, color = tint, fontSize = 25.sp, maxLines = 1)
     }
 }
 
@@ -375,106 +433,18 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
             } finally { km = null }
         }
     }
-    km?.let { Column(panel) { EnergyFact("Odometer", BatteryText.odometer(it, units)) } }
-}
-
-@Composable private fun EnergyTrips(trips: List<Trip>, units: Units, panel: Modifier, ink: Color, active: LiveRecording?, lastCharge: Long?, consumption: List<Pair<Double, Double>>) {
-    val price by TripLog.pricePerKwh.collectAsState()
-    val prefs = LocalContext.current.getSharedPreferences("energyTrips", 0)
-    val periods = listOfNotNull(active?.let { "This drive" }, lastCharge?.let { "Since charge" },
-        "7 days", "30 days", "365 days", "All recorded", "Trip A", "Trip B")
-    var choice by remember { mutableStateOf(if (active != null) "This drive" else "7 days") }
-    val period = choice.takeIf { it in periods } ?: "7 days"
-    var reset by remember(period) { mutableLongStateOf(prefs.getLong(period, 0)) }
-    val custom = period == "Trip A" || period == "Trip B"
-    val selected = remember(trips, period, reset, lastCharge) {
-        val days = period.substringBefore(' ').toIntOrNull()
-        val start = when {
-            days != null -> System.currentTimeMillis() - days * 86400000L
-            custom -> reset
-            period == "Since charge" -> lastCharge ?: 0L
-            else -> 0L
-        }
-        trips.filter { it.start >= start && it.distanceKm.isFinite() && it.distanceKm > 0 }
-    }
-    var editing by remember { mutableStateOf(false) }
-    var confirming by remember(period) { mutableStateOf(false) }
-    EnergyTabs(periods, period) { choice = it }
-    val current = active?.takeIf { period == "This drive" }
-    val km = current?.km ?: selected.sumOf { it.distanceKm }
-    val net = if (current != null) current.kwh.takeIf { it.isFinite() && it != 0.0 }
-        else if (selected.isNotEmpty() && selected.all { it.hasPower && it.netKwh.isFinite() }) selected.sumOf { it.netKwh } else null
-    Column(panel) {
-        if (km <= 0) Text("No completed trips in this period", color = ink, fontSize = 20.sp)
-        else {
-            val duration = current?.let { System.currentTimeMillis() - it.since } ?: selected.sumOf { it.durationMs }
-            Metrics(net?.let { Metric("Average efficiency", "%.3f kWh/".format(units.whPer(it / km)) + units.distance) },
-                Metric("Distance", "%.1f ".format(units.distance(km)) + units.distance,
-                    duration.takeIf { it >= 60000 }?.let { "${it/60000} min" }),
-                net?.let { Metric("Net energy", "%.2f kWh".format(it)) })
-            if (current != null && consumption.size >= 2) {
-                Spacer(Modifier.height(16.dp))
-                Heading("Efficiency · kWh/" + units.distance)
-                Trace(consumption.map { it.first to units.whPer(it.second) }, energyAccent,
-                    "%.1f ".format(units.distance(consumption.first().first)) + units.distance,
-                    "%.1f ".format(units.distance(consumption.last().first)) + units.distance, signed = true)
-            }
-            if (current == null) {
-                val daily = remember(selected, units) { dailyTotals(selected.map { it.start to units.distance(it.distanceKm) }) }
-                Spacer(Modifier.height(20.dp))
-                Heading("Distance by driving day")
-                DailyChart(daily, units.distance, energyAccent)
-            }
-        }
-        if (custom) EnergyLink("Reset $period", ink) { confirming = true }
-    }
-    if (current == null && selected.isNotEmpty()) {
-        if (net != null) Column(panel) {
-            Heading("Where energy went")
-            val used = selected.sumOf { it.usedKwh }
-            val regen = selected.sumOf { it.regenKwh }
-            val total = used + regen
-            if (total > 0) Row(Modifier.fillMaxWidth().height(17.dp)) {
-                if (used > 0) Box(Modifier.weight((used/total).toFloat()).fillMaxHeight().background(energyAccent))
-                if (regen > 0) Box(Modifier.weight((regen/total).toFloat()).fillMaxHeight().background(mint))
-            }
-            Spacer(Modifier.height(16.dp))
-            Metrics(Metric("Drawn", "%.2f kWh".format(used)), Metric("Recovered", "%.2f kWh".format(regen), tint = mint),
-                Metric("Net used", "%.2f kWh".format(net)))
-        }
-        Column(panel) {
-            Heading("Driving insights")
-            val hours = selected.sumOf { it.durationMs } / 3600000.0
-            EnergyFact("Drives", selected.size.toString())
-            EnergyFact("Average distance", "%.1f ".format(units.distance(km / selected.size)) + units.distance)
-            if (hours > 0) EnergyFact("Average speed", "%.1f ".format(units.speed(km / hours)) + units.speed)
-        }
-    }
-    if (net == null || net >= 0) Column(panel) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Heading("Driving costs")
-            ElectricityRateButton(price, ink) { editing = true }
-        }
-        if (price != null && net != null) EnergyFact("Estimated cost", TripText.money(net * price!!))
-    }
-    if (confirming) NovaAlertDialog(
-        onDismissRequest = { confirming = false }, title = { Text("Reset $period?") },
-        text = { Text("Only drives starting after this reset will count. Saved trips stay in history.") },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = {
-            reset = System.currentTimeMillis()
-            prefs.edit().putLong(period, reset).apply()
-            confirming = false
-        }) { Text("Reset") } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirming = false }) { Text("Cancel") } }
-    )
-    if (editing) EnergyPriceDialog { editing = false }
+    Column(panel) { EnergyFact("Odometer", km?.let { BatteryText.odometer(it, units) } ?: "—") }
 }
 
 @Composable internal fun EnergyPriceDialog(close: () -> Unit) {
+    EnergyNumberDialog("Price per kWh", { TripLog.setPricePerKwh(it) }, close)
+}
+
+@Composable internal fun EnergyNumberDialog(title: String, save: (Double)->Unit, close: () -> Unit) {
     var input by remember { mutableStateOf("") }
     val rate = TripText.parsePrice(input)
     NovaAlertDialog(
-        onDismissRequest = { close() }, title = { Text("Price per kWh") },
+        onDismissRequest = { close() }, title = { Text(title) },
         text = {
             Column {
                 Text(input, fontSize = 30.sp)
@@ -487,7 +457,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
             }
         },
         confirmButton = { androidx.compose.material3.TextButton(enabled = rate != null, onClick = {
-            TripLog.setPricePerKwh(rate)
+            rate?.let(save)
             close()
         }) { Text("Save") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { close() }) { Text("Cancel") } }
@@ -510,7 +480,7 @@ private fun CoastRouteLine(route: CoastRoute, units: Units, color: Color, showRo
             }
         }
     }
-    Text(details.joinToString(" · "), color = color, fontSize = 19.sp, maxLines = 2,
+    Text(details.joinToString(" · "), color = color, fontSize = 19.sp, maxLines = 1,
         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     if (showRoad) route.currentRoad?.let {
         Text(it, color = color, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

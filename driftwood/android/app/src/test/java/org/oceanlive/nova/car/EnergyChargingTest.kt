@@ -1,0 +1,133 @@
+package org.oceanlive.nova.car
+
+import org.junit.Test
+import org.junit.Assert.*
+import org.oceanlive.nova.icc.VhalProps
+import java.time.*
+
+class EnergyChargingTest {
+    @Test fun savedPricingAndCorrectionsSurviveReload() {
+        val charge=ChargeSession(0L,3600000L,9.0,takenKwh=10.0,peakKw=7.5)
+        val rates=ChargeRates(.3,.15,.4,.5,ac=ChargeSource.Public)
+        val priced=rates.priced(charge)
+        assertEquals(4.0,priced.cost)
+        val free=priced.copy(cost=0.0,detail=priced.detail.copy(location="Library",paid=true))
+        val loaded=TripStore.decode(TripStore.encode(TripStore.Data(charges=listOf(free)))).charges.single()
+        assertEquals(free,loaded)
+        assertEquals("Public",loaded.detail.source)
+        assertEquals(5.0,rates.priced(charge.copy(peakKw=75.0)).cost)
+        assertNull(ChargeRates().priced(charge).cost)
+    }
+    @Test fun feedProperties() {
+        assertEquals(listOf(559940007,559940009,559940010,559940008,559940011),
+            ChargeUse.entries.map { VhalProps.byName.getValue(it.property).id })
+        assertTrue(ChargeFeed.parse(ChargeUse.entries.associate { it.property to "NaN" }).isEmpty())
+    }
+    @Test fun recorderAndHistory() {
+        var d = TripDetector(100.0)
+        fun feed(i: Int, count: Double) {
+            d.feed(TripSample(100000L+i*5000L,charging=true,powerKw=36.0,soc=50.0+i,
+                chargeReadings=mapOf("Climate" to count, "Conditioning" to count*2, "temp" to 20.0+i)))
+        }
+        feed(0,20.0)
+        feed(1,20.1)
+        val j=d.openToJson()
+        d=TripDetector(100.0)
+        d.restoreOpen(j,106000)
+        feed(2,0.0)
+        feed(3,.1)
+        feed(4,.2)
+        val c=d.live()!!.session!!
+        assertEquals(.3,c.detail.deltas.getValue("Climate"),.00001)
+        assertEquals(.6,c.detail.deltas.getValue("Conditioning"),.00001)
+        assertEquals(5,c.detail.powerBySoc.size)
+        assertEquals(20.0,c.detail.firstC)
+        assertEquals(24.0,c.detail.lastC)
+        var completed: ChargeSession? = null
+        d.onCharge={completed=it}
+        d.closeAll(130000)
+        val saved=TripStore.decode(TripStore.encode(TripStore.Data(charges=listOf(completed!!))))
+        assertEquals(c.detail,saved.charges.single().detail)
+    }
+    @Test fun aPriceTheDriverSetSurvivesTheChargeGoingOn() {
+        val h=3600000L
+        val rates=ChargeRates(.30,.10,.40,.50,ac=ChargeSource.Home)
+        val first=ChargeSession(0,h,10.0,peakKw=7.0,takenKwh=11.0,cost=2.0,detail=ChargeDetail(source="Public",paid=true,manual=true,location="Library"))
+        val more=ChargeSession(h,3*h,11.0,estimated=true,unseen=true,cost=9.0)
+        val paid=rates.recorded(TripDetector.joined(first,more,.2))
+        assertEquals(2.0,paid.cost!!,0.0)
+        assertEquals(first.detail,paid.detail)
+        assertEquals(21.0,paid.addedKwh,0.0)
+        // a rate goes on for what was added; twice, as a charge may be cut off more than once
+        val rated=first.copy(detail=first.detail.copy(paid=false))
+        val twice=rates.recorded(TripDetector.joined(TripDetector.joined(rated,more,.2),more,.2))
+        assertEquals("Public",twice.detail.source)
+        assertTrue(twice.cost!!>4.0)
+        assertEquals(4.0,TripDetector.joined(rated,more,.2).cost!!,1e-9)
+        // never touched: priced again as a whole
+        val auto=rates.recorded(TripDetector.joined(rates.priced(first.copy(detail=ChargeDetail())),more,.2))
+        assertEquals("Home",auto.detail.source)
+        val saved=TripStore.decode(TripStore.encode(TripStore.Data(charges=listOf(first)))).charges.single()
+        assertTrue(saved.detail.paid && saved.detail.manual)
+    }
+    @Test fun anEditMadeBeforeTheSessionGrewStillCounts() {
+        val opened=ChargeSession(0,100,10.0,cost=1.0,detail=ChargeDetail(mapOf("Climate" to .1)))
+        val grown=opened.copy(end=900,addedKwh=20.0,cost=3.0,detail=ChargeDetail(mapOf("Climate" to .5)))
+        val place=grown.withEdit(opened.copy(detail=opened.detail.copy(location="Home")))
+        assertEquals(grown.copy(detail=grown.detail.copy(location="Home")),place)
+        val rate=grown.withEdit(opened.copy(cost=2.5,detail=opened.detail.copy(manual=true)))
+        assertEquals(5.0,rate.cost!!,1e-9)
+        assertEquals(.5,rate.detail.deltas.getValue("Climate"),0.0)
+        assertEquals(2.5,grown.withEdit(opened.copy(cost=2.5,detail=opened.detail.copy(paid=true,manual=true))).cost!!,0.0)
+    }
+    @Test fun estimatedSessionsCountInTotalsButNotInEfficiency() {
+        val measured=ChargeSession(10,100,8.0,takenKwh=10.0,cost=3.0)
+        val s=ChargingStats(listOf(measured,ChargeSession(200,300,30.0,estimated=true,unseen=true)))
+        assertEquals(38.0,s.added,0.0)
+        assertEquals(1,s.estimated)
+        assertEquals(80.0,s.efficiency!!,1e-9)
+        // the cost and the rate cover the priced one, and it says so
+        assertEquals(3.0,s.cost!!,0.0)
+        assertEquals(.3,s.meanRate!!,1e-9)
+        assertFalse(s.allPriced)
+    }
+    @Test fun timeWithoutPowerReadingsKeepsAChargeOutOfHealthAndEfficiency() {
+        fun charge(gapS: Int, restart: Boolean=false): ChargeSession {
+            var out: ChargeSession?=null
+            var d=TripDetector(100.0)
+            for (t in 0..1440 step 2) {
+                if (t in 300 until 300+gapS) continue
+                if (restart && t==600) { val j=d.openToJson(); d=TripDetector(100.0); d.restoreOpen(j,1000000L+t*1000L+40000) }
+                if (restart && t in 600..640) continue
+                d.onCharge={ out=it }
+                d.feed(TripSample(1000000L+t*1000L,charging=true,powerKw=100.0,soc=20+t/36.0))
+            }
+            d.closeAll(3000000L)
+            return TripStore.decode(TripStore.encode(TripStore.Data(charges=listOf(out!!)))).charges.single()
+        }
+        val whole=charge(0)
+        assertEquals(0L,whole.gapMs)
+        assertEquals(100.0,capacityEstimate(listOf(whole,whole),100.0)!!.percent,.5)
+        for (c in listOf(charge(300),charge(0,restart=true))) {
+            assertTrue(c.gapMs>=30000)
+            assertNull(capacityEstimate(listOf(c,c),100.0))
+            assertNull(c.copy(takenKwh=50.0).supplied)
+        }
+    }
+    @Test fun midnightPricing() {
+        val r=ChargeRates(.30,.10,.40,.50,1380,360,ChargeSource.Home)
+        assertEquals(r,ChargeRates.decode(r.json()))
+        val h=3600000L
+        assertEquals(.20,r.rate(ChargeSource.Home,22*h,24*h,ZoneOffset.UTC)!!,.0001)
+        assertEquals(.10,r.rate(ChargeSource.Home,23*h,28*h,ZoneOffset.UTC)!!,.0001)
+        assertEquals(.40,r.rate(ChargeSource.Public,0,h))
+        assertNull(r.rate(null,0,h))
+    }
+    @Test fun excludeUnmatchedAndImpossiblePairs() {
+        val base=ChargeSession(10,100,8.0,takenKwh=10.0)
+        val stats=ChargingStats(listOf(base,base.copy(takenKwh=null),base.copy(takenKwh=4.0),base.copy(estimated=true)))
+        assertEquals(80.0,stats.efficiency)
+        assertEquals(1,stats.matched.size)
+        assertNull(stats.cost)
+    }
+}

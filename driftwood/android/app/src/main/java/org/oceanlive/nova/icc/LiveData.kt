@@ -120,7 +120,7 @@ object LiveCatalog {
         Reading("FISKER_BUS1_BMS_BAT_SOC_USABLE", Group.BATTERY, "Battery (usable)", "%", F, Num(0, ::pct), NORMAL),
         Reading("FISKER_BUS1_BMS_PWRBATTRMNGCPSOC", Group.BATTERY, "Battery (as the car shows it)", "%", F,
             Num(0, ::pct, map = { it.toInt().toDouble() }), NORMAL),
-        Reading("FISKER_BUS1_BMS_BAT_ACTUAL_PACK_CAPACITY", Group.BATTERY, "Pack capacity", "kWh", F, Num(1, { it > 0 }), SLOW),
+        Reading("FISKER_BUS1_BMS_BAT_ACTUAL_PACK_CAPACITY", Group.BATTERY, "Reported pack energy", "kWh", F, Num(1, { it > 0 }), SLOW),
         Reading("FISKER_BUS2_VCU_PWRBATTAVLEGY", Group.BATTERY, "Energy left in pack", "kWh", G, Num(1, { it >= 0 && it < 6553.5 }), NORMAL),
         Reading("FISKER_BUS2_BMS_BAT_HVMEASURE_V_PACK", Group.BATTERY, "Pack voltage", "V", G, Num(0, { it > 0 && it <= 1000 }), NORMAL),
         Reading("FISKER_BUS2_BMS_BAT_HVMEASURE_CURRENT", Group.BATTERY, "Pack current", "A", G, Num(0, { kotlin.math.abs(it) <= 2000 }), FAST),
