@@ -895,6 +895,7 @@ energy is unconfirmed.
 | Reading | Property | Taken as |
 |---|---|---|
 | Battery % | `FISKER_BUS1_BMS_PWRBATTRMNGCPSOC` (559940025) | as the car shows it, whole percent |
+| Battery power | `FISKER_BUS1_BMS_BAT_MEASURE_POWER` (559944686) | watts, above 0 while the car uses it: 2575 in Park beside 373.5 V and 6.7 A (owner, 2026-12-27) |
 | Range | `FISKER_BUS2_VCU_DRVGMILG` (559940393) with `VCU_DRVRNGVLD` (557843242) = 1 | km |
 | Power | `FISKER_BUS1_VCU_HVBATTACTPWR` (559944444) | kW, + into the battery (seen on AC and DC while plugged in; the sign on the road is test 1) |
 | Charging | the power at +1 kW or more, with `VCU_CHRGGUNSTRT` (557843257) = 2 or `VCU_CHRGDCHAGUNCNCTNINDCRLAMP` (557843255) lit | never while the car is out of Park |

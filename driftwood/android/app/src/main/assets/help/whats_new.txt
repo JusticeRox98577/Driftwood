@@ -1,3 +1,10 @@
+2.12.0
+• Settings opens on a start page with one row for each category, each on a page of its own.
+• Energy knows much more: trips with costs and trip meters, charging with prices and power curves, battery health, 12 V and SolarSky history, and a driving range that survives a restart.
+• Automatic brightness: if Android doesn't let Driftwood change it, a button in Park opens the right page.
+• After an update of the car data bridge, Driftwood says when the old one still runs. Until the screen is restarted, the temperature buttons may not work.
+• Short messages have a new look.
+
 2.11.4
 • The rear defroster turns off again. Until now Driftwood could only turn it on, from the climate strip, the climate page and by voice.
 

@@ -124,7 +124,8 @@ object LiveCatalog {
         Reading("FISKER_BUS2_VCU_PWRBATTAVLEGY", Group.BATTERY, "Energy left in pack", "kWh", G, Num(1, { it >= 0 && it < 6553.5 }), NORMAL),
         Reading("FISKER_BUS2_BMS_BAT_HVMEASURE_V_PACK", Group.BATTERY, "Pack voltage", "V", G, Num(0, { it > 0 && it <= 1000 }), NORMAL),
         Reading("FISKER_BUS2_BMS_BAT_HVMEASURE_CURRENT", Group.BATTERY, "Pack current", "A", G, Num(0, { kotlin.math.abs(it) <= 2000 }), FAST),
-        Reading("FISKER_BUS1_BMS_BAT_MEASURE_POWER", Group.BATTERY, "Pack power", "kW", G, Num(1, { kotlin.math.abs(it) <= 1000 }), FAST),
+        // in watts, above 0 while the car uses it: 2575 beside 6.7 A in Park (owner, 2026-12-27)
+        Reading("FISKER_BUS1_BMS_BAT_MEASURE_POWER", Group.BATTERY, "Pack power", "kW", C, Num(1, { kotlin.math.abs(it) <= 1_000_000 }, map = { it / 1000 }), FAST),
         Reading("FISKER_BUS1_BMS_BATTAVRGT", Group.BATTERY, "Pack temperature (average)", "°C", G, Num(0, { it != 255.0 }), SLOW),
         Reading("FISKER_BUS1_BMS_BAT_BUS_MEASURE_TEMPERATURE", Group.BATTERY, "Pack busbar temperature", "°C", G, Num(0, { it != 255.0 }), SLOW),
         Reading("FISKER_BUS1_IBS_STATEOFCHARGE", Group.BATTERY, "12 V battery charge", "%", F, Num(0, ::pct), SLOW),

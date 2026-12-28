@@ -70,7 +70,7 @@ class LiveDataTest {
         // cars have two scales for the doggy windows, so theirs is the bare number
         assertTrue(r("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO").unconfirmed)
         // only what docs/vhal-confirmed.md records is CONFIRMED
-        assertEquals(setOf("FISKER_BUS2_BCM_AP_FL_LEFRNTWINPOSNINFO"),
+        assertEquals(setOf(LiveCatalog.PACK_KW, "FISKER_BUS2_BCM_AP_FL_LEFRNTWINPOSNINFO"),
             LiveCatalog.ALL.filter { it.confidence == LiveCatalog.Confidence.CONFIRMED }.map { it.prop }.toSet())
         // conversions not yet observed on the car are unconfirmed
         for (p in listOf(LiveCatalog.DRIVER_SET, LiveCatalog.PASSENGER_SET, "FISKER_BUS1_DSMC_DRVRSEATHEATGSTS",
@@ -86,7 +86,7 @@ class LiveDataTest {
         assertEquals(31.0, num(LiveCatalog.SOC_USABLE, "31")!!, 0.0)
         assertEquals("398 V", fmt(LiveCatalog.PACK_V, "398.2"))
         assertEquals("12.4 V", fmt(LiveCatalog.V12_VOLTS, "12.43"))
-        assertEquals("-12.5 kW", fmt(LiveCatalog.PACK_KW, "-12.5"))
+        assertEquals("-12.5 kW", fmt(LiveCatalog.PACK_KW, "-12500"))
         assertEquals("4°C", fmt(LiveCatalog.OUTSIDE, "4.2"))
         assertEquals("1.5 kWh/100 km", LiveCatalog.withUnit("1.5", "kWh/100 km"))
     }

@@ -31,7 +31,7 @@ import kotlin.math.*
     }, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 18.dp)) {
             Text("Estimate CoastPlay terrain", color = energyInk, fontSize = 21.sp)
-            Text("Send your position and destination to Driftwood’s map service for an approximate route. CoastPlay keeps guiding.",
+            Text("Send your position and destination to Driftwood’s map service for an approximate route, and points along it to Open-Meteo for the weather. CoastPlay keeps guiding.",
                 color = energyQuiet, fontSize = NovaType.Secondary)
         }
         Switch(checked = enabled, onCheckedChange = null)

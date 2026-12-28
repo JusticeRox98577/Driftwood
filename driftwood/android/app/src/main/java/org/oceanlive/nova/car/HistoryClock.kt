@@ -6,6 +6,7 @@ internal class HistoryClock(latest: Long = 0L) {
     /** The newest time taken as right. */
     var latest = latest
         private set
+    /** Not saved: a drive shorter than [SETTLE_MS] starts the wait anew, so that is short. */
     private var behindSince: Long? = null
 
     fun accept(at: Long): Boolean {
@@ -23,6 +24,6 @@ internal class HistoryClock(latest: Long = 0L) {
     companion object {
         /** 2026-01-01 UTC, before the first version that kept these records. */
         const val EARLIEST = 1_767_225_600_000L
-        const val SETTLE_MS = 3_600_000L
+        const val SETTLE_MS = 600_000L
     }
 }
