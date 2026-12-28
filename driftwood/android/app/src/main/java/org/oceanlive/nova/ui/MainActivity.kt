@@ -249,8 +249,29 @@ val LocalHardware = staticCompositionLocalOf { true }
 /** Opens another tab (the home screen's car opens Battery). */
 val LocalOpenTab = staticCompositionLocalOf<(Tab) -> Unit> { {} }
 
+internal val LocalRestartDriftwood = staticCompositionLocalOf<() -> Unit> { {} }
+
 @Composable
 fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
+    var generation by remember { mutableStateOf(0) }
+    val restart: () -> Unit = remember {
+        {
+            if (!org.oceanlive.nova.icc.LiveCamera.open.value &&
+                !org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)) {
+                OpenTab.flow.value = Tab.HOME
+                generation += 1
+            }
+        }
+    }
+    CompositionLocalProvider(LocalRestartDriftwood provides restart) {
+        androidx.compose.runtime.key(generation) {
+            NovaContent(if (generation == 0) start else Tab.HOME, hardware)
+        }
+    }
+}
+
+@Composable
+private fun NovaContent(start: Tab, hardware: Boolean?) {
     val context = LocalContext.current
     val hw = hardware ?: remember { org.oceanlive.nova.Demo.hardwarePresent(context) }
     val platform = remember { org.oceanlive.nova.Platform.get(context) }
@@ -301,31 +322,30 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                 val preview = if (LocalInspectionMode.current) LocalPanelPreview.current else null
                 val region = if (!landscape && (preview != null || HomeProjection.available(context)))
                     portraitPanel(maxWidth.value, maxHeight.value) else null
-                // Reconcile a retained freeform player after task recreation, late startup
-                // or theme changes. No polling while the cutout is already in place.
-                if (host != null && region != null && shown.supportsPanel() &&
-                    HomeProjection.localPanel() && !org.oceanlive.nova.SafeStart.paused &&
-                    host.slot == null && !restorePanel) {
-                    val density = androidx.compose.ui.platform.LocalDensity.current
-                    val focused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
-                    val dismissed = host.dismissed
-                    val target = with(density) {
-                        val x = region.x.dp.roundToPx()
-                        val y = region.y.dp.roundToPx()
-                        android.graphics.Rect(x, y, x + region.w.dp.roundToPx(), y + region.h.dp.roundToPx())
+                if (host != null && region != null && HomeProjection.localPanel()) {
+                    val request = HomeProjection.pendingPanel
+                    val window = androidx.compose.ui.platform.LocalWindowInfo.current
+                    LaunchedEffect(request, shown) {
+                        if (request == null) return@LaunchedEffect
+                        while (android.os.SystemClock.elapsedRealtime() - request < 3500 &&
+                            (!window.isWindowFocused || org.oceanlive.nova.icc.DriveOverlay.showing)) delay(80)
+                        if (HomeProjection.consumeHostRequest(request) && window.isWindowFocused &&
+                            !org.oceanlive.nova.icc.DriveOverlay.showing && shown.supportsPanel() &&
+                            !org.oceanlive.nova.SafeStart.paused && !host.sheetVisible) {
+                            host.dismissed = false
+                            restorePanel = true
+                        }
                     }
-                    if (!dismissed || !focused) WhileShown(host, target, shown, LocalNovaLook.current, focused, dismissed) {
-                        delay(300)
-                        while (!restorePanel && host.slot == null && host.dismissed == dismissed) {
-                            if (OreoPanel.visiblePanel(host.homeId, target, dismissed) &&
-                                !restorePanel && host.slot == null && host.dismissed == dismissed &&
-                                OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
-                                host.dismissed = false
-                                host.returned = target
-                                restorePanel = true
-                                break
-                            }
-                            delay(5000)
+                }
+                if (host != null && region != null &&
+                    !org.oceanlive.nova.SafeStart.paused && !host.sheetVisible &&
+                    host.slot == null && (!restorePanel || !shown.supportsPanel())) {
+                    ObservePlayer(host, region, shown) { bounds ->
+                        if (!restorePanel && host.slot == null && !host.sheetVisible &&
+                            OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
+                            host.dismissed = false
+                            host.observed = bounds
+                            restorePanel = true
                         }
                     }
                 }
@@ -395,23 +415,26 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                         }
                     }
                 } else {
-                    Column(Modifier.fillMaxSize().padding(horizontal = PANEL_INSET.dp)) {
+                    Column(Modifier.fillMaxSize()) {
                         if (panel != null && region != null) {
                             DockedCoastPlay(region, panel) {
                                 host?.dismiss { restorePanel = it } ?: run { restorePanel = false }
                             }
                         }
-                        Spacer(Modifier.height(18.dp))
-                        SpaceHeader(space, segments, shown, brand = true) { tab = it }
-                        Spacer(Modifier.height(14.dp))
-                        pages(Modifier.weight(1f).fillMaxWidth())
-                        // On the Ocean's screen the owner sets how high the bar sits (Settings, Dock position),
-                        // so it lands just above Fisker's climate buttons.
-                        val lift by DockLift.flow(context).collectAsState()
-                        // Right-hand drive: the bar runs the other way, so Home is nearest the driver.
-                        val rhd by org.oceanlive.nova.icc.DriveSide.flow(context).collectAsState()
-                        SpaceBar(space, spaces, rhd == true, Modifier.fillMaxWidth()
-                            .padding(top = 18.dp, bottom = if (platform == org.oceanlive.nova.Platform.ICC) lift.dp else 20.dp), pickSpace)
+                        // Only CoastPlay reaches the screen edges. Keep the original page and dock margins.
+                        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp)) {
+                            Spacer(Modifier.height(18.dp))
+                            SpaceHeader(space, segments, shown, brand = true) { tab = it }
+                            Spacer(Modifier.height(14.dp))
+                            pages(Modifier.weight(1f).fillMaxWidth())
+                            // On the Ocean's screen the owner sets how high the bar sits (Settings, Dock position),
+                            // so it lands just above Fisker's climate buttons.
+                            val lift by DockLift.flow(context).collectAsState()
+                            // Right-hand drive: the bar runs the other way, so Home is nearest the driver.
+                            val rhd by org.oceanlive.nova.icc.DriveSide.flow(context).collectAsState()
+                            SpaceBar(space, spaces, rhd == true, Modifier.fillMaxWidth()
+                                .padding(top = 18.dp, bottom = if (platform == org.oceanlive.nova.Platform.ICC) lift.dp else 20.dp), pickSpace)
+                        }
                     }
                 }
             }

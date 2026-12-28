@@ -297,7 +297,7 @@ object CoastPlaySwap {
      * Pure: CoastPlay's own app is in front with no lock over it ([lockUp]: none since that app came up). Apps show then,
      * whatever the gear reads: P can come up to 10 s after the lock went. A real drive brings the lock, which asks again.
      */
-    fun openAsApp(lastFrontPkg: String?, lockUp: Boolean): Boolean = !lockUp && lastFrontPkg in PACKAGES
+    fun openAsApp(lastFrontPkg: String?, lockUp: Boolean, covered: Boolean = false): Boolean = !covered && !lockUp && lastFrontPkg in PACKAGES
 
     /** Pure: CoastPlay first declined [declinedForMs] ago. [asApp]: its own app is in front, with nothing over it ([openAsApp]). */
     fun declinedStep(parked: Boolean, reverse: Boolean, declinedForMs: Long, asApp: Boolean = false): Declined = when {
@@ -412,10 +412,10 @@ object CoastPlaySwap {
     fun whyNotUp(s: KeyState): String = when {
         s.reverse -> "The camera shows in Reverse. Tap CoastPlay again after it"
         s.windowsOnly && !s.canDrive -> "This CoastPlay opens in Park only. Update it in Settings, Connectivity"
-        s.windowsOnly && !s.gearRead && s.noPhone -> "CoastPlay needs your phone while the gear isn't known. Connect it, or start the vehicle-data bridge"
+        s.windowsOnly && !s.gearRead && s.noPhone -> "CoastPlay declined the window and the gear isn't known. Check the vehicle-data bridge in Park"
         s.windowsOnly && !s.gearRead -> "CoastPlay didn't answer, and the gear isn't known. Start the vehicle-data bridge, then tap again in Park"
-        s.windowsOnly && s.noPhone -> "CoastPlay is waiting for your phone. Connect it and it comes up. In Park it opens without one"
-        s.windowsOnly -> "CoastPlay didn't answer. Connect your phone and tap again, or open it in Park"
+        s.windowsOnly && s.noPhone -> "CoastPlay didn't show its driving window. Tap CoastPlay to retry"
+        s.windowsOnly -> "CoastPlay didn't answer. Tap again or check the connection in Park"
         !s.gearRead -> "CoastPlay didn't open, and the gear isn't known. Start the vehicle-data bridge, then tap again in Park"
         else -> "CoastPlay didn't open. Tap again, or update it in Settings, Connectivity"
     }

@@ -5,6 +5,36 @@ import org.junit.Test
 import org.oceanlive.nova.link.Gear
 
 class OreoPanelTest {
+    @Test fun panelAdoptionIncludesWindowOriginAndOnlyAllowsRounding() {
+        val slot = requireNotNull(portraitPanel(1350f, 2320f))
+        val top = 19 + (slot.y * .8f).toInt()
+        val bottom = top + (slot.h * .8f).toInt()
+        assertEquals(99, top)
+        assertEquals(899, bottom)
+        assertTrue(fitsPlayer(0, 99 - top, 0, 899 - bottom))
+        assertTrue(fitsPlayer(0, 1, 0, -1))
+        assertFalse(fitsPlayer(0, -top, 0, 1920 - bottom))
+        assertFalse(fitsPlayer(250, 351, -250, 100))
+    }
+
+    @org.junit.Test fun parkedHandoffExpiresAndNeverReplaysInDriveOrOverCamera() {
+        for (state in OreoPanel.Entry.entries) {
+            org.junit.Assert.assertEquals(state == OreoPanel.Entry.PANEL, OreoPanel.acceptHandoff(400, state))
+            org.junit.Assert.assertFalse(OreoPanel.acceptHandoff(3501, state))
+        }
+    }
+
+    @org.junit.Test fun retriesOnlyTheResizeOnce() {
+        val attempts = OreoPanel.FitAttempts()
+        val resize = "am task resize 9 0 64 1080 840"
+        val move = "am stack move-task 9 2 true"
+        org.junit.Assert.assertTrue(attempts.allow(move))
+        org.junit.Assert.assertFalse(attempts.allow(move))
+        org.junit.Assert.assertTrue(attempts.allow(resize))
+        org.junit.Assert.assertTrue(attempts.allow(resize))
+        org.junit.Assert.assertFalse(attempts.allow(resize))
+    }
+
     private val name = "com.coastplay/com.shilapi.xcertplay.CarPlayHostActivity"
     private val list = """Stack id=2 bounds=[0,0][1080,1920] displayId=0 userId=0
         taskId=9: $name bounds=[0,133][1080,926] displayId=0 userId=0 visible=true"""
@@ -113,30 +143,48 @@ class OreoPanelTest {
         assertNull(OreoPanel.task(list + "\n" + list.replace("taskId=9", "taskId=10"), name))
     }
 
-    private val player = OreoPanel.Task(2, 429, "[19,80][1061,873]")
+    private val player = OreoPanel.Task(2, 429, "[0,80][1080,880]")
     private val captionDump = """
         Stack id=2 bounds=[0,0][1080,1920] displayId=0 userId=0
           taskId=440: org.oceanlive.nova/org.oceanlive.nova.ui.MainActivity bounds=[0,0][1080,1920] userId=0 visible=true
-          taskId=429: $name bounds=[19,80][1061,873] userId=0 visible=true
+          taskId=429: $name bounds=[0,80][1080,880] userId=0 visible=true
           * Hist #0: ActivityRecord{50f9dc7 u0 $name t429}
         ACTIVITY $name 50f9dc7 pid=8101
-          android.widget.FrameLayout{d8a8853 V.E...... ........ 0,0-1042,746 #1020002 android:id/content}
-          android.widget.LinearLayout{31c651 V.E...... ........ 0,0-1042,47 #10201ed android:id/caption}
+          android.widget.FrameLayout{d8a8853 V.E...... ........ 0,0-1080,753 #1020002 android:id/content}
+          android.widget.LinearLayout{31c651 V.E...... ........ 0,0-1080,47 #10201ed android:id/caption}
         mCurrentFocus=Window{5098df1 u0 $name}
     """.trimIndent()
 
+    @Test fun refreshOnlyOnReturnAndOnceAfterValidation() {
+        val hidden = captionDump.replace("31c651 V", "31c651 G")
+        val refresh = OreoPanel.ReturnRefresh(true)
+        assertNull(OreoPanel.ReturnRefresh(false).command(hidden, 440, player))
+        assertNull(refresh.command(hidden.replace("u0 $name}", "u0 camera/Camera}"), 440, player))
+        assertNull(refresh.command(hidden.replace("t429}", "t430}"), 440, player))
+        assertNull(refresh.command(hidden.replace("visible=true", "visible=false"), 440, player))
+        assertNull(refresh.command(hidden, 441, player))
+        val duplicate = hidden.replace("taskId=429:", "taskId=428: $name bounds=${player.area} userId=0 visible=true\n  taskId=429:")
+        val resize = "am task resize 429 0 80 1080"
+        assertEquals("trap '$resize 880' EXIT; $resize 872 && sleep 0.4; $resize 880 && trap - EXIT",
+            refresh.command(duplicate, 440, player))
+        assertNull(refresh.command(hidden, 440, player))
+    }
+
     @Test fun clearVisibleCaptionAndRestoreExactTaskBounds() {
-        val command = "am stack move-task 429 1 true && (sleep 0.25; am stack move-task 429 2 true && am task resize 429 19 80 1061 873)"
+        val command = "am stack move-task 429 1 true && (sleep 0.25; am stack move-task 429 2 true && am task resize 429 0 80 1080 880)"
         for (height in listOf(34, 47, 64)) {
-            val dump = captionDump.replace(",47 ", ",$height ").replace(",746 ", ",${793-height} ")
+            val dump = captionDump.replace(",47 ", ",$height ").replace(",753 ", ",${800-height} ")
             assertEquals(command, OreoPanel.captionCommand(dump, 440, player))
+            val offset = dump.replace("0,0-1080,${800-height}", "0,$height-1080,800")
+            assertEquals(command, OreoPanel.captionCommand(offset, 440, player))
+            assertNull(OreoPanel.captionCommand(offset.replace("0,$height-1080,800", "0,$height-1080,790"), 440, player))
         }
     }
 
     @Test fun leaveHiddenStaleAndAmbiguousPanelsAlone() {
         for (bad in listOf(
             captionDump.replace("31c651 V", "31c651 G"),
-            captionDump.replace(",746 ", ",793 "),
+            captionDump.replace(",753 ", ",800 "),
             captionDump.replace(",47 ", ",64 "),
             captionDump.replace("visible=true", "visible=false"),
             captionDump.replace("t429}", "t430}"),

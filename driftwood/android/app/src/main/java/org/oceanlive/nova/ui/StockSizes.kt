@@ -191,21 +191,23 @@ data class StockSizes(
     }
 }
 
-/** Portrait Home only. Reserve space for the car and all menu keys before sizing projection. */
+/** Portrait Home only. Keep the projection size stable when the driver raises the dock. */
 internal fun StockSizes.withProjection(keys: Int, divider: Boolean): StockSizes? {
     if (kind != StockSizes.Kind.UPRIGHT || car == null || map == null) return null
-    val inset = PANEL_INSET
-    val width = status.w - 2 * inset
+    val width = status.w
     val top = status.bottom + StockSizes.GAP
     val div = if (divider) StockSizes.DIVIDER_LINE + 2 * dividerGap else 0f
-    val height = minOf(panelHeight(width), page.y - top - 2 * StockSizes.GAP - StockSizes.CAR_MIN,
-        menu.bottom - top - StockSizes.GAP - div - keys * StockSizes.KEY_MIN)
-    if (height < 400f || width < 700f) return null
+    val height = panelHeight(width)
     val y = top + height + StockSizes.GAP
+    if (width < 700f || menu.bottom - y < div + keys * StockSizes.KEY_MIN) return null
+    // The Home cards have a compact layout. Use it before squeezing the video or overview.
+    val pageTop = maxOf(page.y, y + StockSizes.CAR_MIN + StockSizes.GAP)
+    if (page.bottom - pageTop < 400f) return null
     val rail = menu.copy(y = y, h = menu.bottom - y)
     val key = minOf(keyH, (rail.h - div) / keys.coerceAtLeast(1))
-    return copy(map = FrameBox(inset, top, width, height), road = null,
-        car = FrameBox(page.x, y, page.w, page.y - StockSizes.GAP - y),
+    return copy(map = FrameBox(0f, top, width, height), road = null,
+        car = FrameBox(page.x, y, page.w, pageTop - StockSizes.GAP - y),
+        page = page.copy(y = pageTop, h = page.bottom - pageTop),
         menu = rail, keyH = key, icon = minOf(icon, key / StockSizes.KEY_H))
 }
 
@@ -232,8 +234,7 @@ internal fun StockSizes.withDockedOverview(): StockSizes {
 }
 
 // Both frames must request the same video size when the driver changes themes.
-internal const val PANEL_INSET = 24f
-internal fun panelHeight(width: Float) = width * 793f / 1042f
+private fun panelHeight(width: Float) = width * 800f / 1080f
 
 internal fun Tab.supportsPanel() = when (this) {
     Tab.HOME, Tab.MEDIA, Tab.BATTERY, Tab.CAR, Tab.APPS, Tab.CLIMATE, Tab.SETTINGS -> true
@@ -241,9 +242,8 @@ internal fun Tab.supportsPanel() = when (this) {
 }
 
 internal fun portraitPanel(width: Float, height: Float): FrameBox? {
-    val w = width - 2 * PANEL_INSET
     val top = StockSizes.STATUS + StockSizes.GAP
-    val h = panelHeight(w)
-    if (width >= height || w < 700f || height - top - h < 800f) return null
-    return FrameBox(PANEL_INSET, top, w, h)
+    val h = panelHeight(width)
+    if (width >= height || width < 700f || height - top - h < 800f) return null
+    return FrameBox(0f, top, width, h)
 }

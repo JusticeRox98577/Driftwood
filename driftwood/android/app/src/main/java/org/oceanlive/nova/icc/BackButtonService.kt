@@ -168,6 +168,17 @@ class BackButtonService : AccessibilityService() {
         alwaysFrontOk = getSharedPreferences("back_button", MODE_PRIVATE).let { p ->
             if (p.getString("alwaysFrontBootId", null) == bootId() && p.contains("alwaysFront")) p.getBoolean("alwaysFront", true) else null
         }
+        connectedAt = android.os.SystemClock.elapsedRealtime()
+        startupSettled = false
+        val connection = connectedAt
+        main.postDelayed({
+            if (!destroyed && connectedAt == connection) {
+                DriveLog.add("Home startup: owner=${NovaLaunch.homeFlow.value} gear=${gearNow()} " +
+                    "activity=${org.oceanlive.nova.update.NovaFront.activityResumed} overlay=${DriveOverlay.showing} " +
+                    "lock=$lockUp climate=${ClimateOverlay.shown.value} bridge=${VhalBridge.availableCached()} " +
+                    "coastChosen=$coastChosen coastShowing=$coastShowing")
+            }
+        }, 15_000)
         main.postDelayed(alwaysWatch, 2000)
         DriveSide.init(this)
         // Switching the driving side moves the buttons to the other edge.
@@ -623,6 +634,7 @@ class BackButtonService : AccessibilityService() {
                     return
                 }
                 showPending = 0
+                if (!ok && !driveWindow.declined) DriveLog.add("CoastPlay SHOW not confirmed, result=$resultCode lock=$lockUp overlay=${DriveOverlay.showing}")
                 driveWindow.answered(ok, android.os.SystemClock.elapsedRealtime())
                 if (!ok) { coastDeclined(); return }
                 main.removeCallbacks(askAgain)
@@ -692,7 +704,7 @@ class BackButtonService : AccessibilityService() {
     private var settingsAskedAt = 0L
 
     /** CoastPlay's own app is what is on screen (CoastPlaySwap.openAsApp). */
-    private fun coastIsApp() = CoastPlaySwap.openAsApp(lastPkg, lockUp)
+    private fun coastIsApp() = CoastPlaySwap.openAsApp(lastPkg, lockUp, DriveOverlay.showing)
 
     /** CoastPlay's window is asked for and none of it is on screen. */
     private fun coastAsked() = coastChosen && !coastShowing && (driveWindow.declined || showPending != 0)
@@ -1392,6 +1404,22 @@ class BackButtonService : AccessibilityService() {
     /** The last reason the overlay didn't come up (null once it did), and when alwaysWatch may try again. */
     private var overlayFailed: String? = null
     private var alwaysRetryAt = 0L
+    private var connectedAt = 0L
+    private var startupSettled = false
+
+    private fun recoverStartingHome(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (startupSettled || now < alwaysRetryAt || now - connectedAt > 60_000) return false
+        if (DriveOverlay.showing || org.oceanlive.nova.update.NovaFront.activityResumed || parked()) {
+            startupSettled = true
+            return false
+        }
+        return DriveOverlay.recoverHome(now - connectedAt, org.oceanlive.nova.Hub.state.value.vehicle?.gear,
+            NovaLaunch.homeFlow.value == HomeOwner.DRIFTWOOD, frontApp.value == packageName,
+            alwaysPaused || coastChosen || fiskerChosen || projCovered != null || LiveCamera.open.value ||
+                org.oceanlive.nova.Demo.gearIsSample || org.oceanlive.nova.SafeStart.paused ||
+                ClimateAutoOnStart.busy() || !DriveOverlay.enabled(this))
+    }
 
     /** Back in Park: the real Nova comes back (its window then closes the overlay). */
     private val watchPark: Runnable = object : Runnable {
@@ -1430,7 +1458,8 @@ class BackButtonService : AccessibilityService() {
     private var alwaysFrontOk: Boolean? = null
 
     private fun pauseAlwaysForActivity() {
-        if (!parked()) return                             // while driving the activity can't open anyway
+        if (destroyed || !DriveOverlay.showing || !parked() || reversing() || LiveCamera.open.value ||
+            org.oceanlive.nova.Demo.gearIsSample || org.oceanlive.nova.SafeStart.paused) return
         alwaysPaused = true; pausedParked = true
         DriveLog.add("-> floating Nova paused: something needs the real Nova (tap it again there)")
         DriveOverlay.hide(this)
@@ -1468,6 +1497,10 @@ class BackButtonService : AccessibilityService() {
                 }
             } else if (want && !DriveOverlay.showing && android.os.SystemClock.elapsedRealtime() >= alwaysRetryAt) {
                 showOverlay()                              // after a failure, again only every ALWAYS_RETRY_MS
+            } else if (!reverse && recoverStartingHome() && drivingNow) {
+                DriveLog.add("Drive Home startup recovery after missed foreground event")
+                showOverlay()
+                startupSettled = DriveOverlay.showing
             // (with Demo on the gear is the sample car's: the real one may be moving, so Nova covers as if it were)
             } else if (org.oceanlive.nova.car.DriveConfirm.coverVideo(drivingNow || org.oceanlive.nova.Demo.gearIsSample, lastPkg, DriveOverlay.showing, reverse) &&
                 !coastChosen && android.os.SystemClock.elapsedRealtime() >= alwaysRetryAt) {

@@ -34,6 +34,28 @@ internal object HomeProjection {
     fun freeform(context: Context) = available(context) && enabled(context)
     fun localPanel() = BuildConfig.BUILD_TYPE == "iccLocal" && !emulator
 
+    // DriveOverlay also hosts Home during the transition into Park, even when
+    // "always on top" is off. Only the activity owns the Android panel.
+    private val handoff = androidx.compose.runtime.mutableStateOf<Long?>(null)
+    val pendingPanel get() = handoff.value
+    fun requestHost(toast: (String) -> Unit) {
+        if (!OreoPanel.parked()) return
+        val overlay = org.oceanlive.nova.icc.DriveOverlay
+        val resume = overlay.needsActivity
+        if (!overlay.showing || resume == null) {
+            toast("CoastPlay window unavailable. Reopen Driftwood Home and retry.")
+            return
+        }
+        handoff.value = android.os.SystemClock.elapsedRealtime()
+        resume()
+    }
+
+    fun consumeHostRequest(request: Long): Boolean {
+        if (handoff.value != request) return false
+        handoff.value = null
+        return OreoPanel.acceptHandoff(android.os.SystemClock.elapsedRealtime() - request, OreoPanel.entry())
+    }
+
     fun open(context: Context, bounds: Rect): Boolean {
         if (!available(context) || bounds.isEmpty) return false
         val pm = context.packageManager
@@ -104,7 +126,7 @@ internal fun rememberHomeProjection(
             return@open
         }
         if (HomeProjection.localPanel() && host == null) {
-            toast("Turn off “Keep Driftwood on top in every gear” in Driving settings for windowed CoastPlay")
+            HomeProjection.requestHost(toast)
             onRestoreChange(false)
             return@open
         }
@@ -142,16 +164,28 @@ internal fun rememberHomeProjection(
             withTimeoutOrNull(800) {
                 while (bounds.isEmpty) withFrameNanos { }
             }
+            // An independent launch already has a live player. Adopt it without
+            // refocusing, restarting or resizing it, even while Home is paused.
+            val observed = host?.observed
+            host?.observed = null
+            if (!expanded && observed != null && observed == bounds &&
+                OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
+                host.slot = Rect(observed)
+                restoring = false
+                return@LaunchedEffect
+            }
             val returned = host?.returned ?: priorSlot
             host?.returned = null
             val target = Rect(bounds)
-            if (returned != null && host != null && returned == target &&
-                (!HomeProjection.localPanel() || OreoPanel.entry() != OreoPanel.Entry.BLOCKED)) {
-                host.slot = returned
-            } else if (!expanded && host != null && HomeProjection.localPanel() && !OreoPanel.parked() &&
+            // A saved slot describes the last layout, not Android's current task.
+            // Verify a fullscreen return before trusting it, even with matching bounds.
+            val local = HomeProjection.localPanel()
+            val reuse = returned != null && returned == target
+            if (host != null && reuse && !local) {
+                host.slot = target
+            } else if (host != null && local && (reuse || (!expanded && !OreoPanel.parked())) &&
                 OreoPanel.ready(host.homeId, target) && target == bounds &&
                 OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
-                // Only reuse a correctly sized running player outside Park.
                 host.slot = target
             } else if (HomeProjection.localPanel() && !OreoPanel.parked()) {
                 onRestoreChange(false)
@@ -178,7 +212,7 @@ internal fun ProjectionSlot(
         val y = pos.y.roundToInt()
         panel.bounds.set(x, y, x + layout.size.width, y + layout.size.height)
     }) {
-        if (!panel.restoring) content()
+        if (!panel.restoring && LocalPanelWindow.current?.sheetVisible != true) content()
     }
 }
 
@@ -197,7 +231,7 @@ internal fun rememberPanelRequest(open: () -> Unit): () -> Unit {
                 CoastPlayKey.tap(context, it, here)
             }
             OreoPanel.Entry.PANEL -> if (host != null) open()
-                else toast("Turn off “Keep Driftwood on top in every gear” in Driving settings for windowed CoastPlay")
+                else HomeProjection.requestHost(toast)
         }
     }
 }

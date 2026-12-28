@@ -7,6 +7,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DriveOverlayTest {
+    @org.junit.Test fun startupRecoveryOnlyForConfirmedOwnDriveHome() {
+        fun recover(ms: Long = 3000L, gear: org.oceanlive.nova.link.Gear? = org.oceanlive.nova.link.Gear.D,
+                    home: Boolean = true, front: Boolean = true, busy: Boolean = false) =
+            DriveOverlay.recoverHome(ms, gear, home, front, busy)
+        org.junit.Assert.assertTrue(recover())
+        for (gear in org.oceanlive.nova.link.Gear.entries) {
+            if (gear != org.oceanlive.nova.link.Gear.D) org.junit.Assert.assertFalse(recover(gear = gear))
+        }
+        org.junit.Assert.assertFalse(recover(gear = null))
+        org.junit.Assert.assertFalse(recover(front = false))
+        org.junit.Assert.assertFalse(recover(home = false))
+        org.junit.Assert.assertFalse(recover(busy = true))
+        org.junit.Assert.assertFalse(recover(ms = 61000))
+    }
+
     @Test fun recognisesTheCarsDrivingLocks() {
         assertTrue(DriveOverlay.isDrivingLock("com.tomtom.ivi.fisker.product.fiskerapp.SafetyLockBlockingActivity"))
         assertTrue(DriveOverlay.isDrivingLock("com.android.car.pm.ActivityBlockingActivity"))

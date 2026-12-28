@@ -618,6 +618,7 @@ fun DriveSettings() {
     val context = LocalContext.current
     var on by remember { mutableStateOf(org.oceanlive.nova.icc.DriveOverlay.enabled(context)) }
     Group("Driftwood while driving") {
+        BigButton("Restart Driftwood UI", true, onClick = LocalRestartDriftwood.current)
         OnFirst(StockFirst.STAY) { SettingSwitch("Keep Driftwood on screen in Drive", "The car blocks apps that aren't Fisker's once it leaves Park. With this on, Driftwood comes back over that lock " +
             "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.",
             on, { on = it; org.oceanlive.nova.icc.DriveOverlay.setEnabled(context, it) }, line = "Driftwood stays when you drive off", size = NovaType.Body) }
