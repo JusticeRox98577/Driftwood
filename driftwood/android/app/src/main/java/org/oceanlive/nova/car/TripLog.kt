@@ -691,6 +691,7 @@ object TripLog {
         if (started) return
         started = true
         app = context.applicationContext
+        scope.launch { EnergyOutlook(app).run() }
         scope.launch {
             val file = File(app.filesDir, FILE)
             val openFile = File(app.filesDir, OPEN_FILE)

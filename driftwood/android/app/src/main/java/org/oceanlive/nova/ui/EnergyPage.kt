@@ -45,6 +45,8 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     var reading by remember { mutableStateOf<EnergyReading?>(null) }
     var forecast by remember { mutableStateOf<Forecast?>(null) }
     var phoneRoute by remember { mutableStateOf<CoastRoute?>(null) }
+    var outlook by remember { mutableStateOf(OutlookState()) }
+    var effects by remember { mutableStateOf<RangeEffects?>(null) }
     var nativeArrival by remember { mutableStateOf<Double?>(null) }
     var stops by remember { mutableStateOf(false) }
     val trips by TripLog.trips.collectAsState()
@@ -80,12 +82,28 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                     phoneRoute = if (guiding == null) NavNotifications.coastRoute else null
                     val nav = guiding?.takeUnless { it.rerouting }
                     nativeArrival = nav?.energy?.destPct?.takeIf { it.isFinite() && it <= 100 }
+                    val snapshot = EnergyOutlook.state
+                    val phone = phoneRoute
+                    outlook = when {
+                        guiding != null && !guiding.rerouting && snapshot.revision == guiding.routeRev -> snapshot
+                        phone != null && !phone.recalculating && snapshot.phone && snapshot.destination == phone.destination &&
+                            phone.remainingMeters != null && (snapshot.chart == null || snapshot.chart.stop == phone.stop) -> snapshot
+                        guiding != null || phone != null -> OutlookState(reason = forecastReason(true,
+                            guiding?.rerouting == true || phone?.recalculating == true,
+                            phone?.remainingMeters?.div(1000.0) ?: guiding?.guidance?.remainingM?.div(1000.0), live.soc, phone != null))
+                        else -> OutlookState()
+                    }
                     stops = nav?.stops?.isNotEmpty() == true
                     val key = history to (live.remaining != null)
                     if (now >= deadline || key != previous) {
                         previous = key
                         deadline = now + 30000
                         forecast = history.forecast(live.remaining, units)
+                        effects = withContext(Dispatchers.Default) {
+                            val params = runCatching { org.oceanlive.nova.route.RoutePlanner.currentFit(context).params }
+                                .getOrDefault(org.oceanlive.nova.route.EnergyParams.PRIOR)
+                            drivingEffects(live.remaining, forecast?.km, org.oceanlive.nova.nav.NavEnergy.carTempC(), units, params)
+                        }
                     }
                     delay(2000)
                 }
@@ -103,7 +121,8 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
         // Use the space freed by removing the map. Keep the chart independent of incoming data.
         val chartHeight = if (Stock.on && maxHeight > 1250.dp) 510.dp else 267.dp
         EnergyContent(page, select, openDetail, units, live.withSignals(signals), if (demo) emptyList() else draw,
-            reading, forecast, phoneRoute, nativeArrival, stops, trips, charges, demo, chartHeight)
+            reading, forecast, phoneRoute, nativeArrival, stops, trips, charges, demo, chartHeight,
+            if (demo) OutlookState() else outlook, effects.takeUnless { demo })
     }
 }
 
@@ -111,7 +130,8 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     page: String, select: (String) -> Unit, openDetail: (String) -> Unit, units: Units,
     live: EnergyData, draw: List<Pair<Double, Double>>, reading: EnergyReading?, forecast: Forecast?,
     phoneRoute: CoastRoute?, nativeArrival: Double?, stops: Boolean, trips: List<Trip>,
-    charges: List<ChargeSession>, demo: Boolean, chartHeight: androidx.compose.ui.unit.Dp = 267.dp
+    charges: List<ChargeSession>, demo: Boolean, chartHeight: androidx.compose.ui.unit.Dp = 267.dp,
+    outlook: OutlookState = OutlookState(), effects: RangeEffects? = null
 ) {
     val ink = if (Stock.on) Stock.colours.ink else NovaColors.Ink
     val quiet = energyQuiet
@@ -122,7 +142,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     val speeds = forecast?.speeds.orEmpty()
     val range = live.range
     val route = phoneRoute
-    val arrival = nativeArrival ?: route?.arrivalPercent(live.soc, range)
+    val arrival = outlook.chart?.future?.last()?.percent ?: nativeArrival ?: route?.arrivalPercent(live.soc, range)
     val efficiency = reading?.instant
     val active = if (page != "Trips") null else TripLog.live.collectAsState().value?.takeIf { it.trip && it.km.isFinite() && it.km > 0 && reading != null }
     val recorded = remember(charges) { charges.filter { !it.estimated && it.addedKwh.isFinite() && it.addedKwh > 0 } }
@@ -208,16 +228,35 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                     "Range" -> {
                         if (REMAINING in live.unconfirmed && (forecast?.km != null || speeds.any { it.km != null }))
                             Text("Driving estimates use an unconfirmed reading for energy left.", color = quiet)
-                        if (points.size > 1) Column(panel) {
-                            Heading("Battery this drive")
-                            Trace(points.map { it.km to it.percent }, mint, units, suffix = "%")
+                        val chart = outlook.chart
+                        if (chart != null) OutlookCard(chart, units)
+                        else {
+                            Text(outlook.reason, color = quiet, fontSize = NovaType.Secondary)
+                            if (points.size > 1) Column(panel) {
+                                Heading("Battery this drive")
+                                Trace(points.map { it.km to it.percent }, mint, units, suffix = "%")
+                            }
                         }
-                        SpeedCard(speeds, units)
+                        val factors = chart?.effects ?: effects
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (maxWidth >= 860.dp && speeds.isNotEmpty() && factors != null) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    Box(Modifier.weight(1f)) { SpeedCard(speeds, units) }
+                                    Box(Modifier.weight(1f)) { EffectsCard(factors, units) }
+                                }
+                            } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                SpeedCard(speeds, units)
+                                if (factors != null) EffectsCard(factors, units)
+                            }
+                        }
+                        if (!demo && (route != null || icc)) ParallelRouteSwitch()
                         Column(panel) {
                             var details by remember { mutableStateOf(false) }
                             Text((if (details) "−  " else "+  ") + "How this estimate works", color = ink,
                                 fontSize = 21.sp, modifier = Modifier.fillMaxWidth().clickable { details = !details }.padding(vertical = 10.dp))
                             if (details) {
+                                Text("Arrival outlook compares the first plan with the current forecast. CoastPlay uses remaining distance and vehicle range unless an approximate Driftwood route is available.", color = quiet)
+                                Text("Range effects are estimates. Heating and cooling includes cabin and battery loads. The driving adjustment includes differences the model cannot separate.", color = quiet)
                                 Text(if (forecast?.km == null) "Current range comes from the vehicle when available. A separate driving estimate needs at least ${if (units == Units.MI) "20 mi" else "32.2 km"} of measured driving across trips and a reading for remaining energy."
                                     else "The driving estimate divides remaining energy by average consumption over the last ${if (units == Units.MI) "20–40 mi" else "32–64 km"} across trips. It does not account for terrain.", color = quiet)
                                 Text("Speed comparisons require at least ${cruiseDistance(units)} of steady driving at that speed across two drives.", color = quiet)
@@ -228,10 +267,6 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                         if (remaining != null || temperature != null || aux != null || live.soc != null) Column(panel) {
                             Metrics(remaining, temperature, aux)
                             Level(live.soc)
-                            if (temperature != null && Catalog.PACK_TEMP !in live.unconfirmed) {
-                                val normal = if (units == Units.MI) "59–95 °F" else "15–35 °C"
-                                Text("Average pack temperature · Normal $normal is a general guide. Follow vehicle warnings.", color = quiet)
-                            }
                         }
                         if (live.capacity != null || live.volts != null || live.amps != null) Column(panel) {
                             Heading("High-voltage battery")
@@ -262,6 +297,10 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                                 Metrics(Metric("Energy used", "%.3f kWh".format(it)), Metric("Observed time", "${current.parkedMinutes} min"))
                             }
                         } }
+                        if (temperature != null && Catalog.PACK_TEMP !in live.unconfirmed) {
+                            val normal = if (units == Units.MI) "59–95 °F" else "15–35 °C"
+                            Text("Average pack temperature · Normal $normal is a general guide. Follow vehicle warnings.", color = quiet)
+                        }
                     }
                     "SolarSky" -> SolarSkyPage(trips, units, panel, ink, quiet, icc && !demo)
                     "Trips" -> {

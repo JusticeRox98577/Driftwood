@@ -81,7 +81,7 @@ class EnergyLayoutTest {
         val date = LocalDate.now()
         for (look in listOf(NovaLooks.Stock, NovaLooks.Ocean)) {
             Themes.setForPreview(look, hour = 20f, night = true)
-            for (page in listOf("Now","Arrival","Stopped","Missing","Range","Trips","Battery","Charging","SolarSky")) {
+            for (page in listOf("Now","Arrival","Stopped","Missing","Range","Outlook","Trips","Battery","Charging","SolarSky")) {
                 screen.snapshot((if (look.stock) "stock" else "ocean") + page) {
                     CompositionLocalProvider(LocalInspectionMode provides true) {
                         NovaTheme {
@@ -89,11 +89,13 @@ class EnergyLayoutTest {
                                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 if (page == "SolarSky") SolarCards(trips, Units.MI, tile, energyInk, energyQuiet, date,
                                     SolarReport(watts = 186.0, lifetimeKwh = 587.3, days = (0..6).associate { date.minusDays(it.toLong()) to 1.3-it*.1 }))
-                                else EnergyContent(if (page in listOf("Stopped", "Missing", "Arrival")) "Now" else page, {}, {}, Units.MI,
+                                else EnergyContent(if (page in listOf("Stopped", "Missing", "Arrival")) "Now" else if (page == "Outlook") "Range" else page, {}, {}, Units.MI,
                                     if (page == "Missing") EnergyData() else live,
                                     if (page == "Missing") emptyList() else draw,
                                     if (page == "Stopped" || page == "Missing") null else reading, if (page == "Missing") Forecast(null, emptyList(), 12.0) else forecast, null,
-                                    if (page == "Arrival" || page == "Range") 38.0 else null, false, trips, charges, true)
+                                    if (page == "Arrival") 38.0 else null, false, trips, charges, true,
+                                    outlook = if (page == "Outlook") exampleOutlook() else OutlookState(),
+                                    effects = drivingEffects(75.3,344.0,4.0,Units.MI,org.oceanlive.nova.route.EnergyParams.PRIOR))
                             }
                         }
                     }
