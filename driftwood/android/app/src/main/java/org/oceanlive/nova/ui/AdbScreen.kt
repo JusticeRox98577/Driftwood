@@ -94,6 +94,16 @@ fun AdbSettings() {
         Button(onClick = { org.oceanlive.nova.icc.InlayTest.open(context) }, modifier = Modifier.padding(top = 8.dp)) { RowTitle("Open the driver display test") }
     }
 
+    // the owner's own car, and only a build that brings them (build.gradle.kts, driftwoodOwnTrial)
+    if (org.oceanlive.nova.icc.InlayTest.here(context) && OwnTrial.there) Group("Driftwood World", open = true) {
+        val parked by rememberParked()
+        fun open(page: Class<*>?) { if (page != null) context.startActivity(android.content.Intent(context, page).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        Text("The 3D world, with a speed test that says how smoothly this screen draws it. In Park, about two minutes.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        Button(enabled = parked, onClick = { open(OwnTrial.world) }, modifier = Modifier.padding(top = 8.dp)) { RowTitle("Open the world") }
+        if (OwnTrial.window != null) Button(enabled = parked, onClick = { open(OwnTrial.window) }, modifier = Modifier.padding(top = 8.dp)) { RowTitle("Driver's window test") }
+    }
+
     Group("Remote diagnostics") {
         var on by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.enabled(context)) }
         var st by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.status) }
@@ -720,4 +730,12 @@ fun BtNetworkPanel(onUse: (String) -> Unit) {
         }
         if (msg.isNotEmpty()) Text(msg, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
     }
+}
+
+/** What the owner tries on the owner's car first: its pages, or null in every build that doesn't bring them. */
+internal object OwnTrial {
+    private fun page(name: String): Class<*>? = runCatching { Class.forName("org.oceanlive.nova.world.$name") }.getOrNull()
+    val world: Class<*>? by lazy { page("WorldTestActivity") }
+    val window: Class<*>? by lazy { page("WindowTestActivity") }
+    val there: Boolean get() = world != null
 }

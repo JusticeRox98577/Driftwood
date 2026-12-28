@@ -420,6 +420,10 @@ object SettingsIndex {
         elsewhere("Help", "The Driftwood guide: every tab, voice command and setting", HELP, OtherPage(Tab.SETTINGS, "help"), only = { !oops })
 
         // ---------------------------------------------------------------- Developer tools
+        section("Driftwood World", "The 3D world, with a speed test that says how smoothly this screen draws it.", "3d speed test window demo", dev = true, only = { OwnTrial.there }) {
+            row("Open the world", "In Park, about two minutes.", "3d speed test")
+            row("Driver's window test", words = "window down body", only = { OwnTrial.window != null })
+        }
         section("Driver display test", "Whether a picture of Driftwood's can be seen on the driver display, and where.", "cluster instrument inlay fields", dev = true, only = { OwnerPreview.untriedCommands }) {
             row("Open the driver display test", words = "cluster instrument inlay")
         }

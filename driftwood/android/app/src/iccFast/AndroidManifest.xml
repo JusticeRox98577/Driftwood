@@ -4,4 +4,24 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <!-- What the owner tries on the owner's car first (build.gradle.kts, driftwoodOwnTrial). Not there without that folder; Developer
+         tools only offers it when it is. Never for driving: no distractionOptimized, and it closes itself outside Park. -->
+    <application>
+        <activity
+            android:name="org.oceanlive.nova.world.WorldTestActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:hardwareAccelerated="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+        <activity
+            android:name="org.oceanlive.nova.world.WindowTestActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+    </application>
 </manifest>
