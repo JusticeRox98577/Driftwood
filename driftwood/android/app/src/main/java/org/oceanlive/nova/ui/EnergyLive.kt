@@ -98,12 +98,8 @@ internal fun powerScale(peak: Double) = when {
         val label = if (power != null && power < 0) "Into pack" else "Pack draw"
         Heading("$label · " + (power?.let { "%.1f kW".format(abs(it)) } ?: "—"))
         Row(Modifier.fillMaxWidth()) {
-            Column(Modifier.width(82.dp).height(chartHeight), verticalArrangement = Arrangement.SpaceBetween) {
-                val ticks = if (chartHeight >= 400.dp) listOf(axis, axis / 2.0, 0, -axis / 2.0, -axis)
-                    else listOf(axis, 0, -axis)
-                for (tick in ticks)
-                    Text(tick.toString().removeSuffix(".0"), color = quiet, fontSize = NovaType.Secondary, lineHeight = 20.sp, maxLines = 1)
-            }
+            EnergyYTicks(listOf(axis.toDouble(), axis/2.0, 0.0, -axis/2.0, -axis.toDouble()),
+                "kW", Modifier.width(112.dp).height(chartHeight))
             Column(Modifier.weight(1f)) {
                 Canvas(Modifier.fillMaxWidth().height(chartHeight).padding(vertical = 10.dp)) {
                     val middle = size.height / 2
@@ -131,10 +127,7 @@ internal fun powerScale(peak: Double) = when {
                         drawPath(path, accent, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Last 60 seconds", color = quiet, fontSize = NovaType.Secondary)
-                    Text("kW", color = quiet, fontSize = NovaType.Secondary)
-                }
+                EnergyXTicks(5, centred = false) { if (it == 4) "Now" else "−${60 - 15 * it} s" }
             }
         }
     }

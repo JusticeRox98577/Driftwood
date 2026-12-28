@@ -56,6 +56,10 @@ internal class EnergyHistory {
     private var segmentLength = .5
     private val trace = mutableListOf<ChargePoint>()
     private var step = 0.5
+    private val parked = ParkLog()
+    @Synchronized fun parking() = parked.observations()
+    @Synchronized fun saveParking() = parked.checkpoint()
+    @Synchronized fun restoreParking(data: String?) = parked.restore(data)
     private var parkedMs = 0L
     private var parkedEnergy = 0.0
     private var dirty = false
@@ -146,6 +150,7 @@ internal class EnergyHistory {
             parkedMs = 0L
             parkedEnergy = 0.0
         }
+        this.parked.update(s.at, parkedMs, parkedEnergy)
         val newDrive = id != drive
         if (newDrive) {
             drive = id

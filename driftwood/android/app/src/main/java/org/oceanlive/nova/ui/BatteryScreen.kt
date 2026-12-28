@@ -69,16 +69,20 @@ fun BatteryScreen() {
         EnergyPage(selected, { selected = it }, { detail = it })
         return
     }
+    if (target == "12v" || (target == "details" && Stock.on)) {
+        androidx.activity.compose.BackHandler { detail = null }
+        V12Detail({ detail = null }, { detail = "pack" }, selected)
+        return
+    }
     val title = when (target) {
         "trips" -> "Trip and charging history"
         "cheap" -> "Charge scheduling"
         "dash" -> "BatteryBuddy"
         "pack" -> "Pack details"
-        "12v" -> "12 V battery"
-        else -> if (Stock.on) "12 V battery" else "Battery details"
+        else -> "Battery details"
     }
     Column(Modifier.fillMaxSize()) {
-        if (Stock.on) StockBackHeader(title, tall = target == "details" || target == "12v") { detail = null }
+        if (Stock.on) StockBackHeader(title, tall = false) { detail = null }
         else {
             androidx.activity.compose.BackHandler { detail = null }
             androidx.compose.material3.TextButton(onClick = { detail = null }) { Text("‹  Energy     $title") }
@@ -89,17 +93,10 @@ fun BatteryScreen() {
                 "cheap" -> StockOffPeakPage(Modifier.fillMaxSize())
                 "dash" -> BatteryInstruments()
                 "pack" -> BatteryDetails()
-                "12v" -> V12Detail { detail = "pack" }
-                else -> if (Stock.on) StockV12Page(Modifier.fillMaxSize()) { detail = "pack" } else BatteryDetails()
+                else -> BatteryDetails()
             }
         }
     }
-}
-
-@Composable
-internal fun V12Detail(openPack: () -> Unit) {
-    if (Stock.on) StockV12Page(Modifier.fillMaxSize(), openPack)
-    else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Battery12VCard() }
 }
 
 @Composable

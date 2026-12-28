@@ -38,23 +38,34 @@ import kotlin.math.*
     }
 }
 
-@Composable internal fun EffectsCard(effects: RangeEffects, units: Units) {
-    Column(tile) {
+@Composable internal fun EffectsCard(effects: RangeEffects?, units: Units) {
+    Column(tile.heightIn(min = 360.dp)) {
         Heading("What changes your range")
-        Text(effects.reference, color = energyQuiet, fontSize = NovaType.Secondary)
-        for (row in effects.rows) {
-            val km = units.distance(row.km)
-            val amount = km.roundToInt()
-            val label = when {
-                amount > 0 -> "+$amount"
-                amount < 0 -> "−${-amount}"
-                else -> "0"
-            }
-            EnergyFact(row.name, "$label ${units.distance}", when {
+        Text(effects?.reference ?: "Waiting for measured range factors.", minLines = 2, color = energyQuiet, fontSize = NovaType.Secondary)
+        val rows = effects?.rows.orEmpty()
+        val scale = rows.maxOfOrNull { abs(units.distance(it.km).roundToInt()) }?.coerceAtLeast(1) ?: 1
+        val track = energyQuiet.copy(alpha = .22f)
+        val axis = energyQuiet
+        for (row in rows) {
+            val amount = units.distance(row.km).roundToInt()
+            val label = if (amount > 0) "+$amount" else amount.toString()
+            val tint = when {
                 amount > 0 -> mint
                 amount < 0 -> Color(0xffe5ab38)
                 else -> energyQuiet
-            })
+            }
+            Row(Modifier.fillMaxWidth().height(100.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(.45f)) {
+                    Text(row.name, color = energyQuiet, fontSize = 21.sp, maxLines = 1)
+                    Text("$label ${units.distance}", color = tint, fontSize = 32.sp, lineHeight = 40.sp)
+                }
+                Canvas(Modifier.weight(.55f).height(44.dp)) {
+                    drawLine(track, Offset(0f, center.y), Offset(size.width, center.y), 5.dp.toPx())
+                    val end = center.x * (1f + amount.toFloat() / scale)
+                    drawLine(tint, center, Offset(end, center.y), 16.dp.toPx())
+                    drawLine(axis, Offset(center.x, 0f), Offset(center.x, size.height), 2.dp.toPx())
+                }
+            }
         }
     }
 }
@@ -81,7 +92,7 @@ import kotlin.math.*
     val top = (ceil((all.maxOf { it.percent } + .5)/5)*5).coerceAtMost(100.0)
     val bottom = (floor((all.minOf { it.percent } - .5)/5)*5).coerceAtLeast(0.0)
     val total = chart.future.last().km
-    Column(tile, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    Column(tile.heightIn(min = 444.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Heading("Arrival outlook")
             Text(note, color = if (end < 0 || diff < 0) warning else accent, fontSize = 20.sp)
@@ -92,7 +103,7 @@ import kotlin.math.*
             Text("··· Forecast", color = projection, fontSize = NovaType.Secondary)
         }
         Row {
-            Column(Modifier.height(184.dp).padding(end = 14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.width(104.dp).height(184.dp).padding(end = 14.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 for (v in listOf(top,(top+bottom)/2,bottom)) Text("%.1f%%".format(v), color = quiet, fontSize = NovaType.Secondary)
             }
             Column(Modifier.weight(1f)) {
@@ -127,6 +138,7 @@ import kotlin.math.*
                     line(chart.future, projection, PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(),7.dp.toPx())))
                     drawCircle(accent, 6.dp.toPx(), Offset(marker,y(current.percent)))
                 }
+                DistanceAxis(0.0, total, units, quiet)
                 Layout(content = {
                     Text("Start", color = quiet, fontSize = NovaType.Secondary)
                     Text("Now", color = accent, fontSize = NovaType.Secondary)
