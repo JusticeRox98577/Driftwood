@@ -284,6 +284,7 @@ fun SettingsPage(title: String, search: SettingsSearchState, here: () -> Setting
         }
         return
     }
+    if (onBack != null && LocalOnBackPressedDispatcherOwner.current != null) BackHandler { onBack() }
     Column(Modifier.fillMaxSize().glass().padding(horizontal = 28.dp)) {
         if (search.open) {
             SearchPane(search, here(), toDev = toDev)

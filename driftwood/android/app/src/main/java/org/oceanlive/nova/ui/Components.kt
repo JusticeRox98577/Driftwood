@@ -705,6 +705,9 @@ fun BoxFill(content: @Composable BoxScope.() -> Unit) = Box(Modifier.fillMaxSize
 fun Group(title: String, open: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     // Stock's settings page: no card and nothing to fold, the section stands under its name on the left (ui/StockSettings.kt)
     LocalStockSettings.current?.let { StockGroup(it, title, content); return }
+    // on another page of Settings (ui/SettingsStart.kt); a section inside an open one goes with it
+    val page = LocalSettingsCategory.current
+    if (page != null && LocalSettingsSection.current == null && SettingsCategory.of(title) != page) return
     var expanded by androidx.compose.runtime.saveable.rememberSaveable(title) { androidx.compose.runtime.mutableStateOf(open) }
     val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
     val focus by SettingsFocus.flow.collectAsState()
