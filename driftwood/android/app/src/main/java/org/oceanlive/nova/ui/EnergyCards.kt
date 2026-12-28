@@ -165,30 +165,59 @@ internal data class Metric(val label: String, val value: String, val note: Strin
     }
 }
 
+internal fun cruiseDistance(units: Units) = if (units == Units.MI) "10 mi" else "16.1 km"
+
+internal fun Cruise.learningLabel() = when {
+    learned -> "Range unavailable"
+    sampledKm >= CRUISE_MIN_KM -> "Needs a second drive"
+    else -> "Learning · ${(100 * sampledKm / CRUISE_MIN_KM).toInt().coerceIn(0, 99)}%"
+}
+
 @Composable internal fun SpeedCard(speeds: List<Cruise>, units: Units) {
     if (speeds.isEmpty()) return
-    var chosen by remember { mutableIntStateOf(65) }
-    val current = speeds.firstOrNull { it.mph == chosen } ?: speeds.first()
-    val longest = speeds.maxOf { it.km }
-    fun speed(c: Cruise) = units.speed(c.mph * Units.KM_PER_MI).roundToInt().toString() + " " + units.speed
+    var chosen by remember(units) { mutableIntStateOf(if (units == Units.MI) 65 else 110) }
+    val current = speeds.firstOrNull { it.speed == chosen } ?: speeds.first()
+    val longest = speeds.mapNotNull { it.km }.maxOrNull() ?: 0.0
+    fun speed(c: Cruise) = "${c.speed} ${units.speed}"
     Column(tile) {
         Heading("Range at speed")
         for (row in speeds) {
             val selected = current == row
+            val km = row.km
+            val fraction = when {
+                km == null && !row.learned -> row.sampledKm / CRUISE_MIN_KM
+                km != null && longest > 0 -> km / longest
+                else -> 0.0
+            }
             Row(Modifier.fillMaxWidth().background(if (selected) energyAccent.copy(alpha=.14f) else Color.Transparent,
-                RoundedCornerShape(24.dp)).clickable { chosen = row.mph }.padding(14.dp),
+                RoundedCornerShape(24.dp)).clickable { chosen = row.speed }.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(speed(row), color = energyInk, modifier = Modifier.width(112.dp), fontSize = 19.sp)
+                Text(speed(row), color = energyInk, modifier = Modifier.width(118.dp), fontSize = 19.sp)
                 Box(Modifier.weight(1f).height(12.dp).background(energyQuiet.copy(alpha=.2f), RoundedCornerShape(50))) {
-                    if (longest > 0) Box(Modifier.fillMaxHeight().fillMaxWidth((row.km/longest).toFloat())
-                        .background(if (selected) mint else energyQuiet, RoundedCornerShape(50)))
+                    if (fraction > 0) Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.toFloat().coerceAtMost(1f))
+                        .background(if (km == null) energyAccent else mint, RoundedCornerShape(50)))
                 }
-                Text("   "+units.distance(row.km).roundToInt()+" "+units.distance, color = energyInk, fontSize = 19.sp)
+                Text(km?.let { "${units.distance(it).roundToInt()} ${units.distance}" } ?: row.learningLabel(),
+                    modifier = Modifier.padding(start = 14.dp), color = if (km == null) energyQuiet else energyInk, fontSize = 19.sp)
             }
         }
-        Text("Based on %.1f %s near %s".format(units.distance(current.sampledKm),units.distance,speed(current)), color = mint)
+        val sample = "%.1f %s".format(units.distance(current.sampledKm), units.distance)
+        Text(if (current.learned) "Based on $sample near ${speed(current)}"
+            else "$sample near ${speed(current)} · Needs ${cruiseDistance(units)} across two drives",
+            color = if (current.learned) mint else energyQuiet)
     }
 }
+// General Li-ion thermal management reference, not Fisker BMS limits.
+// https://www.sciencedirect.com/science/article/pii/S0017931023008931
+internal enum class PackBand { Cool, Normal, Warm }
+
+internal fun packBand(c: Double): PackBand? = when {
+    !c.isFinite() -> null
+    c < 15 -> PackBand.Cool
+    c <= 35 -> PackBand.Normal
+    else -> PackBand.Warm
+}
+
 internal fun energyTemperature(c: Double, units: Units) =
     if (units == Units.MI) "%.0f °F".format(c * 1.8 + 32) else "%.1f °C".format(c)
 

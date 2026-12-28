@@ -46,13 +46,27 @@ class EnergyLayoutTest {
         check(powerScale(45.0) == 50)
     }
 
+    @Test fun temperatureGuideAndLearningLabels() {
+        check(packBand(Double.NaN) == null)
+        check(packBand(14.9) == PackBand.Cool)
+        check(packBand(15.0) == PackBand.Normal)
+        check(packBand(35.0) == PackBand.Normal)
+        check(packBand(35.1) == PackBand.Warm)
+        check(Cruise(65, null, CRUISE_MIN_KM / 2, 1).learningLabel() == "Learning · 50%")
+        check(Cruise(65, null, CRUISE_MIN_KM, 1).learningLabel() == "Needs a second drive")
+        check(Cruise(65, null, CRUISE_MIN_KM, 2).learningLabel() == "Range unavailable")
+    }
+
     @Test fun dashboard() {
         val live = EnergyData(soc = 71.0, range = 381.0, remaining = 75.3, capacity = 106.0, volts = 387.0,
             temperature = 25.5, amps = 75.1, aux = 13.8, health = V12Health.Ok, minimum = 3.902, maximum = 3.920,
             spread = 18.0, cold = 23.0, hot = 28.0, limit = 80.0, plugged = false)
         val draw = (0..30).map { it*2.0 to 8 + 18*kotlin.math.sin(it*.63) }
         val reading = EnergyReading(TripSample(0), .225, (0..10).map { ChargePoint(it*3.86,80-it*.9) }, .4, 110)
-        val forecast = Forecast(344.0, (0..3).map { Cruise(45+it*10,530-it*70.0,52.0) })
+        val forecast = Forecast(344.0, listOf(
+            Cruise(45, null, 8.0, 1), Cruise(55, null, 19.0, 1),
+            Cruise(65, 390.0, 52.0, 2), Cruise(75, 320.0, 52.0, 2)
+        ))
         val now = System.currentTimeMillis()
         val days = (0..6).map { now-it*86400000L }
         val trips = days.mapIndexed { i, t -> Trip(t-2400000,t,30+i*2.0,true,9.2,1.6) }

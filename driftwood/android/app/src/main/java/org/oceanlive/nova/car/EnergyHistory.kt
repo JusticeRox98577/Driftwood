@@ -1,6 +1,7 @@
 package org.oceanlive.nova.car
 
 import kotlin.math.abs
+import org.oceanlive.nova.cluster.Units
 import org.oceanlive.nova.link.Gear
 
 // Keep one extra interval at either end of the one-minute graph. An unavailable
@@ -9,10 +10,14 @@ internal fun powerWindow(old: List<Pair<Double, Double>>, now: Double, kw: Doubl
     old.filter { now - it.first in 0.0..65.0 && it.first < now }.takeLast(34) +
         (now to (kw?.takeIf { it in -500.0..500.0 }?.let { -it } ?: Double.NaN))
 
-internal const val FORECAST_MIN_KM = 20 * 1.609344
+internal const val FORECAST_MIN_KM = 20 * Units.KM_PER_MI
+internal const val CRUISE_MIN_KM = 10 * Units.KM_PER_MI
+internal val cruiseTargets = mapOf(Units.MI to listOf(45, 55, 65, 75), Units.KM to listOf(70, 90, 110, 120))
 
 internal data class ChargePoint(val km: Double, val percent: Double)
-internal data class Cruise(val mph: Int, val km: Double, val sampledKm: Double)
+internal data class Cruise(val speed: Int, val km: Double?, val sampledKm: Double, val drives: Int) {
+    val learned get() = sampledKm >= CRUISE_MIN_KM && drives >= 2
+}
 internal data class Forecast(val km: Double?, val speeds: List<Cruise>, val measuredKm: Double = 0.0)
 internal data class EnergyReading(val sample: TripSample, val instant: Double?, val points: List<ChargePoint>,
     val parkedKwh: Double?, val parkedMinutes: Long, val consumption: List<Pair<Double, Double>> = emptyList())
@@ -21,7 +26,9 @@ internal data class EnergyReading(val sample: TripSample, val instant: Double?, 
 internal class EnergyHistory {
     private data class Band(var km: Double = 0.0, var kwh: Double = 0.0, var drives: Int = 0, var last: Long = -1)
     private data class Slice(val end: Long, val ms: Long, val km: Double, val kwh: Double)
-    private val speeds = listOf(45, 55, 65, 75)
+    // Keep the original four mph slots first so older checkpoints still load.
+    private fun offset(units: Units) = if (units == Units.MI) 0 else cruiseTargets.getValue(Units.MI).size
+    private val speeds = cruiseTargets.values.flatten()
     private val bands = speeds.map { Band() }
     private val efficiencyWindowMs = 5000L
     private val instantSlices = ArrayDeque<Slice>()
@@ -88,7 +95,7 @@ internal class EnergyHistory {
     }
 
     @Synchronized fun restore(saved: String?) {
-        saved?.split('|')?.takeIf { it.size == speeds.size }?.forEachIndexed { i, row ->
+        saved?.split('|')?.takeIf { it.size == cruiseTargets.getValue(Units.MI).size || it.size == speeds.size }?.forEachIndexed { i, row ->
             val v = row.split(',')
             val km = v.getOrNull(0)?.toDoubleOrNull() ?: return@forEachIndexed
             val kwh = v.getOrNull(1)?.toDoubleOrNull() ?: return@forEachIndexed
@@ -212,14 +219,20 @@ internal class EnergyHistory {
         // No grade signal in TripSample. Reject transients and extreme loads, not all hills.
         if (km <= 0 || kwh / km !in 0.05..0.6 || abs(s.speedKmh - old.speedKmh) > 1.5 * ms / 1000 ||
             abs(s.powerKw - old.powerKw) > 8.0) return
-        val i = speeds.indexOfFirst { abs(s.speedKmh / 1.609344 - it) <= 3 && abs(old.speedKmh / 1.609344 - it) <= 3 }
-        if (i < 0) return
-        bands[i].apply {
-            this.km += km
-            this.kwh += kwh
-            if (last != id) { drives++; last = id }
+        // Learn both unit systems in one pass. A sample can match one target in each.
+        for ((units, targets) in cruiseTargets) {
+            val tolerance = if (units == Units.MI) 3.0 else 5.0
+            val before = units.speed(old.speedKmh)
+            val after = units.speed(s.speedKmh)
+            val i = targets.indexOfFirst { abs(before - it) <= tolerance && abs(after - it) <= tolerance }
+            if (i < 0) continue
+            bands[offset(units) + i].apply {
+                this.km += km
+                this.kwh += kwh
+                if (last != id) { drives++; last = id }
+            }
+            dirty = true
         }
-        dirty = true
     }
 
     private fun currentEfficiency(): Double? {
@@ -242,15 +255,17 @@ internal class EnergyHistory {
             parkedEnergy.takeIf { parkedMs >= 60000L }, parkedMs / 60000L, consumption.toList())
     }
 
-    @Synchronized fun forecast(available: Double?): Forecast {
-        if (available == null || available !in 0.0..200.0) return Forecast(null, emptyList(), distance)
-        val rows = speeds.mapIndexedNotNull { i, mph ->
-            val b = bands[i]
-            if (b.km < FORECAST_MIN_KM || b.drives < 2) return@mapIndexedNotNull null
-            val km = RangeCheck.validKm(available / (b.kwh / b.km), kwh = available) ?: return@mapIndexedNotNull null
-            Cruise(mph, km, b.km)
+    @Synchronized fun forecast(available: Double?, units: Units = Units.MI): Forecast {
+        val usable = available?.takeIf { it in 0.0..200.0 }
+        val offset = offset(units)
+        val rows = cruiseTargets.getValue(units).mapIndexed { i, speed ->
+            val b = bands[offset + i]
+            val row = Cruise(speed, null, b.km, b.drives)
+            if (!row.learned || usable == null) row
+            else row.copy(km = RangeCheck.validKm(usable / (b.kwh / b.km), kwh = usable))
         }
+        if (usable == null) return Forecast(null, rows, distance)
         val rate = if (distance >= FORECAST_MIN_KM && energy / distance in 0.08..0.65) energy / distance else null
-        return Forecast(RangeCheck.validKm(rate?.let { available / it }, kwh = available), rows, distance)
+        return Forecast(RangeCheck.validKm(rate?.let { usable / it }, kwh = usable), rows, distance)
     }
 }

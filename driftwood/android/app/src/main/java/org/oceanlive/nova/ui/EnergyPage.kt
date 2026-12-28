@@ -53,7 +53,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     // Read the head-unit feed before LiveCatalog.overlay, which otherwise replaces
     // it with the raw bridge range even when RANGE_VALID is false.
     val signals by org.oceanlive.nova.Hub.signals.collectAsState()
-    LaunchedEffect(owner, demo) {
+    LaunchedEffect(owner, demo, units) {
         if (demo) {
             live = EnergyData()
             draw = emptyList()
@@ -85,7 +85,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                     if (now >= deadline || key != previous) {
                         previous = key
                         deadline = now + 30000
-                        forecast = history.forecast(live.remaining)
+                        forecast = history.forecast(live.remaining, units)
                     }
                     delay(2000)
                 }
@@ -133,8 +133,17 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     val stock = Stock.on
     val tools = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
     fun note(id: String, text: String? = null) = if (id in live.unconfirmed) "Unconfirmed" else text
-    val temperature = live.temperature?.let { Metric("Pack temperature", energyTemperature(it, units), note(Catalog.PACK_TEMP)) }
-    val highVoltage = live.volts?.let { Metric("High voltage", "%.0f V".format(it), note(Catalog.PACK_V, note(Catalog.PACK_A, live.amps?.let { a -> "%.1f A".format(a) }))) }
+    val temperature = live.temperature?.takeIf { it.isFinite() }?.let { c ->
+        val band = packBand(c).takeUnless { Catalog.PACK_TEMP in live.unconfirmed }
+        val color = when (band) {
+            PackBand.Cool -> energyAccent
+            PackBand.Normal -> green
+            PackBand.Warm -> Color(0xffe5ab38)
+            null -> null
+        }
+        Metric("Pack temperature", energyTemperature(c, units),
+            note(Catalog.PACK_TEMP, band?.let { "● ${it.name}" }), status = color)
+    }
     val status = when (live.health) {
         V12Health.Ok -> green
         V12Health.Weak, V12Health.Critical -> Color(0xffe55751)
@@ -189,7 +198,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                         LivePowerCard(draw, chartHeight)
                         Metrics(
                             (temperature ?: Metric("Pack temperature", "—")).copy(onClick = { select("Battery") }),
-                            highVoltage ?: Metric("High voltage", "—"),
+                            remaining?.copy(label = "Energy remaining") ?: Metric("Energy remaining", "—"),
                             (aux ?: Metric("12 V battery", "—")).copy(onClick = { openDetail("12v") }),
                             cards = true
                         )
@@ -197,7 +206,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                             EnergyLink("Car data settings", ink, carDataLink())
                     }
                     "Range" -> {
-                        if (REMAINING in live.unconfirmed && (forecast?.km != null || speeds.isNotEmpty()))
+                        if (REMAINING in live.unconfirmed && (forecast?.km != null || speeds.any { it.km != null }))
                             Text("Driving estimates use an unconfirmed reading for energy left.", color = quiet)
                         if (points.size > 1) Column(panel) {
                             Heading("Battery this drive")
@@ -212,7 +221,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                             if (details) {
                                 Text(if (forecast?.km == null) "Current range comes from the vehicle when available. A separate driving estimate needs at least ${if (units == Units.MI) "20 mi" else "32.2 km"} of measured driving across trips and a reading for remaining energy."
                                     else "The driving estimate divides remaining energy by average consumption over the last ${if (units == Units.MI) "20–40 mi" else "32–64 km"} across trips. It does not account for terrain.", color = quiet)
-                                Text("Speed comparisons require at least ${if (units == Units.MI) "20 mi" else "32.2 km"} of steady driving at that speed across two drives.", color = quiet)
+                                Text("Speed comparisons require at least ${cruiseDistance(units)} of steady driving at that speed across two drives.", color = quiet)
                             }
                         }
                     }
@@ -220,8 +229,12 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                         if (remaining != null || temperature != null || aux != null || live.soc != null) Column(panel) {
                             Metrics(remaining, temperature, aux)
                             Level(live.soc)
+                            if (temperature != null && Catalog.PACK_TEMP !in live.unconfirmed) {
+                                val normal = if (units == Units.MI) "59–95 °F" else "15–35 °C"
+                                Text("Average pack temperature · Normal $normal is a general guide. Follow vehicle warnings.", color = quiet)
+                            }
                         }
-                        if (live.capacity != null || highVoltage != null || live.amps != null) Column(panel) {
+                        if (live.capacity != null || live.volts != null || live.amps != null) Column(panel) {
                             Heading("High-voltage battery")
                             Metrics(live.capacity?.let { Metric("Pack capacity", "%.1f kWh".format(it)) },
                                 live.volts?.let { Metric("Voltage", "%.1f V".format(it), note(Catalog.PACK_V)) },

@@ -2,6 +2,7 @@ package org.oceanlive.nova.car
 
 import org.junit.Assert.*
 import org.junit.Test
+import org.oceanlive.nova.cluster.Units
 
 class EnergyHistoryTest {
     private val history = EnergyHistory()
@@ -78,7 +79,7 @@ class EnergyHistoryTest {
         assertNull(restored.forecast(null).km)
         assertNull(restored.reading(500))
         assertTrue(restored.packDraw(500).isEmpty())
-        assertTrue(restored.forecast(50.0).speeds.isEmpty())
+        assertTrue(restored.forecast(50.0).speeds.none { it.km != null })
     }
 
     @Test fun shortDrivesAccumulateAndThresholdIsSavedImmediately() {
@@ -110,18 +111,43 @@ class EnergyHistoryTest {
         assertEquals(300.0, history.forecast(60.0).km!!, .01)
     }
 
+    @Test fun tenMilesPerSpeedDoesNotShortenTheDrivingEstimate() {
+        for (i in 0..270) feed(i, if (i < 130) 1 else 2)
+        val partial = history.forecast(null).speeds
+        assertEquals(listOf(45, 55, 65, 75), partial.map { it.speed })
+        assertTrue(partial[2].sampledKm in 15.0..16.0)
+        assertFalse(partial[2].learned)
+        for (i in 271..285) feed(i, 2)
+        val forecast = history.forecast(60.0)
+        assertNull(forecast.km)
+        assertEquals(300.0, forecast.speeds.single { it.learned }.km!!, .001)
+        assertNull(history.forecast(null).speeds.single { it.learned }.km)
+    }
+
+    @Test fun metricTargetsLearnIndependentlyAndRestoreAlongsideLegacyMiles() {
+        history.restore("0,0,0,-1|0,0,0,-1|18,3.6,2,3|0,0,0,-1")
+        for (i in 0..300) feed(i, if (i < 150) 4 else 5, -22.0, 110.0)
+        val restored = EnergyHistory()
+        restored.restore(history.checkpoint(600000))
+        val metric = restored.forecast(60.0, Units.KM).speeds
+        assertEquals(listOf(70, 90, 110, 120), metric.map { it.speed })
+        assertEquals(110, metric.single { it.learned }.speed)
+        assertEquals(300.0, metric[2].km!!, .001)
+        assertEquals(18.0, restored.forecast(60.0).speeds.single { it.learned }.sampledKm, .001)
+    }
+
     @Test fun learnsOnlyAcrossDrivesAndPersists() {
         for (i in 0..600) feed(i)
-        assertTrue(history.forecast(70.0).speeds.isEmpty())
+        assertTrue(history.forecast(70.0).speeds.none { it.km != null })
         assertEquals(350.0, history.forecast(70.0).km!!, .001)
         for (i in 601..620) feed(i, 2)
-        val rows = history.forecast(70.0).speeds
-        assertEquals(listOf(65), rows.map { it.mph })
-        assertEquals(350.0, rows.single().km, .001)
+        val rows = history.forecast(70.0).speeds.filter { it.km != null }
+        assertEquals(listOf(65), rows.map { it.speed })
+        assertEquals(350.0, rows.single().km!!, .001)
         val restored = EnergyHistory()
         restored.restore(history.checkpoint(600000))
         restored.record(TripSample(700000, soc = 50.0), null)
-        assertEquals(250.0, restored.forecast(50.0).speeds.single().km, .001)
+        assertEquals(250.0, restored.forecast(50.0).speeds.single { it.km != null }.km!!, .001)
         assertNull(history.checkpoint(600001))
     }
 
@@ -139,7 +165,7 @@ class EnergyHistoryTest {
 
     @Test fun excludesTransientsAndBoundsTrace() {
         for (i in 0..3000) feed(i, kmh = speed + if (i%2 == 0) 4 else -4)
-        assertTrue(history.forecast(70.0).speeds.isEmpty())
+        assertTrue(history.forecast(70.0).speeds.none { it.km != null })
         val points = history.reading(6000000)!!.points
         assertTrue(points.size in 2..120)
         assertEquals(0.0, points.first().km, .00001)
