@@ -60,7 +60,7 @@ internal val tile @Composable get() = Modifier.fillMaxWidth()
 }
 
 internal data class Metric(val label: String, val value: String, val note: String? = null,
-    val tint: Color? = null, val status: Color? = null)
+    val tint: Color? = null, val status: Color? = null, val onClick: (() -> Unit)? = null)
 
 @Composable internal fun Metrics(vararg items: Metric?, large: Boolean = false, cards: Boolean = false) {
     val present = items.filterNotNull()
@@ -71,26 +71,29 @@ internal data class Metric(val label: String, val value: String, val note: Strin
         val card = tile
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             for (group in groups) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                for (m in group) Column(Modifier.weight(1f).then(if (cards) Modifier.fillMaxHeight().then(card) else Modifier),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(m.label, color = energyQuiet, fontSize = 19.sp, lineHeight = 25.sp)
-                    val unit = m.value.substringAfter(' ', "")
-                    val number = m.value.substringBefore(' ')
-                    val size = when {
-                        large && group.size <= 2 && number.length <= 5 -> 70
-                        number.length >= 7 -> 33
-                        group.size == 3 || cards -> 39
-                        else -> 50
-                    }
-                    Text(androidx.compose.ui.text.buildAnnotatedString {
-                        append(number)
-                        if (unit.isNotEmpty()) {
-                            pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = 22.sp, color = energyQuiet))
-                            append(" $unit")
-                            pop()
+                for (m in group) {
+                    val tap = m.onClick?.let { Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = it) } ?: Modifier
+                    Column(Modifier.weight(1f).then(tap).then(if (cards) Modifier.fillMaxHeight().then(card) else Modifier),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(if (m.onClick != null) m.label + " ↗" else m.label, color = energyQuiet, fontSize = 19.sp, lineHeight = 25.sp)
+                        val unit = m.value.substringAfter(' ', "")
+                        val number = m.value.substringBefore(' ')
+                        val size = when {
+                            large && group.size <= 2 && number.length <= 5 -> 70
+                            number.length >= 7 -> 33
+                            group.size == 3 || cards -> 39
+                            else -> 50
                         }
-                    }, color = m.tint ?: energyInk, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = (size * 1.18f).sp)
-                    (m.note ?: if (cards) " " else null)?.let { Text(it, color = m.status ?: energyQuiet, fontSize = NovaType.Secondary, lineHeight = 22.sp) }
+                        Text(androidx.compose.ui.text.buildAnnotatedString {
+                            append(number)
+                            if (unit.isNotEmpty()) {
+                                pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = 22.sp, color = energyQuiet))
+                                append(" $unit")
+                                pop()
+                            }
+                        }, color = m.tint ?: energyInk, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = (size * 1.18f).sp)
+                        (m.note ?: if (cards) " " else null)?.let { Text(it, color = m.status ?: energyQuiet, fontSize = NovaType.Secondary, lineHeight = 22.sp) }
+                    }
                 }
             }
         }

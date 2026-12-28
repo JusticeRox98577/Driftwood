@@ -187,9 +187,12 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                 when (page) {
                     "Now" -> {
                         LivePowerCard(draw, chartHeight)
-                        Metrics(temperature ?: Metric("Pack temperature", "—"),
-                            highVoltage ?: Metric("High voltage", "—"), aux ?: Metric("12 V battery", "—"),
-                            cards = true)
+                        Metrics(
+                            (temperature ?: Metric("Pack temperature", "—")).copy(onClick = { select("Battery") }),
+                            highVoltage ?: Metric("High voltage", "—"),
+                            (aux ?: Metric("12 V battery", "—")).copy(onClick = { openDetail("12v") }),
+                            cards = true
+                        )
                         if (range == null && live.soc == null && !live.battery && draw.none { it.second.isFinite() })
                             EnergyLink("Car data settings", ink, carDataLink())
                     }

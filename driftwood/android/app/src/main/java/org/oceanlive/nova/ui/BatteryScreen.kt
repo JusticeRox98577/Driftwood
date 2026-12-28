@@ -44,7 +44,7 @@ import org.oceanlive.nova.obd.Snapshot
 /** The existing Battery destination opens Energy directly. Explicit requests open a detail
  * once, without making it the default for the next visit. */
 internal fun energyDetail(page: String?): String? = when (page) {
-    "details", "trips", "dash", "cheap", "pack" -> page
+    "details", "trips", "dash", "cheap", "pack", "12v" -> page
     else -> null
 }
 
@@ -74,10 +74,11 @@ fun BatteryScreen() {
         "cheap" -> "Charge scheduling"
         "dash" -> "BatteryBuddy"
         "pack" -> "Pack details"
+        "12v" -> "12 V battery"
         else -> if (Stock.on) "12 V battery" else "Battery details"
     }
     Column(Modifier.fillMaxSize()) {
-        if (Stock.on) StockBackHeader(title, tall = target == "details") { detail = null }
+        if (Stock.on) StockBackHeader(title, tall = target == "details" || target == "12v") { detail = null }
         else {
             androidx.activity.compose.BackHandler { detail = null }
             androidx.compose.material3.TextButton(onClick = { detail = null }) { Text("‹  Energy     $title") }
@@ -88,10 +89,17 @@ fun BatteryScreen() {
                 "cheap" -> StockOffPeakPage(Modifier.fillMaxSize())
                 "dash" -> BatteryInstruments()
                 "pack" -> BatteryDetails()
+                "12v" -> V12Detail { detail = "pack" }
                 else -> if (Stock.on) StockV12Page(Modifier.fillMaxSize()) { detail = "pack" } else BatteryDetails()
             }
         }
     }
+}
+
+@Composable
+internal fun V12Detail(openPack: () -> Unit) {
+    if (Stock.on) StockV12Page(Modifier.fillMaxSize(), openPack)
+    else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Battery12VCard() }
 }
 
 @Composable

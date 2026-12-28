@@ -19,7 +19,7 @@ class StockMenuTest {
         assertTrue(pages.none { it.page == "energy" })
         assertNull(energyDetail(null))
         assertNull(energyDetail("energy"))
-        for (page in listOf("trips", "details", "cheap", "dash")) assertEquals(page, energyDetail(page))
+        for (page in listOf("trips", "details", "cheap", "dash", "12v")) assertEquals(page, energyDetail(page))
     }
 
     @Test fun everyTabIsInExactlyOneKey() {
