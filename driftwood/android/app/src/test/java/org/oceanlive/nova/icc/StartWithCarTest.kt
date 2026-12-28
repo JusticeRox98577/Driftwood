@@ -221,4 +221,32 @@ class StartWithCarTest {
         assertEquals(listOf(Entry(coast, on = true, background = true)),
             StartWithCar.decode("$coast\t1\n\nnot a package\t1\t1\n$coast\t0\t0"))
     }
+
+    /** "BridgeTester" was picked for Driftwood's bridge: it opens no more, not even where it is saved. */
+    @Test fun theMakersTestToolsStayShut() {
+        val tool = "com.harman.bridgetester"; val other = "org.example.music"
+        val c = StartWithCar.withoutTools(StartWithCar.Config(listOf(StartWithCar.Entry(tool, on = true), StartWithCar.Entry(other, on = true)), front = tool))
+        assertEquals(StartWithCar.Config(listOf(StartWithCar.Entry(other, on = true))), c)
+        assertEquals("the rest stays", c.copy(front = other), StartWithCar.withoutTools(c.copy(front = other)))
+        val main = java.io.File("src/main/java/org/oceanlive/nova")
+        for (f in listOf("ui/AppsScreen.kt", "ui/DockStrip.kt", "icc/StartWithCar.kt")) org.junit.Assert.assertTrue(f, "WorkshopTools.isOne" in java.io.File(main, f).readText())
+        val named = main.walkTopDown().filter { it.extension == "kt" && tool in it.readText() }.map { it.name }.toList()
+        assertEquals("nothing opens it", listOf("WorkshopTools.kt"), named)
+    }
+
+    /** Driftwood's bridge is on in the list, once for everybody, and stays off for who switches it off after that. */
+    @Test fun theBridgeIsOnInTheList() {
+        val b = StartWithCar.BRIDGE; val other = StartWithCar.Entry("org.example.music", on = true)
+        val fresh = StartWithCar.withBridge(StartWithCar.Config(), again = false)
+        assertEquals(listOf(StartWithCar.Entry(b, on = true)), fresh.entries); assertTrue(StartWithCar.bridgeOn(fresh))
+        val saved = StartWithCar.Config(listOf(other, StartWithCar.Entry(b, on = false)), front = b)
+        assertEquals("the order stays", listOf(other, StartWithCar.Entry(b, on = true)), StartWithCar.withBridge(saved, again = true).entries)
+        assertFalse("switched off since", StartWithCar.bridgeOn(StartWithCar.withBridge(saved, again = false)))
+        assertNull("it has nothing to show first", StartWithCar.withBridge(saved, again = false).front)
+        assertEquals("not where it isn't installed", listOf(other), StartWithCar.rows(StartWithCar.withBridge(StartWithCar.Config(listOf(other)), true), listOf(other.pkg), "nova"))
+        // started by the one who knows its rules, never as an app of the list
+        val apps = mapOf(b to StartWithCar.AppFacts(true, "Service"), other.pkg to StartWithCar.AppFacts(true))
+        val p = StartWithCar.plan(StartWithCar.Config(listOf(StartWithCar.Entry(b, on = true), other), front = b), apps, "nova", true, { false }, { true })
+        assertEquals(listOf(other.pkg, "nova"), p.steps.map { it.pkg })
+    }
 }

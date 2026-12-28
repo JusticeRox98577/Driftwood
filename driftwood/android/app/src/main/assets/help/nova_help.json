@@ -1577,9 +1577,9 @@
      "lines": [
       "In Park, with the car online:",
       "1. Open Settings → About → Show the tour again and go to Setting up, step 3.",
-      "2. If Car data bridge says Not yet, tap Set up, then Install on Android's screen.",
-      "3. Come back to the tour and tap Set up again. It takes up to half a minute to start.",
-      "You can also install it in Settings → Updates (with the OV Oops look: Settings → Software), under Car data bridge: tap Install, then Start.",
+      "2. Driftwood downloads the bridge by itself. Tap Install on Android's screen.",
+      "3. Come back to Driftwood. It starts the bridge, which takes up to half a minute, and does so again after every restart of the car.",
+      "You can also install it in Settings → Updates (with the OV Oops look: Settings → Software), under Car data bridge: tap Install, and once more on Android's screen.",
       "If that doesn't work, or if it already says On but pages still ask for the bridge, it isn't running on your car. Reserve a spot at hardware.oceanlive.org/hand-update, say which of the things below you're after, and I'll set it up remotely. That's free too; you need a laptop on the same Wi-Fi as the car."
      ],
      "actions": [
@@ -1697,7 +1697,7 @@
      "id": "start-with-the-car",
      "title": "Start with the car",
      "lines": [
-      "Your apps: Apps that start with the car, and which one shows first. Default: None."
+      "Your apps: Apps that start with the car, and which one shows first. Leave Driftwood's bridge on. Default: Driftwood's bridge."
      ],
      "actions": []
     },
@@ -2151,7 +2151,7 @@
      "id": "about",
      "title": "About",
      "lines": [
-      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.11.0 (build 79)\"."
+      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.11.1 (build 80)\"."
      ],
      "actions": [
       {

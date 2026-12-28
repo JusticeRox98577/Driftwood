@@ -627,7 +627,7 @@ private fun AppChoice(chosen: Set<String>, onPick: (String) -> Unit, onBack: () 
                 val pm = context.packageManager
                 pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
                     .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
-                    .filter { it.first != context.packageName }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+                    .filter { it.first != context.packageName && !org.oceanlive.nova.icc.WorkshopTools.isOne(it.first) }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
             }.getOrDefault(emptyList())
         }
     }

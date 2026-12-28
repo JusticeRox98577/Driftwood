@@ -110,7 +110,6 @@ fun CarProbeSettings() {
             "Engineering menu (Android)" to "com.android.car.engineering.menu/com.android.car.engineering.menu.common.EngineeringMenuActivity",
             "Engineering mode (Fisker)" to "com.harman.fisker.hmi.engineermode/com.harman.fisker.hmi.engineermode.MainActivity",
             "Harman apps" to "com.harman.apps/com.harman.apps.MainActivity",
-            "Bridge tester (Harman)" to "com.harman.bridgetester/com.harman.bridgetester.MainActivity",
             "Center display test" to "com.harman.fisker.diagnostics/com.harman.fisker.diagnostics.CIDDisplayActivity",
             "Touch bar display test" to "com.harman.fisker.diagnostics/com.harman.fisker.diagnostics.TouchBarDisplayActivity",
             "OTA installer (Fisker): look, don't install" to "com.fisker.fiskerotainstaller/com.fisker.fiskerotainstaller.MainActivity",

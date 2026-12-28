@@ -166,6 +166,8 @@ object BridgeSetup {
         val look = look(app)
         val info = latest()
         answer(look, info)?.let { return it }
+        // a car without one: it is started as well once it is in
+        if (look.installed == 0L && !look.up) return setUp(app, progress = progress) ?: DONE
         return installApk(app, info!!, progress = progress)
     }
 
@@ -202,7 +204,7 @@ object BridgeSetup {
      * cold-install case: the Pico's Setup app put the bridge on the car, and Driftwood's first run brings it up before
      * granting). Returns whether the bridge is up. Off the main thread.
      */
-    fun ensureStarted(context: Context): Boolean {
+    fun ensureStarted(context: Context): Boolean = synchronized(starting) {
         val app = context.applicationContext
         if (bridgeUp()) return true
         if (!installed(app)) return false
@@ -214,14 +216,34 @@ object BridgeSetup {
     }
 
     /**
-     * After a car restart: starts the installed bridge by itself, which has no start of its own. A start goes over the car's
-     * ADB, which may not be ready so early, so it is tried a few times ([TRY_PAUSES_MS]). Blocks until the bridge is up, the
-     * tries are used up or [wanted] says no more. Off the main thread.
+     * Starts the installed bridge by itself, which has no start of its own, after a car restart and whenever it is gone (the
+     * car slept, an update), unless the driver switched it off in "Start with the car". A start goes over the car's ADB, which
+     * may not be ready so early, so it is tried again and again. Blocks as long as [wanted]. Off the main thread.
      */
-    fun startByItself(context: Context, wanted: () -> Boolean) {
+    fun keepRunning(context: Context, wanted: () -> Boolean) {
         val app = context.applicationContext
-        if (!installed(app)) return
-        tryToStart(wanted, may = ::mayStartNow, up = ::bridgeUp, start = { ensureStarted(app) }, sleep = Thread::sleep)
+        keepRunning(wanted, on = { installed(app) && StartWithCar.bridgeOn(StartWithCar.load(app)) }, up = ::bridgeUp,
+            may = { mayStartNow() || mayStartOverCarHome() }, start = { ensureStarted(app) }, sleep = Thread::sleep)
+    }
+
+    /** [keepRunning] without Android. After [TRY_PAUSES_MS] it goes on with one try every [LATER_MS]; once it was up, all tries are there again. */
+    internal fun keepRunning(wanted: () -> Boolean, on: () -> Boolean, up: () -> Boolean, may: () -> Boolean, start: () -> Boolean, sleep: (Long) -> Unit) {
+        var pauses = TRY_PAUSES_MS
+        while (wanted()) {
+            if (on()) {
+                // asked twice: one answer that got lost must not start it again (its start presses Home)
+                if (up() || run { sleep(LOOK_MS); up() }) pauses = TRY_PAUSES_MS
+                else { tryToStart({ wanted() && on() }, may, up, start, pauses, sleep); pauses = listOf(LATER_MS) }
+            }
+            sleep(CHECK_MS)
+        }
+    }
+
+    /** The car's own home screen shows (Fisker's launcher is still the home), in a Park that is read: nothing is lost by a press of Home there. */
+    private fun mayStartOverCarHome(): Boolean {
+        val v = org.oceanlive.nova.Hub.state.value.vehicle
+        return BackButtonService.frontPackage == org.oceanlive.nova.update.NovaFront.CAR_HOME && org.oceanlive.nova.car.Driving.parked(v) &&
+            !org.oceanlive.nova.car.Driving.reversing(v) && !org.oceanlive.nova.Demo.gearIsSample
     }
 
     /** [mayStartByItself], as it is now. */
@@ -240,15 +262,19 @@ object BridgeSetup {
     fun mayStartByItself(inFront: Boolean, driving: Boolean, reverse: Boolean, sampleGear: Boolean): Boolean =
         inFront && !driving && !reverse && !sampleGear
 
-    /** The pause before each try: five in about a quarter of an hour, then it is left to Settings. */
+    /** The pause before each try: five in about a quarter of an hour, then one every [LATER_MS]. */
     val TRY_PAUSES_MS = listOf(0L, 20_000L, 60_000L, 180_000L, 600_000L)
     /** How often it looks whether it may start now. */
     const val LOOK_MS = 5_000L
+    const val LATER_MS = 15 * 60_000L
+    /** How often it looks whether the bridge still runs. */
+    const val CHECK_MS = 30_000L
 
-    /** [startByItself] without Android; returns the number of tries. */
-    internal fun tryToStart(wanted: () -> Boolean, may: () -> Boolean, up: () -> Boolean, start: () -> Boolean, sleep: (Long) -> Unit): Int {
+    /** One round of tries; returns how many. */
+    internal fun tryToStart(wanted: () -> Boolean, may: () -> Boolean, up: () -> Boolean, start: () -> Boolean,
+                            pauses: List<Long> = TRY_PAUSES_MS, sleep: (Long) -> Unit): Int {
         var tries = 0
-        for (pause in TRY_PAUSES_MS) {
+        for (pause in pauses) {
             if (pause > 0) sleep(pause)
             while (wanted() && !may()) sleep(LOOK_MS)
             if (!wanted() || up()) return tries
@@ -257,6 +283,9 @@ object BridgeSetup {
         }
         return tries
     }
+
+    /** One start at a time: the setup's and the one by itself. */
+    private val starting = Any()
 
     /** Starts the installed bridge so it stands up the car-data link. */
     fun start(context: Context): Boolean = runCatching {
@@ -271,22 +300,75 @@ object BridgeSetup {
         if (!installed(app)) return NOT_INSTALLED
         VhalBridge.ownPackage = app.packageName
         progress("Starting the bridge…")
-        start(app)
-        val until = SystemClock.elapsedRealtime() + WAIT_MS
-        while (!bridgeUp() && SystemClock.elapsedRealtime() < until) Thread.sleep(1_000)
-        if (!bridgeUp()) return DID_NOT_START
+        if (!ensureStarted(app)) return DID_NOT_START
         progress("Setting permissions…")
         return Grants.grantNow(app)            // now routed through the bridge's system shell
     }
 
     /**
-     * One entry for the setup button: install the bridge if it isn't there (Android's install screen opens; the owner
-     * taps Install and comes back, then taps again), otherwise start it and grant. null once it's up and granted (the
-     * check then reads as done), else a line to show (the installer opening, or why it didn't come up).
+     * The whole way: downloads the bridge if it isn't there, opens Android's install screen, waits for the driver's one tap on
+     * Install, then starts the bridge and grants. null once it runs, else a line that says why not. Blocking, for minutes.
      */
-    fun setUp(context: Context, progress: (String) -> Unit): String? {
+    fun setUp(context: Context, auto: Boolean = false, progress: (String) -> Unit): String? {
         val app = context.applicationContext
-        if (!installed(app)) { progress("Downloading the bridge…"); return download(app, progress) }
-        return startAndGrant(app, progress)
+        return wholeWay(installed = { installed(app) }, up = ::bridgeUp, may = ::mayStartNow,
+            install = {
+                progress("Downloading the bridge…")
+                latest()?.let { installApk(app, it, auto = auto, progress = progress) } ?: NO_DOWNLOAD
+            },
+            start = { startAndGrant(app, progress) }, progress = progress, sleep = Thread::sleep)
+    }
+
+    /** [setUp] without Android. */
+    internal fun wholeWay(installed: () -> Boolean, up: () -> Boolean, may: () -> Boolean, install: () -> String, start: () -> String?,
+                          progress: (String) -> Unit, sleep: (Long) -> Unit): String? {
+        if (up()) return null
+        if (!installed()) {
+            val said = install()
+            if (said != AppInstaller.OPENED) return said
+            progress(TAP_INSTALL)
+            if (!waitFor(TAP_MS, sleep, installed)) return NOT_TAPPED
+        }
+        // its start presses Home: not over Android's screen, another app or the reverse camera, and not on the road
+        progress("Starting the bridge…")
+        if (!waitFor(TAP_MS, sleep) { up() || may() }) return DID_NOT_START
+        return if (up()) null else start()
+    }
+
+    private fun waitFor(most: Long, sleep: (Long) -> Unit, there: () -> Boolean): Boolean {
+        var left = most
+        while (!there()) { if (left <= 0) return false; sleep(TAP_LOOK_MS); left -= TAP_LOOK_MS }
+        return true
+    }
+
+    const val TAP_INSTALL = "Tap Install on Android's screen. Driftwood does the rest"
+    const val NOT_TAPPED = "Not installed yet. Tap the button to try again"
+    /** So long it waits for the tap on Install, and then for a moment to start. */
+    const val TAP_MS = 10 * 60_000L
+    const val TAP_LOOK_MS = 1_000L
+
+    /** What [setUpByItself] is doing or came to; null: nothing yet, or done. */
+    data class SetUp(val busy: Boolean = false, val said: String? = null)
+    private val setUpState = kotlinx.coroutines.flow.MutableStateFlow(SetUp())
+    val settingUp: kotlinx.coroutines.flow.StateFlow<SetUp> get() = setUpState
+    @Volatile private var began = false
+
+    /**
+     * The first-start tour's step "Setting up" is on screen: installs and starts the bridge without anyone asking, once in a
+     * process. [byHand]: its button, which always tries. In Park; an unread gear isn't waited on. It goes on when the driver
+     * goes on in the tour.
+     */
+    fun setUpByItself(context: Context, byHand: Boolean = false) {
+        val app = context.applicationContext
+        synchronized(this) {
+            if (setUpState.value.busy || (began && !byHand)) return
+            if (!mayUpdate(org.oceanlive.nova.Hub.state.value.vehicle?.gear)) { if (byHand) setUpState.value = SetUp(said = IN_PARK); return }
+            began = true
+            setUpState.value = SetUp(busy = true, said = "Working…")
+        }
+        kotlin.concurrent.thread(name = "bridge-setup", isDaemon = true) {
+            val said = runCatching { setUp(app, auto = !byHand) { p -> setUpState.value = SetUp(busy = true, said = p) } }.getOrElse { DID_NOT_START }
+            setUpState.value = SetUp(said = said)
+        }
     }
 }

@@ -40,6 +40,9 @@ object StartWithCar {
     private const val KEY_LIST = "startWithCar"
     private const val KEY_FRONT = "startWithCarFront"
     private const val KEY_BOOT = "startWithCarBootId"
+    /** The bridge was switched on once for everybody ([withBridge]). */
+    private const val KEY_BRIDGE = "startWithCarBridge"
+    const val BRIDGE = BridgeSetup.PKG
 
     /** Between two starts. */
     const val GAP_MS = 1_500L
@@ -126,10 +129,10 @@ object StartWithCar {
             pkg in CoastPlaySwap.PACKAGES && mayOpenDriving(pkg) -> "not in Park (outside Park CoastPlay opens only as Show first)"
             else -> "not in Park"
         }
-        val front = config.front?.takeIf { f -> f != nova && apps[f]?.launchable == true && config.entries.any { it.pkg == f } }
+        val front = config.front?.takeIf { f -> f != nova && f != BRIDGE && apps[f]?.launchable == true && config.entries.any { it.pkg == f } }
         val seen = HashSet<String>()
         for (e in config.entries) {
-            if (!e.on || e.pkg == nova || e.pkg == front || !seen.add(e.pkg)) continue
+            if (!e.on || e.pkg == nova || e.pkg == BRIDGE || e.pkg == front || !seen.add(e.pkg)) continue
             val facts = apps[e.pkg]
             if (facts == null) { skipped += e.pkg to "not installed"; continue }
             val svc = if (e.background) facts.service else null
@@ -204,7 +207,30 @@ object StartWithCar {
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun load(c: Context): Config = Config(decode(prefs(c).getString(KEY_LIST, null)), prefs(c).getString(KEY_FRONT, null))
+    fun load(c: Context): Config {
+        val p = prefs(c)
+        val config = withoutTools(Config(decode(p.getString(KEY_LIST, null)), p.getString(KEY_FRONT, null)))
+        val again = !p.getBoolean(KEY_BRIDGE, false)
+        return withBridge(config, again).also { if (again) p.edit().putString(KEY_LIST, encode(it.entries)).putBoolean(KEY_BRIDGE, true).apply() }
+    }
+
+    /**
+     * Pure: [config] with Driftwood's own bridge in it, on unless the driver switched it off. [again]: on whatever is saved,
+     * once: any other change to the list used to save it as off, without anyone having said so.
+     */
+    fun withBridge(config: Config, again: Boolean): Config {
+        val has = config.entries.any { it.pkg == BRIDGE }
+        val entries = if (!has) listOf(Entry(BRIDGE, on = true)) + config.entries
+            else config.entries.map { if (it.pkg == BRIDGE && again) it.copy(on = true) else it }
+        return config.copy(entries = entries, front = config.front?.takeUnless { it == BRIDGE })
+    }
+
+    /** Pure: whether the bridge starts by itself ([BridgeSetup.keepRunning] does it, not [plan]: its start has rules of its own). */
+    fun bridgeOn(config: Config): Boolean = config.entries.firstOrNull { it.pkg == BRIDGE }?.on ?: true
+
+    /** Pure: [config] without the maker's test tools ([WorkshopTools]), also where one was picked before. */
+    fun withoutTools(config: Config): Config =
+        Config(config.entries.filterNot { WorkshopTools.isOne(it.pkg) }, config.front?.takeUnless { WorkshopTools.isOne(it) })
 
     fun save(c: Context, config: Config) {
         prefs(c).edit().putString(KEY_LIST, encode(config.entries)).apply {
@@ -215,7 +241,7 @@ object StartWithCar {
     /** Installed apps with a screen, by package, as the Apps tab lists them. */
     fun launchable(pm: PackageManager): List<android.content.pm.ResolveInfo> = runCatching {
         pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-    }.getOrDefault(emptyList()).distinctBy { it.activityInfo.packageName }
+    }.getOrDefault(emptyList()).distinctBy { it.activityInfo.packageName }.filterNot { WorkshopTools.isOne(it.activityInfo.packageName) }
 
     @Suppress("DEPRECATION")
     private fun facts(pm: PackageManager, pkg: String): AppFacts? {
@@ -255,7 +281,7 @@ object StartWithCar {
     fun atServiceStart(context: Context, alive: () -> Boolean) {
         val c = context.applicationContext
         val config = load(c)
-        if (config.entries.none { it.on } && config.front == null) return
+        if (config.entries.none { it.on && it.pkg != BRIDGE } && config.front == null) return
         if (!CarStart.isStart(c)) return                              // only Driftwood started again (an update, a crash)
         if (prefs(c).getString(KEY_BOOT, null) == bootId) return
         val automations = ClimateAutoOnStart.enabled(c) || FiPilotShortcut.enabled(c)
@@ -292,7 +318,10 @@ object StartWithCar {
         if (running) return "Already starting the apps"
         if (!parked()) return "Works in Park"
         if (automationBusy()) return "Another start automation is running; try again in a moment"
-        return if (run(context.applicationContext, "Run now")) null else "Nothing to start: switch an app on first"
+        val app = context.applicationContext
+        val bridge = bridgeOn(load(app)) && BridgeSetup.installed(app) && VhalBridge.availableCached() != true
+        if (bridge) kotlin.concurrent.thread(name = "bridge-now", isDaemon = true) { runCatching { BridgeSetup.ensureStarted(app) } }
+        return if (run(app, "Run now") || bridge) null else "Nothing to start: switch an app on first"
     }
 
     /** What Android says about the apps the owner chose. */

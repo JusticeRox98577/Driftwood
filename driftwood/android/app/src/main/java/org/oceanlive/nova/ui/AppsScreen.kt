@@ -167,7 +167,7 @@ object AppsList {
     /** Blocking: call off the main thread. [c]: what is gone from the car also leaves the driver's own order (ui/AppOrder.kt). */
     fun load(pm: android.content.pm.PackageManager, self: String, c: android.content.Context): List<Entry> = runCatching {
         pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            .filter { it.activityInfo.packageName != self }
+            .filter { it.activityInfo.packageName != self && !org.oceanlive.nova.icc.WorkshopTools.isOne(it.activityInfo.packageName) }
             .also { found -> AppsArranged.installed(c, found.map { it.activityInfo.packageName }.toSet()) }
             .map { Entry(it, it.loadLabel(pm).toString()) }
             .sortedBy { it.label.lowercase() }

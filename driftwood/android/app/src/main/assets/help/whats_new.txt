@@ -1,3 +1,8 @@
+2.11.1
+• The setup now installs the car data bridge by itself and starts it: you only tap Install when Android asks. It also no longer says "On" when the bridge isn't there. Missing the climate, cameras or charging? Settings, About, Show the tour again, step 3.
+• The bridge starts by itself more reliably: it is on in "Start with the car", is started again whenever it has stopped, and Driftwood keeps trying. In Park, with Driftwood or Fisker's home screen showing.
+• The car's own test app "BridgeTester" is no longer in Driftwood's lists, and Driftwood no longer starts it with the car. It isn't our bridge, and its button can reset the driver display.
+
 2.11.0
 • OV Oops is now the look Driftwood comes with, and this update switches every car to it once. Want your old one back? Settings, Display, Theme. It stays then.
 • The floating buttons are see-through, the swap button wears the icon of the app it opens, and a word beside each says once, in Park, what it does. By cariacou.

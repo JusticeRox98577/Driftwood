@@ -71,6 +71,50 @@ class BridgeSetupTest {
         assertEquals(0, run(wanted = { left-- > 0 }, may = { false }) { error("nobody wants it") })
     }
 
+    /** It is brought back whenever it is gone, not only right after Driftwood started. */
+    @Test fun itIsKeptRunning() {
+        var clock = 0L; var up = false; var on = true; val starts = ArrayList<Long>(); var works = true
+        fun run(until: Long, at: (Long) -> Unit = {}) = BridgeSetup.keepRunning(wanted = { clock < until }, on = { on }, up = { up }, may = { true },
+            start = { starts += clock; if (works) up = true; works }, sleep = { clock += it; at(clock) })
+        run(60_000); assertEquals("at once", 1, starts.size); assertTrue(up)
+        // it stops while the car sleeps
+        starts.clear(); var ended = false
+        run(clock + 600_000) { if (!ended && it > 300_000) { ended = true; up = false } }
+        assertEquals("started again", 1, starts.size); assertTrue(starts.single() - 300_000 <= 2 * BridgeSetup.CHECK_MS)
+        // one lost answer is no reason
+        starts.clear(); var asked = 0
+        BridgeSetup.keepRunning(wanted = { clock < 5_000_000 }, on = { true }, up = { ++asked % 2 == 0 }, may = { true }, start = { error("it runs") }, sleep = { clock += it })
+        // a car that can't: five tries, then one every quarter of an hour, for as long as it takes
+        up = false; works = false; val from = clock
+        run(from + 4 * 3600_000L); assertTrue("${starts.size}", starts.size in 15..21); starts.zipWithNext { a, b -> assertTrue(b - a >= 20_000) }
+        assertTrue(starts.last() > from + 3 * 3600_000L)
+        // switched off in the list
+        starts.clear(); on = false; run(clock + 3600_000); assertTrue(starts.isEmpty())
+    }
+
+    /** Download, the driver's one tap, start: without a second press. */
+    @Test fun theSetupGoesTheWholeWay() {
+        val did = ArrayList<String>(); var here = false; var up = false; var taps = 5; var front = 3
+        fun run(said: String = AppInstaller.OPENED) = BridgeSetup.wholeWay(installed = { if (taps == 0) here = true; here }, up = { up }, may = { taps == 0 && front == 0 },
+            install = { did += "install"; said }, start = { did += "start"; up = true; null }, progress = { },
+            sleep = { if (taps > 0) taps-- else if (front > 0) front-- })
+        assertNull(run()); assertEquals("only once Driftwood is in front again", listOf("install", "start"), did); assertEquals(0, front)
+        did.clear(); assertNull("runs already", run()); assertTrue(did.isEmpty())
+        up = false; assertNull("installed already", run()); assertEquals(listOf("start"), did)
+        // a download that failed, and nobody tapping Install
+        did.clear(); up = false; here = false; taps = 5
+        assertEquals("no net", run("no net")); assertEquals(listOf("install"), did)
+        did.clear(); taps = Int.MAX_VALUE; assertEquals(BridgeSetup.NOT_TAPPED, run()); assertEquals("not started", listOf("install"), did)
+        assertEquals("never in front", BridgeSetup.DID_NOT_START, BridgeSetup.wholeWay({ true }, { false }, { false }, { "" }, { error("not over another app") }, { }, { }))
+    }
+
+    /** The tour looks at the bridge itself: granted permissions don't mean that it is there. */
+    @Test fun theTourAsksTheBridge() {
+        val src = java.io.File("src/main/java/org/oceanlive/nova/ui/Onboarding.kt").readText()
+        assertTrue("Check(\"Car data bridge\", { org.oceanlive.nova.icc.BridgeSetup.bridgeUp() }, bridge = true" in src)
+        assertTrue("setUpByItself(context); delay(" in src)
+    }
+
     private fun info(v: Int) = BridgeSetup.Info("/f", "ab".repeat(32), v, 0)
 
     @Test fun whatTheRowSays() {
