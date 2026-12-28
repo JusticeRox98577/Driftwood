@@ -297,10 +297,6 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                                 Metrics(Metric("Energy used", "%.3f kWh".format(it)), Metric("Observed time", "${current.parkedMinutes} min"))
                             }
                         } }
-                        if (temperature != null && Catalog.PACK_TEMP !in live.unconfirmed) {
-                            val normal = if (units == Units.MI) "59–95 °F" else "15–35 °C"
-                            Text("Average pack temperature · Normal $normal is a general guide. Follow vehicle warnings.", color = quiet)
-                        }
                     }
                     "SolarSky" -> SolarSkyPage(trips, units, panel, ink, quiet, icc && !demo)
                     "Trips" -> {
@@ -353,6 +349,10 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                         if (Tab.CHARGE in tabs) EnergyLink("Chargers", ink) { openTab(Tab.CHARGE) }
                         EnergyLink("Charging history", ink) { openDetail("trips") }
                     }
+                }
+                if (page == "Battery" && temperature != null && Catalog.PACK_TEMP !in live.unconfirmed) {
+                    val normal = if (units == Units.MI) "59–95 °F" else "15–35 °C"
+                    Text("Average pack temperature · Normal $normal is a general guide. Follow vehicle warnings.", color = quiet)
                 }
             }
         }
