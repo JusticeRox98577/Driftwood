@@ -445,7 +445,7 @@ private fun QsChip(value: String, label: String, col: QsColours) {
     }
 }
 
-/** Each tile's icon; "Day or night" shows its mode (sun, moon, or half shaded for Auto), never the brightness sun alone. */
+/** Each tile's icon; "Appearance" shows its mode (sun, moon, or half shaded for Auto), never the brightness sun alone. */
 private fun iconOf(id: QsTileId, look: QsLook): NovaIcon = when (id) {
     QsTileId.WIFI -> NovaIcon.WIFI
     QsTileId.BLUETOOTH -> NovaIcon.BLUETOOTH
@@ -913,7 +913,7 @@ fun QuickSettingsSettings(icc: Boolean) {
         }
     }
     OnFirst(StockFirst.QUICK) { row("Swipe down for quick settings", "Pull down from the very top of the screen for Wi-Fi, Bluetooth, brightness, volume, " +
-        "day or night and more. Big buttons, fine while driving." +
+        "appearance and more. Big buttons, fine while driving." +
         (if (icc) " Its Climate bar tile swaps the climate display between Driftwood's bar and Fisker's own (while Fisker's " +
             "launcher is there; hold it for both choices)." else ""), swipe, line = "Pull down from the top edge of the screen") { QuickSettingsPrefs.setSwipe(context, it) } }
     if (icc) row("Over other apps", "The same swipe over maps, music and other apps, through Driftwood's buttons service " +

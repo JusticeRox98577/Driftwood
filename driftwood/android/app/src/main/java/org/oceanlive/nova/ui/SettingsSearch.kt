@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -222,8 +223,8 @@ internal fun Modifier.foundMark(section: String?, row: String?, close: Boolean =
         if (row != null) {
             delay(460)                                  // the section opens first (Group)
             // with what goes with it: the text and the buttons under the title
-            // (in OV Oops clear of the strip with the search's key, and the control under a line of words too)
-            val r = with(density) { if (stock) Rect(0f, -(if (narrow) StockFindStripSmall else StockFindStrip + 20.dp).toPx(), 1f, (if (narrow) 200.dp else 340.dp).toPx()) else Rect(0f, -48.dp.toPx(), 1f, 150.dp.toPx()) }
+            // (in OV Oops the control under a line of words too)
+            val r = with(density) { if (stock) Rect(0f, -20.dp.toPx(), 1f, (if (narrow) 200.dp else 340.dp).toPx()) else Rect(0f, -48.dp.toPx(), 1f, 150.dp.toPx()) }
             runCatching { bring.bringIntoView(r) }
         } else delay(460)
         light.animateTo(1f, tween(160))
@@ -270,7 +271,7 @@ fun rememberSettingsSearch(): SettingsSearchState {
 }
 
 /**
- * A page of settings: its [title] (or [onBack]) at the top left, the search at the top right, and the sections, which
+ * A page of settings: the search's field, its [title] (and [onBack]), and the sections, which
  * scroll. The open search takes the page's place, with the same field and results on every page; closed, the sections
  * come back as they were. [toDev]: turns to the page a result is on (Developer tools or the regular settings). OV Oops has
  * the car's own header over a page like this, and its nine names a frame of their own (ui/StockSettings.kt).
@@ -284,28 +285,23 @@ fun SettingsPage(title: String, search: SettingsSearchState, here: () -> Setting
         }
         return
     }
+    if (onBack != null && LocalOnBackPressedDispatcherOwner.current != null) BackHandler { onBack() }
     Column(Modifier.fillMaxSize().glass().padding(horizontal = 28.dp)) {
         if (search.open) {
             SearchPane(search, here(), toDev = toDev)
             return@Column
         }
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        BoxWithConstraints { SettingsSearchField(Modifier.padding(top = if (maxWidth < 900.dp) 12.dp else 18.dp), maxWidth < 900.dp) { search.show() } }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) OutlinedButton(onClick = onBack) { Text("‹  Back to settings") }
             Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead, color = NovaColors.Ink, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (onBack != null) 14.dp else 4.dp))
-            SearchButton(NovaIcon.SEARCH, "Search settings") { search.show() }
         }
         kept.SaveableStateProvider(title) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) { content() }
         }
     }
 }
-
-@Composable
-private fun SearchButton(icon: NovaIcon, label: String, onClick: () -> Unit) =
-    Box(Modifier.size(52.dp).press(onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Icon(icon, NovaColors.Cyan, 26.dp)
-    }
 
 /** The open search: the field with Clear and Close, and the results as you type. Typing waits for Park, like Help's search. [first]: results to start with (previews). */
 @Composable

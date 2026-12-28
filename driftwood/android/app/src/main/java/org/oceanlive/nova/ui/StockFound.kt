@@ -1,12 +1,7 @@
 package org.oceanlive.nova.ui
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.ScrollableState
-import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,33 +12,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /*
  * The settings search (ui/SettingsSearch.kt) in OV Oops: where each thing stands under its nine names, on a first view,
- * behind "More" or in the one list, and the search's own key, field and results in this look's shape and type.
+ * behind "More" or in the one list, and the search's field and results in this look's shape and type.
  */
 
 /**
@@ -209,46 +196,6 @@ internal object StockFound {
     const val STEP = " › "
 }
 
-/** The strip at a settings page's top that the search's key stands in. */
-internal val StockFindStrip = 92.dp
-/** The same on a small screen, where the page begins under it. */
-internal val StockFindStripSmall = 66.dp
-
-/** The search's key: the magnifier on a square of the stock shape, at the right of a page's top. */
-@Composable
-internal fun StockFindKey(modifier: Modifier = Modifier, small: Boolean = false, onClick: () -> Unit) {
-    val c = Stock.colours
-    // by day a key on the light card is a shade darker, as the names' column is
-    Box(modifier.press(onClick = onClick).size(if (small) 50.dp else 64.dp).background(if (c === Stock.Night) c.control else c.body, RoundedCornerShape(if (small) 14.dp else 18.dp)).semantics { contentDescription = "Search settings" }
-        .drawBehind {
-            // drawn as thick as the chevrons and the dots of "More"
-            val w = 4.dp.toPx(); val r = size.width * .17f; val m = Offset(size.width * .455f, size.height * .455f); val k = r * .7071f
-            drawCircle(c.ink, r, m, style = Stroke(w))
-            drawLine(c.ink, Offset(m.x + k + w * .35f, m.y + k + w * .35f), Offset(size.width * .7f, size.height * .7f), w, StrokeCap.Round)
-        })
-}
-
-/**
- * The strip with the search's key over a page that scrolls under it: nothing of it shows while the page stands at its top,
- * where its first heading is beside the key; [gone] (0 to 1) of the way down it is the card's own colour, so that no control
- * ever lies under the key. A drag on it goes on to the page ([drags]).
- */
-@Composable
-internal fun BoxScope.StockFindOver(gone: () -> Float, drags: ScrollableState, onClick: () -> Unit) {
-    val card = Stock.colours.card
-    val away by remember(gone) { derivedStateOf { gone() >= 1f } }
-    val small = LocalStockNarrow.current
-    val high = if (small) StockFindStripSmall else StockFindStrip
-    Box(Modifier.align(Alignment.TopStart).padding(end = 14.dp).fillMaxWidth().height(high).graphicsLayer { alpha = if (small) 1f else gone().coerceIn(0f, 1f) }.background(card)
-        // what lies under it can't be seen, so it isn't tapped either
-        .then(if (away || small) Modifier.scrollable(drags, Orientation.Vertical, reverseDirection = true) else Modifier))
-    StockFindKey(Modifier.align(Alignment.TopEnd).padding(top = if (small) 8.dp else 14.dp, end = if (small) 14.dp else 24.dp), small, onClick)
-}
-
-/** How far a page's top has gone under the strip. (Of the list's first heading, which stands in it, only a hair is left as a row: the next one counts too.) */
-internal fun ScrollState.goneUnder(px: Float): Float = value / px
-internal fun LazyListState.goneUnder(px: Float): Float = layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index <= 1 }?.let { -it.offset / px } ?: if (firstVisibleItemIndex > 1) 1f else 0f
-
 /** The results in OV Oops: the option's name as its page writes it, over it where that is, under it its line. */
 @Composable
 internal fun StockFoundList(query: String, hits: List<SettingsEntry>?, modifier: Modifier = Modifier, onPick: (SettingsEntry) -> Unit) {
@@ -274,21 +221,22 @@ internal fun StockFoundList(query: String, hits: List<SettingsEntry>?, modifier:
     }
 }
 
-/** Developer tools and what else is a page of its own in Settings: the car's header with the way back, the search's key at its right, the sections under it. */
+/** Developer tools and what else is a page of its own in Settings: the car's header with the way back, the search's field and the sections under it. */
 @Composable
 internal fun StockToolsPage(title: String, search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, onBack: () -> Unit, content: @Composable () -> Unit) {
     val c = Stock.colours
     BoxWithConstraints(Modifier.fillMaxSize().background(c.body, RoundedCornerShape(20.dp))) {
         val tall = maxHeight >= 560.dp
         Column(Modifier.fillMaxSize()) {
-            StockBackHeader(title, tall = tall, end = { StockFindKey(Modifier.padding(end = if (tall) 24.dp else 14.dp), !tall) { search.show() } }, onBack = onBack)
+            StockBackHeader(title, tall = tall, onBack = onBack)
+            SettingsSearchField(Modifier.padding(horizontal = if (tall) 30.dp else 14.dp, vertical = if (tall) 14.dp else 8.dp), !tall) { search.show() }
             content()
         }
         if (search.open) StockFindPage(search, here, toDev, wide = maxWidth >= 900.dp)
     }
 }
 
-/** The open search over a page: the field where the key was, and the results. [beside]: the names stay at its left, so only its right corners are round. */
+/** The open search over a page: the field where the page has it too, and the results. [beside]: the names stay at its left, so only its right corners are round. */
 @Composable
 internal fun StockFindPage(search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, wide: Boolean = true, beside: Boolean = false) {
     val left = if (beside) 0.dp else 20.dp

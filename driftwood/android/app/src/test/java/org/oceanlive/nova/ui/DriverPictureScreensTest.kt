@@ -135,9 +135,9 @@ class DriverPictureScreensTest {
             for (y in 60 until end step 4) for (x in 60 until 1020 step 4) assertTrue("${look.name} $x, $y", alike(shut[x, y], open[x, y]))
             assertTrue("and the card is there", (end + 10 until 700 step 4).any { y -> shut[500, y] != open[500, y] })
         }
-        fun mine(open: Boolean) = page("inline-stock-page-$open", NovaLooks.Stock) { StockOption("Your picture", "Letters, an icon or an emoji, in your color", page = true) { StockYourPicture(boat, parked = true, opened = open) } }
+        fun mine(open: Boolean) = page("inline-stock-page-$open", NovaLooks.Stock) { StockYourPicture(boat, "Letters, an icon or an emoji, in your color", parked = true, opened = open) }
         val shut = mine(false); val open = mine(true)
-        for (y in 30 until 198 step 4) for (x in 30 until 1050 step 4) assertEquals("$x, $y", shut[x, y], open[x, y])
+        for (y in 30 until 98 step 4) for (x in 30 until 1050 step 4) assertEquals("$x, $y", shut[x, y], open[x, y])
         assertTrue((300 until 800 step 4).any { y -> shut[300, y] != open[300, y] })
     }
 
@@ -174,7 +174,10 @@ class DriverPictureScreensTest {
         val states = listOf("fisker" to fiskers, "hidden" to fiskers.copy(reads = false, now = 300, note = "The car has it now: 5 min"), "foreign" to fiskers.copy(now = 300), "none" to ScreenSleep.Shown(asked = true))
         for ((n, s) in states) for (look in listOf(NovaLooks.Stock, NovaLooks.Ocean)) {
             ScreenSleep.setForPreview(s)
-            shot("sleep-$n-${look.name.lowercase()}", look) { Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(40.dp)) { StockOptionLike { ScreenSleepControl() } } }
+            shot("sleep-$n-${look.name.lowercase()}", look) { Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(40.dp)) {
+                if (!Stock.on) SettingNote(ScreenSleepText.WHAT)
+                ScreenSleepControl(page = true)
+            } }
         }
         shot("sleep-page") {
             CompositionLocalProvider(LocalStockSettings provides StockSettingsState(StockName.DISPLAY, StockSettingsState.ALL, down = 700)) { SettingsScreen() }
@@ -182,6 +185,4 @@ class DriverPictureScreensTest {
     }
     /** The same but for a look's own shading, which goes over a longer card. */
     private fun alike(a: Int, b: Int) = (0..16 step 8).all { kotlin.math.abs((a shr it and 0xFF) - (b shr it and 0xFF)) <= 12 }
-    @Composable private fun StockOptionLike(control: @Composable () -> Unit) =
-        if (Stock.on) StockOption("Screen sleep time", ScreenSleepText.WHAT, page = true, control = control) else Column { SettingNote(ScreenSleepText.WHAT); control() }
 }

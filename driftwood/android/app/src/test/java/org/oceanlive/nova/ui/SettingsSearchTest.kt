@@ -153,9 +153,9 @@ class SettingsSearchTest {
             "screen sleep time" to "Screen sleep time", "standby" to "Screen sleep time", "favourite apps" to "Your apps first", "hide apps" to "Your apps first", "sleep timer" to "Sleep timer",
             "phone key" to "Knows you by your phone", "night rate" to "Charge in the cheap hours", "upside down" to "Picture upside down in landscape?", "keypad" to "Accessibility key service",
         )) assertEquals("$q (${h.oops}, ${h.list}): ${titles(q, h)}", ONLY_IN[t] ?: true, t in titles(q, h))
-        for (h in listOf(oops(), oops(list = true))) for ((q, t) in listOf("dark" to "Day or night", "dark mode" to "Day or night", "karaoke" to "Karaoke", "lyrics" to "Karaoke", "one list" to "Settings page",
+        for (h in listOf(oops(), oops(list = true))) for ((q, t) in listOf("dark" to "Appearance", "dark mode" to "Appearance", "karaoke" to "Karaoke", "lyrics" to "Karaoke", "one list" to "Settings page",
             "my climate" to "My climate", "home and work" to "Favorite places", "pages" to "Dock tabs", "factory settings" to "Fisker's own settings", "guide" to "Help")) assertTrue("$q (${h.list}): ${titles(q, h)}", t in titles(q, h))
-        assertEquals("Day or night", titles("dark mode", oops()).first()); assertEquals("Sleep timer", titles("sleep timer", oops()).first())
+        assertEquals("Appearance", titles("dark mode", oops()).first()); assertEquals("Sleep timer", titles("sleep timer", oops()).first())
         // the guide, and the two places: each look has them on a page of its own
         for (q in listOf("help", "guide")) for (h in listOf(here(), oops(), oops(list = true))) assertEquals("$q (${h.oops})", "Help", titles(q, h).first())
         assertEquals("Navigate / Home and Work", places("work", here()).first()); assertEquals("Home › More / Home and Work", places("work", oops()).first())
@@ -256,7 +256,7 @@ class SettingsSearchTest {
             else assertTrue("${o.name} leads to nothing", all.any { it.first == null && it.section == o.group && it.row == StockFound.OPTIONS.getValue(o).to })
         }
         // the owner's names and places, as the page has them
-        assertTrue("Display / Day or night" in places("night", oops())); assertTrue("Display / Day or night" in places("night", oops(list = true)))
+        assertTrue("Display / Appearance" in places("night", oops())); assertTrue("Display / Appearance" in places("night", oops(list = true)))
         assertTrue("Driving › More › Trips / Clear history" in places("clear history", oops())); assertTrue("Driving › Trips / Clear history" in places("clear history", oops(list = true)))
         assertTrue("Voice Assistant › More › Voice / Climate by voice" in places("climate by voice", oops()))
         assertTrue("Vehicle and Service › More › Car data › Adapter / Choose an adapter" in places("find adapter", oops().copy(obd = true)))
@@ -555,7 +555,7 @@ class SettingsSearchTest {
         val fine = setOf("Start with the car", "Dock tabs", "Wi-Fi", "ADB to my computer")
         assertEquals(emptyList<String>(), bad.filter { b -> fine.none { b.startsWith("$it: ") } && STEPPERS.none { "\"$it\"" in b } })
         // OV Oops: every option and every row of a list says its name to the search, the page's and the one list's
-        for ((file, f) in listOf("StockSettings.kt" to "StockSettingAs", "StockSettings.kt" to "StockListRow", "StockSettingsList.kt" to "StockCompactSetting", "StockLook.kt" to "StockOption"))
+        for ((file, f) in listOf("StockSettings.kt" to "StockSettingAs", "StockSettings.kt" to "StockListRow", "StockLook.kt" to "StockOption"))
             assertTrue(f, "settingsRow(" in functions.getValue(f).first { it.file == file }.code)
         for (f in listOf("StockGroup", "ListRow", "StockFirstView")) assertTrue("$f says which section it is", functions.getValue(f).any { "LocalSettingsSection provides" in it.code })
     }

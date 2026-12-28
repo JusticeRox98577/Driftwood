@@ -28,8 +28,8 @@ fun ButtonLightsSettings() {
     val out = leftOut(StockFirst.LIGHTS)
     val levels = ButtonLights.Preset.entries
     fun pick(i: Int) { if (levels[i].level != s.level) save(s.copy(level = levels[i].level)) }
-    // where the switch stands apart (the first view, the one list's row), the choice has a name of its own
-    if (s.on && (out || LocalStockCompact.current)) SettingPick(if (out) "Button lights" else "Brightness", levels.map { it.label }, levels.indexOfFirst { it.level == s.level }, line = "How bright they are", modifier = Modifier.padding(top = 8.dp), onPick = ::pick)
+    // where the switch stands apart, the choice has a name of its own
+    if (s.on && Stock.on) SettingPick(if (out) "Button lights" else "Brightness", levels.map { it.label }, levels.indexOfFirst { it.level == s.level }, line = "How bright they are", modifier = Modifier.padding(top = 8.dp), onPick = ::pick)
     else if (out) SettingTitle("Button lights", line = "Off now")
     else if (s.on) SettingChoices(levels.map { it.label }, levels.indexOfFirst { it.level == s.level }, Modifier.padding(top = 8.dp), buttons = true, onPick = ::pick)
     if (s.on && ButtonLights.presetOf(s.level) == null) SettingStatus("Level: " + ButtonLights.label(s.level))

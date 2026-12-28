@@ -138,7 +138,7 @@
       "• With the screen upright, the dock is a bar along the bottom, with a small strip at its end. Sideways, the dock runs down the left, with the Driftwood mark at the top and the strip at its foot. Each key has a label: Home, Drive, Media, Car and Apps.",
       "• The strip has two pages: Climate (Climate, AUTO and Defrost, as many as fit) and Shortcuts, which you choose yourself. Swipe it, or tap the dots, to change page.",
       "• Climate and Defrost open Fisker's climate screen, where you press the button yourself (without Fisker's launcher, they open Car → Climate). AUTO works in Park, after you teach it once; see Set climate to Auto at start.",
-      "• Choose up to 4 shortcuts in Settings → Dock shortcuts, or press and hold the strip in Park: Climate AUTO, FiPilot speed warning, Driver display directions, Day or night, Do not disturb, Fisker's screen, Surround view, 3D view, Left camera, Right camera, Cameras, Driftwood Settings or a favourite app.",
+      "• Choose up to 4 shortcuts in Settings → Dock shortcuts, or press and hold the strip in Park: Climate AUTO, FiPilot speed warning, Driver display directions, Appearance, Do not disturb, Fisker's screen, Surround view, 3D view, Left camera, Right camera, Cameras, Driftwood Settings or a favourite app.",
       "• With the screen upright, right-hand drive puts Home nearest the driver.",
       "• With the screen upright, move the dock up or down with Settings → Dock position so it sits just above the climate buttons. Other apps end at the dock too."
      ],
@@ -165,7 +165,7 @@
      "id": "quick-settings",
      "title": "Quick settings",
      "lines": [
-      "Swipe down from the very top of the screen for big buttons that are fine to use while driving: Wi-Fi, Bluetooth, brightness, volume, day or night, Do not disturb and more. Climate bar, Car data, Driver display, Send to car and, while charging in Park, Stop charging are here too. Hold Wi-Fi or Bluetooth for more. Turning either off takes a second tap, so it can't happen by accident.",
+      "Swipe down from the very top of the screen for big buttons that are fine to use while driving: Wi-Fi, Bluetooth, brightness, volume, appearance, Do not disturb and more. Climate bar, Car data, Driver display, Send to car and, while charging in Park, Stop charging are here too. Hold Wi-Fi or Bluetooth for more. Turning either off takes a second tap, so it can't happen by accident.",
       "The volume slider needs the vehicle-data bridge. Without it, use the car's own volume control.",
       "Automatic brightness: where Fisker's launcher is hidden, the center screen can follow the light outside, with the vehicle-data bridge. Tap Auto beside the brightness slider, or see Settings → Quick settings. Move the slider and it gets brighter or darker by day and by night. While the sun is up it never goes dark by itself. It is new and hasn't been confirmed in a car yet, and the driver display doesn't follow yet.",
       "Over other apps, swipe down from the middle of the top edge (it needs the Driftwood back button). It doesn't work over CoastPlay or AutoKit. Switch the swipe off, or choose whether notifications show there, in Settings → Quick settings.",
@@ -1105,7 +1105,7 @@
      "title": "Settings",
      "lines": [
       "Settings is the third chip in Apps. In Park, type what you look for in the field at its top (\"dark\", \"home and work\", \"km\") and tap a result: its place opens, scrolls to it and lights up for a moment. Every setting is also listed in the Settings reference below.",
-      "• Can't find something? Tap the magnifier at the top right, in Park, and type a word: heat, camera, dark. Each result says where it stands; tap it, and Settings opens there and lights it up for a moment. Developer tools has the magnifier too.",
+      "• Can't find something? Tap Search settings at the top, in Park, and type a word: heat, camera, dark. Each result says where it stands; tap it, and Settings opens there and lights it up for a moment. Developer tools has it too.",
       "• Back closes the search first."
      ],
      "actions": []

@@ -278,9 +278,9 @@ fun StockChoices(
         val rows = if (small) stockRows(items, maxWidth, SMALL_AIR, 6) else stockRows(items, maxWidth)
         val across = rows.maxOf { it.size }
         val height = if (small) 60.dp else 70.dp
-        // the pill is as wide as its place, or as its bubbles want, whichever is less (two short words stay a short pill)
+        // the pill is as wide as its place, or as its bubbles want, whichever is less (two short words stay a short pill, and so does one beside its name)
         val tab = if (fills) maxWidth / across else if (small) minOf(maxWidth / across, stockTabWidth(items, 88.dp, SMALL_AIR))
-            else minOf(maxWidth / across, maxOf(stockTabWidth(items, 155.dp), if (items.size >= 3) maxWidth / across else 0.dp))
+            else minOf(maxWidth / across, maxOf(stockTabWidth(items, 155.dp, 56f), if (items.size >= 3 && !LocalBeside.current) maxWidth / across else 0.dp))
         Column(Modifier.width(tab * across).background(c.ground, RoundedCornerShape(height / 2))) {
             var at = 0
             for (row in rows) {
@@ -451,13 +451,11 @@ internal val LocalStockFlat = androidx.compose.runtime.staticCompositionLocalOf 
 
 /**
  * One option as the stock pages lay it out: its name as a big heading, one short plain line, then its control (whose
- * pill starts 10 dp further left than the words, as there). [page]: on the settings page (the bigger heading and the
- * wide gap after it); else as on a page under "More". [found]: the name the settings search knows it by.
+ * pill starts 10 dp further left than the words, as there). Settings has its own: [StockSettingAs].
  */
 @Composable
-fun StockOption(title: String, line: String?, modifier: Modifier = Modifier, page: Boolean = false, found: String = title, control: (@Composable () -> Unit)? = null) {
-    if (page && LocalStockCompact.current) { StockCompactSetting(title, line, control, found); return }
-    if (!page && control != null && LocalStockFlat.current) {
+fun StockOption(title: String, line: String?, modifier: Modifier = Modifier, control: (@Composable () -> Unit)? = null) {
+    if (control != null && LocalStockFlat.current) {
         Row(modifier.fillMaxWidth().padding(bottom = LocalStockAir.current), horizontalArrangement = Arrangement.spacedBy(30.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 StockHeading(title)
@@ -467,9 +465,9 @@ fun StockOption(title: String, line: String?, modifier: Modifier = Modifier, pag
         }
         return
     }
-    Column(modifier.padding(bottom = if (page) 64.dp else LocalStockAir.current).settingsRow(found)) {
-        StockHeading(title, Modifier.padding(start = 10.dp), page = page)
-        if (!line.isNullOrBlank()) StockLine(line, Modifier.padding(start = 10.dp, top = if (page) 12.dp else 8.dp))
-        if (control != null) Box(Modifier.padding(top = if (page) 36.dp else 18.dp)) { control() }
+    Column(modifier.padding(bottom = LocalStockAir.current).settingsRow(title)) {
+        StockHeading(title, Modifier.padding(start = 10.dp))
+        if (!line.isNullOrBlank()) StockLine(line, Modifier.padding(start = 10.dp, top = 8.dp))
+        if (control != null) Box(Modifier.padding(top = 18.dp)) { control() }
     }
 }
