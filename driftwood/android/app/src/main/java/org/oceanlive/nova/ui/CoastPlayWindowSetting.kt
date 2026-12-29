@@ -4,6 +4,9 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -74,7 +77,7 @@ internal fun rememberCoastPlayWindowChoice(context: Context): CoastPlayWindowCho
     val off = on && !setting.freeform(context)
     val status = error ?: when {
         busy -> "Saving…"
-        off -> "Android's windows are off. Switch this off and on."
+        off -> "Android's windows are off. Choose CoastPlay again."
         // (Driftwood has no button that restarts the whole screen)
         on != setting.active(context) && !SafeStart.paused -> "Restart the screen to finish"
         else -> null
@@ -92,13 +95,17 @@ internal fun rememberCoastPlayWindowChoice(context: Context): CoastPlayWindowCho
     }
 }
 
-/** Developer tools: the switch. */
+/**
+ * Settings, Map: what stands at the top of an upright Driftwood, its own map as ever or CoastPlay in a window of its own.
+ * Only with CoastPlay here (or still chosen, so that it can be taken back).
+ */
 @Composable
-internal fun CoastPlayWindowTools(context: Context) {
+internal fun HomeMapSetting(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     if (!CoastPlayWindowSetting.supported(context)) return
-    Group("CoastPlay window") {
-        val choice = rememberCoastPlayWindowChoice(context)
-        SettingSwitch("Show CoastPlay above Driftwood", "Experimental: both on one screen, in Park", choice.on, choice.set, enabled = !choice.busy)
-        choice.status?.let { SettingStatus(it, color = if (choice.wrong) NovaColors.Warn else NovaColors.Muted) }
-    }
+    val choice = rememberCoastPlayWindowChoice(context)
+    if (rememberCoastPlay() == null && !choice.on) return
+    SettingPick("Home map", listOf("OpenStreetMap", "CoastPlay"), if (choice.on) 1 else 0, modifier, 18.sp,
+        line = "CoastPlay opens in its own window, in Park", enabled = !choice.busy) { choice.set(it == 1) }
+    choice.status?.let { SettingStatus(it, color = if (choice.wrong) NovaColors.Warn else NovaColors.Muted) }
 }

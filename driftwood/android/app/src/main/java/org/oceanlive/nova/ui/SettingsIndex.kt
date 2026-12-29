@@ -376,6 +376,8 @@ object SettingsIndex {
         }
         section("Map", "Auto shows the light map by day and the dark map at night", "navigate navigation tomtom", line = "Light by day, dark at night, or always the same") {
             row("Map colours", words = "colors day night dark light auto", oops = "Map", line = "Light by day, dark at night, or always the same")
+            row("Home map", words = "coastplay carplay android auto openstreetmap window panel split screen above", line = "CoastPlay opens in its own window, in Park",
+                only = { coastPlay && CoastPlayWindowSetting.offered(icc) })
         }
         section("Route planner", "Driftwood learns this car's consumption from your own drives (speed, temperature, wind, hills) and predicts the charge you'll arrive with.",
             "navigation navigate charging stops", line = "Plans with what your car really uses") {
@@ -434,9 +436,6 @@ object SettingsIndex {
         }
         section("Driver display test", "Whether a picture of Driftwood's can be seen on the driver display, and where.", "cluster instrument inlay fields", dev = true, only = { OwnerPreview.untriedCommands }) {
             row("Open the driver display test", words = "cluster instrument inlay")
-        }
-        section("CoastPlay window", words = "carplay android auto freeform panel", dev = true, only = { CoastPlayWindowSetting.offered(icc) }) {
-            row("Show CoastPlay above Driftwood", "Experimental: both on one screen, in Park", "carplay panel split window")
         }
         section("Remote diagnostics", words = "support help upload", dev = true) {
             row("Let Ocean Live run checks on this car remotely", "Driftwood asks hardware.oceanlive.org for a command every 20 s, runs it through this car's ADB and sends back the output.", "support adb")

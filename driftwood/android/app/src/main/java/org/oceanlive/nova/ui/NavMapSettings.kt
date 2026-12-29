@@ -33,5 +33,6 @@ fun NavMapSettings() {
             SettingNote(NavMapSettingsText.ABOUT)
             SettingPick("Map colours", MapTheme.Mode.entries.map { it.label }, mode.ordinal, Modifier.padding(top = 14.dp), 18.sp) { MapTheme.set(context, MapTheme.Mode.entries[it]) }
         }
+        HomeMapSetting(Modifier.padding(top = 14.dp))
     }
 }

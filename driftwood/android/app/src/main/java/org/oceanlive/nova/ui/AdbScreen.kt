@@ -103,7 +103,6 @@ fun AdbSettings() {
         if (OwnTrial.window != null) Button(enabled = parked, onClick = { open(OwnTrial.window) }, modifier = Modifier.padding(top = 8.dp)) { RowTitle("Driver's window test") }
     }
 
-    CoastPlayWindowTools(context)
     Group("Remote diagnostics") {
         var on by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.enabled(context)) }
         var st by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.status) }
