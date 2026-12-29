@@ -74,6 +74,13 @@ class SettingsSearchTest {
         assertEquals("йцукен", SettingsSearch.fold("йцукен"))
     }
 
+    /** Java's own script names ("IsLatin") are fine in these tests and on newer Android, but Android 8.1, the Ocean's own screen, refuses them: "script=Latin" is read by all. */
+    @Test fun noPatternThatAndroid81Refuses() {
+        val refused = Regex("""\\[pP]\{Is[A-Z]""")
+        assertTrue(refused.containsMatchIn("\\\\p{IsLatin}") && !refused.containsMatchIn("\\\\p{script=Latin}"))
+        for ((name, code) in sources) assertFalse(name, refused.containsMatchIn(code))
+    }
+
     @Test fun everyWordCounts() {
         assertEquals("Beta updates (earlier, less tested)", titles("beta updates").first())
         assertTrue(titles("beta zebra").isEmpty())
