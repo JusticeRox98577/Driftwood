@@ -197,6 +197,42 @@ object BridgeSetup {
     const val NOT_INSTALLED = "Install the car data bridge first."
     const val DID_NOT_START = "The bridge didn't answer. Make sure the car is in Park, then try again."
     const val DONE = "The car data bridge is set up."
+    const val NO_UPDATER = "Fisker's own update app isn't on this screen, and the bridge can't start without it."
+    const val UPDATER_OFF = "Fisker's own update app is switched off, and the bridge can't start without it. Switch it on in Android's settings, Apps, then try again."
+    const val NO_ADB = "The car's ADB didn't answer. Restart the screen, wait a minute, then tap Start."
+    const val EARLY_SCREEN = "This screen has early software that the bridge can't reach yet. Please send us a report."
+    const val ADB_LOCKED = "The car's ADB asks for a key, so the bridge can't start. Please send us a report."
+    const val UPDATER_BUSY = "Fisker's update app didn't let the bridge start. Restart the screen, wait a minute, then tap Start."
+    /** The bridge's own lines in Android's log. */
+    private const val LOG = "logcat -d -v raw -s DWINJECT:V | tail -n 60"
+
+    /** Whether an app is there and may run; null: it isn't there. */
+    private fun appOn(app: Context, pkg: String): Boolean? =
+        runCatching { app.packageManager.getApplicationInfo(pkg, 0).enabled }.getOrNull()
+
+    /** Why the bridge didn't come up, for the driver. Blocking: asks the car's ADB. */
+    private fun whyNot(app: Context): String {
+        val updater = appOn(app, org.oceanlive.nova.car.Driving.FISKER_UPDATER)
+        val adb = runCatching { LocalAdb.available() }.getOrDefault(false)
+        val log = if (adb && updater == true) runCatching { LocalAdb.exec(LOG, 8_000) }.getOrDefault("") else ""
+        return whyNot(updater, adb, LocalAdb.early, log)
+    }
+
+    /** Pure: [updater]: Fisker's update app (null: not there, false: switched off); [adb]: the car's ADB answers; [log]: the bridge's lines, newest last. */
+    internal fun whyNot(updater: Boolean?, adb: Boolean, early: Boolean, log: String): String {
+        if (updater == null) return NO_UPDATER
+        if (!updater) return UPDATER_OFF
+        if (!adb) return NO_ADB
+        // only the newest try counts: each ends with "done: ..."
+        val lines = log.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("---------") }
+        val last = lines.dropLastWhile { it.startsWith("done:") }.takeLastWhile { !it.startsWith("done:") }.joinToString("\n")
+        return when {
+            "requires AUTH" in last -> ADB_LOCKED
+            "connect to adbd failed" in last -> if (early) EARLY_SCREEN else NO_ADB
+            "OTA process did not start" in last || "jdwp inject failed" in last -> UPDATER_BUSY
+            else -> DID_NOT_START
+        }
+    }
     private const val WAIT_MS = 25_000L
 
     /**
@@ -300,7 +336,7 @@ object BridgeSetup {
         if (!installed(app)) return NOT_INSTALLED
         VhalBridge.ownPackage = app.packageName
         progress("Starting the bridge…")
-        if (!ensureStarted(app)) return DID_NOT_START
+        if (!ensureStarted(app)) return whyNot(app)
         progress("Setting permissions…")
         return Grants.grantNow(app)            // now routed through the bridge's system shell
     }

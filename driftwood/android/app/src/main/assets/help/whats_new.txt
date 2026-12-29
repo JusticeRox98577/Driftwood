@@ -1,3 +1,6 @@
+2.13.4
+• When the car data bridge doesn't start, Driftwood now says why: the car's ADB, Fisker's own update app, or early software on the screen.
+
 2.13.3
 • Recirculation shows the right way round: Driftwood had taken outside air for recirculated air. Clear the windows, MAX A/C and Camping mode now choose the right one too.
 • Automatic heated seats: if the car misses the first press just after it starts, Driftwood presses again, and says so if a seat didn't turn on.
