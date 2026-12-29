@@ -102,7 +102,6 @@ class NovaFeed(private val trip: Trip = Trip()) {
             rightInd = p.rightInd || sig[CarKeys.TT_TURN_RIGHT] == 1.0 || sig[CarKeys.TT_HAZARD] == 1.0,
             highBeamOn = p.highBeamOn ?: sig[CarKeys.TT_HIGH_BEAM]?.let { it == 1.0 },
             hold = p.hold ?: sig[CarKeys.TT_AUTO_HOLD]?.let { it == 1.0 },
-            anyDoorOpen = sig[CarKeys.DOOR_OPEN]?.let { it == 1.0 },
             // the trip: the Pulse's own counters while it is reading, otherwise Nova's
             tripKm = if (pulseLive) p.tripKm else tripKm,
             tripKwh = if (pulseLive) p.tripKwh else tripWh / 1000.0,

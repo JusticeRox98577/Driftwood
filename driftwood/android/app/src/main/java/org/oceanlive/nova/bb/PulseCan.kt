@@ -121,7 +121,6 @@ data class CanSnapshot(
     val tripMoveSecs: Double = 0.0,    // seconds spent moving
     val tripStartMs: Long = 0L,        // when this trip started
     val tripSecs: Double? = null,      // Nova port: the seconds the trip was counted for (NovaFeed); null = since tripStartMs
-    val anyDoorOpen: Boolean? = null,  // Nova port: a door or the tailgate is open (the car data says only that one is)
     // the car's own trip figures
     val carTripKm: Double? = null,         // trip distance, km (0x5EA on IBUS2, bytes 2-3, 0.1 per bit)
     val carTripWhKm: Int? = null,          // trip average consumption, Wh/km (0x5EA, byte 4 and the top 2 bits of byte 5)

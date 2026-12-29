@@ -491,9 +491,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     private var mediaWasOn = false
     private fun novaPause() {
         novaPaused = true
-        for (r in listOf(dashTick, canTick, allTick, duckWatch, hiddenPause, btResync, climKeepRun, climSkipRun)) ui.removeCallbacks(r)
-        duckWatchStarted = false
-        novaPutDuckBack()
+        for (r in listOf(dashTick, canTick, allTick, hiddenPause, btResync, climKeepRun, climSkipRun)) ui.removeCallbacks(r)
         try { gpsListener?.let { (getSystemService(LOCATION_SERVICE) as android.location.LocationManager).removeUpdates(it) } } catch (e: Exception) { }
         gpsListener = null
         if (pulse != null && useCan && !pausedHidden) { pulse?.stop(); pausedHidden = true }      // actStart() starts it again
@@ -509,20 +507,6 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (useCan) { ui.removeCallbacks(canTick); ui.post(canTick) }
         if (allObjects) { ui.removeCallbacks(allTick); ui.postDelayed(allTick, 500) }
         if (mediaWasOn) { mediaWatcher?.start(); ensureBtReceiver() }
-    }
-    /** The music was lowered for an open door: with nobody watching the doors any more, it goes back up now. */
-    private fun novaPutDuckBack() {
-        val to = if (duckFrom >= 0) duckFrom else if (duckFading && duckRestoreTo >= 0) duckRestoreTo else -1
-        duckFadeToken++; duckFading = false
-        if (to >= 0) {
-            try {
-                val am = getSystemService(AUDIO_SERVICE) as? android.media.AudioManager
-                val st = android.media.AudioManager.STREAM_MUSIC
-                if (am != null && am.getStreamVolume(st) < to) { am.setStreamVolume(st, to, 0); EventLog.add("hidden: music volume put back to $to") }
-            } catch (e: Exception) { }
-            prefs().edit().remove("duckFrom").remove("duckLevel").apply()
-        }
-        duckFrom = -1; duckClosedAt = 0L; duckSettled = -1; duckRestoreTo = -1
     }
     /** Nova: thrown away (the tab is gone, or a layout change rebuilds the dashboard). */
     fun destroy() { if (destroyed) return; actDestroy(); destroyed = true }
@@ -566,8 +550,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     private lateinit var protocolField: EditText
 
     fun create(savedInstanceState: Bundle? = null) {
-        restoreStaleDuck()
         EventLog.init(this)
+        putMusicBack()
         closeExtraTasks()
         // one-time: the settings of the test builds go back to normal (parts test off, root commands on, CAN reader on, safe graphics off)
         prefs().let { np ->
@@ -1542,29 +1526,6 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             text = "Speedometer Adjustment"; isAllCaps = false
             setOnClickListener { showSpeedAdjust() }
         }, 8)
-        // Nova port: only where the doors can be read: today the car's own computer gives them for display only, not to this dashboard
-        if (canSnap.doorBits != null || canSnap.anyDoorOpen != null) {
-        box.add(CheckBox(this).apply {
-            text = "Lower the music while a door or the trunk is open (back to normal 2 s after they close)"; isChecked = prefs().getBoolean("duckDoors", true)
-            setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("duckDoors", on).apply() }
-        }, 12)
-        val duckLbl = TextView(this).apply { textSize = 14f; setTextColor(Color.parseColor("#F0F3F8")) }
-        fun duckLblSet(pc: Int) { duckLbl.text = if (pc == 0) "Lower the music to: silent (0%)" else "Lower the music to: $pc% of the volume it was at" }
-        duckLblSet(prefs().getInt("duckPct", 30).coerceIn(0, 80))
-        box.add(duckLbl, 6)
-        box.add(SeekBar(this).apply {
-            max = 8; progress = prefs().getInt("duckPct", 30).coerceIn(0, 80) / 10
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(b: SeekBar?, v: Int, fromUser: Boolean) { duckLblSet(v * 10); if (fromUser) prefs().edit().putInt("duckPct", v * 10).apply() }
-                override fun onStartTrackingTouch(b: SeekBar?) {}
-                override fun onStopTrackingTouch(b: SeekBar?) {}
-            })
-        }, 2)
-        box.add(TextView(this).apply {
-            text = "Warning: turn this on in only one app at a time. If another app (for example Coastplay) also lowers the music when a door opens and has it on at the same time, the two will fight over the volume."
-            textSize = 12f; setTextColor(Color.parseColor("#FFB74D"))
-        }, 4)
-        }
         box.add(TextView(this).apply { text = "CLIMATE OPTIONS"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
         // Nova port: the climate-control (CAN transmit) option is removed; Nova never sends anything to the car
         box.add(TextView(this).apply { text = "The Climate screen shows the car's climate state only. Its controls are not available in Driftwood: Driftwood never sends anything to the car."; textSize = 13f; setTextColor(Color.parseColor("#FFB74D")) }, 4)
@@ -2470,6 +2431,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                 val arr = org.json.JSONArray(prefs().getString(key, "[]"))
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i); val d = o.getJSONObject("data")
+                    d.remove("duckFrom"); d.remove("duckLevel")      // saved while an older version had the music lowered (putMusicBack)
                     if (!d.has("layout")) d.put("layout", org.json.JSONObject().put("t", "i").put("v", lay))
                     var n = o.getString("name"); var k = 2
                     while (out.any { it.first.equals(n, true) }) { n = o.getString("name") + " (" + k + ")"; k++ }
@@ -3088,41 +3050,6 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             chg = ChgInfo(gunAc = 2, sts = 2, mode = 4, obcV = 240.0, obcA = 32.0, lamp = 2, setSoc = 80, nowSoc = 80, acMin = 95, at = now),
         )
     }
-    // Lower the music while any door is open (Settings): the volume goes down to a quarter of what it was, and comes back 2 s after the last door closes, unless it was changed by hand meanwhile
-    private var duckFrom = -1
-    private var duckLevel = -1
-    private var duckClosedAt = 0L
-    private var duckStartCheck = 0L
-    private var duckFadeToken = 0
-    private var duckFading = false
-    /** Moves the music volume to [to] one step at a time over about [ms] (a fade). */
-    private fun duckFade(am: android.media.AudioManager, st: Int, to: Int, ms: Long, retry: Int = 2) {
-        val token = ++duckFadeToken
-        var cur = try { am.getStreamVolume(st) } catch (e: Exception) { duckFading = false; return }
-        val n = Math.abs(to - cur)
-        if (n == 0) { duckFading = false; return }
-        duckFading = true
-        val dir = if (to > cur) 1 else -1
-        val stepMs = (ms / n).coerceIn(30L, 250L)
-        val r = object : Runnable {
-            override fun run() {
-                if (token != duckFadeToken) return
-                cur += dir
-                try { am.setStreamVolume(st, cur, 0) } catch (e: Exception) { duckFading = false; return }
-                if (cur != to) ui.postDelayed(this, stepMs) else {
-                    duckFading = false
-                    // coming back up: the head unit sometimes ignores a step; look again and push the rest of the way
-                    if (dir > 0 && retry > 0) ui.postDelayed({
-                        try {
-                            if (token == duckFadeToken && duckFrom < 0 && !duckFading && am.getStreamVolume(st) < to - 1) duckFade(am, st, to, 600L, retry - 1)
-                        } catch (e: Exception) { }
-                    }, 600L)
-                }
-            }
-        }
-        ui.post(r)
-    }
-    /** On every app start: if the music was left lowered for a door (the car was switched off, or the app closed, before it came back up), put it back to the level it had been at. */
     /** Only one Battery Buddy card should show in Recents: any other task of this app (left over from an update, a crash or a second launch) is closed. */
     private fun closeExtraTasks() {
         if (NOVA_PORT) return      // Nova port: Recents belong to Nova
@@ -3137,103 +3064,18 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             if (n > 0) EventLog.add("closed $n extra Battery Buddy card(s) in Recents")
         } catch (e: Exception) { }
     }
-    private fun restoreStaleDuck() {
-        ui.postDelayed({
-            try {
-                val am = getSystemService(AUDIO_SERVICE) as? android.media.AudioManager ?: return@postDelayed
-                val st = android.media.AudioManager.STREAM_MUSIC
-                if (!prefs().contains("duckFrom")) { EventLog.add("start: music volume is " + am.getStreamVolume(st) + " of " + am.getStreamMaxVolume(st) + " (no lowered level was saved, so nothing to put back)"); return@postDelayed }
-                val from = prefs().getInt("duckFrom", -1); val lvl = prefs().getInt("duckLevel", -1)
-                val cur = am.getStreamVolume(st)
-                EventLog.add("start: a lowered music volume was saved (was $from, lowered to $lvl); it is now $cur")
-                // only when it still sits at the lowered level: a volume set by hand since then is left alone
-                if (from > 0 && cur < from && cur <= lvl + 2) { duckRestoreTo = from; duckFade(am, st, from, 1500L); EventLog.add("start: music volume put back to $from (it was left lowered at $cur)") }
-                else EventLog.add("start: music volume left as it is ($cur): it is not at the lowered level")
-                prefs().edit().remove("duckFrom").remove("duckLevel").apply()
-            } catch (e: Throwable) { }
-        }, 1500L)
+    /** Up to 2.12.0 the dashboard lowered the music for an open door: a volume still down from that goes back up, once. */
+    private fun putMusicBack() {
+        if (!prefs().contains("duckFrom")) return
+        val from = prefs().getInt("duckFrom", -1); val lowered = prefs().getInt("duckLevel", -1)
+        prefs().edit().remove("duckFrom").remove("duckLevel").apply()
+        try {
+            val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+            val st = android.media.AudioManager.STREAM_MUSIC
+            if (leftLowered(from, lowered, am.getStreamVolume(st))) { am.setStreamVolume(st, from, 0); EventLog.add("start: music volume put back to $from") }
+        } catch (e: Exception) { }
     }
-    private var duckManual = false
-    private var duckSettled = -1          // what the head unit reports once the lowered volume has settled (it can round what was set)
-    private var duckRestoreTo = -1
     private var inBackground = false
-    private var duckWatchStarted = false
-
-    /** Keeps the door check going while the app is hidden and the music is still lowered, so the volume comes back even if the doors close while another app is in front. */
-    private val duckWatch = object : Runnable {
-        override fun run() {
-            try { doorDuck(canSnap) } catch (e: Throwable) { }
-            if (duckFrom >= 0 || duckFading) { ui.postDelayed(this, 700); return }
-            duckWatchStarted = false
-            if (inBackground && useCan && prefs().getBoolean("pauseHidden", true) && pulse != null && !pausedHidden) {
-                pulse?.stop(); pausedHidden = true
-                EventLog.add("hidden: CAN reading paused (the music volume is back)")
-            }
-        }
-    }
-    private var duckLastOpen = false
-    private fun doorDuck(s: CanSnapshot) {
-        val now = System.currentTimeMillis()
-        val bits = s.doorBits
-        // Nova port: the Pulse's door bits, else Driftwood's own car data (one signal for the doors and the tailgate)
-        val open = prefs().getBoolean("duckDoors", true) && (if (bits != null && now - s.doorAt < 3000) (bits and 15) != 0 else s.anyDoorOpen == true)
-        val am = getSystemService(AUDIO_SERVICE) as? android.media.AudioManager ?: return
-        val st = android.media.AudioManager.STREAM_MUSIC
-        if (open != duckLastOpen) { duckLastOpen = open; EventLog.add(if (open) "doors: a door opened" else "doors: all doors closed") }
-        if (!open) duckManual = false
-        if (open) {
-            duckClosedAt = 0L
-            if (duckFrom >= 0 && !duckFading) {
-                // the volume was changed by hand while the door is open: leave it alone from now on (until the doors have closed)
-                val now2 = try { am.getStreamVolume(st) } catch (e: Exception) { duckLevel }
-                // compared with what the head unit itself reported once the fade had settled (it can round what was set by more than a step), not with what was asked for
-                if (duckSettled < 0) duckSettled = now2
-                else if (Math.abs(now2 - duckSettled) > 1) { duckFrom = -1; duckManual = true; duckSettled = -1; prefs().edit().remove("duckFrom").remove("duckLevel").apply() }
-            }
-            if (duckFrom < 0 && !duckManual && !duckFading && prefs().contains("duckFrom")) {
-                // the volume is still lowered from an earlier door (the car was switched off or the app closed with it down): keep the ORIGINAL level to go back to, do not lower it again from the lowered one
-                val sf = prefs().getInt("duckFrom", -1); val sl = prefs().getInt("duckLevel", -1)
-                val c0 = try { am.getStreamVolume(st) } catch (e: Exception) { -1 }
-                if (sf > 0 && c0 in 0 until sf && c0 <= sl + 1) { duckFrom = sf; duckLevel = sl; duckSettled = c0; return }
-                prefs().edit().remove("duckFrom").remove("duckLevel").apply()      // changed by hand since: forget the old level
-            }
-            if (duckFrom < 0 && !duckManual) {
-                val pct = prefs().getInt("duckPct", 30).coerceIn(0, 90)
-                var cur = am.getStreamVolume(st)
-                // doors opened again while the volume was still fading back up: the level to return to is where that fade was heading
-                if (duckFading && duckRestoreTo > cur) cur = duckRestoreTo
-                duckRestoreTo = -1
-                if (cur <= (if (pct == 0) 0 else 1)) return
-                duckSettled = -1
-                duckFrom = cur; duckLevel = Math.round(cur * pct / 100f).let { if (pct > 0) it.coerceAtLeast(1) else 0 }       // down to the chosen percent of where it was, faded
-                try { duckFade(am, st, duckLevel, 900L); prefs().edit().putInt("duckFrom", cur).putInt("duckLevel", duckLevel).apply(); EventLog.add("doors: music volume lowered from $cur to $duckLevel") } catch (e: Exception) { duckFrom = -1 }
-            }
-        } else if (duckFrom >= 0) {
-            if (duckClosedAt == 0L) duckClosedAt = now
-            if (now - duckClosedAt >= 2000L) {
-                try {
-                    val cur = am.getStreamVolume(st)
-                    // put it back unless it was turned up on purpose meanwhile (the head unit may report a step either side of what was set)
-                    // (still below where it was, and not turned up by hand since it settled)
-                    val byHand = duckSettled >= 0 && cur > duckSettled + 1
-                    if (cur < duckFrom && !byHand) { duckRestoreTo = duckFrom; duckFade(am, st, duckFrom, 1500L); EventLog.add("doors closed: music volume put back to $duckFrom (it was $cur)") }
-                    else EventLog.add("doors closed: music volume left at $cur (was $duckFrom before the doors opened; turned up by hand: $byHand)")
-                   
-                } catch (e: Exception) {}
-                prefs().edit().remove("duckFrom").remove("duckLevel").apply()
-                duckFrom = -1; duckClosedAt = 0L; duckSettled = -1
-            }
-        } else if (prefs().contains("duckFrom") && now - duckStartCheck > 4000L) {
-            // the app was restarted (or the screen was off) with the volume still lowered for a door: put it back
-            duckStartCheck = now
-            val from = prefs().getInt("duckFrom", -1); val lvl = prefs().getInt("duckLevel", -1)
-            try {
-                val cur = am.getStreamVolume(st)
-                if (from > 0 && cur < from) { duckFade(am, st, from, 1500L); EventLog.add("doors: a lowered volume left over was put back to $from (it was $cur)") }
-            } catch (e: Exception) {}
-            prefs().edit().remove("duckFrom").remove("duckLevel").apply()
-        }
-    }
     private var signTest = false                          // the Test sign button: shows a speed limit sign and a cycling traffic light so they can be checked parked
     private lateinit var exitBtn: Button
     private lateinit var dashStrip: StatusStripView
@@ -7701,7 +7543,6 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     private fun renderDash() {
         refreshFeed()      // Nova port: Nova's readings into canSnap
         val s = if (allObjects) demoSnap(canSnap) else canSnap
-        doorDuck(canSnap)
         if (!trashPosted) { trashPosted = true; ui.post { trashPosted = false; applyTrash() } }
         val mph = speedMph()
         // the speedometer adjustment (Settings) is added to the speed shown, in the unit chosen; a stopped car stays at 0
@@ -8686,10 +8527,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (Seasonal.active) { Seasonal.active = false; if (::roadView.isInitialized) roadView.invalidate() }
         extraDriven = false
         inBackground = true
-        if (duckFrom >= 0 || duckFading) {
-            // the music is lowered for an open door: keep reading the doors until the volume is back
-            if (!duckWatchStarted) { duckWatchStarted = true; ui.postDelayed(duckWatch, 700); EventLog.add("hidden while the music is lowered: still watching the doors") }
-        } else if (useCan && prefs().getBoolean("pauseHidden", true) && pulse != null) {
+        if (useCan && prefs().getBoolean("pauseHidden", true) && pulse != null) {
             // not stopped at once: changing between full screen and split screen only hides the app for a moment, and stopping and starting the reader again costs more power than leaving it running
             ui.removeCallbacks(hiddenPause); ui.postDelayed(hiddenPause, 20_000L)
         }

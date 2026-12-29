@@ -153,10 +153,12 @@ class NovaFeedTest {
         assertEquals(3.0, s.tripMoveSecs, 1e-9)
     }
 
-    @Test fun anOpenDoorReachesTheDashboard() {
-        assertNull(NovaFeed().merge(CanSnapshot(), false, NovaFeed.Input()).anyDoorOpen)
-        assertEquals(true, NovaFeed().merge(CanSnapshot(), false, NovaFeed.Input(signals = mapOf(CarKeys.DOOR_OPEN to 1.0))).anyDoorOpen)
-        assertEquals(false, NovaFeed().merge(CanSnapshot(), false, NovaFeed.Input(signals = mapOf(CarKeys.DOOR_OPEN to 0.0))).anyDoorOpen)
+    @Test fun onlyAVolumeStillLoweredForADoorGoesBackUp() {
+        assertTrue(leftLowered(from = 20, lowered = 6, now = 6))
+        assertTrue(leftLowered(20, 6, 8))          // the head unit can round what was set
+        assertFalse(leftLowered(20, 6, 9))         // changed by hand since
+        assertFalse(leftLowered(5, 4, 5))          // already back
+        assertFalse(leftLowered(-1, -1, 0))        // nothing usable saved
     }
 
     @Test fun crossingNorthDoesNotBendTheRoad() {

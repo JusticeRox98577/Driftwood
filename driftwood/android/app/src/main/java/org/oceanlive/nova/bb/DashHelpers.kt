@@ -249,6 +249,9 @@ val CAR_PAINTS = listOf(
         "Red Planet" to 0xFF7F1510.toInt(), "Sea Grass" to 0xFF222B27.toInt(), "Silver Lining" to 0xFF9DB1C9.toInt(), "Solar Orange" to 0xFFC4502A.toInt(),
         "Stealth Green" to 0xFF161F1B.toInt(), "Sun Soaked" to 0xFFC9B0A3.toInt())
 
+/** Pure: the music, now at [now], is still where an older version lowered it to for an open door (the head unit can round it up a little), not set by hand since. */
+fun leftLowered(from: Int, lowered: Int, now: Int): Boolean = now < from && now <= lowered + 2
+
 /** Pure: the bend of the road from the heading now and 1.6 s ago, scaled to 3 s. The turn is taken the short way round (359° to 1° is 2°) before it is scaled. */
 fun headingBend(now: Double, before: Double): Double {
     var d = (now - before) % 360.0
