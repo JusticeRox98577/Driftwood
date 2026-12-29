@@ -12,6 +12,7 @@ import org.oceanlive.nova.BuildConfig
 import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.Platform
 import org.oceanlive.nova.cluster.Telltale
+import org.oceanlive.nova.icc.CarWifi
 import org.oceanlive.nova.icc.DrivingCameras
 import org.oceanlive.nova.icc.TurnCamera
 import org.oceanlive.nova.media.SoundRules
@@ -131,7 +132,7 @@ class SettingsSearchTest {
             for (t in listOf("Charge in the cheap hours", "Turn signal camera", "Screen sleep time")) assertTrue(t, offered(t))
             assertEquals(DrivingCameras.offeredHere, offered("Side cameras while driving")); assertEquals(OwnerPreview.untriedCommands, offered("Keep it on"))
             for (t in listOf("Car health", "Tell me what's open", if (h.oops) "Floating mini radar" else "Floating mini radar (Beta)")) assertTrue(t, offered(t))
-            assertFalse(offered("New car controls (untested)")); assertEquals(OwnerPreview.untriedCommands, offered("Driver display test"))
+            assertEquals(CarWifi.offered, offered("Car's internet")); assertFalse(offered("New car controls (untested)")); assertEquals(OwnerPreview.untriedCommands, offered("Driver display test"))
             assertTrue(offered("Sound"))
         }
         assertTrue("without the car's sound library there is no Sound", titles("bass").isEmpty() && titles("bass", oops().copy(sound = false)).isEmpty())

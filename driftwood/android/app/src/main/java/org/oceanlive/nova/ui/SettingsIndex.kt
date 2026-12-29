@@ -3,6 +3,7 @@ package org.oceanlive.nova.ui
 import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.cluster.Telltale
 import org.oceanlive.nova.icc.CampingMode
+import org.oceanlive.nova.icc.CarWifi
 import org.oceanlive.nova.icc.DrivingCameras
 import org.oceanlive.nova.media.SoundRules
 import org.oceanlive.nova.update.NrfLine
@@ -296,6 +297,8 @@ object SettingsIndex {
         section("Wi-Fi", "Use your phone's hotspot or home Wi-Fi, for video and downloads without the car's own data.", "wireless network internet hotspot password wlan") {
             row("Android's Wi-Fi settings", words = "wireless network system")
         }
+        section("Car's internet", "The hotspot the car itself uses for its internet. It isn't the screen's own Wi-Fi.", "hotspot modem tbox network password connection ssid",
+            line = "The hotspot the car itself uses", only = { CarWifi.offered })
         section("Phone", "Calls, contacts and recent calls of the phone that is connected by Bluetooth.", "call dial telephone contacts recents handsfree hands-free bluetooth mobile cell") {
             row("Calls on this screen", "Calls, contacts and recent calls of the phone that is connected by Bluetooth. They stay in the car.", "phone dial contacts recents address book on off",
                 line = "Your phone's calls, contacts and recent calls")

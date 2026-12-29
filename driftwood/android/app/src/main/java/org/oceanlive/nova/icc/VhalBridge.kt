@@ -1465,6 +1465,37 @@ object VhalBridge {
     }
 
     /**
+     * The hotspot for the car's modem ([CarWifi]): its messages in their order, [CarWifi.GAP_MS] apart, up to the first that
+     * isn't taken. Only by [CarWifi.send], which looks at Park first. The log has how many went out, never what is in them,
+     * and the answer never carries the bridge's words back, as those may repeat what was sent.
+     */
+    internal fun writeCarWifi(name: String, password: String): Result = synchronized(writeLock) {
+        val why = when {
+            demo() -> "not in Demo"
+            !ownerBuild() -> "only in the owner's build"
+            CarWifi.check(name, password) != null -> "not a Wi-Fi's name and password"
+            else -> null
+        }
+        if (why != null) return Result.Err("refused: $why")
+        notNow("car wifi", press = true)?.let { return it }
+        val lines = CarWifi.commands(name, password)
+        for ((i, line) in lines.withIndex()) {
+            val r = urgent(line)
+            if (r is Result.Err) {
+                log("car wifi: message ${i + 1} of ${lines.size} not taken")
+                return Result.Err(when {
+                    r.message == OLD_BRIDGE -> OLD_BRIDGE
+                    "unknown" in r.message -> "unknown command"
+                    else -> "not taken"
+                })
+            }
+            sleep(CarWifi.GAP_MS)
+        }
+        log("car wifi: ${lines.size} messages sent")
+        Result.Ok(null)
+    }
+
+    /**
      * Sets the floating buttons' backlight ([WriteRules.BACKLIGHT_SET]) to [value]: a single SETI, as confirmed in the
      * owner's car. Any gear (interior illumination); never in Demo, never on the main thread, only
      * [WriteRules.BACKLIGHT_RANGE] ([WriteRules.checkBacklight]). Each one is logged. Sent by icc/ButtonLightsRunner.kt.

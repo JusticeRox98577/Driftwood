@@ -38,7 +38,7 @@ enum class SettingsCategory(val label: String, val icon: NovaIcon, vararg val gr
     VOICE("Voice and copilot", NovaIcon.VOICE, "Voice", "Copilot"),
     DRIVERS("Drivers", NovaIcon.PERSON, "Profiles"),
     CAR("Car and connections", NovaIcon.CAR_SIGNAL, "Demo", "Driftwood link", "This Driftwood", "Car data", "Fault code descriptions", "Tires", "Show on the car's screen",
-        "Wi-Fi", "Phone", "12 V battery", "Car health", "Tell me what's open", "Dashcam (test)"),
+        "Wi-Fi", "Car's internet", "Phone", "12 V battery", "Car health", "Tell me what's open", "Dashcam (test)"),
     UPDATES("Updates and about", NovaIcon.UPDATE, "Updates", "About", "Developer tools");
 
     companion object {

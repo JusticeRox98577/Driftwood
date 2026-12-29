@@ -320,6 +320,11 @@ fun SettingsScreen() {
             WifiPanel()
         }
 
+        // the hotspot the car's own modem joins, which Android's Wi-Fi knows nothing about (icc/CarWifi.kt)
+        if (icc && org.oceanlive.nova.icc.CarWifi.offered && shows("Car's internet")) Group("Car's internet") {
+            CarWifiPanel()
+        }
+
         // calls on the car's screen (phone/Calls.kt), in a build that has the page
         if (shows("Phone")) Group("Phone") {
             PhoneSettings()

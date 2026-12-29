@@ -25,11 +25,13 @@ class SettingsStartTest {
     private fun sections(h: SettingsHere) = SettingsIndex.entries.filter { it.row == null && it.outer == null && !it.dev && it.page == null && it.offered(h) }.map { it.section }
 
     @Test fun everySectionIsOnExactlyOnePage() {
-        val listed = SettingsCategory.entries.flatMap { it.groups.toList() }
+        // the owner's car alone has this one: elsewhere its place on the pages is kept, and nothing is drawn there
+        val away = if (org.oceanlive.nova.icc.CarWifi.offered) emptySet() else setOf("Car's internet")
+        val listed = SettingsCategory.entries.flatMap { it.groups.toList() } - away
         assertEquals("a section on two pages", emptySet<String>(), listed.groupBy { it }.filterValues { it.size > 1 }.keys)
         assertEquals("every section, and none that isn't there any more", screens.flatMap { sections(it) }.toSet(), listed.toSet())
         // OV Oops has them under its nine names
-        val names = StockName.entries.flatMap { it.groups.toList() }
+        val names = StockName.entries.flatMap { it.groups.toList() } - away
         assertEquals(names.size, names.toSet().size)
         assertEquals(screens.flatMap { sections(it.copy(oops = true)) }.toSet(), names.toSet())
     }

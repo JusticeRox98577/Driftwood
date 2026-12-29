@@ -80,7 +80,7 @@ class OwnerPreviewGateTest {
             "media/CarSound.kt", "media/SoundRules.kt", "voice/ClimateByVoice.kt")) assertTrue(f, "OwnerPreview" !in code(f) && "ownerBuild" !in code(f))
         // the bridge asks it for the mute, and GatedWrites for Workshop Mode
         assertEquals(2, Regex("ownerBuild(: \\(\\) -> Boolean)? = \\{ org\\.oceanlive\\.nova\\.OwnerPreview\\.untriedCommands }").findAll(code("icc/VhalBridge.kt")).count())
-        assertEquals("the mute's two questions", 2, Regex("ownerBuild\\(\\)").findAll(code("icc/VhalBridge.kt")).count())
+        assertEquals("the mute's two questions, and the car's own Wi-Fi", 3, Regex("ownerBuild\\(\\)").findAll(code("icc/VhalBridge.kt")).count())
         assertTrue("if (!ownerBuild())" !in code("icc/GatedWrites.kt").substringAfter("fun cameraTurn("))
     }
 
@@ -145,7 +145,7 @@ class OwnerPreviewGateTest {
         assertTrue("if (on && org.oceanlive.nova.OwnerPreview.untriedCommands) SettingSwitch(\"Keep it on\"" in code("ui/AdbScreen.kt"))
         // nobody else asks for the owner's car: each of these has the one question of its own
         val asks = everything.filter { (n, t) -> n != "OwnerPreview.kt" && "OwnerPreview.untriedCommands" in t }.keys
-        assertEquals(setOf("HelpContent.kt", "StockFirst.kt", "AutoBrightnessSettings.kt", "AdbScreen.kt", "SettingsIndex.kt", "VhalBridge.kt", "GatedWrites.kt", "RemoteDiag.kt", "InlayTest.kt", "DriverDisplaySettings.kt", "DrivingCameras.kt", "OpenParts.kt", "Calls.kt"), asks)
+        assertEquals(setOf("HelpContent.kt", "StockFirst.kt", "AutoBrightnessSettings.kt", "AdbScreen.kt", "SettingsIndex.kt", "VhalBridge.kt", "GatedWrites.kt", "RemoteDiag.kt", "InlayTest.kt", "DriverDisplaySettings.kt", "DrivingCameras.kt", "OpenParts.kt", "Calls.kt", "CarWifi.kt"), asks)
     }
 
     /** Remote diagnostics never goes on by itself on anybody else's car: only the owner's kind of build, once, and only where the build says so. */
