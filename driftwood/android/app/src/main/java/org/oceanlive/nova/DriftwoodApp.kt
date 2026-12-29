@@ -21,6 +21,8 @@ class DriftwoodApp : Application() {
         SafeStart.load(this)
         StockTrial.load(this)
         LaunchRaceGuard.ensure()
+        // what Driftwood was doing if its screen stops answering, for the Drive check's report
+        FreezeWatch.start(this)
         // the car's screen started, or only Driftwood (an update, a crash)? Noted at every start, before anything asks
         try { org.oceanlive.nova.icc.CarStart.isStart(this) } catch (_: Throwable) {}
         // whoever sets the climate from now on: a driver's own stays away at this start, also if Driftwood starts again
