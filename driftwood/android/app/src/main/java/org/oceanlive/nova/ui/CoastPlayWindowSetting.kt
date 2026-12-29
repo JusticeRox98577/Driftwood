@@ -23,7 +23,7 @@ internal object CoastPlayWindowSetting {
     private const val WRITTEN_IN = "freeformBoot"
     private fun prefs(c: Context) = c.getSharedPreferences("coastplay_window", Context.MODE_PRIVATE)
     fun eligible(sdk: Int, icc: Boolean, build: String) = sdk == 27 && icc &&
-        (build == "iccPublic" || build == "iccTester" || build == "iccLocal")
+        (build == "iccPublic" || build == "iccTester" || build == "iccFast" || build == "iccLocal")
     /** Whether this build has the setting at all: the page and the search ask the same. */
     fun offered(icc: Boolean) = eligible(Build.VERSION.SDK_INT, icc, BuildConfig.BUILD_TYPE)
     fun supported(c: Context) = offered(Platform.isIcc(c))

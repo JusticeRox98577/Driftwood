@@ -6,7 +6,7 @@ import org.junit.Test
 class PanelResizeTest {
     @Test fun publicWindowIsOptInOnOreoIccOnly() {
         val setting = CoastPlayWindowSetting
-        for (build in listOf("iccPublic", "iccTester", "iccLocal")) {
+        for (build in listOf("iccPublic", "iccTester", "iccFast", "iccLocal")) {
             assertTrue(setting.eligible(27, true, build))
             assertFalse(setting.eligible(27, false, build))
             assertFalse(setting.eligible(28, true, build))
