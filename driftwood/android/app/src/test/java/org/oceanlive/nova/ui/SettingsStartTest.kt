@@ -69,7 +69,8 @@ class SettingsStartTest {
     @Test fun anotherLookStaysOnTheThemes() {
         assertEquals(StockName.DISPLAY, StockName.of(SettingsCategory.LOOK.groups.first()))
         assertEquals(SettingsCategory.LOOK, SettingsCategory.of(StockName.DISPLAY.groups.first()))
-        assertEquals("a link to Map opens the same page", "Theme", SettingsCategory.asked(SettingsFocus.Request("Map", 1, 0)))
+        assertEquals("a link to Sound opens the same page", "Theme", SettingsCategory.asked(SettingsFocus.Request("Sound", 1, 0)))
+        assertEquals("the map is with navigation", SettingsCategory.NAVIGATION, SettingsCategory.of("Map"))
         assertEquals("a section inside another", SettingsCategory.CAR.groups.first(), SettingsCategory.asked(SettingsFocus.Request("Adapter", 1, 0, outer = "Car data")))
     }
 }
