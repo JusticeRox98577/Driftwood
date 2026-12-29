@@ -3,7 +3,6 @@ package org.oceanlive.nova.ui
 import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
-import android.util.Log
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -23,8 +22,8 @@ import kotlin.concurrent.thread
  *
  *   content://com.coastplay.nova/session -> one row, one column: live (0 or 1)
  *
- * CoastPlay lets only apps signed with Driftwood's release keys read it, and tells the uri's observers when it changes;
- * a phone that connects again within seconds is no change.
+ * Any build of Driftwood may read it, whoever signed it. CoastPlay tells the uri's observers when it changes; a phone that
+ * connects again within seconds is no change.
  */
 internal object CoastPlaySession {
     private const val PATH = "session"
@@ -63,9 +62,7 @@ internal object CoastPlaySession {
         val client = c.contentResolver.acquireUnstableContentProviderClient(uri) ?: error("CoastPlay didn't start")
         return try {
             client.use { it.query(uri, null, null, null, null)?.use { r -> r.moveToFirst() && r.getInt(r.getColumnIndexOrThrow(COLUMN)) == 1 } }
-        } catch (e: SecurityException) {                             // (a build CoastPlay doesn't know, such as a debug one)
-            Log.w("DWPanel", "CoastPlay doesn't answer this build"); false
-        }
+        } catch (_: SecurityException) { null }                      // (one from before the row refuses a build it doesn't know)
     }
 }
 
