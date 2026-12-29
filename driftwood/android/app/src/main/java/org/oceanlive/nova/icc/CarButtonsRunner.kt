@@ -138,7 +138,8 @@ object CarButtonsRunner {
     }
 
     /**
-     * One key event from an activity's dispatchKeyEvent or the car keys service (main thread), sent at [eventTime]
+     * One key event from an activity's dispatchKeyEvent or the car keys service (main thread), or passed on by CoastPlay
+     * (SettingsProvider.call, a binder thread), sent at [eventTime]
      * (KeyEvent.getEventTime). Returns whether Driftwood took it: only codes mapped to an action (CarKeys.decide);
      * everything else goes on untouched, and with the car buttons switched off nothing is taken.
      */

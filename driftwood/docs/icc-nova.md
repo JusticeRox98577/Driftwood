@@ -311,6 +311,11 @@ anything else gets a SecurityException.
     What a row means hasn't changed (`schema` stays 1): listed, Driftwood acts on it; not listed, it doesn't.
 
   Empty while `carButtonsOn` is false.
+- **Keys from CoastPlay's window**: `call("carKey", extras)` on the same authority (writing's check). The car sends its keys
+  to the focused window; with CoastPlay in front, CoastPlay passes on every key of the car's (code 284 and up) that it
+  doesn't use itself: `code`, `action` (0 down, 1 up), `repeat` (ints) and `eventTime` (long, the event's own). It goes
+  through `CarButtonsRunner.onKey` like a key at Driftwood's own window, and `CarKeyOnce` keeps it and its line in the
+  car's log to one act. Answer: `taken` (boolean). A Driftwood without it answers null.
 - **Changes**: the broadcast `org.oceanlive.nova.settings.CHANGED` when any of these settings change, here or in
   Settings, when Fisker's launcher is found shown or hidden, when the poller, the key focus or the reading of the car's
   log starts or stops, and, while that log is read, when CoastPlay comes on screen or leaves it, or its media session starts

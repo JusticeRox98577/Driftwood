@@ -9,6 +9,7 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Binder
+import android.os.Bundle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +33,8 @@ import kotlinx.coroutines.launch
  *   plus the row "schema" (type "int", value [SCHEMA_VERSION]). update() with ContentValues (key -> value) changes them.
  *   content://org.oceanlive.nova.settings/claimed   ->  rows (kind TEXT, id TEXT, action TEXT, long TEXT): the buttons
  *   and key codes Driftwood acts on now ([claimed]).
+ *
+ *   call("carKey", extras)  ->  a car key that came to CoastPlay's window and that CoastPlay has no use for ([call]).
  *
  * CoastPlay is told (read both again) whenever one of these settings changes, here or in Driftwood's own Settings, when
  * Fisker's launcher is found shown or hidden, and when Driftwood starts or stops getting the presses ([Reach]; with the
@@ -138,6 +141,27 @@ class SettingsProvider : ContentProvider() {
         return asked.size
     }
 
+    /**
+     * A key of the car that came to CoastPlay's window: the car hands its keys to the focused window only, and CoastPlay
+     * passes on what it doesn't use itself. It goes the way of a key at one of Driftwood's own windows
+     * (CarButtonsRunner.onKey), so the choices, the switch and the bridge count as ever, and its line in the car's log is
+     * the same press (icc/CarKeyOnce.kt). Extras: "code", "action" (KeyEvent.ACTION_DOWN / ACTION_UP), "repeat",
+     * "eventTime" (the event's own). Answer: "taken", whether Driftwood took it. Only for those who may write; any other
+     * method: null, as from a provider without call().
+     */
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+        if (method != METHOD_CAR_KEY) return super.call(method, arg, extras)
+        val ctx = context ?: throw SecurityException("no context")
+        if (!mayWrite(ctx, Binder.getCallingUid())) throw SecurityException("Car keys are taken from CoastPlay only")
+        val key = passedKey(extras?.getInt("code", 0) ?: 0, extras?.getInt("action", -1) ?: -1, extras?.getInt("repeat", 0) ?: 0)
+            ?: throw IllegalArgumentException("not a key of the car")
+        val id = Binder.clearCallingIdentity()
+        try {
+            val taken = CarButtonsRunner.onKey(ctx, key.code, key.down, key.repeat, "CoastPlay's window", extras?.getLong("eventTime", 0L) ?: 0L)
+            return Bundle().apply { putBoolean("taken", taken) }
+        } finally { Binder.restoreCallingIdentity(id) }
+    }
+
     override fun getType(uri: Uri) = "vnd.android.cursor.dir/vnd.org.oceanlive.nova.settings"
     override fun insert(uri: Uri, values: ContentValues?): Uri? = throw UnsupportedOperationException("update /settings instead")
     override fun delete(uri: Uri, selection: String?, args: Array<out String>?): Int = throw UnsupportedOperationException("nothing to delete")
@@ -157,6 +181,9 @@ class SettingsProvider : ContentProvider() {
      */
     data class Reach(val buttons: Boolean, val keys: Boolean, val bridge: Boolean, val log: CarKeyLog.Scope = CarKeyLog.Scope.NONE)
 
+    /** One event of a key CoastPlay passed on ([passedKey]). */
+    data class PassedKey(val code: Int, val down: Boolean, val repeat: Int)
+
     data class Row(val key: String, val value: String?, val type: String)
 
     /** One button or key Driftwood acts on: kind "button" (id a CarButtons.Button name) or "key" (id the key code). */
@@ -171,6 +198,13 @@ class SettingsProvider : ContentProvider() {
 
         /** Broadcast to CoastPlay only ([readersOf]), without data: something at either path changed. */
         const val ACTION_CHANGED = "org.oceanlive.nova.settings.CHANGED"
+
+        const val METHOD_CAR_KEY = "carKey"
+
+        /** Pure: a passed event, or null: not one of the car's own codes (CarKeyLog.FIRST_CAR_CODE), or neither down (0) nor up (1). */
+        fun passedKey(code: Int, action: Int, repeat: Int): PassedKey? =
+            if (code !in CarKeyLog.FIRST_CAR_CODE..0xFFFF || action !in 0..1 || repeat < 0) null
+            else PassedKey(code, down = action == 0, repeat = repeat)
 
         /** Raised when a key, a value or a column changes meaning (a reader checks it before relying on the rest). */
         const val SCHEMA_VERSION = 1

@@ -26,6 +26,28 @@ class SettingsProviderTest {
         assertFalse(CarDataProvider.allowedOf(listOf("com.evil")) { listOf(pin) })
     }
 
+    @Test fun onlyTheCarsOwnKeysArePassedOn() {
+        assertEquals(SettingsProvider.PassedKey(291, down = true, repeat = 0), SettingsProvider.passedKey(291, 0, 0))
+        assertEquals(SettingsProvider.PassedKey(287, down = false, repeat = 2), SettingsProvider.passedKey(287, 1, 2))
+        for (code in listOf(0, 4, 24, 87, 283, 0x10000)) assertNull(SettingsProvider.passedKey(code, 0, 0))   // Android's own, junk
+        assertNull(SettingsProvider.passedKey(291, 2, 0)); assertNull(SettingsProvider.passedKey(291, -1, 0)); assertNull(SettingsProvider.passedKey(291, 0, -1))
+    }
+
+    /** The key at CoastPlay's window and its line in the car's log are one press, whichever comes first. */
+    @Test fun aPassedKeyAndItsLineActOnce() {
+        var acts = 0
+        val act = { _: Int -> acts++; true }
+        for (lineFirst in listOf(true, false)) for (i in 0 until 10) {
+            val once = CarKeyOnce(); acts = 0
+            val at = 5_000L + i
+            val line = { once.log(291, true, 0, at + 15, focused = false, may = { true }, go = act) }
+            if (lineFirst) line()
+            assertTrue(once.window(291, true, 0, at, go = act))
+            if (!lineFirst) line()
+            assertEquals(1, acts)
+        }
+    }
+
     @Test fun schemaRowAndEveryKey() {
         val rows = SettingsProvider.rows(start, null)
         assertEquals(SettingsProvider.Row("schema", "1", "int"), rows.first())
