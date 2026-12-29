@@ -349,6 +349,14 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                         }
                     }
                 }
+                var expanded by remember(shown, stock, host) { mutableStateOf(false) }
+                if (!stock && expanded && host != null && region != null) {
+                    ExpandedCoastPlay(host, region, region.y) { restore ->
+                        if (restore != null) restorePanel = restore
+                        expanded = false
+                    }
+                    return@BoxWithConstraints
+                }
                 val panel = when {
                     stock || region == null || !shown.supportsPanel() -> null
                     preview != null -> preview
@@ -417,7 +425,8 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         if (panel != null && region != null) {
-                            DockedCoastPlay(region, panel) {
+                            val expand = rememberPanelRequest { if (host != null) host.resize { expanded = true } else expanded = true }
+                            DockedCoastPlay(region, panel, if (host != null) expand else null) {
                                 host?.dismiss { restorePanel = it } ?: run { restorePanel = false }
                             }
                         }

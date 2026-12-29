@@ -429,6 +429,9 @@ object SettingsIndex {
         section("Driver display test", "Whether a picture of Driftwood's can be seen on the driver display, and where.", "cluster instrument inlay fields", dev = true, only = { OwnerPreview.untriedCommands }) {
             row("Open the driver display test", words = "cluster instrument inlay")
         }
+        section("CoastPlay window", words = "carplay android auto freeform panel", dev = true, only = { android.os.Build.VERSION.SDK_INT == 27 }) {
+            row("Show CoastPlay above Driftwood", "Experimental · Android 8.1", "carplay panel split window")
+        }
         section("Remote diagnostics", words = "support help upload", dev = true) {
             row("Let Ocean Live run checks on this car remotely", "Driftwood asks hardware.oceanlive.org for a command every 20 s, runs it through this car's ADB and sends back the output.", "support adb")
             row("Keep it on", "No limit of 4 hours, also after the car was off.", "permanent always", line = "No limit of 4 hours, also after the car was off", only = { OwnerPreview.untriedCommands })

@@ -24,15 +24,12 @@ import kotlin.math.roundToInt
 
 /** The local ICC build never turns on freeform or falls back to split screen in the car. */
 internal object HomeProjection {
-    private val emulator get() = Build.HARDWARE in setOf("ranchu", "goldfish")
-    private fun enabled(context: Context) = Build.VERSION.SDK_INT == 27 &&
-        android.provider.Settings.Global.getInt(context.contentResolver, "enable_freeform_support", 0) == 1
-
+    val emulator get() = Build.HARDWARE in setOf("ranchu", "goldfish")
     fun available(context: Context) = Platform.isIcc(context) &&
-        ((BuildConfig.DEBUG && emulator) || (BuildConfig.BUILD_TYPE == "iccLocal" && enabled(context)))
+        ((BuildConfig.DEBUG && emulator) || CoastPlayWindowSetting.active(context))
 
-    fun freeform(context: Context) = available(context) && enabled(context)
-    fun localPanel() = BuildConfig.BUILD_TYPE == "iccLocal" && !emulator
+    fun freeform(context: Context) = available(context) && CoastPlayWindowSetting.freeform(context)
+    fun localPanel() = CoastPlayWindowSetting.running && !emulator
 
     // DriveOverlay also hosts Home during the transition into Park, even when
     // "always on top" is off. Only the activity owns the Android panel.
@@ -238,13 +235,55 @@ internal fun rememberPanelRequest(open: () -> Unit): () -> Unit {
 
 /** A sibling of the header and page, outside AnimatedContent and all page scrolling. */
 @Composable
-internal fun DockedCoastPlay(region: FrameBox, panel: ProjectionPanel, close: () -> Unit) {
+internal fun DockedCoastPlay(region: FrameBox, panel: ProjectionPanel, expand: (() -> Unit)?, close: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(region.y.dp), contentAlignment = Alignment.Center) {
-        BigButton("Close CoastPlay", true, height = 56.dp, onClick = close)
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            if (expand != null) BigButton("Full screen", false, height = 56.dp, onClick = expand)
+            BigButton("Close CoastPlay", true, height = 56.dp, onClick = close)
+        }
     }
     ProjectionSlot(Modifier.fillMaxWidth().height(region.h.dp), panel) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             BigButton("Open CoastPlay here", true, onClick = panel.open)
         }
+    }
+}
+
+/** Both layouts keep the same header and measure the return slot in screen coordinates.
+ * null leaves the previous layout choice intact if launch fails. */
+@Composable
+internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float, finish: (Boolean?) -> Unit) {
+    val full = rememberHomeProjection(true, true, true, { if (!it) finish(null) }, expanded = true) ?: return
+    val scope = rememberCoroutineScope()
+    val toast = LocalToast.current
+    var returning by remember { mutableStateOf(false) }
+    val destination = remember { ProjectionPanel(Rect(), false) {} }
+    Box(Modifier.fillMaxSize()) {
+        if (home != null) ProjectionSlot(Modifier.absoluteOffset(home.x.dp, home.y.dp).size(home.w.dp, home.h.dp), destination) {}
+        Box(Modifier.fillMaxWidth().height(header.dp), contentAlignment = Alignment.Center) {
+            BigButton(if (returning) "Returning…" else "Return to Driftwood", true, height = 56.dp) {
+                when {
+                    returning -> Unit
+                    !HomeProjection.localPanel() -> host.resize { finish(home != null) }
+                    OreoPanel.entry() == OreoPanel.Entry.BLOCKED -> Unit
+                    !OreoPanel.parked() -> finish(false)
+                    home == null || destination.bounds.isEmpty -> toast("Return needs upright Driftwood")
+                    else -> host.resize {
+                        returning = true
+                        scope.launch {
+                            try {
+                                val result = OreoPanel.fit(host.homeId, windowed = true, returning = true) { Rect(destination.bounds) }
+                                if (result.bounds == null) toast("CoastPlay · ${result.reason}")
+                                else {
+                                    host.returned = result.bounds
+                                    finish(true)
+                                }
+                            } finally { returning = false }
+                        }
+                    }
+                }
+            }
+        }
+        ProjectionSlot(Modifier.fillMaxSize().padding(top = header.dp), full) {}
     }
 }

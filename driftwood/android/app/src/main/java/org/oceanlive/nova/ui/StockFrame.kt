@@ -18,8 +18,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -96,57 +94,19 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
         }
         val projectionToast = LocalToast.current
         if (expanded && host != null) {
-            val full = rememberHomeProjection(true, true, true, { if (!it) expanded = false }, expanded = true)
-            if (full != null) {
-                val scope = rememberCoroutineScope()
-                var returning by remember { mutableStateOf(false) }
-                val homeSlot = remember(base, keys.size, divider, liftDp, rhd) {
-                    StockSizes.of(maxWidth.value, maxHeight.value, keys.size, StockSizes.Slot.HOME,
-                        liftDp.toFloat(), rhd, divider = divider).withProjection(keys.size, divider)?.map
-                }
-                val destination = remember { ProjectionPanel(android.graphics.Rect(), false) {} }
-                Box(Modifier.fillMaxSize()) {
-                    // Measure the actual Home slot with the current window caption and insets.
-                    if (homeSlot != null) ProjectionSlot(Modifier.at(homeSlot), destination) {}
-                    ProjectionReturn(base.status, if (returning) "Returning…" else "Return to Driftwood") {
-                        if (!HomeProjection.localPanel()) {
-                            expanded = false
-                        } else if (!returning) {
-                            if (!OreoPanel.parked()) {
-                                if (OreoPanel.entry() == OreoPanel.Entry.STANDARD) {
-                                    onRestore(false)
-                                    expanded = false
-                                }
-                            } else if (homeSlot == null || destination.bounds.isEmpty) {
-                                projectionToast("Return needs upright Driftwood")
-                            } else {
-                                returning = true
-                                scope.launch {
-                                    try {
-                                        // Switching the Compose page alone leaves CoastPlay covering it.
-                                        // Reuse the live task and wait for the final bounds before handing off.
-                                        val result = OreoPanel.fit(host.homeId, windowed = true, returning = true) { android.graphics.Rect(destination.bounds) }
-                                        if (result.bounds == null) {
-                                            projectionToast("CoastPlay · ${result.reason}")
-                                        } else {
-                                            host.returned = result.bounds
-                                            frame.homeMore = false
-                                            onRestore(true)
-                                            if (shown != Tab.HOME) onPick(Tab.HOME)
-                                            expanded = false
-                                        }
-                                    } finally {
-                                        returning = false
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    // Match the Home slot's top edge to keep Oreo's resize region below the button.
-                    ProjectionSlot(Modifier.fillMaxSize().padding(top = (base.status.bottom + StockSizes.GAP).dp), full) {}
-                }
-                return@BoxWithConstraints
+            val homeSlot = remember(base, keys.size, divider, liftDp, rhd) {
+                StockSizes.of(maxWidth.value, maxHeight.value, keys.size, StockSizes.Slot.HOME,
+                    liftDp.toFloat(), rhd, divider = divider).withProjection(keys.size, divider)?.map
             }
+            ExpandedCoastPlay(host, homeSlot, base.status.bottom) { restore ->
+                if (restore == true) {
+                    frame.homeMore = false
+                    if (shown != Tab.HOME) onPick(Tab.HOME)
+                }
+                if (restore != null) onRestore(restore)
+                expanded = false
+            }
+            return@BoxWithConstraints
         }
         // Anchor the player to Home even when the selected page normally has no map.
         // Keeping active=true across these pages avoids restarting the projection effect.
@@ -212,7 +172,7 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
         StockMenuColumn(keys, StockMenu.of(shown), z, Modifier.at(z.menu)) { k ->
             if (k == StockKey.COASTPLAY && handleDrivingTap()) return@StockMenuColumn
             if (k == StockKey.COASTPLAY && host != null) {
-                expanded = true
+                host.resize { expanded = true }
             } else if (k == StockKey.COASTPLAY && target != null) {
                 if (panel == null) onRestore(true) else panel.open()
             } else if (k == StockKey.COASTPLAY) coastPlay?.let { CoastPlayKey.tap(context, it, here) }
