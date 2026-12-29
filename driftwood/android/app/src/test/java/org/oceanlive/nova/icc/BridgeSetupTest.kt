@@ -108,6 +108,21 @@ class BridgeSetupTest {
         assertEquals("never in front", BridgeSetup.DID_NOT_START, BridgeSetup.wholeWay({ true }, { false }, { false }, { "" }, { error("not over another app") }, { }, { }))
     }
 
+    /** A bridge that doesn't come up says why: Fisker's update app, the car's ADB, or its own last words. */
+    @Test fun aBridgeThatDoesNotStartSaysWhy() {
+        fun why(log: String, early: Boolean = false) = BridgeSetup.whyNot(true, true, early, log)
+        assertEquals(BridgeSetup.NO_UPDATER, BridgeSetup.whyNot(null, true, false, ""))
+        assertEquals(BridgeSetup.UPDATER_OFF, BridgeSetup.whyNot(false, true, false, ""))
+        assertEquals(BridgeSetup.NO_ADB, BridgeSetup.whyNot(true, false, false, ""))
+        assertEquals(BridgeSetup.NO_ADB, why("error: connect to adbd failed"))
+        assertEquals(BridgeSetup.EARLY_SCREEN, why("error: connect to adbd failed", early = true))
+        assertEquals(BridgeSetup.ADB_LOCKED, why("error: adbd requires AUTH; keyless connect refused\ndone: false"))
+        assertEquals(BridgeSetup.UPDATER_BUSY, why("--------- beginning of main\nadbd connected\nfailed: OTA process did not start\ndone: false\n"))
+        // an older try's reason isn't this one's
+        assertEquals(BridgeSetup.DID_NOT_START, why("jdwp inject failed after retries\ndone: false\nadbd connected\ninjected, probe: \ndone: false"))
+        assertEquals(BridgeSetup.DID_NOT_START, why(""))
+    }
+
     /** The tour looks at the bridge itself: granted permissions don't mean that it is there. */
     @Test fun theTourAsksTheBridge() {
         val src = java.io.File("src/main/java/org/oceanlive/nova/ui/Onboarding.kt").readText()

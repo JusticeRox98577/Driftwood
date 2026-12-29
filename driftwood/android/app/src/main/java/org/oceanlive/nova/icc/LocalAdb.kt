@@ -26,6 +26,8 @@ object LocalAdb {
     const val EARLY_PORT = 5555
     /** The port adbd last answered on (the bridges use it). */
     @Volatile private var port = PORT
+    /** Early head unit software: adbd answered on [EARLY_PORT]. */
+    val early: Boolean get() = port == EARLY_PORT
     private const val CNXN = 0x4e584e43
     private const val AUTH = 0x48545541
     private const val OPEN = 0x4e45504f
