@@ -43,6 +43,7 @@ jobs:
           "$T/sdkmanager" "emulator" "platform-tools" "system-images;android-27;default;x86" > /dev/null
           echo no | "$T/avdmanager" create avd -n car -k "system-images;android-27;default;x86" --force
       - name: Setup without internet
+        timeout-minutes: 12
         run: bash driftwood/android/setup/emulator-check.sh "$RUNNER_TEMP/shots"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
