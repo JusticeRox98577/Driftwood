@@ -77,13 +77,14 @@ class ClimateStripTapTest {
         assertEquals(ClimatePages.Hit(3, Slot.OpenClimate, Zone.MIDDLE), hit(z.WIDTH / 2f))
     }
 
-    @Test fun rightHandDriveMirrorsThePlacesButNotTheirMinusAndPlus() {
+    @Test fun rightHandDriveSwapsOnlyTheTemperatures() {
         // the driver's temperature is on the right, its "−" still on its left and "+" on its right
         assertEquals(ClimatePages.Hit(6, Slot.Temp(true), Zone.PLUS), hit(right - 10f, rhd = true))
         assertEquals(ClimatePages.Hit(6, Slot.Temp(true), Zone.MINUS), hit(slotLeft(6) + 10f, rhd = true))
         assertEquals(ClimatePages.Hit(0, Slot.Temp(false), Zone.MINUS), hit(left + 10f, rhd = true))
-        assertEquals(ClimatePages.Hit(1, Slot.Volume, Zone.MIDDLE), hit(slotLeft(1) + w / 2, rhd = true))
-        assertEquals(ClimatePages.Hit(5, Slot.Fan, Zone.PLUS), hit(slotLeft(6) - 3f, rhd = true))
+        // the fan and the volume are where they are in every car: over the car's own keys for them
+        assertEquals(ClimatePages.Hit(1, Slot.Fan, Zone.MIDDLE), hit(slotLeft(1) + w / 2, rhd = true))
+        assertEquals(ClimatePages.Hit(5, Slot.Volume, Zone.PLUS), hit(slotLeft(6) - 3f, rhd = true))
     }
 
     @Test fun everyPageAndSideHasMinusAndPlusOnEachAdjustablePlace() {
