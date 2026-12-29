@@ -1,3 +1,6 @@
+2.13.2
+• Cars with the wheel on the right: on the climate bar the fan and the volume are now over the car's own buttons for them. Only the two temperatures change sides.
+
 2.13.1
 • Did Driftwood freeze? It now notes which part of it was busy, so we can find out why. After restarting the screen: Settings, About, Drive check, Send report. The note stays in your car until you send it, and has no VIN or location.
 

@@ -17,7 +17,9 @@ import kotlin.math.min
  *  2. Comfort: driver seat heat, wheel heat, A/C, AUTO, SYNC, recirculation, air direction, passenger seat heat.
  *  3. Adjust: minus and plus for both temperatures, the fan and the volume; MAX A/C, and Climate (the page on the main screen).
  *
- * In a car with the wheel on the right every view is mirrored; minus stays left of plus. All numbers are pixels of the
+ * In a car with the wheel on the right the two temperatures change ends, and the fan, the defrosts and the volume stay
+ * where they are: over the car's own keys, which are in the same order in every car. The second view, which no key belongs
+ * to, is mirrored. Minus stays left of plus. All numbers are pixels of the
  * climate display ([W] x [H]).
  */
 object StockStripPages {
@@ -94,7 +96,13 @@ object StockStripPages {
      * the display's edge, so every pixel belongs to one of them. SYNC has a place of its own where the car [has] it.
      */
     fun places(page: Int, rhd: Boolean, has: StockClimate.Offers): List<Place> {
-        val b = boxes(page, has).let { l -> if (rhd) l.map { Box(it.item, W - it.to, W - it.from) }.reversed() else l }
+        val b = boxes(page, has).let { l ->
+            when {
+                !rhd -> l
+                page == COMFORT -> l.map { Box(it.item, W - it.to, W - it.from) }.reversed()
+                else -> l.map { Box(when (it.item) { Item.DRIVER -> Item.PASSENGER; Item.PASSENGER -> Item.DRIVER; else -> it.item }, it.from, it.to) }
+            }
+        }
         return b.mapIndexed { i, x ->
             Place(x.item, x.from, x.to, if (i == 0) 0f else (b[i - 1].to + x.from) / 2, if (i == b.lastIndex) W else (x.to + b[i + 1].from) / 2)
         }

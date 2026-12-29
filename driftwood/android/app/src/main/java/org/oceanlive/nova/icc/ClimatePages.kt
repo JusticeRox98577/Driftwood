@@ -73,8 +73,17 @@ object ClimatePages {
             Slot.Toggle(ClimateControl.Control.REAR_DEFROST), Slot.Volume, Slot.Temp(false))
     }
 
-    /** Pure: the places left to right on the display ([rhd]: right-hand drive, the driver's side on the right). */
-    fun laidOut(page: Int, rhd: Boolean): List<Slot> = page(page).let { if (rhd) it.reversed() else it }
+    /**
+     * Pure: the places left to right on the display ([rhd]: right-hand drive, the driver's side on the right). On the first
+     * page only the temperatures change ends: the fan and the volume stay over the car's own keys for them.
+     */
+    fun laidOut(page: Int, rhd: Boolean): List<Slot> = page(page).let { l ->
+        when {
+            !rhd -> l
+            page == HEAT || page == AIR -> l.reversed()
+            else -> l.map { if (it is Slot.Temp) Slot.Temp(!it.driver) else it }
+        }
+    }
 
     /** Pure: a place with a "−" and a "+" (temperature, fan, volume). */
     fun adjustable(s: Slot): Boolean = s is Slot.Temp || s == Slot.Fan || s == Slot.Volume

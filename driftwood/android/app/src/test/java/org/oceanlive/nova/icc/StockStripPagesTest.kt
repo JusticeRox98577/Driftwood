@@ -67,12 +67,19 @@ class StockStripPagesTest {
         assertTrue(m.filterIsInstance<Word>().all { it.size == 48f && it.ink == Ink.WHITE }); assertTrue(m.none { it is Sign })
     }
 
-    /** With the wheel on the right all three views are mirrored, but minus stays left of plus and a figure right of its picture. */
+    /**
+     * With the wheel on the right the temperatures change ends and the rest stays over the car's own keys; the second view is
+     * mirrored. Minus stays left of plus and a figure right of its picture.
+     */
     @Test fun rightHandDrive() {
-        for (page in 0 until p.PAGES) {
-            val l = p.places(page, rhd = false, has = has); val r = p.places(page, rhd = true, has = has).reversed()
-            assertEquals(l.map { it.item }, r.map { it.item })
-            for ((a, b) in l.zip(r)) { assertEquals(p.W - a.to, b.from, .01f); assertEquals(p.W - a.right, b.left, .01f) }
+        p.places(p.COMFORT, rhd = false, has = has).zip(p.places(p.COMFORT, rhd = true, has = has).reversed()).forEach { (a, b) ->
+            assertEquals(a.item, b.item); assertEquals(p.W - a.to, b.from, .01f); assertEquals(p.W - a.right, b.left, .01f)
+        }
+        for (page in listOf(p.STOCK, p.ADJUST)) {
+            val l = p.places(page, rhd = false, has = has); val r = p.places(page, rhd = true, has = has)
+            assertEquals(l.map { listOf(it.from, it.to, it.left, it.right) }, r.map { listOf(it.from, it.to, it.left, it.right) })
+            assertEquals(listOf(Item.PASSENGER, Item.DRIVER), listOf(r.first().item, r.last().item))
+            assertEquals(l.map { it.item }.drop(1).dropLast(1), r.map { it.item }.drop(1).dropLast(1))
         }
         for (rhd in listOf(false, true)) assertEquals(listOf(-1, 1, -1, 1, -1, 1, -1, 1), p.targets(p.ADJUST, rhd, has).mapNotNull { (it.act as? Act.Step)?.dir })
         assertEquals(Act.Step(Slot.Temp(false), -1), p.hit(5f, p.ADJUST, true, has)); assertEquals(Act.Step(Slot.Temp(true), 1), p.hit(1275f, p.ADJUST, true, has))
