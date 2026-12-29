@@ -226,7 +226,7 @@ class StockStripScreensTest {
             for (x in listOf(640f, 560f, 715f)) v.tap(x)
             assertEquals("view $page", 3, v.notesOff); assertTrue("${v.acts}", v.acts.isEmpty())
             // where a sign is left out for it, too
-            if (page == 2) { v.tap(if (rhd) 1280 - 485f else 485f); assertEquals(4, v.notesOff); assertTrue("${v.acts}", v.acts.isEmpty()) }
+            if (page == 2) { v.tap(485f); assertEquals(4, v.notesOff); assertTrue("${v.acts}", v.acts.isEmpty()) }
             // the places beside it work as ever
             v.tap(10f); assertEquals(1, v.acts.size)
             v.acts.clear(); v.note = null; drawn(v, "fingers"); v.tap(640f); assertEquals("view $page, without it", 1, v.acts.size)

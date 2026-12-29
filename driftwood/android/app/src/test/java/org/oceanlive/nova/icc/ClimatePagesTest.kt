@@ -84,8 +84,13 @@ class ClimatePagesTest {
     @Test fun rightHandDriveMirrorsThePlaces() {
         for (p in 0 until ClimatePages.PAGES) {
             assertEquals(ClimatePages.page(p), ClimatePages.laidOut(p, rhd = false))
-            assertEquals(ClimatePages.page(p).reversed(), ClimatePages.laidOut(p, rhd = true))
+            if (p != ClimatePages.CLIMATE) assertEquals(ClimatePages.page(p).reversed(), ClimatePages.laidOut(p, rhd = true))
         }
+        // the car's own keys under the first page are in the same order in every car: only the temperatures change ends
+        val l = ClimatePages.laidOut(ClimatePages.CLIMATE, rhd = false); val r = ClimatePages.laidOut(ClimatePages.CLIMATE, rhd = true)
+        assertEquals(listOf(Slot.Temp(false), Slot.Temp(true)), listOf(r.first(), r.last()))
+        assertEquals(l.drop(1).dropLast(1), r.drop(1).dropLast(1))
+        assertTrue(r.indexOf(Slot.Fan) < r.indexOf(Slot.Volume))
     }
 
     @Test fun everyValueSentIsOneClimateControlAllows() {
