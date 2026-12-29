@@ -154,4 +154,23 @@ class StockSafetyTest {
             }
         }
     }
+
+    /** Color inversion: said while it is on, unless the driver wants it. */
+    @Test fun colorInversion() {
+        val look = org.oceanlive.nova.icc.ColorInversion
+        try {
+            for ((name, l) in listOf("driftwood" to NovaLooks.Driftwood, "stock" to NovaLooks.Stock)) {
+                Themes.setForPreview(l, hour = 20f, night = true); look.setForTest(true)
+                paparazzi.snapshot("color-inversion-$name") {
+                    NovaTheme { Box(Modifier.fillMaxSize().background(NovaColors.Deep)) { Column(Modifier.padding(30.dp)) { ColorInversionNotice() } } }
+                }
+            }
+        } finally { look.setForTest(false) }
+    }
+
+    /** The tour's Wi-Fi step, before the bridge downloads. */
+    @Test fun theTourConnectsFirst() {
+        Themes.setForPreview(NovaLooks.Driftwood, hour = 20f, night = true); Tour.saveStep(context, 2)
+        try { paparazzi.snapshot("tour-wifi") { NovaTheme { Onboarding {} } } } finally { Tour.saveStep(context, 0) }
+    }
 }

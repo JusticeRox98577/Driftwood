@@ -1,3 +1,9 @@
+2.13.3
+• Recirculation shows the right way round: Driftwood had taken outside air for recirculated air. Clear the windows, MAX A/C and Camping mode now choose the right one too.
+• Automatic heated seats: if the car misses the first press just after it starts, Driftwood presses again, and says so if a seat didn't turn on.
+• New installs: the setup tour has a Connect to Wi-Fi step before the car data bridge downloads. It's passed over when the car is already online.
+• If Android's Color inversion is on, which also spoils the backup camera, Driftwood says so and can turn it off.
+
 2.13.2
 • Cars with the wheel on the right: on the climate bar the fan and the volume are now over the car's own buttons for them. Only the two temperatures change sides.
 

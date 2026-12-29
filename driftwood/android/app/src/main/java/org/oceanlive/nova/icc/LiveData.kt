@@ -173,7 +173,7 @@ object LiveCatalog {
             Num(0, { it in 0.0..7.0 }, text = { if (it == 0.0) "Off" else "${it.toInt()} of 7" }), FAST),
         Reading("FISKER_BUS1_ECC_ACSTS", Group.CLIMATE, "A/C", "", F, OnOff(), FAST),
         Reading("FISKER_BUS1_ECC_AUTOSTS", Group.CLIMATE, "Auto climate", "", F, OnOff(), FAST),
-        Reading("FISKER_BUS1_ECC_CIRCSTS", Group.CLIMATE, "Recirculation", "", F, OnOff("Recirculating", "Fresh air"), FAST),
+        Reading("FISKER_BUS1_ECC_CIRCSTS", Group.CLIMATE, "Recirculation", "", F, OnOff("Fresh air", "Recirculating"), FAST),
         Reading("FISKER_BUS1_ECC_ICCSYSSWTCMDFB", Group.CLIMATE, "Climate on", "", F, OnOff(), NORMAL),
         Reading("FISKER_BUS1_ECC_SYNCSTS", Group.CLIMATE, "Temperatures linked", "", F, OnOff("Linked", "Separate"), NORMAL),
         Reading("FISKER_BUS1_ECC_MAXFRNTDEFRST", Group.CLIMATE, "Front defrost", "", F, OnOff(), FAST),

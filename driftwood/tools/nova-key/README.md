@@ -16,6 +16,8 @@ A Waveshare RP2040-Zero that installs Driftwood (the launcher, formerly Nova) on
   newest public Driftwood (`app-icc-public` from hardware.oceanlive.org), checks its SHA-256 and that it is signed with
   Ocean Live's release key (pinned in the app), and opens the install screen again for Driftwood
   ("Install Driftwood", then "Open Driftwood" in Driftwood Setup).
+- **Offline (Setup 1.2):** while the car isn't on the internet, Driftwood Setup shows a Wi-Fi menu: the networks in range, a
+  password, Connect. Android asks for the location permission first, without which it lists no networks.
 - **Fallback (release 1.02):** if the update API can't be reached or read, Driftwood Setup downloads
   `https://oceanlive.org/latest` instead (it redirects to the newest public Driftwood on hardware.oceanlive.org; https
   only, Ocean Live's hosts only, at most 3 redirects). That link gives no SHA-256, so the pinned release-key check and the

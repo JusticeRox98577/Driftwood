@@ -112,7 +112,9 @@ class BridgeSetupTest {
     @Test fun theTourAsksTheBridge() {
         val src = java.io.File("src/main/java/org/oceanlive/nova/ui/Onboarding.kt").readText()
         assertTrue("Check(\"Car data bridge\", { org.oceanlive.nova.icc.BridgeSetup.bridgeUp() }, bridge = true" in src)
-        assertTrue("setUpByItself(context); delay(" in src)
+        assertTrue("if (!offline) org.oceanlive.nova.icc.BridgeSetup.setUpByItself(context)" in src)
+        // online first: the Wi-Fi step comes before the download
+        assertTrue(src.indexOf("Step(\"Connect to Wi-Fi\"") in 0 until src.indexOf("Step(\"Setting up\""))
     }
 
     private fun info(v: Int) = BridgeSetup.Info("/f", "ab".repeat(32), v, 0)

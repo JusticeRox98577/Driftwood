@@ -36,7 +36,7 @@ class CampingCarTest {
         with(fake.values) {
             put(W.MUTE_STATUS, "0"); put(W.CHIME_VOLUME_STATUS, "12"); put(W.ALERT_VOLUME_STATUS, "20")
             put(W.LAMP_TIMER_STATUS, "3"); put(W.AMBIENT_STATUS, "1"); put(W.AMBIENT_BRI_STATUS, "7")
-            put(CampingCar.AC, "0"); put(CampingCar.CIRCULATION, "0"); put(DogModeLogic.CLIMATE_ON, "1"); put(CampingCar.FRONT_DEFROST, "0")
+            put(CampingCar.AC, "0"); put(CampingCar.CIRCULATION, "1"); put(DogModeLogic.CLIMATE_ON, "1"); put(CampingCar.FRONT_DEFROST, "0")
             put(CampingCar.FOOTWELL, "40"); put(CampingCar.PARKING_BRAKE, "2")
         }
         fake.onSet = { name, v ->
@@ -497,7 +497,7 @@ class CampingCarTest {
     /** What can't be saved can't be put back after a restart: it isn't changed. */
     @Test fun nothingIsChangedWhenTheRecordCantBeSaved() {
         saves = false
-        fake.values[CampingCar.CIRCULATION] = "1"
+        fake.values[CampingCar.CIRCULATION] = "0"
         val o = CampingOptions(keepOn = true, lightsOff = true, quiet = true, freshAir = true, dryMinutes = 60)
         val c = car()
         c.go(o); assertNotNull("the air is still said", c.tick(o, 0)); fake.clock += 5_000; c.tick(o, 5_000)
@@ -508,7 +508,7 @@ class CampingCarTest {
     @Test fun changesNeedParkAndNoDemo() {
         for (set in listOf<() -> Unit>({ VhalBridge.gear = { Gear.D } }, { VhalBridge.gear = { null } }, { VhalBridge.demo = { true } })) {
             fake.uninstall(); setUp(); set()
-            fake.values[CampingCar.CIRCULATION] = "1"
+            fake.values[CampingCar.CIRCULATION] = "0"
             val o = CampingOptions(keepOn = true, lightsOff = true, quiet = true, freshAir = true, dryMinutes = 60)
             val c = car()
             c.go(o); c.tick(o, 5_000)
@@ -533,7 +533,7 @@ class CampingCarTest {
     @Test fun freshAirIsOnlyAskedWhileItRecirculates() {
         val c = car(); val o = none().copy(freshAir = true)
         c.tick(o, 0); assertTrue(writes().isEmpty())
-        fake.values[CampingCar.CIRCULATION] = "1"; fake.clock += 5_000
+        fake.values[CampingCar.CIRCULATION] = "0"; fake.clock += 5_000
         c.tick(o, 5_000)
         assertEquals(listOf("ECCINTEXTCIRCREQ=1"), writes())
         fake.clock += 5_000; c.tick(o, 10_000)
@@ -546,7 +546,7 @@ class CampingCarTest {
 
     @Test fun freshAirThreeTimesInTenMinutesThenAWarning() {
         follows = false
-        fake.values[CampingCar.CIRCULATION] = "1"
+        fake.values[CampingCar.CIRCULATION] = "0"
         val c = car(); val o = none().copy(freshAir = true)
         val warned = ArrayList<Long>()
         val t0 = fake.clock
@@ -560,7 +560,7 @@ class CampingCarTest {
 
     /** The first check may come before the start's own changes: they mustn't make it forget its press of a toggle. */
     @Test fun theStartDoesntForgetAnEarlierPress() {
-        follows = false; fake.values[CampingCar.CIRCULATION] = "1"
+        follows = false; fake.values[CampingCar.CIRCULATION] = "0"
         val c = car(); val o = none().copy(freshAir = true)
         c.begin(); c.tick(o, 0); c.go(o)
         fake.clock += 5_000; c.tick(o, 5_000)
@@ -581,7 +581,7 @@ class CampingCarTest {
 
     @Test fun recirculationComesBackOnlyForAnOwnerWhoIsAwake() {
         for (awake in listOf(true, false)) {
-            fake.values[CampingCar.CIRCULATION] = "1"
+            fake.values[CampingCar.CIRCULATION] = "0"
             val c = car(); val o = none().copy(freshAir = true)
             c.go(o); c.tick(o, 0); assertTrue(saved.recirc); writes()
             assertTrue(c.putBack("end", ownerAwake = awake))
@@ -599,21 +599,21 @@ class CampingCarTest {
             "defrost on" to { fake.values[CampingCar.FRONT_DEFROST] = "1" }, "defrost unread" to { fake.values.remove(CampingCar.FRONT_DEFROST) })
         for ((what, set) in states) {
             fake.uninstall(); setUp()
-            fake.values[CampingCar.CIRCULATION] = "1"
+            fake.values[CampingCar.CIRCULATION] = "0"
             val c = car(); val o = none().copy(freshAir = true, dryMinutes = L.DRY_ALWAYS)
             c.tick(o, 0); fake.clock += 5_000; c.tick(o, 5_000)
             assertTrue(what, saved.ac); assertTrue(what, saved.recirc); writes()
             set()
             assertTrue("$what: nothing left to retry", c.putBack("turned off", ownerAwake = true))
             assertTrue("$what: ${fake.sets}", writes().isEmpty()); assertTrue(what, saved.isEmpty)
-            assertEquals(what, "1", fake.values[CampingCar.AC]); assertEquals(what, "0", fake.values[CampingCar.CIRCULATION])
+            assertEquals(what, "1", fake.values[CampingCar.AC]); assertEquals(what, "1", fake.values[CampingCar.CIRCULATION])
             assertNull("the driver is told nothing about it", L.notBack(saved))
         }
     }
 
     /** The recirculation button can switch the climate on: it isn't pressed while the climate is off. */
     @Test fun freshAirNeverSwitchesTheClimateOn() {
-        fake.values[CampingCar.CIRCULATION] = "1"; fake.values[DogModeLogic.CLIMATE_ON] = "0"
+        fake.values[CampingCar.CIRCULATION] = "0"; fake.values[DogModeLogic.CLIMATE_ON] = "0"
         val c = car(); val o = none().copy(freshAir = true)
         assertEquals(L.AIR_CLIMATE_OFF, c.tick(o, 0)); fake.clock += 5_000
         assertNull("said once", c.tick(o, 5_000))
@@ -623,7 +623,7 @@ class CampingCarTest {
         // back on: asked for as usual; the climate unread: too (the people in the car need the air)
         fake.values[DogModeLogic.CLIMATE_ON] = "1"
         c.tick(o, 10_000); assertEquals(listOf("ECCINTEXTCIRCREQ=1"), writes())
-        fake.values[CampingCar.CIRCULATION] = "1"; fake.values.remove(DogModeLogic.CLIMATE_ON)
+        fake.values[CampingCar.CIRCULATION] = "0"; fake.values.remove(DogModeLogic.CLIMATE_ON)
         val d = car(); d.tick(o, 0); assertEquals(listOf("ECCINTEXTCIRCREQ=1"), writes())
     }
 

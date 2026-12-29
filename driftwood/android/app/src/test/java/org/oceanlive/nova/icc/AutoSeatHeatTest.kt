@@ -172,7 +172,7 @@ class AutoSeatHeatTest {
         var s2 = decide().state
         var sends = 0
         for (t in 1..20) {
-            val r = a.tick(s2, 6_000L + t * 5_000L, obs(), on, false)
+            val r = a.tick(s2, 6_000L + t * 5_000L, obs(driver = 1), on, false)
             sends += r.commands.count { it is Command.Level && it.level == 3 }
             assertTrue(r.commands.none { it is Command.Note })
             s2 = r.state
@@ -259,10 +259,17 @@ class AutoSeatHeatTest {
     }
 
     @Test fun noStepDownLeavesTheSeatsOnAndStops() {
-        val r = decide(on.copy(stepDown = StepDown.OFF))
+        val off = on.copy(stepDown = StepDown.OFF)
+        val r = decide(off)
         assertEquals(listOf(Seat.DRIVER to 3), levels(r.commands))
-        assertEquals(Phase.DONE, r.state.phase)                 // nothing more to do: no more polling
-        assertTrue(a.tick(r.state, 60 * MIN, obs(), on, false).commands.isEmpty())
+        val t0 = r.state.activeAt!!
+        // until the car has taken it; then nothing more to do: no more polling
+        assertEquals(Phase.ACTIVE, a.tick(r.state, t0 + 5_000, obs(driver = 4), off, false).state.phase)
+        val x = a.tick(r.state, t0 + 5_000, obs(driver = 1), off, false)
+        assertEquals(Phase.DONE, x.state.phase); assertTrue(levels(x.commands).isEmpty())
+        assertTrue(a.tick(x.state, 60 * MIN, obs(), off, false).commands.isEmpty())
+        // a status that can't be read ends it too
+        assertEquals(Phase.DONE, a.tick(decide(off, obs(driver = null)).state, t0 + AutoSeatHeat.WAIT_MS, obs(driver = null), off, false).state.phase)
     }
 
     @Test fun switchedOffInSettingsMidDriveStopsWithoutTouchingSeats() {
@@ -356,13 +363,34 @@ class AutoSeatHeatTest {
         val t0 = st.activeAt!!
         st = a.tick(st, t0 + 5_000, obs(driver = 4), on, false).state
         assertTrue(st.seat(Seat.DRIVER).overridden)
-        // the turn-on never showed (still off after the window): left alone, no step-down sends
-        var s2 = decide().state
-        var sends = 0
-        var t = t0
-        while (t < t0 + 35 * MIN) { t += AutoSeatHeat.POLL_MS; val y = a.tick(s2, t, obs(driver = 4), on, false); sends += levels(y.commands).size; s2 = y.state }
-        assertEquals(0, sends)
-        assertTrue(s2.seat(Seat.DRIVER).overridden)
+    }
+
+    /** The car misses a press just after its start: the same level goes out again, at most twice, and then the seat isn't shown as on. */
+    @Test fun aPressTheCarMissedGoesOutAgain() {
+        for (s in listOf(on, on.copy(stepDown = StepDown.OFF))) {
+            // it never comes on
+            var st = decide(s).state
+            val t0 = st.activeAt!!
+            val sent = ArrayList<Pair<Seat, Int>>(); val missed = ArrayList<Seat>(); val at = ArrayList<Long>()
+            var t = t0
+            while (t < t0 + 35 * MIN) {
+                t += AutoSeatHeat.POLL_MS
+                val y = a.tick(st, t, obs(driver = 4), s, false); st = y.state
+                levels(y.commands).let { if (it.isNotEmpty()) at += t - t0; sent += it }
+                missed += y.commands.filterIsInstance<Command.Missed>().map { it.seat }
+            }
+            assertEquals(listOf(Seat.DRIVER to 3, Seat.DRIVER to 3), sent); assertEquals(listOf(15_000L, 30_000L), at)
+            assertEquals(listOf(Seat.DRIVER), missed); assertEquals(Phase.DONE, st.phase)
+            // it takes the second one: ours, and nothing goes out again
+            var ok = decide(s).state
+            ok = a.tick(ok, t0 + 15_000, obs(driver = 4), s, false).also { assertEquals(1, levels(it.commands).size) }.state
+            val r = a.tick(ok, t0 + 20_000, obs(driver = 1), s, false)
+            assertTrue(r.commands.none { it is Command.Level || it is Command.Missed }); assertFalse(r.state.seat(Seat.DRIVER).overridden)
+        }
+        // not while the climate is off, and the owner's own press ends it
+        val st = decide().state; val t0 = st.activeAt!!
+        assertTrue(levels(a.tick(st, t0 + 20_000, obs(driver = 4).copy(climateOff = true), on, false).commands).isEmpty())
+        assertTrue(levels(a.tick(a.manual(st, Seat.DRIVER), t0 + 20_000, obs(driver = 4), on, false).commands).isEmpty())
     }
 
     @Test fun afterARestartStepDownWaitsForASettledBaseline() {

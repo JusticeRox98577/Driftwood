@@ -160,10 +160,16 @@ class ClimatePagesTest {
         assertEquals(22.0, r.driverT!!, 0.0); assertEquals(32.5, r.passengerT!!, 0.0)
         assertEquals(3, r.fan); assertEquals(4, r.airflow)
         assertEquals(true, r.toggles[Control.AC]); assertEquals(false, r.toggles[Control.AUTO])
-        assertEquals(true, r.toggles[Control.RECIRC]); assertEquals(null, r.toggles[Control.WHEEL_HEAT])
+        assertEquals("1: outside air", false, r.toggles[Control.RECIRC]); assertEquals(null, r.toggles[Control.WHEEL_HEAT])
         assertEquals(9, r.volume); assertEquals(mapOf(false to 1), r.seats); assertTrue(r.maxAc)
         assertNull(ClimatePages.readings(listOf("x", null, "9", "7"), old).fan)
         assertNull(ClimatePages.readings(listOf("x", null, "9", "7"), old).airflow)
+    }
+
+    /** The car says 0 while the cabin air recirculates and 1 for outside air; every other key says 1 for on. */
+    @Test fun recirculationReadsTheOtherWayRound() {
+        assertEquals(true, ClimatePages.recirculates("0")); assertEquals(false, ClimatePages.recirculates("1")); assertNull(ClimatePages.recirculates(null)); assertNull(ClimatePages.recirculates("2"))
+        for (c in Control.entries) for (raw in listOf("0", "1")) assertEquals("$c", (raw == "1") != (c == Control.RECIRC), ClimatePages.isOn(c, raw))
     }
 
     @Test fun volumeIsTheAmplifiers() {

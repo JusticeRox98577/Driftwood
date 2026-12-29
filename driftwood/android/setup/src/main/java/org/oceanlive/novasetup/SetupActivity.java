@@ -64,6 +64,8 @@ public class SetupActivity extends Activity {
     private Button button;
     /** "Or download it on any device: oceanlive.org/latest", while Driftwood isn't installed. */
     private TextView manual;
+    /** The Wi-Fi menu, while Driftwood isn't installed and the car is offline. */
+    private WifiMenu wifi;
     /** One download and install at a time, whichever screen shows it: turning the screen makes a new activity while it runs. */
     private static volatile boolean busy;
     private static volatile boolean downloading;
@@ -131,6 +133,8 @@ public class SetupActivity extends Activity {
         progress.addView(bar, new LinearLayout.LayoutParams(dp(520), dp(14)));
         progress.addView(sizeLine, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         button = makeButton();
+        wifi = new WifiMenu(this, this::refresh);
+        wifi.view.setVisibility(View.GONE);
         manual = new TextView(this);
         manual.setText("Or download it on any device: " + LatestLink.SHOWN);
         manual.setTextSize(18);
@@ -141,6 +145,7 @@ public class SetupActivity extends Activity {
         card.addView(title);
         card.addView(status, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         card.addView(progress, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        card.addView(wifi.view, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         card.addView(button, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(72)));
         card.addView(manual, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         root.addView(card, new LinearLayout.LayoutParams(Math.min(dp(760), getResources().getDisplayMetrics().widthPixels - dp(64)),
@@ -163,7 +168,7 @@ public class SetupActivity extends Activity {
     }
 
     /** A Deep sea pill with Shell text (8.6:1); a paler pill with Muted ink text while it can't be pressed. */
-    private Button makeButton() {
+    Button makeButton() {
         Button bt = new Button(this);
         bt.setAllCaps(false);
         bt.setTextSize(24);
@@ -254,10 +259,17 @@ public class SetupActivity extends Activity {
         return s;
     }
 
+    @Override protected void onPause() { wifi.stop(); super.onPause(); }
+
     @Override protected void onDestroy() { if (shown == this) shown = null; super.onDestroy(); }
 
     private boolean novaInstalled() {
         try { getPackageManager().getPackageInfo(NOVA, 0); return true; } catch (PackageManager.NameNotFoundException e) { return false; }
+    }
+
+    /** Whether this Setup carries the bridge. The public key doesn't: Driftwood then gets it by itself. */
+    private boolean carriesBridge() {
+        try (InputStream in = getAssets().open("bridge.apk")) { return true; } catch (Exception e) { return false; }
     }
 
     private boolean bridgeInstalled() {
@@ -266,6 +278,7 @@ public class SetupActivity extends Activity {
 
     void refresh() {
         progress.setVisibility(View.GONE);
+        boolean offline = false;
         boolean installed = novaInstalled();
         manual.setVisibility(installed ? View.GONE : View.VISIBLE);
         if (installed) {
@@ -278,18 +291,23 @@ public class SetupActivity extends Activity {
                 Intent i = getPackageManager().getLaunchIntentForPackage(NOVA);
                 if (i != null) startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             });
-        } else if (!bridgeInstalled()) {
+        } else if (carriesBridge() && !bridgeInstalled()) {
             // the bridge first (it reads the car and lets Driftwood set itself up reliably): it rides on the key, so no download
             status.setText("First, the car data bridge. It lets Driftwood read the car and set itself up. Keep the car in Park.\n" +
                 "Tap Install the bridge, then Install on Android's screen, then come back here.");
             button.setText("Install the bridge");
             button.setOnClickListener(v -> installBridge());
         } else {
-            status.setText("The car data bridge is installed. Now Driftwood: it downloads from Ocean Live. Keep the car in Park and online.");
+            boolean online = WifiMenu.online(this);
+            status.setText(!online ? "The car isn't online. Connect it to your home Wi-Fi or your phone's hotspot, so Driftwood can download."
+                : (bridgeInstalled() ? "The car data bridge is installed. Now Driftwood: it" : "Driftwood") + " downloads from Ocean Live. Keep the car in Park and online.");
+            offline = !online;
             button.setText("Install Driftwood");
             button.setOnClickListener(v -> start());
         }
         button.setEnabled(true);
+        wifi.view.setVisibility(offline ? View.VISIBLE : View.GONE);
+        if (offline) wifi.start(); else wifi.stop();
     }
 
     /** Installs the bridge carried on the key (no download). It is trusted because it is bundled in this signed Setup app. */
@@ -347,6 +365,8 @@ public class SetupActivity extends Activity {
             a.button.setText("Try again");
             a.button.setEnabled(true);
             a.button.setOnClickListener(v -> a.start());
+            // offline after all: the Wi-Fi menu
+            if (!a.novaInstalled() && !WifiMenu.online(a)) a.refresh();
         });
     }
 
@@ -354,6 +374,8 @@ public class SetupActivity extends Activity {
         if (busy) return;
         busy = true;
         downloading = true;
+        wifi.stop();
+        wifi.view.setVisibility(View.GONE);
         confirm = null;
         button.setEnabled(false);
         new Thread(this::run, "nova-setup").start();

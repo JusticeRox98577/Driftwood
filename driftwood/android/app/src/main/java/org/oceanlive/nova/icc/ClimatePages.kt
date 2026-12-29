@@ -360,6 +360,12 @@ object ClimatePages {
         else -> null
     }
 
+    /** Pure: whether the cabin air recirculates, from the car's reading of it: 0 recirculating, 1 outside air. */
+    fun recirculates(raw: String?): Boolean? = onOff(raw)?.not()
+
+    /** Pure: whether [c] is on, from its status reading's raw text. */
+    fun isOn(c: ClimateControl.Control, raw: String?): Boolean? = if (c == ClimateControl.Control.RECIRC) recirculates(raw) else onOff(raw)
+
     /** Pure: a whole-number reading in [range], or null. */
     fun intOf(raw: String?, range: IntRange): Int? =
         raw?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() && it == Math.floor(it) }?.toInt()?.takeIf { it in range }
@@ -386,7 +392,7 @@ object ClimatePages {
         fun at(i: Int) = raw.getOrNull(i)
         val toggles = listOf(ClimateControl.Control.AC, ClimateControl.Control.AUTO, ClimateControl.Control.RECIRC,
             ClimateControl.Control.FRONT_DEFROST, ClimateControl.Control.REAR_DEFROST, ClimateControl.Control.WHEEL_HEAT)
-            .mapIndexed { k, c -> c to onOff(at(4 + k)) }.toMap()
+            .mapIndexed { k, c -> c to isOn(c, at(4 + k)) }.toMap()
         val amp = AmpVolume.reading(at(VOLUME_INDEX))
         return old.copy(driverT = tempOf(at(0)), passengerT = tempOf(at(1)), fan = intOf(at(2), 0..7),
             airflow = intOf(at(3), 1..5), toggles = toggles,

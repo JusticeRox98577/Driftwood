@@ -1,0 +1,51 @@
+name: Driftwood Setup on Android 8.1
+
+# Driftwood Setup is the first thing on a new car and sits on USB keys that are never updated: it has to open and show its
+# Wi-Fi menu on the car's own Android version before a key file is made from it.
+on:
+  push:
+    branches: [main]
+    paths: ['driftwood/android/setup/**', '.github/workflows/setup-emulator.yml']
+  pull_request:
+    paths: ['driftwood/android/setup/**', '.github/workflows/setup-emulator.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  setup-offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          gradle-version: '8.14.3'
+      - name: Unit tests and APK
+        working-directory: driftwood/android
+        run: gradle --no-daemon :setup:testDebugUnitTest :setup:assembleDebug
+      - name: Android 8.1
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          T="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$T/sdkmanager" --licenses > /dev/null || true
+          "$T/sdkmanager" "emulator" "platform-tools" "system-images;android-27;default;x86" > /dev/null
+          echo no | "$T/avdmanager" create avd -n car -k "system-images;android-27;default;x86" --force
+      - name: Setup without internet
+        run: bash driftwood/android/setup/emulator-check.sh "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: setup-screens
+          path: ${{ runner.temp }}/shots

@@ -223,6 +223,11 @@ object AutoSeatHeatRunner {
         for (cmd in step.commands) {
             when (cmd) {
                 is Command.Log -> log(cmd.text)
+                is Command.Missed -> when (cmd.seat) {
+                    Seat.DRIVER -> ClimateActions.noteSeat(true, 0)
+                    Seat.PASSENGER -> ClimateActions.noteSeat(false, 0)
+                    Seat.WHEEL -> {}
+                }
                 is Command.Note -> runCatching { ClimateOverlay.flash(cmd.text, c, refresh = true) }
                 is Command.Level -> if (!send(c, cmd.seat, cmd.seat.control, cmd.level)) break
                 is Command.WheelPress -> if (!send(c, Seat.WHEEL, ClimateControl.Control.WHEEL_HEAT, 1)) break

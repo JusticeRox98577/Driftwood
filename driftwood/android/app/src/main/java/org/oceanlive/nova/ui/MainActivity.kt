@@ -445,7 +445,8 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
         }
             ToastBar(toast, Modifier.align(Alignment.TopCenter))
             // Safe start after repeated crashes (CrashGuard.kt): what is paused, and Resume
-            SafeStartNotice(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 72.dp))
+            Column(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 72.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) { SafeStartNotice(); ColorInversionNotice() }
             // Whether trips are shared with CoastPlay: asked once, in Park, in the real Driftwood only (TripsSharedHint.kt).
             // Under the panels below ("Who's driving?", the voice, the tour): it waits for an answer, so it can wait behind them.
             if (LocalDialogsAllowed.current && !LocalInspectionMode.current)

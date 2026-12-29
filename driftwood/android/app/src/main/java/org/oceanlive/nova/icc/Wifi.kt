@@ -28,6 +28,21 @@ object Wifi {
         if (!ok) runCatching { LocalAdb.exec("svc wifi ${if (on) "enable" else "disable"}", 15_000) }
     }
 
+    /** Why Android lists no networks, whatever is in range: an app only sees them with the location permission and location switched on. */
+    enum class Blind { PERMISSION, LOCATION_OFF }
+    fun blind(c: Context): Blind? = when {
+        c.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED -> Blind.PERMISSION
+        runCatching { android.provider.Settings.Secure.getInt(c.contentResolver, android.provider.Settings.Secure.LOCATION_MODE) }.getOrDefault(3) == 0 -> Blind.LOCATION_OFF
+        else -> null
+    }
+
+    /** Android's own question for it; the answer shows in [blind]. */
+    fun askToSee(c: Context) {
+        var x: Context? = c
+        while (x is android.content.ContextWrapper && x !is android.app.Activity) x = x.baseContext
+        runCatching { (x as? android.app.Activity)?.requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION), 71) }
+    }
+
     fun scan(c: Context) { runCatching { wm(c)?.startScan() } }
 
     /** The networks in range, strongest first, one per name and lock. */

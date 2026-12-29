@@ -87,7 +87,7 @@ object ClimateActions {
         val props = SNAPSHOT_PROPS.mapNotNull { VhalProps.byName[it] }
         val r = runCatching { VhalBridge.readBatch(props) }.getOrDefault(emptyList())
             .map { (it as? VhalBridge.Result.Ok)?.value }
-        return MaxAc.Snapshot(ClimatePages.onOff(r.getOrNull(0)), ClimatePages.onOff(r.getOrNull(1)),
+        return MaxAc.Snapshot(ClimatePages.onOff(r.getOrNull(0)), ClimatePages.recirculates(r.getOrNull(1)),
             ClimatePages.intOf(r.getOrNull(2), 0..7), ClimatePages.tempOf(r.getOrNull(3)), ClimatePages.tempOf(r.getOrNull(4)),
             ClimatePages.onOff(r.getOrNull(5)))
     }

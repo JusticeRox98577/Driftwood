@@ -88,7 +88,7 @@ class OwnClimateTest {
         CarProfiles.forgetForTest(); StartRuns.resetForTest()
         VhalBridge.resetForTest(); ClimateActions.resetSeatsForTest(); ClimatePrograms.setForPreview(ClimateProgram.State())
         VhalBridge.now = { clock }; VhalBridge.sleep = { clock += it }; ClimatePrograms.clock = { clock }; ClimatePrograms.nap = { clock += it }; CarProfiles.nap = { clock += it }; CarProfiles.clock = { clock }
-        car("ECC_ACSTS" to "1", "ECC_AUTOSTS" to "0", "ECC_CIRCSTS" to "0", "ECC_MAXFRNTDEFRST" to "0", "BCM_REDEFRSTHEATGCMD" to "0", "BCM_HEATEDSTEERWHLST" to "0", "ECC_WINDSPDSTS" to "3",
+        car("ECC_ACSTS" to "1", "ECC_AUTOSTS" to "0", "ECC_CIRCSTS" to "1", "ECC_MAXFRNTDEFRST" to "0", "BCM_REDEFRSTHEATGCMD" to "0", "BCM_HEATEDSTEERWHLST" to "0", "ECC_WINDSPDSTS" to "3",
             "ECC_DRVRTSETSTS" to "21.0", "ECC_PASSTSETSTS" to "21.0", "ECC_DRVRAIROUTLMOD" to "1", "ECC_ICCSYSSWTCMDFB" to "1")
         VhalBridge.transport = VhalBridge.Transport { l ->
             val p = l.split(' '); val name = VhalProps.byId[p[1].toInt()]?.name.orEmpty()
@@ -111,7 +111,7 @@ class OwnClimateTest {
 
     private var n = 0
     private fun jane(c: CarProfileModel.Climate) = CarProfileModel.Profile("jane${n++}", "Jane", climate = c)
-    private val stuffy = CarProfileModel.Climate(acStatus = 0, autoStatus = 0, recircStatus = 1, fanLevel = 2, driverC = 24.0, passengerC = 21.0)
+    private val stuffy = CarProfileModel.Climate(acStatus = 0, autoStatus = 0, recircStatus = 0, fanLevel = 2, driverC = 24.0, passengerC = 21.0)
 
     /** The windows are being cleared as the phone connects: the saved climate, with recirculation and a low fan, stays away. */
     @Test fun clearTheWindowsGoesOn() {
@@ -122,7 +122,7 @@ class OwnClimateTest {
         assertEquals(Next.LEAVE, next); assertNull(r); assertTrue("$sent", sent.isEmpty()); assertEquals(ClimateProgram.Kind.CLEAR, ClimatePrograms.running?.kind)
         // asked for by a tap: the glass keeps its air, the temperatures are Jane's, and the windows still clear
         CarProfiles.apply(jane(stuffy)); assertEquals(listOf("ICC_DRVRTSET", "ICC_PASSTSET"), sent.toList()); assertEquals(ClimateProgram.Kind.CLEAR, ClimatePrograms.running?.kind)
-        assertEquals("1", values[s("ECC_MAXFRNTDEFRST")]); assertEquals("0", values[s("ECC_CIRCSTS")])
+        assertEquals("1", values[s("ECC_MAXFRNTDEFRST")]); assertEquals("1", values[s("ECC_CIRCSTS")])
         // said once, not for each key
         assertEquals("Jane: set. The air stays with the windshield defrost", org.oceanlive.nova.ui.stockReport(CarProfiles.apply(jane(stuffy))))
     }

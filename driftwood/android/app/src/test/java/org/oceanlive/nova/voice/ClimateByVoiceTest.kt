@@ -125,7 +125,7 @@ class ClimatePlanTest {
 class ClimateByVoiceTest {
     /** The ten minutes are over and the climate is off: asked for again, the windows are cleared, not only talked about. */
     @Test fun clearsTheWindowsAgain() {
-        values["FISKER_BUS1_BCM_REDEFRSTHEATGCMD"] = "0"; values["FISKER_BUS1_ECC_CIRCSTS"] = "0"; values["FISKER_BUS1_ECC_WINDSPDSTS"] = "0"; values["FISKER_BUS1_ECC_ICCSYSSWTCMDFB"] = "2"
+        values["FISKER_BUS1_BCM_REDEFRSTHEATGCMD"] = "0"; values["FISKER_BUS1_ECC_CIRCSTS"] = "1"; values["FISKER_BUS1_ECC_WINDSPDSTS"] = "0"; values["FISKER_BUS1_ECC_ICCSYSSWTCMDFB"] = "2"
         val clockWas = org.oceanlive.nova.icc.ClimatePrograms.clock; val napWas = org.oceanlive.nova.icc.ClimatePrograms.nap
         org.oceanlive.nova.icc.ClimatePrograms.clock = { clock }; org.oceanlive.nova.icc.ClimatePrograms.nap = { clock += it }
         val waits = org.oceanlive.nova.icc.ClimateProgram.State(org.oceanlive.nova.icc.ClimateProgram.Kind.CLEAR, mapOf(org.oceanlive.nova.icc.ClimateProgram.Part.FRONT to 0.0), mapOf(org.oceanlive.nova.icc.ClimateProgram.Part.FRONT to 1.0), since = clock - 700_000, due = true)
