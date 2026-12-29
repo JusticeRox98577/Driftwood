@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Driftwood</string>
+    <string name="channel_link">Driftwood Link</string>
+    <string name="link_running">Підключено до авто</string>
+    <string name="back_button_description">Плаваюча кнопка «Назад» поверх кожного додатка. Торкніться: Назад. Утримуйте: Додому. Перетягніть: перемістити. Екран зчитується лише в додатку Fisker, щоб відкрити сторінку попередження про швидкість FiPilot і поставити клімат на AUTO, коли ви про це попросите (інші вікна перевіряються лише на сповіщення, і жодне з них ніколи не підтверджується).</string>
+    <string name="back_button_label">Кнопка «Назад» Driftwood</string>
+    <string name="car_keys_label">Клавіші авто Driftwood</string>
+    <string name="car_keys_description">Лише для клавіатури, підключеної до авто: її клавіші виконують дії, які ви обрали в Налаштуваннях Driftwood, Кнопки авто, поки попереду інший додаток. Кнопки на кермі й гучності авто працюють і без цього. Бачить лише натискання клавіш, пропускає кожну клавішу, яку йому не призначено, і ніколи не зчитує екран.</string>
+    <string name="link_touch_label">Дотик Driftwood Link</string>
+    <string name="link_touch_description">Дозволяє торканням екрана авто дійти до цього блока, коли він там показується з Driftwood Link. Екран не зчитує.</string>
+</resources>

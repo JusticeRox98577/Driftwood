@@ -1,3 +1,8 @@
+2.13.0
+• Driftwood in Ukrainian: Settings, Language. From tomaswest, a translation of nearly every page. Some newer lines are still in English.
+• Battery Buddy no longer lowers the music while a door or the trunk is open.
+• Car buttons also work while CoastPlay is on the screen, once CoastPlay passes them on.
+
 2.12.0
 • Settings opens on a start page with one row for each category, each on a page of its own.
 • Energy knows much more: trips with costs and trip meters, charging with prices and power curves, battery health, 12 V and SolarSky history, and a driving range that survives a restart.

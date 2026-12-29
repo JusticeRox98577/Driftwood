@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -70,6 +69,11 @@ import org.oceanlive.nova.ui.kit.TextButton
  * Delete. Nothing opens or installs by itself. Not marked safe while driving: the car's driving lock covers it.
  */
 class SendToCarActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        Lang.load(newBase)
+        super.attachBaseContext(Lang.wrap(newBase))
+    }
+
     private var server: LocalSendServer? = null
     private val local = mutableStateOf<String?>(null)        // the local link, or null
     private val localNote = mutableStateOf("")
@@ -281,7 +285,7 @@ private fun SendToCarScreen(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(f.name, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = NovaColors.Ink, maxLines = 1,
+                    androidx.compose.material3.Text(f.name, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = NovaColors.Ink, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
                     Text("${ApkFile.sizeText(f.size)} · ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(f.at))}",
                         fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)

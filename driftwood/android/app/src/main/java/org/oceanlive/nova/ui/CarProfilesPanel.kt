@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -173,7 +172,7 @@ private fun ProfileRow(p: Profile, seatNow: CarProfileModel.Seat, busy: Boolean,
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                if (Stock.on) StockHeading(p.name) else Text(p.name, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = NovaColors.Ink)
+                if (Stock.on) StockHeading(p.name) else androidx.compose.material3.Text(p.name, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = NovaColors.Ink)
                 Text(profileSummary(p, cabinFahrenheit()), fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

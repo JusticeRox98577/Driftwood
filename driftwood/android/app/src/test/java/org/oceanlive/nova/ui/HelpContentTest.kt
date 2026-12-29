@@ -101,6 +101,7 @@ class HelpContentTest {
         assertTrue(HelpContent.search(doc, "").isEmpty())
         assertTrue(HelpContent.search(doc, "  ?! ").isEmpty())
         assertTrue(HelpContent.search(doc, "zebra").isEmpty())
+        assertTrue("батарея" in HelpContent.tokens("Батарея і запас ходу"))
     }
 
     @Test fun snippetIsTheMatchingLineCutAroundTheWord() {

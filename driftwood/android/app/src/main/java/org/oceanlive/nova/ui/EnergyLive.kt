@@ -3,7 +3,6 @@ package org.oceanlive.nova.ui
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -50,7 +49,7 @@ import kotlin.math.abs
                             modifier = Modifier.alignByBaseline(), maxLines = 1,
                             fontSize = (if (metric.value == "Charge needed") 23f else if (number.length > 6) size * .76f else size.toFloat()).sp,
                             lineHeight = (size * 1.22f).sp)
-                        Text(" $unit", color = energyQuiet, modifier = Modifier.alignByBaseline(),
+                        Text(" " + Lang.t(unit), color = energyQuiet, modifier = Modifier.alignByBaseline(),
                             maxLines = 1, fontSize = (if (size >= 48) 22 else 15).sp)
                     }
                     Text(metric.note ?: " ", color = energyQuiet, fontSize = NovaType.Secondary, lineHeight = 22.sp, maxLines = 1)

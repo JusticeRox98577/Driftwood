@@ -29,7 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import org.oceanlive.nova.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -563,13 +563,13 @@ private fun PlaceRow(mark: String, p: NavPlace, conflict: String? = null, onClic
         if (mark.isNotEmpty()) Text(mark, color = NovaColors.Cyan, fontSize = 20.sp)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(p.name, color = NovaColors.Ink, fontFamily = Body, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                androidx.compose.material3.Text(p.name, color = NovaColors.Ink, fontFamily = Body, fontSize = 19.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (p.hit?.web == true) WebBadge()
                 if (conflict != null) ConflictBadge(conflict)
             }
             val address = p.label.takeIf { it.isNotBlank() && it != p.name }
-            if (address != null) Text(address, color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (address != null) androidx.compose.material3.Text(address, color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val far = p.hit?.far == true
         org.oceanlive.nova.nav.PlaceList.distanceText(p.km, NavSession.imperial(), far)?.let {
@@ -599,7 +599,7 @@ private fun Preview(ui: NavUi, parked: Boolean) {
     val toast = LocalToast.current
     val imperial = NavSession.imperial()
     Column(Modifier.fillMaxWidth().glass().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(ui.destination?.name?.ifBlank { null } ?: "Destination", color = NovaColors.Ink, fontFamily = Display,
+        androidx.compose.material3.Text(ui.destination?.name?.ifBlank { null } ?: org.oceanlive.nova.ui.Lang.t("Destination"), color = NovaColors.Ink, fontFamily = Display,
             fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         ui.notice?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = 18.sp) }
         val r = ui.route
@@ -724,7 +724,7 @@ private fun StopRow(n: Int, st: org.oceanlive.nova.nav.energy.ChargeStop) {
     Row(Modifier.fillMaxWidth().background(NovaColors.GlassDark, PillShape).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("⚡$n", color = NovaColors.Cyan, fontFamily = Body, fontSize = NovaType.Body, fontWeight = FontWeight.Bold)
-        Text(st.name, color = NovaColors.Ink, fontFamily = Body, fontSize = NovaType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        androidx.compose.material3.Text(st.name, color = NovaColors.Ink, fontFamily = Body, fontSize = NovaType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f))
         st.arrivePct?.let { Text("arrive ${Math.round(it).coerceAtLeast(0)}%", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary) }
         Text(st.cardText, color = NovaColors.Ink, fontFamily = Body, fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -737,7 +737,7 @@ private fun ChargeCard(stop: org.oceanlive.nova.nav.energy.ChargeStop, here: Boo
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).glass(fill = NovaColors.Panel).padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(if (here) "Charging stop" else "Next: charging stop", color = NovaColors.Cyan, fontFamily = Body, fontSize = NovaType.Body, fontWeight = FontWeight.Bold)
-        Text(stop.name, color = NovaColors.Ink, fontFamily = Body, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        androidx.compose.material3.Text(stop.name, color = NovaColors.Ink, fontFamily = Body, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(stop.cardText, color = NovaColors.Ink, fontFamily = Display, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         if (here) {
             val dest = ui.destination?.name?.ifBlank { null } ?: "the destination"
@@ -785,7 +785,7 @@ private fun Banner(ui: NavUi, panel: Boolean = false) {
                     fontWeight = FontWeight.Bold, maxLines = 1)
                 val street = listOfNotNull(step?.exitNumber?.let { "Exit $it" }, step?.street?.ifBlank { null } ?: step?.exitToward ?: step?.instruction)
                     .joinToString(" · ")
-                Text(street, color = ink, fontFamily = Body, fontSize = if (panel) 22.sp else 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                androidx.compose.material3.Text(street, color = ink, fontFamily = Body, fontSize = if (panel) 22.sp else 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             // the maneuver the voice says with this one ("… Then turn left"): its arrow only
             PromptScheduler.thenIndex(r, g.nextIdx, g.speedMps)?.let { k ->
@@ -921,7 +921,7 @@ private fun TurnRows(ui: NavUi, parked: Boolean, skipNext: Boolean = false) {
             TurnArrow(s.turn, NovaColors.Cyan, 44.dp)
             Text(NavFormat.distance(r.stepM[k] - along, imperial), color = NovaColors.Ink, fontFamily = Display,
                 fontSize = 22.sp, modifier = Modifier.width(110.dp))
-            Text(if (parked) s.instruction else s.street.ifBlank { s.instruction }, color = NovaColors.Ink, fontFamily = Body,
+            androidx.compose.material3.Text(if (parked) s.instruction else s.street.ifBlank { s.instruction }, color = NovaColors.Ink, fontFamily = Body,
                 fontSize = 18.sp, maxLines = if (parked) 2 else 1, overflow = TextOverflow.Ellipsis)
         }
     }

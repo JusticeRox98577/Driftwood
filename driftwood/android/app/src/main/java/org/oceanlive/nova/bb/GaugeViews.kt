@@ -358,10 +358,10 @@ class ArcGaugeView(ctx: Context, var mirrored: Boolean, private val zeroFrac: Fl
         // the number changes only when a new reading arrives, one decimal, exactly like the Power gauge of Layout 1 (the needle and sweep still glide)
         c.drawText(if (swap) (if (have) String.format("%.0f", kw) else "--") else (kwNow?.let { String.format("%.1f", it) } ?: "--"), 320f, 548f, p)
         p.typeface = uprightMed; p.textSize = 21f; p.letterSpacing = 0.2f; p.color = if (day) Color.argb(200, 20, 32, 46) else Color.parseColor("#CFE8FF")
-        c.drawText(if (swap) unit.uppercase() + "  \u00B7  SPEED" else if (kw < 0f) "KW  \u00B7  REGEN" else "KW  \u00B7  POWER", 320f, 586f, p)
+        c.drawText(if (swap) unit.uppercase() + "  \u00B7  " + org.oceanlive.nova.ui.Lang.t("SPEED") else if (kw < 0f) "KW  \u00B7  " + org.oceanlive.nova.ui.Lang.t("REGEN") else "KW  \u00B7  " + org.oceanlive.nova.ui.Lang.t("POWER"), 320f, 586f, p)
         // the climate system's power, centred under it
         p.textSize = 19f; p.letterSpacing = 0.08f; p.color = if (day) Color.argb(170, 20, 32, 46) else Color.argb(190, 207, 232, 255)
-        c.drawText("CLIMATE  $climText", 320f, if (climSub.isEmpty()) 620f else 610f, p)
+        c.drawText(org.oceanlive.nova.ui.Lang.t("CLIMATE  $climText"), 320f, if (climSub.isEmpty()) 620f else 610f, p)
         if (climSub.isNotEmpty()) { p.textSize = 17f; p.letterSpacing = 0.1f; p.color = climSubColor; c.drawText(climSub, 320f, 634f, p) }
         p.letterSpacing = 0f
         if (sty == 3) {

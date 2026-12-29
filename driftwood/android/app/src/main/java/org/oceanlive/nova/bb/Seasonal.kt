@@ -112,8 +112,8 @@ object Seasonal {
             p.style = Paint.Style.FILL; p.color = Color.WHITE; c.drawRoundRect(22f, -178f, 118f, -136f, 5f, 5f, p)
             p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = red; c.drawRoundRect(25f, -175f, 115f, -139f, 4f, 4f, p)
             p.style = Paint.Style.FILL
-            tp.color = red; tp.textSize = 15f; c.drawText("SLOW DOWN", 70f, -158f, tp)
-            tp.textSize = 10.5f; c.drawText("MERRY CHRISTMAS", 70f, -145f, tp)
+            tp.color = red; tp.textSize = 15f; c.drawText(org.oceanlive.nova.ui.Lang.t("SLOW DOWN"), 70f, -158f, tp)
+            tp.textSize = 10.5f; c.drawText(org.oceanlive.nova.ui.Lang.t("MERRY CHRISTMAS"), 70f, -145f, tp)
             p.color = skin; c.drawCircle(40f, -104f, 4f, p)
             c.restore()
         } else {

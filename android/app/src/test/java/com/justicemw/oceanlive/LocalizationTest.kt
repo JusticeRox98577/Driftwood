@@ -12,7 +12,7 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 class LocalizationTest {
-    private val languages = listOf("de", "nl", "fr", "es")
+    private val languages = listOf("de", "nl", "fr", "es", "uk")
 
     /** name to text for strings, and name to its "other" form for plurals. */
     private fun load(dir: String): Map<String, String> {

@@ -1059,7 +1059,7 @@ class CompassCardView(ctx: Context) : View(ctx) {
         drawCardBg(c, p, RectF(0f, 0f, w, h), 22f * d, day, d)
         p.textAlign = Paint.Align.CENTER; p.style = Paint.Style.FILL
         p.color = ink; p.typeface = Typeface.DEFAULT_BOLD; p.textSize = min(20f * d, h * 0.11f)
-        c.drawText("Compass", w / 2, 8f * d + p.textSize * 0.9f, p)
+        c.drawText(org.oceanlive.nova.ui.Lang.t("Compass"), w / 2, 8f * d + p.textSize * 0.9f, p)
         val titleB = 8f * d + p.textSize * 1.2f
         val bigSz = min(30f * d, h * 0.14f); val smallSz = min(17f * d, h * 0.085f)
         val textH = bigSz + smallSz * 1.2f + 4f * d
@@ -1132,13 +1132,15 @@ class NavCardView(ctx: Context) : View(ctx) {
         drawCardBg(c, p, RectF(0f, 0f, w, h), 22f * d, day, d)
         p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.color = ink; p.typeface = Typeface.DEFAULT_BOLD
         p.textSize = min(20f * d, h * 0.11f)
-        c.drawText("Navigation", w / 2, 8f * d + p.textSize * 0.9f, p)
+        c.drawText(org.oceanlive.nova.ui.Lang.t("Navigation"), w / 2, 8f * d + p.textSize * 0.9f, p)
         val top = 8f * d + p.textSize * 1.3f
         if (!NavState.active) {
-            p.typeface = Typeface.DEFAULT; p.textSize = fit("No route in progress", min(18f * d, h * 0.09f), w - 20f * d)
-            c.drawText("No route in progress", w / 2, h * 0.5f, p)
-            p.textSize = fit("Start navigation in Google Maps", min(13f * d, h * 0.07f), w - 20f * d); p.alpha = 170
-            c.drawText("Start navigation in Google Maps", w / 2, h * 0.5f + p.textSize * 1.8f, p); p.alpha = 255
+            val noRoute = org.oceanlive.nova.ui.Lang.t("No route in progress")
+            val startNav = org.oceanlive.nova.ui.Lang.t("Start navigation in Google Maps")
+            p.typeface = Typeface.DEFAULT; p.textSize = fit(noRoute, min(18f * d, h * 0.09f), w - 20f * d)
+            c.drawText(noRoute, w / 2, h * 0.5f, p)
+            p.textSize = fit(startNav, min(13f * d, h * 0.07f), w - 20f * d); p.alpha = 170
+            c.drawText(startNav, w / 2, h * 0.5f + p.textSize * 1.8f, p); p.alpha = 255
             return
         }
         val pad = 10f * d
@@ -1265,7 +1267,7 @@ class ShortcutsCardView(ctx: Context) : View(ctx) {
         drawCardBg(c, p, RectF(0f, 0f, w, h), 22f * d, day, d)
         p.textAlign = Paint.Align.CENTER; p.style = Paint.Style.FILL
         p.color = ink; p.typeface = Typeface.DEFAULT_BOLD; p.textSize = min(20f * d, h * 0.11f)
-        c.drawText("Shortcuts", w / 2, 8f * d + p.textSize * 0.9f, p)
+        c.drawText(org.oceanlive.nova.ui.Lang.t("Shortcuts"), w / 2, 8f * d + p.textSize * 0.9f, p)
         val top = 8f * d + p.textSize * 1.25f
         val dotsH = if (embedded) 4f * d else 16f * d
         val gx = 10f * d; val gy = 6f * d; val pad = 10f * d
@@ -1514,7 +1516,7 @@ class ActionCardView(ctx: Context) : View(ctx) {
         drawCardBg(c, p, RectF(0f, 0f, w, h), 22f * d, day, d)
         p.textAlign = Paint.Align.CENTER; p.style = Paint.Style.FILL
         p.color = ink; p.typeface = Typeface.DEFAULT_BOLD; p.textSize = min(20f * d, h * 0.11f)
-        c.drawText("Controls", w / 2, 8f * d + p.textSize * 0.9f, p)
+        c.drawText(org.oceanlive.nova.ui.Lang.t("Controls"), w / 2, 8f * d + p.textSize * 0.9f, p)
         val top = 8f * d + p.textSize * 1.3f
         shown = provider?.invoke() ?: emptyList()
         val n = shown.size

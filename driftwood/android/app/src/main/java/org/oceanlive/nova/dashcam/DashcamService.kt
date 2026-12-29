@@ -80,15 +80,15 @@ class DashcamService : Service() {
 
     private fun startInForeground() {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Dashcam", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, org.oceanlive.nova.ui.Lang.t("Dashcam"), NotificationManager.IMPORTANCE_LOW))
         val save = PendingIntent.getService(this, 1, Intent(this, DashcamService::class.java).setAction(ACTION_SAVE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_nova)
-            .setContentTitle("Driftwood dashcam")
-            .setContentText("Recording in Drive to ${DashcamStore(this).label} (no sound)")
+            .setContentTitle(org.oceanlive.nova.ui.Lang.t("Driftwood dashcam"))
+            .setContentText(org.oceanlive.nova.ui.Lang.t("Recording in Drive to ${DashcamStore(this).label} (no sound)"))
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Save last minute", save).build())
+            .addAction(Notification.Action.Builder(null, org.oceanlive.nova.ui.Lang.t("Save last minute"), save).build())
             .build()
         if (Build.VERSION.SDK_INT >= 30) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
         else startForeground(NOTIFICATION_ID, n)

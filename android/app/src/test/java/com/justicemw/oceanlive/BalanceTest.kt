@@ -24,10 +24,10 @@ class BalanceTest {
     }
 
     @Test fun centsAsDollarsInTheOtherLanguages() {
-        for (locale in listOf(Locale.GERMANY, Locale.FRANCE, Locale.forLanguageTag("es-ES"), Locale.forLanguageTag("nl-NL"))) {
+        for (locale in listOf(Locale.GERMANY, Locale.FRANCE, Locale.forLanguageTag("es-ES"), Locale.forLanguageTag("nl-NL"), Locale.forLanguageTag("uk-UA"))) {
             val text = Balance.format(498, locale)
             assertTrue("$locale: $text", text.contains("4,98"))
-            assertTrue("$locale names dollars: $text", text.contains("$"))
+            assertTrue("$locale names dollars: $text", text.contains("$") || text.contains("USD"))
         }
         assertTrue(Balance.format(2, Locale.GERMANY).contains("0,02"))
     }

@@ -320,7 +320,7 @@ object Layout4Art {
                 val r = RectF(cx - 34f, cy - 44f, cx + 34f, cy + 44f)
                 p.style = Paint.Style.FILL; p.color = Color.WHITE; c.drawRoundRect(r, 8f, 8f, p)
                 p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.parseColor("#26313D"); c.drawRoundRect(RectF(r.left + 3f, r.top + 3f, r.right - 3f, r.bottom - 3f), 6f, 6f, p)
-                p.style = Paint.Style.FILL; p.color = Color.parseColor("#26313D"); p.textSize = 13f; c.drawText("SPEED", cx, cy - 22f, p); c.drawText("LIMIT", cx, cy - 8f, p)
+                p.style = Paint.Style.FILL; p.color = Color.parseColor("#26313D"); p.textSize = 13f; c.drawText(org.oceanlive.nova.ui.Lang.t("SPEED"), cx, cy - 22f, p); c.drawText(org.oceanlive.nova.ui.Lang.t("LIMIT"), cx, cy - 8f, p)
                 p.textSize = 40f; c.drawText(lim, cx, cy + 30f, p)
             }
         }
@@ -364,7 +364,7 @@ object Layout4Art {
         if (m and M_READY != 0 && s.ready) run {
             p.reset(); p.isAntiAlias = true; p.style = Paint.Style.FILL; p.textAlign = Paint.Align.LEFT
             val x = 36f
-            p.color = red; p.typeface = Typeface.create("sans-serif-black", Typeface.BOLD); p.textSize = 17f; p.letterSpacing = 0.1f; c.drawText("READY", x + 40f, by, p); p.letterSpacing = 0f
+            p.color = red; p.typeface = Typeface.create("sans-serif-black", Typeface.BOLD); p.textSize = 17f; p.letterSpacing = 0.1f; c.drawText(org.oceanlive.nova.ui.Lang.t("READY"), x + 40f, by, p); p.letterSpacing = 0f
             p.style = Paint.Style.STROKE; p.strokeWidth = 3.5f; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
             val cr = Path(); cr.moveTo(x + 4f, by); cr.lineTo(x + 4f, by - 7f); cr.lineTo(x + 10f, by - 16f); cr.lineTo(x + 26f, by - 16f); cr.lineTo(x + 32f, by - 7f); cr.lineTo(x + 32f, by); cr.close(); c.drawPath(cr, p)
         }

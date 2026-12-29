@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,7 +69,13 @@ internal object WhatsNew {
 
     /** The notes of [version]; null: there are none. A file: not on the main thread. */
     fun notes(c: Context, version: String): String? =
-        runCatching { StockVersion.notes(c.assets.open("help/whats_new.txt").bufferedReader().use { it.readText() }, version) }.getOrNull()
+        runCatching {
+            val asset = if (Lang.code() == Lang.UK) "help/whats_new.uk.txt" else "help/whats_new.txt"
+            val text = runCatching { c.assets.open(asset).bufferedReader().use { it.readText() } }.getOrElse {
+                c.assets.open("help/whats_new.txt").bufferedReader().use { it.readText() }
+            }
+            StockVersion.notes(text, version)
+        }.getOrNull()
 
     internal fun showForPreview(version: String?) { now.value = version }
 }

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -251,7 +250,7 @@ internal fun ChargerRow(n: NearCharger, units: Units, expanded: Boolean, ways: G
         .padding(horizontal = 20.dp, vertical = 14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(c.name, color = NovaColors.Ink, fontFamily = Body, fontSize = NovaType.Lead, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                androidx.compose.material3.Text(c.name, color = NovaColors.Ink, fontFamily = Body, fontSize = NovaType.Lead, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(listOfNotNull(c.operator?.takeIf { it != c.name }, c.status).joinToString(" · ").ifEmpty { if (c.dcFast) "DC fast" else "AC" },
                     color = if (c.operational == false) NovaColors.Warn else NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

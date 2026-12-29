@@ -41,7 +41,7 @@ import org.oceanlive.nova.nav.guide.NavFormat
 internal data class HomeWork(val home: NavPlaces.Found? = null, val work: NavPlaces.Found? = null, val parked: Boolean = false) {
     /** One pill: [found] null: a tap saves this place as [name]. */
     data class Pill(val name: String, val found: NavPlaces.Found?) {
-        val text: String get() = if (found != null) name else "Save as $name"
+        val text: String get() = if (found != null) name else Lang.t("Save as ${Lang.t(name)}")
     }
 
     private val both = listOf(Pill(NavPlaces.HOME, home), Pill(NavPlaces.WORK, work))
@@ -54,13 +54,13 @@ internal data class HomeWork(val home: NavPlaces.Found? = null, val work: NavPla
 
     /** Pure: the line over the pills. [signedOut]: Driftwood's own directions need the sign-in first, and no maps app is there. */
     fun line(imperial: Boolean, signedOut: Boolean = false): String {
-        val away = both.mapNotNull { p -> p.found?.km?.let { "${p.name} ${NavFormat.distance(it * 1000, imperial)} away" } }
+        val away = both.mapNotNull { p -> p.found?.km?.let { "${Lang.t(p.name)} ${NavFormat.distance(it * 1000, imperial)} ${Lang.t("away")}" } }
         return when {
-            signedOut -> if (unsaved.isEmpty()) "Going there needs the Ocean Live sign-in" else "Save this place. Going needs the sign-in"
+            signedOut -> Lang.t(if (unsaved.isEmpty()) "Going there needs the Ocean Live sign-in" else "Save this place. Going needs the sign-in")
             away.isNotEmpty() -> away.joinToString(", ")
-            home != null || work != null -> "One tap, and the way there starts"
-            parked -> "Save this place, then go with one tap"
-            else -> "Park there once and save them here"
+            home != null || work != null -> Lang.t("One tap, and the way there starts")
+            parked -> Lang.t("Save this place, then go with one tap")
+            else -> Lang.t("Park there once and save them here")
         }
     }
 
@@ -141,6 +141,6 @@ internal fun SaveHomeWork(onSaved: () -> Unit, button: @Composable (String, () -
     val state = rememberHomeWork(rev) ?: return
     val pick = rememberPick(GoWays()) { rev++; onSaved() }      // only saves here
     if (state.unsaved.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (p in state.unsaved) button("Save this place as ${p.name}") { pick(p) }
+        for (p in state.unsaved) button(Lang.t("Save this place as ${Lang.t(p.name)}")) { pick(p) }
     }
 }

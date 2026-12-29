@@ -35,6 +35,11 @@ import java.util.concurrent.Executors
  * lock covers this screen while driving, as it does every app but Nova's home screen.
  */
 class BoxViewActivity : Activity() {
+    override fun attachBaseContext(newBase: Context) {
+        org.oceanlive.nova.ui.Lang.load(newBase)
+        super.attachBaseContext(org.oceanlive.nova.ui.Lang.wrap(newBase))
+    }
+
     private val parkOnly by lazy { org.oceanlive.nova.ui.ParkOnly(this, "The box view") }
     private val main = Handler(Looper.getMainLooper())
     private val sender = Executors.newSingleThreadExecutor()
@@ -57,11 +62,11 @@ class BoxViewActivity : Activity() {
         surface = SurfaceView(this)
         label = TextView(this).apply {
             setTextColor(Color.WHITE); textSize = 20f; gravity = Gravity.CENTER; setPadding(40, 40, 40, 40)
-            text = LOOKING
+            text = org.oceanlive.nova.ui.Lang.t(LOOKING)
         }
         val top = LinearLayout(this).apply {
-            addView(Button(context).apply { text = "Choose another box"; setOnClickListener { chooseAgain() } })
-            addView(Button(context).apply { text = "Close"; setOnClickListener { finish() } })
+            addView(Button(context).apply { text = org.oceanlive.nova.ui.Lang.t("Choose another box"); setOnClickListener { chooseAgain() } })
+            addView(Button(context).apply { text = org.oceanlive.nova.ui.Lang.t("Close"); setOnClickListener { finish() } })
         }
         choices = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 40, 40, 80) }
         root = FrameLayout(this).apply {
@@ -127,9 +132,9 @@ class BoxViewActivity : Activity() {
     private fun offer() {
         choices.removeAllViews()
         if (discovery == null) return
-        if (found.isEmpty()) { label.text = LOOKING; return }
+        if (found.isEmpty()) { label.text = org.oceanlive.nova.ui.Lang.t(LOOKING); return }
         label.visibility = View.VISIBLE
-        label.text = "Tap your AI box. Pick only a box you know: it gets every tap you make on its picture."
+        label.text = org.oceanlive.nova.ui.Lang.t("Tap your AI box. Pick only a box you know: it gets every tap you make on its picture.")
         for (f in found.values) choices.addView(Button(this).apply { text = "${f.name}  •  ${f.host}"; setOnClickListener { pick(f) } })
     }
 
@@ -146,7 +151,7 @@ class BoxViewActivity : Activity() {
         prefs().edit().remove("linkBoxName").remove("linkBoxHost").apply()
         stopDiscovery()
         found.clear(); choices.removeAllViews()
-        label.visibility = View.VISIBLE; label.text = LOOKING
+        label.visibility = View.VISIBLE; label.text = org.oceanlive.nova.ui.Lang.t(LOOKING)
         discover()
     }
 
@@ -235,7 +240,7 @@ class BoxViewActivity : Activity() {
         sender.execute { runCatching { session?.out?.let { CastProtocol.writeTouch(it, CastProtocol.Touch(kind, x, y)) } } }
     }
 
-    private fun say(text: String) = main.post { label.visibility = View.VISIBLE; label.text = text }
+    private fun say(text: String) = main.post { label.visibility = View.VISIBLE; label.text = org.oceanlive.nova.ui.Lang.t(text) }
 
     /** Gone from the screen (Home, screen off): closed, so it never comes back as a dead picture. */
     override fun onStop() {

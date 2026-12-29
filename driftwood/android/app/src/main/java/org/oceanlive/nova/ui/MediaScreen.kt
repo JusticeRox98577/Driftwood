@@ -31,7 +31,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -193,13 +192,13 @@ private fun CompactMediaCard(n: NowPlaying?, allowed: Boolean, art: Boolean, mod
         if (art) Artwork(n, 64.dp, 18.dp)
         Column(Modifier.weight(1f)) {
             Label("Now playing")
-            Text(n?.title?.ifEmpty { null } ?: if (allowed) "Nothing playing" else "Music", fontFamily = Display, fontWeight = FontWeight.SemiBold,
+            androidx.compose.material3.Text(n?.title?.ifEmpty { null } ?: Lang.t(if (allowed) "Nothing playing" else "Music"), fontFamily = Display, fontWeight = FontWeight.SemiBold,
                 fontSize = NovaType.Lead, color = NovaColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-            Text(
+            androidx.compose.material3.Text(
                 when {
                     n != null -> listOf(n.app, n.artist).filter { it.isNotEmpty() }.joinToString(" · ")
-                    allowed -> "Start a music app"
-                    else -> "Allow notification access to see what's playing"
+                    allowed -> Lang.t("Start a music app")
+                    else -> Lang.t("Allow notification access to see what's playing")
                 },
                 fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -221,13 +220,13 @@ private fun FullMediaCard(n: NowPlaying?, allowed: Boolean, modifier: Modifier) 
             Label("Now playing")
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Artwork(n, art, 28.dp) }
             Column {
-                Text(n?.title?.ifEmpty { null } ?: if (allowed) "Nothing playing" else "Music", fontFamily = Display, fontWeight = FontWeight.SemiBold,
+                androidx.compose.material3.Text(n?.title?.ifEmpty { null } ?: Lang.t(if (allowed) "Nothing playing" else "Music"), fontFamily = Display, fontWeight = FontWeight.SemiBold,
                     fontSize = 20.sp, color = NovaColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
+                androidx.compose.material3.Text(
                     when {
                         n != null -> listOf(n.app, n.artist).filter { it.isNotEmpty() }.joinToString(" · ")
-                        allowed -> "Start Spotify or any music app"
-                        else -> "Allow notification access to see what's playing"
+                        allowed -> Lang.t("Start Spotify or any music app")
+                        else -> Lang.t("Allow notification access to see what's playing")
                     },
                     fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
@@ -269,14 +268,14 @@ fun MediaScreen() {
             Column(verticalArrangement = Arrangement.spacedBy(if (maxHeight < 500.dp) 10.dp else 16.dp)) {
                 if (karaoke) LyricsPanel(n, Modifier.width(art).height(art)) else Artwork(n, art, 36.dp)
                 Column(Modifier.width(art)) {
-                    Text(n?.title?.ifEmpty { null } ?: "Nothing playing", fontFamily = Display, fontWeight = FontWeight.Bold,
+                    androidx.compose.material3.Text(n?.title?.ifEmpty { null } ?: Lang.t("Nothing playing"), fontFamily = Display, fontWeight = FontWeight.Bold,
                         fontSize = if (art < 320.dp) 26.sp else 34.sp, lineHeight = if (art < 320.dp) 30.sp else 38.sp, color = NovaColors.Ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-                    Text(
+                    androidx.compose.material3.Text(
                         when {
                             n != null -> listOf(n?.artist.orEmpty(), n?.app.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
-                            allowed -> "Start Spotify or any music app"
-                            else -> "Allow notification access to see what's playing"
+                            allowed -> Lang.t("Start Spotify or any music app")
+                            else -> Lang.t("Allow notification access to see what's playing")
                         },
                         fontFamily = Body, fontSize = 20.sp, color = NovaColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )

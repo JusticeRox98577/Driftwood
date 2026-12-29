@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -126,6 +125,11 @@ private val Semi = FontWeight.SemiBold
 internal fun Say(text: String, color: Color, size: Float, weight: FontWeight = Semi, modifier: Modifier = Modifier, lines: Int = 1, line: Float = size * 1.25f) =
     Text(text, modifier, color = color, fontFamily = NunitoSans, fontWeight = weight, fontSize = size.sp, letterSpacing = 0.sp, lineHeight = line.sp, maxLines = lines, softWrap = lines > 1, overflow = TextOverflow.Ellipsis)
 
+/** [Say] for words that aren't Driftwood's: a song, an artist, a street. They stay as they are in every language. */
+@Composable
+internal fun Own(text: String, color: Color, size: Float, weight: FontWeight = Semi, modifier: Modifier = Modifier, lines: Int = 1, line: Float = size * 1.25f) =
+    androidx.compose.material3.Text(text, modifier, color = color, fontFamily = NunitoSans, fontWeight = weight, fontSize = size.sp, letterSpacing = 0.sp, lineHeight = line.sp, maxLines = lines, softWrap = lines > 1, overflow = TextOverflow.Ellipsis)
+
 /** The time, and the temperature outside beside it. */
 @Composable
 private fun TimeAndOutside(view: ClusterView, ink: BoardInk) = Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -147,7 +151,7 @@ private fun Figure(text: String, pattern: String, color: Color, size: Float, roo
     val k = remember(pattern, style, density) { (room * density.density / measure.measure(pattern, style, softWrap = false, maxLines = 1).size.width).coerceAtMost(1f) }
     val s = size * k
     // the figures stand a little over the middle of their line
-    BasicText(text, modifier.wrapContentSize(unbounded = true).offset(y = (s * .0235f).dp), style.copy(fontSize = s.sp, letterSpacing = (-s * .03f).sp), softWrap = false, maxLines = 1)
+    BasicText(Lang.t(text), modifier.wrapContentSize(unbounded = true).offset(y = (s * .0235f).dp), style.copy(fontSize = s.sp, letterSpacing = (-s * .03f).sp), softWrap = false, maxLines = 1)
 }
 
 @Composable
@@ -266,7 +270,7 @@ private fun Street(name: String, ink: BoardInk) = androidx.compose.foundation.la
     val room = constraints.maxWidth
     val density = LocalDensity.current
     val short = remember(name, room, density) { measure.measure(name, style, softWrap = false, maxLines = 1).size.width <= room }
-    Say(name, ink.ink, if (short) 38f else 29f, lines = if (short) 1 else 2, line = if (short) 48f else 36f)
+    Own(name, ink.ink, if (short) 38f else 29f, lines = if (short) 1 else 2, line = if (short) 48f else 36f)
 }
 
 /** Up to three numbers with what they are, under a line. */
@@ -334,7 +338,7 @@ internal fun Bolt(ink: BoardInk, size: Dp) = Spacer(Modifier.size(size).drawBehi
 /** The song in words only, on the plain ground, as near to the speed as the next turn is on its other side. */
 @Composable
 private fun SongWords(n: NowPlaying, ink: BoardInk) = Column(Modifier.fillMaxSize().padding(end = 34.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.End) {
-    Say(n.title, ink.ink, 34f, Bold, lines = 2, line = 42f)
-    val by = if (n.playing) n.artist else listOf("Paused", n.artist).filter { it.isNotBlank() }.joinToString(" · ")
-    if (by.isNotBlank()) Say(by, ink.quiet, 27f, modifier = Modifier.padding(top = 4.dp))
+    Own(n.title, ink.ink, 34f, Bold, lines = 2, line = 42f)
+    val by = if (n.playing) n.artist else listOf(Lang.t("Paused"), n.artist).filter { it.isNotBlank() }.joinToString(" · ")
+    if (by.isNotBlank()) Own(by, ink.quiet, 27f, modifier = Modifier.padding(top = 4.dp))
 }

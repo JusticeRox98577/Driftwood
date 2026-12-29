@@ -1812,7 +1812,7 @@ final class ChangeGuardTests: XCTestCase {
     }
 }
 
-/// The String Catalog ships German, Dutch, French and Spanish, and the English text stays as it was.
+/// The String Catalog ships German, Dutch, French, Spanish and Ukrainian, and the English text stays as it was.
 final class LocalizationTests: XCTestCase {
     private func bundle(_ language: String) -> Bundle? {
         Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:))
@@ -1823,7 +1823,7 @@ final class LocalizationTests: XCTestCase {
     }
 
     func testLanguagesAreBundled() {
-        for language in ["de", "nl", "fr", "es"] {
+        for language in ["de", "nl", "fr", "es", "uk"] {
             XCTAssertNotNil(bundle(language), "\(language).lproj missing")
         }
     }
@@ -1833,6 +1833,7 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(text("Battery", "nl"), "Batterij")
         XCTAssertEqual(text("Battery", "fr"), "Batterie")
         XCTAssertEqual(text("Battery", "es"), "Batería")
+        XCTAssertEqual(text("Battery", "uk"), "Батарея")
         XCTAssertEqual(text("Connect to %@", "de"), "Mit %@ verbinden")
     }
 

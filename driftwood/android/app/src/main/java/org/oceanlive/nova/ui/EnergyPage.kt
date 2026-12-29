@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -276,7 +275,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                         if (!demo && (route != null || icc)) ParallelRouteSwitch()
                         Column(panel) {
                             var details by remember { mutableStateOf(showExplanation) }
-                            Text((if (details) "−  " else "+  ") + "How this estimate works", color = ink,
+                            Text((if (details) "−  " else "+  ") + Lang.t("How this estimate works"), color = ink,
                                 fontSize = 21.sp, modifier = Modifier.fillMaxWidth().clickable { details = !details }.padding(vertical = 10.dp))
                             if (details) {
                                 Text("Arrival outlook compares the first plan with the current forecast. CoastPlay uses remaining distance and vehicle range unless an approximate Driftwood route is available.", color = quiet)

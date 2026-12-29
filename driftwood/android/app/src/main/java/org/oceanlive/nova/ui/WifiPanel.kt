@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,7 +82,7 @@ fun WifiPanel() {
             .padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("▂▄▆█".take(n.level.coerceIn(1, 4)).padEnd(4, ' '), color = NovaColors.Cyan, fontSize = NovaType.Body)
-                Text(n.ssid, fontSize = NovaType.Lead, color = NovaColors.Ink, modifier = Modifier.padding(start = 12.dp).weight(1f))
+                androidx.compose.material3.Text(n.ssid, fontSize = NovaType.Lead, color = NovaColors.Ink, modifier = Modifier.padding(start = 12.dp).weight(1f))
                 Text(when { here -> "Connected"; n.security == Wifi.Security.OPEN -> "Open"; else -> "🔒" },
                     color = if (here) NovaColors.Good else NovaColors.Muted, fontSize = NovaType.Secondary)
             }

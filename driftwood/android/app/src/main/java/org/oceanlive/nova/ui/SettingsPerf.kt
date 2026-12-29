@@ -99,7 +99,7 @@ fun DockLiftSlider(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.
             },
             valueRange = 0f..240f, modifier = androidx.compose.ui.Modifier.weight(1f),
         )
-        androidx.compose.material3.Text("${drag?.toInt() ?: lift}", color = NovaColors.Muted, fontSize = numberSize,
+        Text("${drag?.toInt() ?: lift}", color = NovaColors.Muted, fontSize = numberSize,
             modifier = androidx.compose.ui.Modifier.padding(start = numberStart))
     }
 }
