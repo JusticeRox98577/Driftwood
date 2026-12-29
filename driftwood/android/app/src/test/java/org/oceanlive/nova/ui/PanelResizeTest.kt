@@ -25,6 +25,19 @@ class PanelResizeTest {
         assertFalse(setting.waitsForBoot(writtenIn = -1, boot = 12)); assertFalse(setting.waitsForBoot(writtenIn = -1, boot = -1))
     }
 
+    @Test fun theSwitchFromBeforeIsKeptAsAChoice() {
+        val setting = CoastPlayWindowSetting
+        assertEquals(listOf("OpenStreetMap", "CoastPlay", "Automatic"), HomeMap.entries.map { it.label })
+        for (build in listOf("iccPublic", "iccLocal")) {
+            assertEquals(HomeMap.COASTPLAY, setting.choice(null, true, build))
+            assertEquals(HomeMap.OPENSTREETMAP, setting.choice(null, false, build))
+            for (map in HomeMap.entries) assertEquals(map, setting.choice(map.name, null, build))
+        }
+        // nothing saved yet
+        assertEquals(HomeMap.OPENSTREETMAP, setting.choice(null, null, "iccPublic")); assertEquals(HomeMap.COASTPLAY, setting.choice(null, null, "iccLocal"))
+        assertEquals("a word from a later Driftwood", HomeMap.OPENSTREETMAP, setting.choice("ELSE", null, "iccPublic"))
+    }
+
     @Test fun slowWindowConfirmationDoesNotAddAnotherFullDelay() {
         assertEquals(1400L, remainingFadeWait(0))
         assertEquals(250L, remainingFadeWait(1150))

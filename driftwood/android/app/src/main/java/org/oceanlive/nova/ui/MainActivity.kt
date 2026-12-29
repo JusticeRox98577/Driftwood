@@ -341,6 +341,8 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                         }
                     }
                 }
+                if (host != null && region != null && HomeProjection.localPanel())
+                    HomeMapFollowsSession(host, restorePanel, shown == Tab.HOME) { restorePanel = it }
                 if (host != null && region != null &&
                     !org.oceanlive.nova.SafeStart.paused && !host.sheetVisible &&
                     host.slot == null && (!restorePanel || !shown.supportsPanel())) {

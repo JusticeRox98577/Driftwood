@@ -1,0 +1,128 @@
+package org.oceanlive.nova.ui
+
+import android.content.Context
+import android.database.ContentObserver
+import android.net.Uri
+import android.util.Log
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import org.oceanlive.nova.Hub
+import org.oceanlive.nova.SafeStart
+import org.oceanlive.nova.icc.CoastPlaySwap
+import org.oceanlive.nova.icc.CoastPlayUpdateAsk
+import org.oceanlive.nova.icc.LiveCamera
+import kotlin.concurrent.thread
+
+/**
+ * Whether a phone runs CarPlay or Android Auto in CoastPlay, for Home map "Automatic".
+ *
+ *   content://com.coastplay.nova/session -> one row, one column: live (0 or 1)
+ *
+ * CoastPlay lets only apps signed with Driftwood's release keys read it, and tells the uri's observers when it changes;
+ * a phone that connects again within seconds is no change.
+ */
+internal object CoastPlaySession {
+    private const val PATH = "session"
+    private const val COLUMN = "live"
+
+    /** [old]: a CoastPlay that doesn't say it. [session]: the number of the one running, a new one each time; null: none. */
+    data class Said(val old: Boolean, val session: Int?)
+
+    private val saidFlow = MutableStateFlow<Said?>(null)
+    /** Null: not answered yet. */
+    val said: StateFlow<Said?> get() = saidFlow
+    private var count = 0
+    private var observed: String? = null
+
+    /** Asks CoastPlay in the background. No answer at all (it is being replaced, say): what it said last stays. */
+    fun refresh(c: Context) {
+        val app = c.applicationContext
+        thread(name = "coastplay-session", isDaemon = true) {
+            synchronized(this) {
+                val got = runCatching { read(app) }.getOrElse { return@thread }
+                saidFlow.value = Said(old = got == null, session = if (got != true) null else saidFlow.value?.session ?: ++count)
+            }
+        }
+    }
+
+    /** Whether a session runs; null: a CoastPlay without the row. Throws when it can't be asked now. */
+    private fun read(c: Context): Boolean? {
+        val pkg = CoastPlaySwap.installed(c.packageManager) ?: return false
+        if (!CoastPlayUpdateAsk.hasProvider(c.packageManager, pkg)) return null
+        val uri = Uri.parse("content://${CoastPlayUpdateAsk.authority(pkg)}/$PATH")
+        // before it is read, so that no change is missed
+        if (observed != pkg) {
+            c.contentResolver.registerContentObserver(uri, false, object : ContentObserver(null) { override fun onChange(selfChange: Boolean) = refresh(c) })
+            observed = pkg
+        }
+        val client = c.contentResolver.acquireUnstableContentProviderClient(uri) ?: error("CoastPlay didn't start")
+        return try {
+            client.use { it.query(uri, null, null, null, null)?.use { r -> r.moveToFirst() && r.getInt(r.getColumnIndexOrThrow(COLUMN)) == 1 } }
+        } catch (e: SecurityException) {                             // (a build CoastPlay doesn't know, such as a debug one)
+            Log.w("DWPanel", "CoastPlay doesn't answer this build"); false
+        }
+    }
+}
+
+/** Asks CoastPlay now, when this screen comes back and when an app is installed; CoastPlay itself says every change between. */
+@Composable
+internal fun FollowCoastPlaySession() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { CoastPlaySession.refresh(context) }
+    OnAppsChanged { CoastPlaySession.refresh(context) }
+}
+
+/**
+ * Pure: when Home map "Automatic" opens CoastPlay's window and gives the map back, in Park only.
+ * One closed there stays closed until the next session; one that didn't open isn't tried again either.
+ */
+internal class HomeMapAuto {
+    enum class Step { OPEN, CLOSE, NOTHING }
+    private var closedIn: Int? = null
+    /** The map is owed back: a session had the window, or whatever stood there when this began. */
+    private var owed = true
+
+    /**
+     * [session]: the one running, or null. [had], [window]: whether CoastPlay's window had the map's place at the last
+     * look and has it now. [ready]: Home is there to open it on.
+     */
+    fun step(session: Int?, had: Boolean, window: Boolean, parked: Boolean, ready: Boolean): Step {
+        if (session != null) {
+            if (window) owed = true
+            // out of Park it goes by itself, and comes back
+            else if (had && parked) closedIn = session
+        }
+        return when {
+            !parked -> Step.NOTHING
+            session != null -> if (!window && ready && closedIn != session) Step.OPEN else Step.NOTHING
+            else -> if (owed && window) { owed = false; Step.CLOSE } else { owed = false; Step.NOTHING }
+        }
+    }
+}
+
+/** Home map "Automatic" on Driftwood's own screen: [window] is what stands at the map's place, [set] changes it as the buttons there do. */
+@Composable
+internal fun HomeMapFollowsSession(host: PanelWindow, window: Boolean, home: Boolean, set: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    if (CoastPlayWindowSetting.saved(context) != HomeMap.AUTOMATIC) return
+    FollowCoastPlaySession()
+    val said = CoastPlaySession.said.collectAsState().value ?: return
+    val parked by remember { Hub.state.map { OreoPanel.parked() }.distinctUntilChanged() }.collectAsState(OreoPanel.parked())
+    val camera by LiveCamera.open.collectAsState()
+    val ready = home && LocalWindowInfo.current.isWindowFocused && !host.sheetVisible
+    val had = remember { booleanArrayOf(window) }
+    LaunchedEffect(said, window, parked, camera, ready) {
+        val step = CoastPlayWindowSetting.auto.step(said.session, had[0], window, OreoPanel.parked(), ready && !SafeStart.paused)
+        had[0] = window
+        when (step) {
+            HomeMapAuto.Step.OPEN -> { host.dismissed = false; set(true) }
+            HomeMapAuto.Step.CLOSE -> host.dismiss(set)
+            HomeMapAuto.Step.NOTHING -> Unit
+        }
+    }
+}

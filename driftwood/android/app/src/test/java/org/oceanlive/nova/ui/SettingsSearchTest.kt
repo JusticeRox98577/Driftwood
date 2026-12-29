@@ -115,6 +115,11 @@ class SettingsSearchTest {
         assertTrue("Adapter" !in titles("adapter") && "Adapter" in titles("adapter", here(obd = true)))
         assertTrue("Show on the car's screen" !in titles("cast") && "Show on the car's screen" in titles("cast", here(icc = false, box = true)))
         assertTrue(titles("share trips").isEmpty() && titles("share trips", here(coastPlay = true)).size == 1)
+        // Home map with its three choices, where CoastPlay is and this build has it
+        for (q in listOf("home map", "openstreetmap", "coastplay window", "map automatic"))
+            assertTrue(q, "Home map" in SettingsSearch.find(q, here(coastPlay = true), SettingsIndex.entries).map { it.title })
+        assertEquals(CoastPlayWindowSetting.offered(true), "Home map" in titles("home map", here(coastPlay = true)))
+        assertTrue("Home map" !in titles("home map") && "Home map" !in titles("home map", here(icc = false, coastPlay = true)))
         // the owner's own build has no Library ID: it has a channel of its own
         assertTrue("Library ID" !in titles("library id")); assertEquals(!BuildConfig.NOVA_ICC_TEST, "Library ID" in titles("library id", here().copy(beta = true)))
         val link = here(hardware = true, icc = false)
