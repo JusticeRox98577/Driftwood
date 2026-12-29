@@ -134,6 +134,67 @@ class TripLogTest {
         assertFalse(TripDetector.odoJumped(1000.0, 1006.0, 5 * min))
     }
 
+    @Test fun staleOdometerAtShiftDoesNotDoubleSinceCharge() {
+        val r = Rec()
+        val start = 1_700_000_000_000L
+        r.run(0, 10 * sec) { t ->
+            driveReading(start + t, 0.0, if (t < 6 * sec) 998.0 else 1000.0)
+        }
+        assertEquals(0.0, r.det.live()!!.km, 0.001)
+        r.run(10 * sec, 130 * sec) { t -> driveReading(start + t, 60.0, 1000.0 + (t - 10000) / 60000.0) }
+        r.run(130 * sec, 330 * sec) { t ->
+            TripSample(start + t, gear = Gear.P, speedKmh = 0.0, odometerKm = 1002.0)
+        }
+        val zone = java.time.ZoneOffset.UTC
+        val day = java.time.Instant.ofEpochMilli(start).atZone(zone).toLocalDate()
+        val stats = tripWindow(r.trips, day, zone, "Since charge", start - sec).stats
+        assertEquals(1, stats.drives.size)
+        assertEquals(2.0, stats.km, 0.001)
+        assertTrue(r.trips.single().fromOdometer)
+    }
+
+    private fun driveReading(at: Long, speed: Double, odo: Double) =
+        TripSample(at, gear = Gear.D, speedKmh = speed, odometerKm = odo)
+
+    @Test fun earlyCorrectionRetainsDistanceAlreadyDriven() {
+        val r = Rec()
+        r.run(0, 2 * min + sec) { t ->
+            driveReading(t, 60.0, if (t < 6 * sec) 998.0 else 1000.0 + t / 60000.0)
+        }
+        assertEquals(2.0, r.det.live()!!.km, 0.001)
+    }
+
+    @Test fun roundedOdometerAndDelayedUpdatesStillCount() {
+        for (step in listOf(1.0, 1.609344)) {
+            val r = Rec()
+            r.det.feed(driveReading(0, 30.0, 1000.0))
+            r.det.feed(driveReading(2 * sec, 30.0, 1000.0 + step))
+            r.det.feed(driveReading(3 * min, 30.0, 1000.0 + 2 * step))
+            assertEquals(2 * step, r.det.live()!!.km, 0.001)
+        }
+    }
+
+    @Test fun exactDuplicatesCountOnceAndOverlapsKeepBothDrives() {
+        val a = Trip(1000, 9000, 2.0, true, 0.5, 0.1)
+        val b = a.copy(start = 2000, end = 3000, distanceKm = 1.0)
+        val c = a.copy(distanceKm = 3.0)
+        val next = a.copy(start = 9000, end = 11000)
+        val data = TripStore.Data(listOf(next, b, a, c, a.copy()))
+        val saved = TripStore.decode(TripStore.encode(data)).trips
+        assertEquals(listOf(next, b, a, c), saved)
+        assertEquals(setOf(a, b, c), overlappingDrives(saved))
+        assertEquals(8.0, DriveStats(saved).km, 0.001)
+    }
+
+    @Test fun briefParkRemainsOneDriveWithBothLegs() {
+        val r = Rec()
+        r.run(0, min) { driveReading(it, 60.0, 1000.0 + it / 60000.0) }
+        r.run(min, 2 * min) { TripSample(it, gear = Gear.P, speedKmh = 0.0, odometerKm = 1001.0) }
+        r.run(2 * min, 3 * min) { driveReading(it, 60.0, 1001.0 + (it - 2 * min) / 60000.0) }
+        r.run(3 * min, 7 * min) { TripSample(it, gear = Gear.P, speedKmh = 0.0, odometerKm = 1002.0) }
+        assertEquals(2.0, r.trips.single().distanceKm, 0.001)
+    }
+
     @Test fun pickDistancePrefersOdometerForLongTrips() {
         assertEquals(12.0 to true, TripDetector.pickDistance(12.0, 11.6))
         assertEquals(0.8 to false, TripDetector.pickDistance(0.0, 0.8))   // odometer counts whole km

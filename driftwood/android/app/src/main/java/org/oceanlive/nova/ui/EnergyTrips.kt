@@ -389,12 +389,13 @@ private fun TripMeter.range(zone:ZoneId) = (if(start==0L) "First recorded drive"
 
 @Composable private fun TripHistory(stats: DriveStats, units: Units, price: Double?) {
     var limit by remember { mutableIntStateOf(8) }
-    var expanded by remember { mutableStateOf<Long?>(null) }
+    var expanded by remember { mutableStateOf<Trip?>(null) }
+    val overlaps = remember(stats.drives) { overlappingDrives(stats.drives) }
     Heading("Drive history · ${stats.drives.size}")
     if (stats.drives.isEmpty()) TripLine("No recorded drives in this selection.")
     for (t in stats.drives.take(limit)) {
-        val show = expanded == t.start
-        Column(Modifier.clickable { expanded = if (show) null else t.start }.then(tile)) {
+        val show = expanded == t
+        Column(Modifier.clickable { expanded = if (show) null else t }.then(tile)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TripLine(TripText.dayTime(t.start), energyInk)
                 TripLine(if (show) "Hide details  ⌃" else "Details  ›", energyAccent)
@@ -403,7 +404,12 @@ private fun TripMeter.range(zone:ZoneId) = (if(start==0L) "First recorded drive"
                 Metrics(Metric("Distance", distance(t.distanceKm, units)), Metric("Duration", TripText.duration(t.durationMs)),
                     Metric("Efficiency", efficiency(t.whPerKm?.div(1000), units)), stable = true)
             }
-            if (show) DriveDetails(t, units, price, summaryShown = true)
+            if (t in overlaps) TripLine("Time overlaps another drive · both counted", energyAccent)
+            if (show) {
+                TripLine("Ended ${TripText.dayTime(t.end)}")
+                TripLine(if (t.fromOdometer) "Distance from odometer" else "Distance from speed over time")
+                DriveDetails(t, units, price, summaryShown = true)
+            }
         }
     }
     if (limit < stats.drives.size) EnergyLink("Show more drives", energyInk) { limit += 8 }

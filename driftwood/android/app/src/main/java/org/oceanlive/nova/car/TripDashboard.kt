@@ -23,6 +23,20 @@ internal fun readMeters(json: String?, a: Long, b: Long): List<TripMeter> = runC
 }.getOrElse { listOf(TripMeter("a", "Trip A", a), TripMeter("b", "Trip B", b)) }
 
 internal fun Long.tripDay(zone: ZoneId) = Instant.ofEpochMilli(this).atZone(zone).toLocalDate()
+/** Clock adjustments can make distinct drives overlap. Flag both and keep the measurements. */
+internal fun overlappingDrives(trips: List<Trip>): Set<Trip> = buildSet {
+    var latest: Trip? = null
+    for (trip in trips.sortedBy { it.start }) {
+        if (trip.end <= trip.start) continue
+        val prior = latest
+        if (prior != null && prior.end > trip.start) {
+            add(prior)
+            add(trip)
+        }
+        if (prior == null || trip.end > prior.end) latest = trip
+    }
+}
+
 internal data class DriveStats(val drives: List<Trip>) {
     val km = drives.sumOf { it.distanceKm }
     val ms = drives.sumOf { it.durationMs }
