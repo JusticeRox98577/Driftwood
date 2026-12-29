@@ -63,15 +63,17 @@ internal fun PanelReturnButton(label: String, onClick: () -> Unit) {
             setViewTreeSavedStateRegistryOwner(source.findViewTreeSavedStateRegistryOwner())
             setParentCompositionContext(parent)
             setContent {
-                BigButton(label, true, height = 56.dp) {
-                    if (host.exposedSlot == slot && !host.dismissed && !LiveCamera.open.value &&
-                        source.isShown && BackButtonService.overlayService() === service) currentClick()
+                CompositionLocalProvider(LocalDialogsAllowed provides false) {
+                    BigButton(label, true, height = 56.dp) {
+                        if (host.exposedSlot == slot && !host.dismissed && !LiveCamera.open.value &&
+                            source.isShown && BackButtonService.overlayService() === service) currentClick()
+                    }
                 }
             }
         }
         val params = WindowManager.LayoutParams(b.width(), b.height(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.LEFT
             x = b.left
