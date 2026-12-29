@@ -4,7 +4,7 @@
  "replace": [
   {"find": "on it again (how).", "with": "on it again (see oceanlive.org/driftwood-shell)."},
   {"find": "Something wrong? Use the Driftwood report form.", "with": "Something wrong? Use the Driftwood report form at oceanlive.org/driftwood/report."},
-  {"find": "apps you opened, gear and speed: details)", "with": "apps you opened, gear and speed)"},
+  {"find": "apps you opened, gear and speed, and which part of Driftwood was busy if it froze: details)", "with": "apps you opened, gear and speed, and which part of Driftwood was busy if it froze)"},
   {"find": "email me the ID at justice@oceanlive.org. Or tell us about a problem or idea with the Driftwood report form: reports go", "with": "send the ID with the report form at oceanlive.org/driftwood/report. Use the same form for any problem or idea: reports go"},
   {"find": "isn't turned on for your account, email me (justice@oceanlive.org).", "with": "isn't turned on for your account, ask with the report form at oceanlive.org/driftwood/report."},
   {"find": "(email me (justice@oceanlive.org) for it; see Privacy)", "with": "(ask for it with the report form at oceanlive.org/driftwood/report; see Privacy)"}
