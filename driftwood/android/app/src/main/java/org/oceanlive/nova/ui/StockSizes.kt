@@ -195,7 +195,7 @@ data class StockSizes(
 internal fun StockSizes.withProjection(keys: Int, divider: Boolean): StockSizes? {
     if (kind != StockSizes.Kind.UPRIGHT || car == null || map == null) return null
     val width = status.w
-    val top = status.bottom + StockSizes.GAP
+    val top = status.bottom
     val div = if (divider) StockSizes.DIVIDER_LINE + 2 * dividerGap else 0f
     val height = panelHeight(width)
     val y = top + height + StockSizes.GAP
@@ -242,7 +242,7 @@ internal fun Tab.supportsPanel() = when (this) {
 }
 
 internal fun portraitPanel(width: Float, height: Float): FrameBox? {
-    val top = StockSizes.STATUS + StockSizes.GAP
+    val top = StockSizes.STATUS
     val h = panelHeight(width)
     if (width >= height || width < 700f || height - top - h < 800f) return null
     return FrameBox(0f, top, width, h)

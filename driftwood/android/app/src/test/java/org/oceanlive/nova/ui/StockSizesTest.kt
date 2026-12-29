@@ -13,7 +13,7 @@ import org.oceanlive.nova.ui.StockSizes.Slot
 class StockSizesTest {
     @Test fun portraitThemesKeepTheSameVideoRectangle() {
         val panel = portraitPanel(1350f, 2400f)!!
-        assertEquals(80f, panel.y * .8f, .5f)
+        assertEquals(64f, panel.y * .8f, .5f)
         assertEquals(0f, panel.x, 0f)
         assertEquals(1080f, panel.w * .8f, .5f)
         assertEquals(800f, panel.h * .8f, .5f)
@@ -22,6 +22,9 @@ class StockSizesTest {
                 val base = StockSizes.of(1350f, height, 8, Slot.HOME, lift, rhd)
                 val stock = base.withProjection(8, true)!!
                 assertEquals(panel, stock.map)
+                assertEquals(stock.status.bottom, panel.y, .01f)
+                assertEquals(panel.bottom + StockSizes.GAP, stock.menu.y, .01f)
+                assertEquals(stock.menu.y, stock.car!!.y, .01f)
                 assertEquals(base.page.bottom, stock.page.bottom, .01f)
                 assertFalse(panel.overlaps(stock.car!!))
                 assertFalse(stock.car.overlaps(stock.page))

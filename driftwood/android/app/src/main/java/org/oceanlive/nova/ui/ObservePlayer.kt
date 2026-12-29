@@ -24,7 +24,7 @@ internal fun fitsPlayer(dx: Int, dy: Int, right: Int, bottom: Int) =
 
 // Oreo keeps covered tasks in the stack as visible. Check the focused application
 // window itself. Inspect only a candidate's package, never its text or children.
-private suspend fun frontPlayer(target: Rect): Boolean {
+internal suspend fun frontPlayer(target: Rect): Boolean {
     val service = BackButtonService.overlayService() ?: return false
     return withContext(Dispatchers.IO) {
         runCatching {

@@ -197,7 +197,7 @@ class StockPagesTest {
                     }
                 }
                 if (tab == Tab.NAVIGATE) assertTrue(label, panel.bounds.isEmpty)
-                else assertTrue("$label ${panel.bounds}", panel.bounds == android.graphics.Rect(0, 80, 1080, 880))
+                else assertTrue("$label ${panel.bounds}", panel.bounds == android.graphics.Rect(0, 64, 1080, 864))
             }
         }
     }
