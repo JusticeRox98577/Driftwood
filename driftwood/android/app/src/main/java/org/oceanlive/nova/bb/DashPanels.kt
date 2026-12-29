@@ -617,11 +617,12 @@ class ChargeBarView(ctx: Context) : View(ctx) {
         cap.textSize = bh * 0.46f
         t.textSize = bh * 0.58f
         var gap = bh * 0.40f
-        var total = cap.measureText("BATTERY") + gap + t.measureText(label)
+        val battery = org.oceanlive.nova.ui.Lang.t("BATTERY")
+        var total = cap.measureText(battery) + gap + t.measureText(label)
         if (total > barW * 0.92f) {
             val k = barW * 0.92f / total
             cap.textSize *= k; t.textSize *= k; gap *= k
-            total = cap.measureText("BATTERY") + gap + t.measureText(label)
+            total = cap.measureText(battery) + gap + t.measureText(label)
         }
         val ink = if (day && (f ?: 0f) < 0.5f) Color.argb(235, 20, 32, 46) else Color.argb(248, 255, 255, 255)
         cap.color = ink; t.color = ink
@@ -631,8 +632,8 @@ class ChargeBarView(ctx: Context) : View(ctx) {
         val x0 = (barW - total) / 2f
         val my = top + bh / 2f
         val base = my - (cap.descent() + cap.ascent()) / 2f
-        c.drawText("BATTERY", x0, base, cap)
-        c.drawText(label, x0 + cap.measureText("BATTERY") + gap, my - (t.descent() + t.ascent()) / 2f, t)
+        c.drawText(battery, x0, base, cap)
+        c.drawText(label, x0 + cap.measureText(battery) + gap, my - (t.descent() + t.ascent()) / 2f, t)
     }
 }
 

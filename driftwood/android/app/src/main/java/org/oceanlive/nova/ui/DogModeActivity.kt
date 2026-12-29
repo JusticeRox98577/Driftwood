@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -75,6 +74,11 @@ import org.oceanlive.nova.message.Messages
  * slowly so nothing burns in.
  */
 class DogModeActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        Lang.load(newBase)
+        super.attachBaseContext(Lang.wrap(newBase))
+    }
+
     /** The car's keys (icc/CarKeys.kt) work here too: only mapped keys are taken (CarButtonsRunner.onKey). */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         val down = event.action == android.view.KeyEvent.ACTION_DOWN

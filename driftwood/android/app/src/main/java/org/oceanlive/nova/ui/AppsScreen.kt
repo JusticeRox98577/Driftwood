@@ -37,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -268,7 +267,7 @@ private fun SettingsColumn(modifier: Modifier) {
             }.glass(rounded(22.dp)).padding(horizontal = 22.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(r.name, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = NovaColors.Ink, maxLines = 1)
+            androidx.compose.material3.Text(r.name, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = NovaColors.Ink, maxLines = 1)
             // the value takes the room left and ends in "…" before the chevron, which keeps its own 20 dp box
             Text(r.value, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Secondary, color = NovaColors.Muted,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))

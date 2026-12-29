@@ -39,7 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -577,9 +576,9 @@ private fun QsNoteView(n: QsNote, s: QsSnapshot, col: QsColours, act: QsActions)
     ) {
         Column(Modifier.weight(1f)) {
             Text("${n.app} · ${QsNotes.age(n.postedAt, s.now.time)}", fontFamily = Body, fontSize = NovaType.Label, color = col.muted, maxLines = 1)
-            Text(n.title.ifBlank { n.text }, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Body, color = col.ink,
+            androidx.compose.material3.Text(n.title.ifBlank { n.text }, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Body, color = col.ink,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (line != null && n.title.isNotBlank()) Text(line, fontFamily = Body, fontSize = NovaType.Secondary, color = col.muted,
+            if (line != null && n.title.isNotBlank()) androidx.compose.material3.Text(line, fontFamily = Body, fontSize = NovaType.Secondary, color = col.muted,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -160,7 +159,7 @@ private fun PickerTile(p: Profile, current: Boolean, onPick: () -> Unit) {
     ) {
         ProfileInitial(p, 104.dp)
         Spacer(Modifier.height(16.dp))
-        Text(p.name, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = NovaColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        androidx.compose.material3.Text(p.name, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = NovaColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (p.linked) Text("Ocean Live", fontSize = NovaType.Secondary, color = NovaColors.Muted)
     }
 }
@@ -215,7 +214,7 @@ internal fun ProfileRow(p: Profile, current: Boolean, canDelete: Boolean, parked
         Row(Modifier.fillMaxWidth().press { open = !open }, verticalAlignment = Alignment.CenterVertically) {
             ProfileInitial(p, 40.dp)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(p.name + if (current) "  (driving)" else "", color = NovaColors.Ink, fontSize = 18.sp)
+                androidx.compose.material3.Text(p.name + if (current) Lang.t("  (driving)") else "", color = NovaColors.Ink, fontSize = 18.sp)
                 Text(when {
                     p.needsSignIn -> "Linked to ${p.email}: sign in again"
                     p.linked -> "Linked to ${p.email}" + if (p.dirty) " · saving…" else ""
@@ -297,7 +296,7 @@ internal fun ProfilePictureCard(p: Profile, onDone: () -> Unit) {
         .padding(24.dp).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ProfileInitial(p, 84.dp)
-            Text(p.name, Modifier.weight(1f).padding(horizontal = 18.dp), color = NovaColors.Ink, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 26.sp,
+            androidx.compose.material3.Text(p.name, Modifier.weight(1f).padding(horizontal = 18.dp), color = NovaColors.Ink, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 26.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Button(onClick = onDone) { Text("Done") }
         }

@@ -20,6 +20,11 @@ import java.lang.ref.WeakReference
  * other app's surfaces, no media or video, no casting (docs/nova-app.md, "Driver display").
  */
 class ClusterActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        org.oceanlive.nova.ui.Lang.load(newBase)
+        super.attachBaseContext(org.oceanlive.nova.ui.Lang.wrap(newBase))
+    }
+
     private val preview get() = intent?.getBooleanExtra(EXTRA_PREVIEW, false) == true
 
     override fun onCreate(savedInstanceState: Bundle?) {

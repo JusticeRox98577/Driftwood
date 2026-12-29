@@ -20,7 +20,10 @@ internal val OopsNumberStyle: SpanStyle get() = SpanStyle(fontFamily = Body, fon
  * [text] with its digits in [LiveNumberStyle], or as OV Oops has them. Points and colons keep the text's font: they don't move the line, and
  * monospace ones are wide. Not [live]: the text as it is.
  */
-fun liveNumbers(text: String, live: Boolean = true): AnnotatedString = if (!live) AnnotatedString(text) else buildAnnotatedString {
+fun liveNumbers(text: String, live: Boolean = true): AnnotatedString {
+    val text = Lang.t(text)
+    if (!live) return AnnotatedString(text)
+    return buildAnnotatedString {
     val style = if (Stock.on && StockArt.evenFigures) OopsNumberStyle else LiveNumberStyle
     var at = 0
     for (m in DIGITS.findAll(text)) {
@@ -29,6 +32,7 @@ fun liveNumbers(text: String, live: Boolean = true): AnnotatedString = if (!live
         at = m.range.last + 1
     }
     append(text.substring(at))
+    }
 }
 
 private val DIGITS = Regex("[0-9]+")

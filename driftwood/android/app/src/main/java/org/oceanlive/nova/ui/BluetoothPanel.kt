@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,7 +37,7 @@ fun BluetoothPanel(modifier: Modifier = Modifier, forgetInPark: Boolean = false)
         for (d in paired) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Dot(if (d.audio) NovaColors.Good else NovaColors.Dim, 9.dp)
             Column(Modifier.weight(1f)) {
-                Text(d.name, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                androidx.compose.material3.Text(d.name, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (d.audio) "Playing in the car" else "Paired", fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
             }
             BtPill(if (d.audio) "Disconnect" else "Connect", on = !d.audio) { if (d.audio) BtDevices.disconnect(d.address) else BtDevices.connect(d.address) }

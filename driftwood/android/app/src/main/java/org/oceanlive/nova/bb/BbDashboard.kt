@@ -231,7 +231,7 @@ class TempGaugeView(ctx: Context) : View(ctx) {
         val fm = big.fontMetrics
         canvas.drawText(txt, cx, cy - (fm.ascent + fm.descent) / 2f - r * 0.08f, big)
         small.textSize = r * 0.16f
-        canvas.drawText("Battery temp", cx, cy + r * 0.42f, small)
+        canvas.drawText(org.oceanlive.nova.ui.Lang.t("Battery temp"), cx, cy + r * 0.42f, small)
     }
 }
 
@@ -322,7 +322,7 @@ class RangeBarView(ctx: Context) : View(ctx) {
             if (r == 0) "0%" else if (r > 0) "+$r%" else "-${-r}%"
         }
         title.textSize = sp(14f)
-        canvas.drawText("Estimated range impact: $impactTxt", w / 2f, dp(22f), title)
+        canvas.drawText(org.oceanlive.nova.ui.Lang.t("Estimated range impact: $impactTxt"), w / 2f, dp(22f), title)
 
         bar.shader = shader
         rect.set(barL, barCy - barH / 2f, barR, barCy + barH / 2f)
@@ -617,24 +617,24 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     private fun showAbout() {
         val tv = TextView(this).apply {
             textSize = 15f; setTextColor(Color.parseColor("#E6EBF2")); setPadding(dp(22), dp(10), dp(22), dp(10)); setLineSpacing(0f, 1.12f)
-            text = "Fisker BatteryBuddy (+Dashboard)\n\nDesigned by DarrenHD23\n\n" +
+            text = org.oceanlive.nova.ui.Lang.t("Fisker BatteryBuddy (+Dashboard)\n\nDesigned by DarrenHD23\n\n" +
                 "Thank you to Majd (otherwise none of this would be possible), Ben Kay, Moistpope, and sunnypilot for writing Oceanscape for which this gave me inspiration, JoseDB for suggesting the 3D model and Layout 2 graphics and bug reports, Gabriello Gambale for technical advice and help with the main BatteryBuddy app, and several other early adopters and testers for their suggestions and bug reports.\n\n" +
-                "Please remember to KEEP your EYES on the ROAD and enjoy driving your Fisker Ocean!  Safety First!  Read the Disclaimer!  It is for your safety!"
+                "Please remember to KEEP your EYES on the ROAD and enjoy driving your Fisker Ocean!  Safety First!  Read the Disclaimer!  It is for your safety!")
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(tv) }
         fun btn(label: String, onTap: () -> Unit) = col.addView(Button(this).apply { text = label; isAllCaps = false; setOnClickListener { onTap() } }, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(20); rightMargin = dp(20); topMargin = dp(6) })
-        btn("Read the Disclaimer") { showDisclaimerReadOnly() }
-        btn("Read the License") { showAssetText("License", "bb_LICENSE.txt") }
-        btn("Read the README") { showAssetText("README", "bb_README.txt") }
-        btn("Read the Third-party notice") { showAssetText("Third-party notice", "bb_THIRD_PARTY_NOTICE.txt") }
-        darkDialog().setTitle("About").setView(ScrollView(this).apply { addView(col) }).setPositiveButton("Close", null).showDark()
+        btn(org.oceanlive.nova.ui.Lang.t("Read the Disclaimer")) { showDisclaimerReadOnly() }
+        btn(org.oceanlive.nova.ui.Lang.t("Read the License")) { showAssetText("License", "bb_LICENSE.txt") }
+        btn(org.oceanlive.nova.ui.Lang.t("Read the README")) { showAssetText("README", "bb_README.txt") }
+        btn(org.oceanlive.nova.ui.Lang.t("Read the Third-party notice")) { showAssetText("Third-party notice", "bb_THIRD_PARTY_NOTICE.txt") }
+        darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("About")).setView(ScrollView(this).apply { addView(col) }).setPositiveButton(org.oceanlive.nova.ui.Lang.t("Close"), null).showDark()
     }
 
     /** Shows one of the project's text files (bundled in the app) in a scrolling window. */
     private fun showAssetText(title: String, asset: String) {
         val txt = try { assets.open(asset).bufferedReader().readText().trim() } catch (e: Exception) { toast("$title is missing from this build.", MessageIcon.WARNING); return }
         val tv = TextView(this).apply { text = txt; textSize = 14f; setTextColor(Color.parseColor("#E6EBF2")); setPadding(dp(20), dp(8), dp(20), dp(8)); setLineSpacing(0f, 1.1f); setTextIsSelectable(true) }
-        darkDialog().setTitle(title).setView(ScrollView(this).apply { addView(tv) }).setPositiveButton("Close", null).showDark()
+        darkDialog().setTitle(title).setView(ScrollView(this).apply { addView(tv) }).setPositiveButton(org.oceanlive.nova.ui.Lang.t("Close"), null).showDark()
     }
 
     private fun showDisclaimerReadOnly() {
@@ -643,7 +643,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val at = prefs().getString("disclaimerAt", null)
         val note = if (at != null) "\n\nAccepted on $at." else ""
         tv.text = body + note
-        darkDialog().setTitle(title).setView(ScrollView(this).apply { addView(tv) }).setPositiveButton("Close", null).showDark()
+        darkDialog().setTitle(title).setView(ScrollView(this).apply { addView(tv) }).setPositiveButton(org.oceanlive.nova.ui.Lang.t("Close"), null).showDark()
     }
 
     private var splitOnStartDone: Boolean
@@ -686,14 +686,14 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             setPadding(dp(26), dp(24), dp(26), dp(26))
             background = GradientDrawable().apply { setColor(Color.parseColor("#1B2030")); cornerRadius = dp(20).toFloat(); setStroke(dp(2), amber) }
             addView(CautionSymbolView(context), LinearLayout.LayoutParams(dp(84), dp(84)))
-            addView(TextView(context).apply { text = "Caution!"; textSize = 28f; setTextColor(amber); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER },
+            addView(TextView(context).apply { text = org.oceanlive.nova.ui.Lang.t("Caution!"); textSize = 28f; setTextColor(amber); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
             addView(TextView(context).apply {
-                text = "This is beta software, use at your own risk.\n\nKeep your eyes on the road at all times!"
+                text = org.oceanlive.nova.ui.Lang.t("This is beta software, use at your own risk.\n\nKeep your eyes on the road at all times!")
                 textSize = 18f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
             addView(Button(context).apply {
-                text = "Agree"; isAllCaps = false; textSize = 18f; setTextColor(Color.parseColor("#1B2030")); typeface = Typeface.DEFAULT_BOLD
+                text = org.oceanlive.nova.ui.Lang.t("Agree"); isAllCaps = false; textSize = 18f; setTextColor(Color.parseColor("#1B2030")); typeface = Typeface.DEFAULT_BOLD
                 background = GradientDrawable().apply { setColor(amber); cornerRadius = dp(26).toFloat() }
                 setOnClickListener {
                     EventLog.add("Caution notice: user pressed Agree")
@@ -703,7 +703,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                 }
             }, LinearLayout.LayoutParams(dp(200), dp(52)).apply { topMargin = dp(22) })
             addView(Button(context).apply {
-                text = "Don't Agree"; isAllCaps = false; textSize = 16f; setTextColor(Color.WHITE)
+                text = org.oceanlive.nova.ui.Lang.t("Don't Agree"); isAllCaps = false; textSize = 16f; setTextColor(Color.WHITE)
                 background = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = dp(26).toFloat(); setStroke(dp(1), Color.argb(160, 255, 255, 255)) }
                 setOnClickListener {
                     EventLog.add("Caution notice: user pressed Don't Agree, closing the app")
@@ -800,14 +800,14 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         scaleField = field("Scale (multiply)", "1")
         offsetField = field("Offset (added after scaling)", "0")
         signedBox = CheckBox(this).apply {
-            text = "Signed value"; setTextColor(Color.WHITE); buttonTintList = ColorStateList.valueOf(Color.WHITE)
+            text = org.oceanlive.nova.ui.Lang.t("Signed value"); setTextColor(Color.WHITE); buttonTintList = ColorStateList.valueOf(Color.WHITE)
         }
         resultView = TextView(this).apply { textSize = 16f; text = ""; setTextColor(Color.WHITE); gravity = Gravity.CENTER }
         logView = TextView(this).apply {
-            textSize = 12f; setTextIsSelectable(true); text = "Log:\n"; setTextColor(Color.parseColor("#E6FFFFFF"))
+            textSize = 12f; setTextIsSelectable(true); text = org.oceanlive.nova.ui.Lang.t("Log:\n"); setTextColor(Color.parseColor("#E6FFFFFF"))
         }
         statusView = TextView(this).apply {
-            textSize = 14f; text = "Status: not connected"; setTextColor(Color.WHITE)
+            textSize = 14f; text = org.oceanlive.nova.ui.Lang.t("Status: not connected"); setTextColor(Color.WHITE)
         }
 
         val root = LinearLayout(this).apply {
@@ -819,7 +819,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         dongleCard = conn
         dotView = View(this)
         paintDot(false)
-        val arrow = TextView(this).apply { text = "\u25B4"; textSize = 18f; setTextColor(Color.WHITE) }
+        val arrow = TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("\u25B4"); textSize = 18f; setTextColor(Color.WHITE) }
         val connBody = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -849,7 +849,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             addView(label("Pulse CAN bus", 18f, true))
         }
         can.add(canHeader, 0)
-        canInfoView = TextView(this).apply { textSize = 14f; setTextColor(Color.WHITE); text = "Waiting for the car..." }
+        canInfoView = TextView(this).apply { textSize = 14f; setTextColor(Color.WHITE); text = org.oceanlive.nova.ui.Lang.t("Waiting for the car...") }
         canStatusView = TextView(this).apply { textSize = 12f; setTextColor(Color.parseColor("#E6FFFFFF")); text = "" }
         can.add(canInfoView, 10)
         can.add(canStatusView, 4)
@@ -900,7 +900,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         // send arbitrary diagnostic requests onto the car's bus. The fields stay (with their defaults) for the dongle polling.
 
         val logCard = card()
-        val logArrow = TextView(this).apply { text = "\u25B4"; textSize = 18f; setTextColor(Color.WHITE) }
+        val logArrow = TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("\u25B4"); textSize = 18f; setTextColor(Color.WHITE) }
         val logBody = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val logHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -925,35 +925,35 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                 { climShrunk = true; dropOversizedClimateCard(); edgeBox.post { if (climateView.visibility == View.VISIBLE) { try { applyCards() } catch (e: Exception) { }; placeClimate() } }; edgeBox.postDelayed({ if (climateView.visibility == View.VISIBLE && climateView.minimal) placeClimate() }, 350) }
         }
         dashBtn = Button(this).apply {
-            minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; text = "Show Dashboard"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 12f
+            minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; text = org.oceanlive.nova.ui.Lang.t("Show Dashboard"); isAllCaps = false; setTextColor(Color.WHITE); textSize = 12f
             background = GradientDrawable().apply { setColor(Color.argb(150, 20, 20, 40)); cornerRadius = dp(22).toFloat(); setStroke(dp(1), Color.argb(120, 255, 255, 255)) }
             setPadding(dp(12), 0, dp(12), 0)
             setOnClickListener { showDashboard(!dashShown) }
             visibility = View.GONE      // Nova port: Nova's Battery tab has its own Dashboard / Details switch
         }
         skinBtn = Button(this).apply {
-            minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; text = "Skin"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 12f
+            minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; text = org.oceanlive.nova.ui.Lang.t("Skin"); isAllCaps = false; setTextColor(Color.WHITE); textSize = 12f
             background = GradientDrawable().apply { setColor(Color.argb(150, 20, 20, 40)); cornerRadius = dp(22).toFloat(); setStroke(dp(1), Color.argb(120, 255, 255, 255)) }
             setPadding(dp(12), 0, dp(12), 0)
             visibility = View.GONE
             setOnClickListener { showSkinPicker() }
         }
         presetsBtn = Button(this).apply {
-            minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; text = "Presets"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 12f
+            minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; text = org.oceanlive.nova.ui.Lang.t("Presets"); isAllCaps = false; setTextColor(Color.WHITE); textSize = 12f
             background = GradientDrawable().apply { setColor(Color.argb(150, 20, 20, 40)); cornerRadius = dp(22).toFloat(); setStroke(dp(1), Color.argb(120, 255, 255, 255)) }
             setPadding(dp(12), 0, dp(12), 0)
             visibility = View.GONE
             setOnClickListener { showPresetsMenu() }
         }
         settingsBtn = Button(this).apply {
-            minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; text = "Settings"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 12f
+            minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; text = org.oceanlive.nova.ui.Lang.t("Settings"); isAllCaps = false; setTextColor(Color.WHITE); textSize = 12f
             background = GradientDrawable().apply { setColor(Color.argb(150, 20, 20, 40)); cornerRadius = dp(22).toFloat(); setStroke(dp(1), Color.argb(120, 255, 255, 255)) }
             setPadding(dp(12), 0, dp(12), 0)
             visibility = View.GONE
             setOnClickListener { showSettings() }   // closing the settings window leaves the dashboard as it was
         }
         exitBtn = Button(this).apply {
-            minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; text = "Exit"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 12f
+            minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; text = org.oceanlive.nova.ui.Lang.t("Exit"); isAllCaps = false; setTextColor(Color.WHITE); textSize = 12f
             background = GradientDrawable().apply { setColor(Color.argb(150, 20, 20, 40)); cornerRadius = dp(22).toFloat(); setStroke(dp(1), Color.argb(120, 255, 255, 255)) }
             setPadding(dp(12), 0, dp(12), 0)
             visibility = View.GONE      // Nova port: nothing to exit (the dashboard is a tab of Nova)
@@ -1115,9 +1115,9 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
 
     /** "My picture": a tip about the size first, then Android's own file picker. */
     private fun startCustomBgPick() {
-        darkDialog().setTitle("Use your own picture")
-            .setMessage("For the best result, use a portrait picture that is 1080 x 1920. If yours is a different size it will be cropped to fit (nothing is stretched), and you can move and zoom it to choose which part shows. The edges outside the frame will be cut off.")
-            .setPositiveButton("Choose a picture") { _, _ -> chooseImageFile() }.setNegativeButton("Cancel", null).showDark()
+        darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Use your own picture"))
+            .setMessage(org.oceanlive.nova.ui.Lang.t("For the best result, use a portrait picture that is 1080 x 1920. If yours is a different size it will be cropped to fit (nothing is stretched), and you can move and zoom it to choose which part shows. The edges outside the frame will be cut off."))
+            .setPositiveButton(org.oceanlive.nova.ui.Lang.t("Choose a picture")) { _, _ -> chooseImageFile() }.setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
     }
 
     private fun openSystemPicker() {
@@ -1138,8 +1138,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                 if (found.isEmpty()) { openSystemPicker(); return@post }
                 found.sortBy { it.substringAfterLast('/').lowercase() }
                 val labels = Array(found.size) { i -> found[i].substringAfterLast('/') + "\n" + found[i].substringBeforeLast('/').removePrefix("/storage/") }
-                darkDialog().setTitle("Choose a picture").setItems(labels) { _, i -> loadFromPath(found[i]) }
-                    .setNeutralButton("Other...") { _, _ -> openSystemPicker() }.setNegativeButton("Cancel", null).showDark()
+                darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Choose a picture")).setItems(labels) { _, i -> loadFromPath(found[i]) }
+                    .setNeutralButton(org.oceanlive.nova.ui.Lang.t("Other...")) { _, _ -> openSystemPicker() }.setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
             }
         }.start()
     }
@@ -1235,15 +1235,15 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val crop = CropView(this, bmp)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#101418")) }
         col.addView(TextView(this).apply {
-            text = "This picture is ${bmp.width} x ${bmp.height}, not 1080 x 1920, so it will be cropped. Drag to move it, pinch to zoom. Anything outside the frame is cut off."
+            text = org.oceanlive.nova.ui.Lang.t("This picture is ${bmp.width} x ${bmp.height}, not 1080 x 1920, so it will be cropped. Drag to move it, pinch to zoom. Anything outside the frame is cut off.")
             textSize = 13f; setTextColor(Color.WHITE); setPadding(dp(16), dp(10), dp(16), dp(6))
         })
         col.addView(crop, LinearLayout.LayoutParams(-1, 0, 1f))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(10)) }
-        row.addView(Button(this).apply { text = "Cancel"; isAllCaps = false; setOnClickListener { d.dismiss() } }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(8) })
-        row.addView(Button(this).apply { text = "Reset"; isAllCaps = false; setOnClickListener { crop.reset() } }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(8) })
+        row.addView(Button(this).apply { text = org.oceanlive.nova.ui.Lang.t("Cancel"); isAllCaps = false; setOnClickListener { d.dismiss() } }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(8) })
+        row.addView(Button(this).apply { text = org.oceanlive.nova.ui.Lang.t("Reset"); isAllCaps = false; setOnClickListener { crop.reset() } }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(8) })
         row.addView(Button(this).apply {
-            text = "Use picture"; isAllCaps = false
+            text = org.oceanlive.nova.ui.Lang.t("Use picture"); isAllCaps = false
             setOnClickListener { val o = crop.render(); d.dismiss(); saveCustomBg(o) }
         }, LinearLayout.LayoutParams(0, dp(48), 1.3f))
         col.addView(row)
@@ -1294,7 +1294,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             grid.addView(cell, lp)
         }
         val sv = ScrollView(this).apply { addView(grid) }
-        dlg = darkDialog().setTitle("Gauge 3D effect").setView(sv).setNegativeButton("Cancel", null).show()
+        dlg = darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Gauge 3D effect")).setView(sv).setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).show()
     }
 
     private fun darkDialog(): AlertDialog.Builder = BbDialogBuilder(android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -1317,33 +1317,33 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         }
         lateinit var dialog: AlertDialog
         fun relayout() { layoutKey = ""; if (::dashRoot.isInitialized && dashRoot.width > 0) { val dn = resources.displayMetrics.density; adaptDashLayout((dashRoot.width / dn).toInt(), (dashRoot.height / dn).toInt()) } }
-        box.add(TextView(this).apply { text = "ABOUT"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("ABOUT"); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
         // Nova port: no updater, beta builds, CoastPilot updates or Pulse restart here: the dashboard is part of Nova and updates with Nova
-        box.add(TextView(this).apply { text = "Battery dashboard from BatteryBuddy by DarrenHD23 (MIT License), part of Driftwood. It updates with Driftwood, and it only reads: it never sends anything to the car."; textSize = 13f; setTextColor(Color.parseColor("#B8C2D0")) }, 8)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Battery dashboard from BatteryBuddy by DarrenHD23 (MIT License), part of Driftwood. It updates with Driftwood, and it only reads: it never sends anything to the car."); textSize = 13f; setTextColor(Color.parseColor("#B8C2D0")) }, 8)
         box.add(Button(this).apply {
-            text = "About"; isAllCaps = false
+            text = org.oceanlive.nova.ui.Lang.t("About"); isAllCaps = false
             setOnClickListener { showAbout() }
         }, 8)
-        box.add(TextView(this).apply { text = "SKIN AND LAYOUT"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("SKIN AND LAYOUT"); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
         // --- Skin
-        box.add(TextView(this).apply { text = "Skin"; textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Skin"); textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
         box.add(Button(this).apply {
             isAllCaps = false
-            text = "Skin: ${Skins.name(Skins.current)}   \u203A"
+            text = org.oceanlive.nova.ui.Lang.t("Skin: ${Skins.name(Skins.current)}   \u203A")
             setOnClickListener { dialog.dismiss(); showSkinPicker(true) }
         }, 6)
         // --- Layout
-        box.add(TextView(this).apply { text = "Layout"; textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Layout"); textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
         box.add(Button(this).apply {
             isAllCaps = false
-            text = "Layout: ${when (prefs().getInt("layout", 1)) { 2 -> "Layout 2"; 3 -> "Layout 3"; 4 -> "Layout 4"; 5 -> "Layout 5"; else -> "Original" }}   \u203A"
+            text = org.oceanlive.nova.ui.Lang.t("Layout: ${when (prefs().getInt("layout", 1)) { 2 -> "Layout 2"; 3 -> "Layout 3"; 4 -> "Layout 4"; 5 -> "Layout 5"; else -> "Original" }}   \u203A")
             setOnClickListener { dialog.dismiss(); showLayoutPicker(true) }
         }, 6)
-        box.add(TextView(this).apply { text = "Dashboard theme"; textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Dashboard theme"); textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
         val cur = prefs().getString("dispTheme", "night")
-        val rn = RadioButton(this).apply { text = "Night (dark)"; id = View.generateViewId(); isChecked = cur == "night" }
-        val rd = RadioButton(this).apply { text = "Day (light)"; id = View.generateViewId(); isChecked = cur == "day" }
-        val ra = RadioButton(this).apply { text = "Automatic (light by day and dark at night, together with the map in Navigate)"; id = View.generateViewId(); isChecked = cur == "auto" }
+        val rn = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Night (dark)"); id = View.generateViewId(); isChecked = cur == "night" }
+        val rd = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Day (light)"); id = View.generateViewId(); isChecked = cur == "day" }
+        val ra = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Automatic (light by day and dark at night, together with the map in Navigate)"); id = View.generateViewId(); isChecked = cur == "auto" }
         val rtg = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL; addView(rn); addView(rd); addView(ra) }
         rtg.setOnCheckedChangeListener { _, checkedId ->
             prefs().edit().putString("dispTheme", when (checkedId) { rd.id -> "day"; ra.id -> "auto"; else -> "night" }).apply()
@@ -1351,14 +1351,14 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         }
         box.add(rtg, 6)
         box.add(CheckBox(this).apply {
-            text = "Show the Skin button on the dashboard (Layout 2 gear menu; Layout 1 has the Presets button instead)"; isChecked = showSkinBtn()
+            text = org.oceanlive.nova.ui.Lang.t("Show the Skin button on the dashboard (Layout 2 gear menu; Layout 1 has the Presets button instead)"); isChecked = showSkinBtn()
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("showSkin", on).apply()
                 relayoutDash(); refreshLowerLabels(); paintLowerTabs()
             }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Right-hand drive layout (clock, compass, drive mode and the buttons swap sides)"; isChecked = prefs().getBoolean("rhd", false)
+            text = org.oceanlive.nova.ui.Lang.t("Right-hand drive layout (clock, compass, drive mode and the buttons swap sides)"); isChecked = prefs().getBoolean("rhd", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("rhd", on).apply()
                 layoutKey = ""
@@ -1370,18 +1370,18 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
         }, 4)
         box.add(Button(this).apply {
-            text = "Visualizer colours (media card)"; isAllCaps = false
+            text = org.oceanlive.nova.ui.Lang.t("Visualizer colours (media card)"); isAllCaps = false
             setOnClickListener {
                 val cur = prefs().getInt("vizPal", 0).coerceIn(0, VizInfo.palettes.size - 1)
-                darkDialog().setTitle("Visualizer colours").setSingleChoiceItems(VizInfo.palettes.toTypedArray(), cur) { dlg, i ->
+                darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Visualizer colours")).setSingleChoiceItems(VizInfo.palettes.toTypedArray(), cur) { dlg, i ->
                     prefs().edit().putInt("vizPal", i).apply(); dlg.dismiss()
                     if (::mediaPopup.isInitialized) mediaPopup.invalidate(); if (::mediaCard.isInitialized) mediaCard.invalidate()
-                }.setNegativeButton("Close", null).showDark()
+                }.setNegativeButton(org.oceanlive.nova.ui.Lang.t("Close"), null).showDark()
             }
         }, 8)
-        box.add(TextView(this).apply { text = "BACKGROUNDS"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("BACKGROUNDS"); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
         // --- Background colour
-        box.add(TextView(this).apply { text = "Background colour"; textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Background colour"); textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
         THEMES.forEachIndexed { i, t ->
             val b = Button(this).apply {
                 text = t.name + if (i == themeIndex) "  \u2713" else ""
@@ -1393,13 +1393,13 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             box.add(b, 10)
         }
         // --- Background picture
-        box.add(TextView(this).apply { text = "Background picture"; textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Background picture"); textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
         val picRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val curPic = prefs().getInt("bgPic", 0)
         fun tile(n: Int): View {
             val sel = n == curPic
             val v: View = if (n == 0) TextView(this).apply {
-                text = "None"; tag = "keep"; gravity = Gravity.CENTER; textSize = 13f; setTextColor(Color.DKGRAY)
+                text = org.oceanlive.nova.ui.Lang.t("None"); tag = "keep"; gravity = Gravity.CENTER; textSize = 13f; setTextColor(Color.DKGRAY)
                 background = GradientDrawable().apply { setColor(Color.parseColor("#EEEEEE")); cornerRadius = dp(8).toFloat() }
             } else ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
@@ -1417,7 +1417,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         picRow.addView(FrameLayout(this).apply {
             setPadding(dp(3), dp(3), dp(3), dp(3))
             addView(TextView(this@BbDashboard).apply {
-                text = "+\nUse my\nown Image"; tag = "keep"; gravity = Gravity.CENTER; textSize = 13f; setTextColor(Color.BLACK)
+                text = org.oceanlive.nova.ui.Lang.t("+\nUse my\nown Image"); tag = "keep"; gravity = Gravity.CENTER; textSize = 13f; setTextColor(Color.BLACK)
                 background = GradientDrawable().apply { setColor(Color.parseColor("#EEEEEE")); cornerRadius = dp(8).toFloat() }
                 setOnClickListener { dialog.dismiss(); startCustomBgPick() }
             }, FrameLayout.LayoutParams(dp(68), dp(120)))
@@ -1426,31 +1426,31 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         for (n in 1..bgCount) if (bgResId(n) != 0) picRow.addView(tile(n))
         box.add(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(picRow) }, 8)
         if (customBgFile().exists()) box.add(Button(this).apply {
-            text = "Remove my picture"; isAllCaps = false
+            text = org.oceanlive.nova.ui.Lang.t("Remove my picture"); isAllCaps = false
             setOnClickListener {
                 customBgFile().delete(); bgBitmap = null; BgPicCache.clear()
                 if (prefs().getInt("bgPic", 0) == CUSTOM_BG) prefs().edit().putInt("bgPic", 0).apply()
                 applyTheme(themeIndex); dialog.dismiss()
             }
         }, 8)
-        box.add(TextView(this).apply { text = "UNITS"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("UNITS"); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
         // --- Temperature unit (first, so it is always visible)
-        box.add(TextView(this).apply { text = "Temperature unit"; textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 0)
-        val rc = RadioButton(this).apply { text = "Celsius (\u00B0C)"; id = View.generateViewId(); isChecked = !useFahrenheit }
-        val rf = RadioButton(this).apply { text = "Fahrenheit (\u00B0F)"; id = View.generateViewId(); isChecked = useFahrenheit }
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Temperature unit"); textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 0)
+        val rc = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Celsius (\u00B0C)"); id = View.generateViewId(); isChecked = !useFahrenheit }
+        val rf = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Fahrenheit (\u00B0F)"); id = View.generateViewId(); isChecked = useFahrenheit }
         val rg = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL; addView(rc); addView(rf) }
         rg.setOnCheckedChangeListener { _, checkedId -> setFahrenheit(checkedId == rf.id) }
         box.add(rg, 6)
-        box.add(TextView(this).apply { text = "Speed unit"; textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
-        val kmh = RadioButton(this).apply { text = "km/h"; id = View.generateViewId(); isChecked = !speedMph() }
-        val mph = RadioButton(this).apply { text = "mph"; id = View.generateViewId(); isChecked = speedMph() }
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Speed unit"); textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
+        val kmh = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("km/h"); id = View.generateViewId(); isChecked = !speedMph() }
+        val mph = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("mph"); id = View.generateViewId(); isChecked = speedMph() }
         val spg = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL; addView(kmh); addView(mph) }
         box.add(spg, 6)
-        box.add(TextView(this).apply { text = "Efficiency units"; textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Efficiency units"); textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
         val dU = if (speedMph()) "mi" else "km"
-        val ef1 = RadioButton(this).apply { text = "Wh/$dU  (Wh used per $dU)"; id = View.generateViewId(); isChecked = effMode() == "wh" }
-        val ef2 = RadioButton(this).apply { text = "$dU/kWh  ($dU per kWh)"; id = View.generateViewId(); isChecked = effMode() == "perkwh" }
-        val ef3 = RadioButton(this).apply { text = "kWh/$dU  (kWh used per $dU)"; id = View.generateViewId(); isChecked = effMode() == "kwhper" }
+        val ef1 = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Wh/$dU  (Wh used per $dU)"); id = View.generateViewId(); isChecked = effMode() == "wh" }
+        val ef2 = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("$dU/kWh  ($dU per kWh)"); id = View.generateViewId(); isChecked = effMode() == "perkwh" }
+        val ef3 = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("kWh/$dU  (kWh used per $dU)"); id = View.generateViewId(); isChecked = effMode() == "kwhper" }
         val efg = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL; addView(ef1); addView(ef2); addView(ef3) }
         efg.setOnCheckedChangeListener { _, checkedId -> prefs().edit().putString("effUnit", when (checkedId) { ef2.id -> "perkwh"; ef3.id -> "kwhper"; else -> "wh" }).apply() }
         box.add(efg, 6)
@@ -1458,14 +1458,14 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         spg.setOnCheckedChangeListener { _, checkedId ->
             prefs().edit().putBoolean("mph", checkedId == mph.id).apply()
             val u = if (checkedId == mph.id) "mi" else "km"
-            ef1.text = "Wh/$u  (Wh used per $u)"; ef2.text = "$u/kWh  ($u per kWh)"; ef3.text = "kWh/$u  (kWh used per $u)"
+            ef1.text = org.oceanlive.nova.ui.Lang.t("Wh/$u  (Wh used per $u)"); ef2.text = org.oceanlive.nova.ui.Lang.t("$u/kWh  ($u per kWh)"); ef3.text = org.oceanlive.nova.ui.Lang.t("kWh/$u  (kWh used per $u)")
         }
-        box.add(TextView(this).apply { text = "DASHBOARD"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("DASHBOARD"); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
         // Nova port: "show the dashboard at start" and the split-screen start options are not offered (the dashboard is Nova's Battery tab)
         box.add(label("Gauge arcs (Layouts 1 and 2)", 13f), 8)
-        val arcMirror = RadioButton(this).apply { text = "Mirrored (the two arcs curve toward each other)"; id = View.generateViewId() }
-        val arcLeft = RadioButton(this).apply { text = "Both arcs the same: curved like ("; id = View.generateViewId() }
-        val arcRight = RadioButton(this).apply { text = "Both arcs the same: curved like )"; id = View.generateViewId() }
+        val arcMirror = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Mirrored (the two arcs curve toward each other)"); id = View.generateViewId() }
+        val arcLeft = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Both arcs the same: curved like ("); id = View.generateViewId() }
+        val arcRight = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Both arcs the same: curved like )"); id = View.generateViewId() }
         val arcG = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL; addView(arcMirror); addView(arcLeft); addView(arcRight) }
         when (prefs().getString("arcStyle", "mirror")) { "left" -> arcLeft.isChecked = true; "right" -> arcRight.isChecked = true; else -> arcMirror.isChecked = true }
         arcG.setOnCheckedChangeListener { _, checkedId ->
@@ -1479,11 +1479,11 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         }
         box.add(arcG, 4)
         box.add(CheckBox(this).apply {
-            text = "Layouts 1 and 2: speed gauge on the left (power on the right)"; isChecked = prefs().getBoolean("speedLeft", false)
+            text = org.oceanlive.nova.ui.Lang.t("Layouts 1 and 2: speed gauge on the left (power on the right)"); isChecked = prefs().getBoolean("speedLeft", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("speedLeft", on).apply(); applyGaugeSides() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Layouts 1 and 2: hide the battery bar under the trip information (small windows give the space to the trip information)"; isChecked = prefs().getBoolean("hideBatteryBar", false)
+            text = org.oceanlive.nova.ui.Lang.t("Layouts 1 and 2: hide the battery bar under the trip information (small windows give the space to the trip information)"); isChecked = prefs().getBoolean("hideBatteryBar", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("hideBatteryBar", on).apply()
                 layoutKey = ""
@@ -1494,47 +1494,47 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Show icons instead of names on the app buttons"; isChecked = prefs().getBoolean("iconBtns", false)
+            text = org.oceanlive.nova.ui.Lang.t("Show icons instead of names on the app buttons"); isChecked = prefs().getBoolean("iconBtns", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("iconBtns", on).apply()
                 relayoutDash(); refreshLowerLabels(); paintLowerTabs(); refreshShortcuts()
             }
         }, 4)
         box.add(Button(this).apply {
-            text = "Clear an app button"; isAllCaps = false
+            text = org.oceanlive.nova.ui.Lang.t("Clear an app button"); isAllCaps = false
             setOnClickListener {
                 val names = Array(slotCount) { i -> "Button ${i + 1}: " + (if (slotPkg(i).isEmpty()) "(no app)" else appLabelOf(slotPkg(i))) }
-                darkDialog().setTitle("Clear which button?").setItems(names) { _, i ->
+                darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Clear which button?")).setItems(names) { _, i ->
                     clearSlot(i)
                     EventLog.add("lower button ${i + 1} cleared")
-                }.setNegativeButton("Cancel", null).showDark()
+                }.setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
             }
         }, 8)
-        box.add(TextView(this).apply { text = "Screen edges: move everything in from the top or bottom if a bar overlaps the app"; textSize = 13f; setTextColor(Color.DKGRAY) }, 14)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Screen edges: move everything in from the top or bottom if a bar overlaps the app"); textSize = 13f; setTextColor(Color.DKGRAY) }, 14)
         fun padRow(label: String, key: String): View {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val tv = TextView(this).apply { textSize = 14f; setTextColor(Color.parseColor("#F0F3F8")); text = "$label: ${prefs().getInt(key, 0)} dp" }
-            fun bump(d: Int) { val v = (prefs().getInt(key, 0) + d).coerceIn(0, 300); prefs().edit().putInt(key, v).apply(); tv.text = "$label: $v dp"; applyEdgePadding() }
+            val tv = TextView(this).apply { textSize = 14f; setTextColor(Color.parseColor("#F0F3F8")); text = org.oceanlive.nova.ui.Lang.t("$label: ${prefs().getInt(key, 0)} dp") }
+            fun bump(d: Int) { val v = (prefs().getInt(key, 0) + d).coerceIn(0, 300); prefs().edit().putInt(key, v).apply(); tv.text = org.oceanlive.nova.ui.Lang.t("$label: $v dp"); applyEdgePadding() }
             row.addView(tv, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(Button(this).apply { text = "\u2212"; setOnClickListener { bump(-8) } })
+            row.addView(Button(this).apply { text = org.oceanlive.nova.ui.Lang.t("\u2212"); setOnClickListener { bump(-8) } })
             row.addView(Button(this).apply { text = "+"; setOnClickListener { bump(8) } })
             return row
         }
         box.add(padRow("Top margin", "padTop"), 2)
         box.add(padRow("Bottom margin", "padBot"), 2)
         box.add(Button(this).apply {
-            text = "Speedometer Adjustment"; isAllCaps = false
+            text = org.oceanlive.nova.ui.Lang.t("Speedometer Adjustment"); isAllCaps = false
             setOnClickListener { showSpeedAdjust() }
         }, 8)
-        box.add(TextView(this).apply { text = "CLIMATE OPTIONS"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("CLIMATE OPTIONS"); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
         // Nova port: the climate-control (CAN transmit) option is removed; Nova never sends anything to the car
-        box.add(TextView(this).apply { text = "The Climate screen shows the car's climate state only. Its controls are not available in Driftwood: Driftwood never sends anything to the car."; textSize = 13f; setTextColor(Color.parseColor("#FFB74D")) }, 4)
-        box.add(TextView(this).apply { text = "Climate screen buttons"; textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 16)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("The Climate screen shows the car's climate state only. Its controls are not available in Driftwood: Driftwood never sends anything to the car."); textSize = 13f; setTextColor(Color.parseColor("#FFB74D")) }, 4)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Climate screen buttons"); textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 16)
         run {
             val curB = prefs().getInt("climBtn", 0)
-            val rb0 = RadioButton(this).apply { text = "Icons and text"; id = View.generateViewId(); isChecked = curB == 0 }
-            val rb1 = RadioButton(this).apply { text = "Icons only (drawn larger to fill each button)"; id = View.generateViewId(); isChecked = curB == 1 }
-            val rb2 = RadioButton(this).apply { text = "Text only (larger text, no icons)"; id = View.generateViewId(); isChecked = curB == 2 }
+            val rb0 = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Icons and text"); id = View.generateViewId(); isChecked = curB == 0 }
+            val rb1 = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Icons only (drawn larger to fill each button)"); id = View.generateViewId(); isChecked = curB == 1 }
+            val rb2 = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Text only (larger text, no icons)"); id = View.generateViewId(); isChecked = curB == 2 }
             val rg = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL; addView(rb0); addView(rb1); addView(rb2) }
             rg.setOnCheckedChangeListener { _, checkedId ->
                 val v = when (checkedId) { rb1.id -> 1; rb2.id -> 2; else -> 0 }
@@ -1546,135 +1546,135 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         }
         // Nova port: "restore the previous climate settings" is removed (it sent climate commands to the car)
         box.add(CheckBox(this).apply {
-            text = "Show the climate screen under the cards"; isChecked = prefs().getBoolean("l2Climate", true)
+            text = org.oceanlive.nova.ui.Lang.t("Show the climate screen under the cards"); isChecked = prefs().getBoolean("l2Climate", true)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("l2Climate", on).apply()
                 relayoutDash(); refreshLowerLabels(); paintLowerTabs()
             }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "3D car in the Climate screen (turn off to use the original drawn car)"; isChecked = prefs().getBoolean("l2ClimateCar3d", true)
+            text = org.oceanlive.nova.ui.Lang.t("3D car in the Climate screen (turn off to use the original drawn car)"); isChecked = prefs().getBoolean("l2ClimateCar3d", true)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("l2ClimateCar3d", on).apply()
                 if (::climateView.isInitialized) { climateView.car3d = on; climateView.invalidate() }
             }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Climate screen: hide the heated seat buttons outside the car (use the seats in the car drawing instead)"; isChecked = prefs().getBoolean("hideSeatIcons", false)
+            text = org.oceanlive.nova.ui.Lang.t("Climate screen: hide the heated seat buttons outside the car (use the seats in the car drawing instead)"); isChecked = prefs().getBoolean("hideSeatIcons", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("hideSeatIcons", on).apply()
                 if (::climateView.isInitialized) climateView.hideSeatIcons = on
             }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Use Minimal Climate screens (a simpler icon layout; off = the original Climate screens)"; isChecked = prefs().getBoolean("climMinimal", false)
+            text = org.oceanlive.nova.ui.Lang.t("Use Minimal Climate screens (a simpler icon layout; off = the original Climate screens)"); isChecked = prefs().getBoolean("climMinimal", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("climMinimal", on).apply()
                 if (::climateView.isInitialized) { climateView.minimal = on; climateView.invalidate() }
             }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "With Minimal climate screen in split screen mode, remove close and swipe down functionality (select climate again from Settings to show the climate screen again)"; isChecked = prefs().getBoolean("climSwipeClose", false)
+            text = org.oceanlive.nova.ui.Lang.t("With Minimal climate screen in split screen mode, remove close and swipe down functionality (select climate again from Settings to show the climate screen again)"); isChecked = prefs().getBoolean("climSwipeClose", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("climSwipeClose", on).apply()
                 if (::climateView.isInitialized) { climateView.swipeClose = on; climateView.invalidate() }
             }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Use the original icons on the regular Climate screens (off: the new icons, the spinning fan and MAX on the Defrost button)"; isChecked = prefs().getBoolean("climOrigIcons", false)
+            text = org.oceanlive.nova.ui.Lang.t("Use the original icons on the regular Climate screens (off: the new icons, the spinning fan and MAX on the Defrost button)"); isChecked = prefs().getBoolean("climOrigIcons", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("climOrigIcons", on).apply()
                 if (::climateView.isInitialized) { climateView.newIcons = !on; climateView.invalidate() }
             }
         }, 4)
-        box.add(TextView(this).apply { text = "ADAS OPTIONS"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("ADAS OPTIONS"); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
         box.add(CheckBox(this).apply {
-            text = "Road bends with the curves of the road (off: the road always stays straight, from neither the camera nor the GPS / compass)"; isChecked = prefs().getBoolean("roadCurve", true)
+            text = org.oceanlive.nova.ui.Lang.t("Road bends with the curves of the road (off: the road always stays straight, from neither the camera nor the GPS / compass)"); isChecked = prefs().getBoolean("roadCurve", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("roadCurve", on).apply() }
         }, 12)
         box.add(CheckBox(this).apply {
-            text = "Use the car's lane camera for the curve when it sees lane lines (the GPS / compass heading is used on roads without lines, and when the camera reports straight)"; isChecked = prefs().getBoolean("curveLane", true)
+            text = org.oceanlive.nova.ui.Lang.t("Use the car's lane camera for the curve when it sees lane lines (the GPS / compass heading is used on roads without lines, and when the camera reports straight)"); isChecked = prefs().getBoolean("curveLane", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("curveLane", on).apply() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Show the cars and objects the camera sees (the car in front, other cars, bikes and people)"; isChecked = prefs().getBoolean("showObjects", prefs().getBoolean("l2Alerts", true))
+            text = org.oceanlive.nova.ui.Lang.t("Show the cars and objects the camera sees (the car in front, other cars, bikes and people)"); isChecked = prefs().getBoolean("showObjects", prefs().getBoolean("l2Alerts", true))
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("showObjects", on).apply() }
         }, 12)
         box.add(CheckBox(this).apply {
-            text = "Only show the lead vehicle / object (the one in front of you; the other cars, bikes and people are hidden). Applies with the ADAS view on or off"; isChecked = prefs().getBoolean("onlyLead", false)
+            text = org.oceanlive.nova.ui.Lang.t("Only show the lead vehicle / object (the one in front of you; the other cars, bikes and people are hidden). Applies with the ADAS view on or off"); isChecked = prefs().getBoolean("onlyLead", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("onlyLead", on).apply() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Show an arrow above cars and objects that are coming toward you (oncoming traffic, worked out from how fast they close in; an estimate)"; isChecked = prefs().getBoolean("showOncoming", true)
+            text = org.oceanlive.nova.ui.Lang.t("Show an arrow above cars and objects that are coming toward you (oncoming traffic, worked out from how fast they close in; an estimate)"); isChecked = prefs().getBoolean("showOncoming", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("showOncoming", on).apply() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Show the blind-spot warnings (and the door-opening traffic warnings) on the car"; isChecked = prefs().getBoolean("showBsd", true)
+            text = org.oceanlive.nova.ui.Lang.t("Show the blind-spot warnings (and the door-opening traffic warnings) on the car"); isChecked = prefs().getBoolean("showBsd", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("showBsd", on).apply() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Show the parking proximity sensors around the car"; isChecked = prefs().getBoolean("showUss", true)
+            text = org.oceanlive.nova.ui.Lang.t("Show the parking proximity sensors around the car"); isChecked = prefs().getBoolean("showUss", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("showUss", on).apply() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Hide the gauges in the ADAS view and show compact Speed and Power numbers in the top corners instead (the gauges show by default)"; isChecked = prefs().getBoolean("adasHideGauges", false)
+            text = org.oceanlive.nova.ui.Lang.t("Hide the gauges in the ADAS view and show compact Speed and Power numbers in the top corners instead (the gauges show by default)"); isChecked = prefs().getBoolean("adasHideGauges", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("adasHideGauges", on).apply() }
         }, 12)
         box.add(CheckBox(this).apply {
-            text = "ADAS view with Climate and Media closed: move the 3D car to the middle of the screen (the road lines move up with it)"; isChecked = prefs().getBoolean("adasCenter", false)
+            text = org.oceanlive.nova.ui.Lang.t("ADAS view with Climate and Media closed: move the 3D car to the middle of the screen (the road lines move up with it)"); isChecked = prefs().getBoolean("adasCenter", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("adasCenter", on).apply() }
         }, 12)
         box.add(CheckBox(this).apply {
-            text = "ADAS view with the Media player on and Climate closed: move the car, road and objects down into the free space under the media player"; isChecked = prefs().getBoolean("adasLow", false)
+            text = org.oceanlive.nova.ui.Lang.t("ADAS view with the Media player on and Climate closed: move the car, road and objects down into the free space under the media player"); isChecked = prefs().getBoolean("adasLow", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("adasLow", on).apply() }
         }, 12)
         box.add(CheckBox(this).apply {
-            text = "Hide the road (the shaded road surface; the road lines below, the cars and the bend are separate)"; isChecked = prefs().getBoolean("hideRoad", false)
+            text = org.oceanlive.nova.ui.Lang.t("Hide the road (the shaded road surface; the road lines below, the cars and the bend are separate)"); isChecked = prefs().getBoolean("hideRoad", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideRoad", on).apply() }
         }, 12)
-        box.add(TextView(this).apply { text = "Road lines (the dashed lane lines on the road)"; textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 12)
-        val rlShow = RadioButton(this).apply { text = "Always show"; id = View.generateViewId() }
-        val rlFade = RadioButton(this).apply { text = "Fade away above 5 mph (8 km/h)"; id = View.generateViewId() }
-        val rlHide = RadioButton(this).apply { text = "Always hide, at any speed"; id = View.generateViewId() }
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Road lines (the dashed lane lines on the road)"); textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 12)
+        val rlShow = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Always show"); id = View.generateViewId() }
+        val rlFade = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Fade away above 5 mph (8 km/h)"); id = View.generateViewId() }
+        val rlHide = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Always hide, at any speed"); id = View.generateViewId() }
         val rlg = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL; addView(rlShow); addView(rlFade); addView(rlHide) }
         when (prefs().getString("roadLines", if (prefs().getBoolean("fadeLines", false)) "fade" else "show")) { "fade" -> rlFade.isChecked = true; "hide" -> rlHide.isChecked = true; else -> rlShow.isChecked = true }
         rlg.setOnCheckedChangeListener { _, id -> prefs().edit().putString("roadLines", when (id) { rlFade.id -> "fade"; rlHide.id -> "hide"; else -> "show" }).apply() }
         box.add(rlg, 4)
         box.add(CheckBox(this).apply {
-            text = "Hide the traffic light"; isChecked = prefs().getBoolean("hideLight", false)
+            text = org.oceanlive.nova.ui.Lang.t("Hide the traffic light"); isChecked = prefs().getBoolean("hideLight", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideLight", on).apply() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "3D car: use the app's own brake light glow (wider centre light, soft glow). Untick to use the model's own glow"; isChecked = prefs().getBoolean("brakeGlowApp", true)
+            text = org.oceanlive.nova.ui.Lang.t("3D car: use the app's own brake light glow (wider centre light, soft glow). Untick to use the model's own glow"); isChecked = prefs().getBoolean("brakeGlowApp", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("brakeGlowApp", on).apply() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Show a solar test slider on the dashboard (shows the chosen power on the 3D car's roof; not counted in any statistics)"; isChecked = prefs().getBoolean("simSolarSlider", false)
+            text = org.oceanlive.nova.ui.Lang.t("Show a solar test slider on the dashboard (shows the chosen power on the 3D car's roof; not counted in any statistics)"); isChecked = prefs().getBoolean("simSolarSlider", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("simSolarSlider", on).apply(); if (!on) simSolar = -1f; updateSimBar() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Show a speed test slider on the dashboard (to see the 3D car move into its driving position)"; isChecked = prefs().getBoolean("simSlider", false)
+            text = org.oceanlive.nova.ui.Lang.t("Show a speed test slider on the dashboard (to see the 3D car move into its driving position)"); isChecked = prefs().getBoolean("simSlider", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("simSlider", on).apply(); if (!on) simSpeed = -1f; updateSimBar() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Turn the speed number red, more strongly the further you are over the posted speed limit"; isChecked = prefs().getBoolean("overSpeedRed", true)
+            text = org.oceanlive.nova.ui.Lang.t("Turn the speed number red, more strongly the further you are over the posted speed limit"); isChecked = prefs().getBoolean("overSpeedRed", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("overSpeedRed", on).apply() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Hide the speed limit sign"; isChecked = prefs().getBoolean("hideSign", false)
+            text = org.oceanlive.nova.ui.Lang.t("Hide the speed limit sign"); isChecked = prefs().getBoolean("hideSign", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideSign", on).apply() }
         }, 4)
-        box.add(TextView(this).apply { text = "Speed limit sign style"; textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Speed limit sign style"); textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
         val curSign = prefs().getString("signStyle", "us")
-        val sus = RadioButton(this).apply { text = "USA / Canada (rectangle)"; id = View.generateViewId(); isChecked = curSign != "eu" }
-        val seu = RadioButton(this).apply { text = "Europe / UK (round, red ring)"; id = View.generateViewId(); isChecked = curSign == "eu" }
+        val sus = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("USA / Canada (rectangle)"); id = View.generateViewId(); isChecked = curSign != "eu" }
+        val seu = RadioButton(this).apply { text = org.oceanlive.nova.ui.Lang.t("Europe / UK (round, red ring)"); id = View.generateViewId(); isChecked = curSign == "eu" }
         val sgp = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL; addView(sus); addView(seu) }
         sgp.setOnCheckedChangeListener { _, checkedId -> prefs().edit().putString("signStyle", if (checkedId == seu.id) "eu" else "us").apply() }
         box.add(sgp, 6)
-        box.add(TextView(this).apply { text = "LAYOUT 1 OPTIONS"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
-        box.add(TextView(this).apply { text = "Used only while Layout 1 is selected."; textSize = 12f; setTextColor(Color.parseColor("#B8C2D0")) }, 2)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("LAYOUT 1 OPTIONS"); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Used only while Layout 1 is selected."); textSize = 12f; setTextColor(Color.parseColor("#B8C2D0")) }, 2)
         box.add(CheckBox(this).apply {
-            text = "Show the 3D car in the middle instead of the Trip Information (small trip readouts go under the car; the Climate screen uses the 3D car too)"; isChecked = prefs().getBoolean("l1Car3d", false)
+            text = org.oceanlive.nova.ui.Lang.t("Show the 3D car in the middle instead of the Trip Information (small trip readouts go under the car; the Climate screen uses the 3D car too)"); isChecked = prefs().getBoolean("l1Car3d", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("l1Car3d", on).apply()
                 if (::climateView.isInitialized) { climateView.l1Car3d = on; climateView.invalidate() }
@@ -1682,7 +1682,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Turn the 3D car to match the curve of the road"; isChecked = prefs().getBoolean("l1CarFollow", true)
+            text = org.oceanlive.nova.ui.Lang.t("Turn the 3D car to match the curve of the road"); isChecked = prefs().getBoolean("l1CarFollow", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("l1CarFollow", on).apply() }
         }, 4)
         box.add(Button(this).apply {
@@ -1691,31 +1691,31 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             setOnClickListener {
                 val opts = intArrayOf(100, 150, 200, 250, 300, 400, 500)
                 val cur = opts.indexOf(prefs().getInt("solarMaxW", 250)).coerceAtLeast(0)
-                darkDialog().setTitle("Solar roof: power shown as full colour").setSingleChoiceItems(opts.map { "$it W" }.toTypedArray(), cur) { dlg, i ->
+                darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Solar roof: power shown as full colour")).setSingleChoiceItems(opts.map { "$it W" }.toTypedArray(), cur) { dlg, i ->
                     prefs().edit().putInt("solarMaxW", opts[i]).apply(); text = label(); dlg.dismiss()
-                }.setNegativeButton("Close", null).showDark()
+                }.setNegativeButton(org.oceanlive.nova.ui.Lang.t("Close"), null).showDark()
             }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Hide the \"Brake light on\" message"; isChecked = prefs().getBoolean("hideBrakeNote1", false)
+            text = org.oceanlive.nova.ui.Lang.t("Hide the \"Brake light on\" message"); isChecked = prefs().getBoolean("hideBrakeNote1", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideBrakeNote1", on).apply() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Hide the trip information"; isChecked = prefs().getBoolean("hideTrip", false)
+            text = org.oceanlive.nova.ui.Lang.t("Hide the trip information"); isChecked = prefs().getBoolean("hideTrip", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideTrip", on).apply(); relayout() }
         }, 4)
-        box.add(TextView(this).apply { text = "LAYOUT 2 OPTIONS"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
-        box.add(TextView(this).apply { text = "Used only while Layout 2 is selected."; textSize = 12f; setTextColor(Color.parseColor("#B8C2D0")) }, 2)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("LAYOUT 2 OPTIONS"); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Used only while Layout 2 is selected."); textSize = 12f; setTextColor(Color.parseColor("#B8C2D0")) }, 2)
         box.add(CheckBox(this).apply {
-            text = "Show blind-spot, door-open and parking-sensor warnings on the car"; isChecked = prefs().getBoolean("l2Alerts", true)
+            text = org.oceanlive.nova.ui.Lang.t("Show blind-spot, door-open and parking-sensor warnings on the car"); isChecked = prefs().getBoolean("l2Alerts", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("l2Alerts", on).apply() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Turn the 3D car to match the curve of the road"; isChecked = prefs().getBoolean("l2CarFollow", true)
+            text = org.oceanlive.nova.ui.Lang.t("Turn the 3D car to match the curve of the road"); isChecked = prefs().getBoolean("l2CarFollow", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("l2CarFollow", on).apply() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Live 3D car (turn off to use the still-image car instead)"; isChecked = prefs().getBoolean("l2Live3d", true)
+            text = org.oceanlive.nova.ui.Lang.t("Live 3D car (turn off to use the still-image car instead)"); isChecked = prefs().getBoolean("l2Live3d", true)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("l2Live3d", on).apply()
                 failed3d = false
@@ -1723,7 +1723,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Show Media and Climate buttons under the gauge in the 50/50 and 2/3 splits"; isChecked = prefs().getBoolean("l2SplitBtns", false)
+            text = org.oceanlive.nova.ui.Lang.t("Show Media and Climate buttons under the gauge in the 50/50 and 2/3 splits"); isChecked = prefs().getBoolean("l2SplitBtns", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("l2SplitBtns", on).apply()
                 layoutKey = ""
@@ -1734,7 +1734,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
         }, 4)
         box.add(Button(this).apply {
-            text = "Reset the moved and resized cards (this layout)"; isAllCaps = false
+            text = org.oceanlive.nova.ui.Lang.t("Reset the moved and resized cards (this layout)"); isAllCaps = false
             setOnClickListener {
                 val pre = "cardPos_L${if (curLayout5()) 5 else curLayout()}_"
                 val ed = prefs().edit(); for (k in prefs().all.keys) if (k.startsWith(pre)) ed.remove(k); ed.apply()
@@ -1742,90 +1742,90 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
         }, 8)
         box.add(CheckBox(this).apply {
-            text = "Hide the \"Brake light on\" message"; isChecked = prefs().getBoolean("hideBrakeNote", false)
+            text = org.oceanlive.nova.ui.Lang.t("Hide the \"Brake light on\" message"); isChecked = prefs().getBoolean("hideBrakeNote", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideBrakeNote", on).apply() }
         }, 4)
-        box.add(TextView(this).apply { text = "LAYOUT 3 OPTIONS"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
-        box.add(TextView(this).apply { text = "Used only while Layout 3 is selected. Layout 3 has one combined gauge, so the gauge arcs, speed-side and battery-bar options in Dashboard do not apply to it."; textSize = 12f; setTextColor(Color.parseColor("#B8C2D0")) }, 2)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("LAYOUT 3 OPTIONS"); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Used only while Layout 3 is selected. Layout 3 has one combined gauge, so the gauge arcs, speed-side and battery-bar options in Dashboard do not apply to it."); textSize = 12f; setTextColor(Color.parseColor("#B8C2D0")) }, 2)
         box.add(CheckBox(this).apply {
-            text = "Show the trip card"; isChecked = !prefs().getBoolean("hideTrip", false)
+            text = org.oceanlive.nova.ui.Lang.t("Show the trip card"); isChecked = !prefs().getBoolean("hideTrip", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideTrip", !on).apply(); relayout() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Show the road and car"; isChecked = !prefs().getBoolean("hideCar3", false)
+            text = org.oceanlive.nova.ui.Lang.t("Show the road and car"); isChecked = !prefs().getBoolean("hideCar3", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideCar3", !on).apply(); relayout() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Gauge: speed on the ring, kW in the middle (swap)"; isChecked = prefs().getBoolean("swapGauge3", false)
+            text = org.oceanlive.nova.ui.Lang.t("Gauge: speed on the ring, kW in the middle (swap)"); isChecked = prefs().getBoolean("swapGauge3", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("swapGauge3", on).apply(); if (::dashSpeedGauge.isInitialized) { dashSpeedGauge.swap = on; dashSpeedGauge.invalidate() } }
         }, 4)
         box.add(Button(this).apply {
-            text = "Gauge 3D effect\u2026"; isAllCaps = false
+            text = org.oceanlive.nova.ui.Lang.t("Gauge 3D effect\u2026"); isAllCaps = false
             setOnClickListener { chooseGauge3d() }
         }, 8)
         box.add(CheckBox(this).apply {
-            text = "Show the battery percentage and range under the gauge"; isChecked = prefs().getBoolean("gaugeStats", true)
+            text = org.oceanlive.nova.ui.Lang.t("Show the battery percentage and range under the gauge"); isChecked = prefs().getBoolean("gaugeStats", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("gaugeStats", on).apply(); relayout() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Show the gauge"; isChecked = !prefs().getBoolean("hideGauge3", false)
+            text = org.oceanlive.nova.ui.Lang.t("Show the gauge"); isChecked = !prefs().getBoolean("hideGauge3", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideGauge3", !on).apply(); relayout() }
         }, 4)
-        box.add(TextView(this).apply { text = "CAR AND DATA"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("CAR AND DATA"); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
         // Nova port: one data source, so no choice here
-        box.add(TextView(this).apply { text = "Data: Driftwood's OBD adapter connection (read-only, set up in Driftwood's Settings, Car data) and Driftwood's own car data. On a Pulse head unit the Pulse's CAN reader adds its values (receive only)."; textSize = 13f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Data: Driftwood's OBD adapter connection (read-only, set up in Driftwood's Settings, Car data) and Driftwood's own car data. On a Pulse head unit the Pulse's CAN reader adds its values (receive only)."); textSize = 13f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
         // pack size when new: the total capacity is this times the battery health
         val packRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val packTv = TextView(this).apply { textSize = 14f; setTextColor(Color.parseColor("#F0F3F8")); text = "Usable pack size when new: ${prefs().getFloat("packKwh", 106.5f)} kWh" }
+        val packTv = TextView(this).apply { textSize = 14f; setTextColor(Color.parseColor("#F0F3F8")); text = org.oceanlive.nova.ui.Lang.t("Usable pack size when new: ${prefs().getFloat("packKwh", 106.5f)} kWh") }
         packRow.addView(packTv, LinearLayout.LayoutParams(0, -2, 1f))
         packRow.addView(Button(this).apply {
-            text = "Change"
+            text = org.oceanlive.nova.ui.Lang.t("Change")
             setOnClickListener {
                 val et = EditText(context).apply {
                     inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
                     setText(prefs().getFloat("packKwh", 106.5f).toString())
                 }
-                darkDialog().setTitle("Usable pack size when new (kWh)").setView(et)
-                    .setPositiveButton("Save") { _, _ ->
+                darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Usable pack size when new (kWh)")).setView(et)
+                    .setPositiveButton(org.oceanlive.nova.ui.Lang.t("Save")) { _, _ ->
                         val v = et.text.toString().toFloatOrNull()
-                        if (v != null && v in 20f..250f) { prefs().edit().putFloat("packKwh", v).apply(); packTv.text = "Usable pack size when new: $v kWh" }
-                    }.setNegativeButton("Cancel", null).showDark()
+                        if (v != null && v in 20f..250f) { prefs().edit().putFloat("packKwh", v).apply(); packTv.text = org.oceanlive.nova.ui.Lang.t("Usable pack size when new: $v kWh") }
+                    }.setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
             }
         })
         box.add(packRow, 8)
         box.add(CheckBox(this).apply {
-            text = "Flip power direction (if drive shows as negative)"; isChecked = prefs().getBoolean("flipPower", false)
+            text = org.oceanlive.nova.ui.Lang.t("Flip power direction (if drive shows as negative)"); isChecked = prefs().getBoolean("flipPower", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("flipPower", on).apply() }
         }, 0)
         box.add(CheckBox(this).apply {
-            text = "Pulse version 2821 or older: use the previous CAN filters (power from pack voltage and current, 0xE9)"
+            text = org.oceanlive.nova.ui.Lang.t("Pulse version 2821 or older: use the previous CAN filters (power from pack voltage and current, 0xE9)")
             isChecked = prefs().getBoolean("legacyCan", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("legacyCan", on).apply() }
         }, 0)
         // Nova port: the CAN chip filters are never written (no root), so the safe-mode switch is gone
         box.add(CheckBox(this).apply {
-            text = "Stop reading the CAN bus while this app is not visible (the regen counter only counts while visible)"; isChecked = prefs().getBoolean("pauseHidden", true)
+            text = org.oceanlive.nova.ui.Lang.t("Stop reading the CAN bus while this app is not visible (the regen counter only counts while visible)"); isChecked = prefs().getBoolean("pauseHidden", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("pauseHidden", on).apply() }
         }, 0)
-        box.add(TextView(this).apply { text = "TOOLS AND TESTS"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("TOOLS AND TESTS"); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
         box.add(CheckBox(this).apply {
-            text = "Show the \"All Objects ON / OFF\" button on the dashboard in every layout (shows every object on the screen with example readings, handy for arranging and presets; the button can be moved)"; isChecked = prefs().getBoolean("devAllObjects", false)
+            text = org.oceanlive.nova.ui.Lang.t("Show the \"All Objects ON / OFF\" button on the dashboard in every layout (shows every object on the screen with example readings, handy for arranging and presets; the button can be moved)"); isChecked = prefs().getBoolean("devAllObjects", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("devAllObjects", on).apply()
                 if (::allBtn.isInitialized) allBtn.visibility = if (on) View.VISIBLE else View.GONE
-                if (!on && allObjects) { allObjects = false; allBtn.text = "All Objects ON"; ui.removeCallbacks(allTick); renderDash() }
+                if (!on && allObjects) { allObjects = false; allBtn.text = org.oceanlive.nova.ui.Lang.t("All Objects ON"); ui.removeCallbacks(allTick); renderDash() }
             }
         }, 8)
         box.add(Button(this).apply {
-            text = "Developer options"; isAllCaps = false
+            text = org.oceanlive.nova.ui.Lang.t("Developer options"); isAllCaps = false
             setOnClickListener { askDevPassword() }
         }, 8)
         box.add(Button(this).apply {
-            text = "Pulse hardware health"; isAllCaps = false
+            text = org.oceanlive.nova.ui.Lang.t("Pulse hardware health"); isAllCaps = false
             setOnClickListener { showHealth() }
         }, 8)
         box.add(Button(this).apply {
-            text = "CAN diagnostics"; isAllCaps = false
+            text = org.oceanlive.nova.ui.Lang.t("CAN diagnostics"); isAllCaps = false
             setOnClickListener {
                 toast("Reading the CAN state\u2026")
                 Thread {
@@ -1834,18 +1834,18 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                     ui.post {
                         val tv = TextView(this@BbDashboard).apply { text = report; textSize = 11f; setTextColor(Color.parseColor("#F0F3F8")); typeface = Typeface.MONOSPACE; setPadding(dp(12), dp(8), dp(12), dp(8)) }
                         val sv = ScrollView(this@BbDashboard).apply { addView(tv) }
-                        darkDialog().setTitle("CAN diagnostics").setView(sv)
-                            .setNeutralButton("Copy") { _, _ ->
+                        darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("CAN diagnostics")).setView(sv)
+                            .setNeutralButton(org.oceanlive.nova.ui.Lang.t("Copy")) { _, _ ->
                                 (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(ClipData.newPlainText("can", report))
                                 toast("Copied", MessageIcon.DONE)
-                            }.setPositiveButton("Close", null).showDark()
+                            }.setPositiveButton(org.oceanlive.nova.ui.Lang.t("Close"), null).showDark()
                     }
                 }.start()
             }
         }, 8)
         // Nova port: the event log stays on this device (no upload or email to anyone)
         box.add(Button(this).apply {
-            text = "Show event log"; isAllCaps = false
+            text = org.oceanlive.nova.ui.Lang.t("Show event log"); isAllCaps = false
             setOnClickListener {
                 var cleared = 0            // lines hidden by Clear log buffer (the saved log itself is kept; only Delete log removes it)
                 var query = ""
@@ -1885,7 +1885,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                 }
                 val searchNow = Runnable { refresh(true) }
                 val search = EditText(this@BbDashboard).apply {
-                    hint = "Search the log (text)"; setHintTextColor(Color.parseColor("#8E99A8")); setTextColor(light)
+                    hint = org.oceanlive.nova.ui.Lang.t("Search the log (text)"); setHintTextColor(Color.parseColor("#8E99A8")); setTextColor(light)
                     isSingleLine = true; textSize = 14f; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
                     setOnEditorActionListener { v, _, _ -> (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0); v.clearFocus(); true }      // the keyboard's own Search / Done key also puts it away
                     addTextChangedListener(object : android.text.TextWatcher {
@@ -1901,7 +1901,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                         addView(search, LinearLayout.LayoutParams(0, -2, 1f))
                         addView(Button(this@BbDashboard).apply {
-                            text = "Cancel search"; isAllCaps = false; textSize = 13f
+                            text = org.oceanlive.nova.ui.Lang.t("Cancel search"); isAllCaps = false; textSize = 13f
                             setOnClickListener { search.setText(""); search.clearFocus(); (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(search.windowToken, 0) }
                         }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
                     }, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), 0, dp(12), 0) })
@@ -1909,21 +1909,21 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                 }
                 // Delete log: removes the saved log for good, so it asks for a second tap first
                 val del = Button(this@BbDashboard).apply {
-                    text = "Delete log"; isAllCaps = false; setTextColor(Color.parseColor("#FF8A80"))
+                    text = org.oceanlive.nova.ui.Lang.t("Delete log"); isAllCaps = false; setTextColor(Color.parseColor("#FF8A80"))
                     var armed = false
                     setOnClickListener {
                         if (!armed) {
-                            armed = true; text = "Tap again to delete the saved log for good"
-                            postDelayed({ armed = false; text = "Delete log" }, 4000)
+                            armed = true; text = org.oceanlive.nova.ui.Lang.t("Tap again to delete the saved log for good")
+                            postDelayed({ armed = false; text = org.oceanlive.nova.ui.Lang.t("Delete log") }, 4000)
                         } else {
-                            armed = false; text = "Delete log"; EventLog.clear(); cleared = 0; refresh(true); toast("Log deleted", MessageIcon.DONE)
+                            armed = false; text = org.oceanlive.nova.ui.Lang.t("Delete log"); EventLog.clear(); cleared = 0; refresh(true); toast("Log deleted", MessageIcon.DONE)
                         }
                     }
                 }
                 col.addView(del, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; setMargins(dp(12), dp(4), dp(12), 0) })
                 refresh(true)
-                val dlg = darkDialog().setTitle("Event log (newest at the bottom)").setView(col)
-                    .setNeutralButton("Copy") { _, _ ->
+                val dlg = darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Event log (newest at the bottom)")).setView(col)
+                    .setNeutralButton(org.oceanlive.nova.ui.Lang.t("Copy")) { _, _ ->
                         val q = query; val skip = cleared
                         kotlin.concurrent.thread(name = "bb-log-copy", isDaemon = true) {
                             val txt = try { shownText(q, skip) } catch (e: Throwable) { "" }
@@ -1935,7 +1935,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                                 } catch (e: Throwable) { toast("Could not copy: ${e.message}", MessageIcon.WARNING) }
                             }
                         }
-                    }.setNegativeButton("Clear log buffer", null).setPositiveButton("Close", null).showDark()
+                    }.setNegativeButton(org.oceanlive.nova.ui.Lang.t("Clear log buffer"), null).setPositiveButton(org.oceanlive.nova.ui.Lang.t("Close"), null).showDark()
                 // Clear log buffer empties the screen only (the saved log is kept, and Copy then takes what is shown); the window keeps up with the log while it is open
                 dlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener {
                     kotlin.concurrent.thread(name = "bb-log-clear", isDaemon = true) { val n = EventLog.allLines().size; ui.post { cleared = n; refresh(true) } }
@@ -1944,23 +1944,23 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                 ui.postDelayed(tick, 2000)
             }
         }, 8)
-        box.add(TextView(this).apply { text = "DASHBOARD PARTS TEST: with the first switch ticked, every part of the dashboard below is switched off until you tick it. Tick them one at a time, while the app runs, to find which one makes the Pulse restart."; textSize = 12f; setTextColor(Color.parseColor("#B8C2D0")); setPadding(0, dp(10), 0, dp(4)) }, 4)
+        box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("DASHBOARD PARTS TEST: with the first switch ticked, every part of the dashboard below is switched off until you tick it. Tick them one at a time, while the app runs, to find which one makes the Pulse restart."); textSize = 12f; setTextColor(Color.parseColor("#B8C2D0")); setPadding(0, dp(10), 0, dp(4)) }, 4)
         box.add(CheckBox(this).apply {
-            text = "Dashboard parts test (a test; leave it unticked for the whole dashboard)"; isChecked = prefs().getBoolean("partsTest", false)
+            text = org.oceanlive.nova.ui.Lang.t("Dashboard parts test (a test; leave it unticked for the whole dashboard)"); isChecked = prefs().getBoolean("partsTest", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("partsTest", on).apply()
                 if (!on) { try { renderDash(); l5Arrange(true) } catch (e: Throwable) { } } else applyDashParts()
             }
         }, 4)
         for ((key, label) in partNames) box.add(CheckBox(this).apply {
-            text = "   $label"; isChecked = prefs().getBoolean("part_$key", false)
+            text = org.oceanlive.nova.ui.Lang.t("   $label"); isChecked = prefs().getBoolean("part_$key", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("part_$key", on).apply()
                 try { if (on) { renderDash(); l5Arrange(true) }; applyDashParts() } catch (e: Throwable) { }
             }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Power saver: no live 3D car, the dashboard refreshes less often and the screen is asked for 30 frames a second. For a weak power supply"; isChecked = prefs().getBoolean("powerSaver", false)
+            text = org.oceanlive.nova.ui.Lang.t("Power saver: no live 3D car, the dashboard refreshes less often and the screen is asked for 30 frames a second. For a weak power supply"); isChecked = prefs().getBoolean("powerSaver", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("powerSaver", on).apply()
                 applyPowerSaver(); failed3d = false
@@ -1968,7 +1968,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Safe graphics: no live 3D car (the still-image car is used) and no seasonal extras. Takes effect now"; isChecked = prefs().getBoolean("safeGfx", false)
+            text = org.oceanlive.nova.ui.Lang.t("Safe graphics: no live 3D car (the still-image car is used) and no seasonal extras. Takes effect now"); isChecked = prefs().getBoolean("safeGfx", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("safeGfx", on).apply()
                 failed3d = false
@@ -1976,15 +1976,15 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = "Enable the CAN reader (most readings show -- while it is off). Takes effect the next time the app starts"; isChecked = prefs().getBoolean("canReaderOn", true)
+            text = org.oceanlive.nova.ui.Lang.t("Enable the CAN reader (most readings show -- while it is off). Takes effect the next time the app starts"); isChecked = prefs().getBoolean("canReaderOn", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("canReaderOn", on).apply(); toast("Takes effect the next time the app starts") }
         }, 8)
         box.add(TextView(this).apply {
-            text = "This project uses software from Haibin Wen and SUNNYPILOT LLC and is licensed under a custom license requiring permission for use."
+            text = org.oceanlive.nova.ui.Lang.t("This project uses software from Haibin Wen and SUNNYPILOT LLC and is licensed under a custom license requiring permission for use.")
             textSize = 11f; setTextColor(Color.parseColor("#8E99A8"))
         }, 24)
         box.add(TextView(this).apply {
-            text = "Layout 2 car: \"Fisker Ocean (low-poly)\" by LagzDesign, CC BY 4.0 (creativecommons.org/licenses/by/4.0), modified: rigged, lamps added, rendered to images."
+            text = org.oceanlive.nova.ui.Lang.t("Layout 2 car: \"Fisker Ocean (low-poly)\" by LagzDesign, CC BY 4.0 (creativecommons.org/licenses/by/4.0), modified: rigged, lamps added, rendered to images.")
             textSize = 11f; setTextColor(Color.parseColor("#8E99A8"))
         }, 6)
         // ScrollView so nothing is cut off on small screens
@@ -2023,7 +2023,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                 else cur.items.add(SItem(mutableListOf(c)))
             }
         }
-        val noMatch = TextView(this).apply { text = "No settings match your search."; textSize = 14f; setTextColor(Color.parseColor("#8E99A8")); visibility = View.GONE; setPadding(0, dp(16), 0, dp(16)) }
+        val noMatch = TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("No settings match your search."); textSize = 14f; setTextColor(Color.parseColor("#8E99A8")); visibility = View.GONE; setPadding(0, dp(16), 0, dp(16)) }
         box.addView(noMatch)
         // ---- tabs: the sections are grouped; a search looks through all of them
         val tabNames = listOf("General", "Look", "Dashboard", "Climate", "ADAS", "Car and data", "Tools and tests")
@@ -2065,7 +2065,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
         }
         val search = android.widget.EditText(this).apply {
-            hint = "Search settings"; setHintTextColor(Color.parseColor("#8E99A8")); setTextColor(Color.WHITE); textSize = 16f
+            hint = org.oceanlive.nova.ui.Lang.t("Search settings"); setHintTextColor(Color.parseColor("#8E99A8")); setTextColor(Color.WHITE); textSize = 16f
             isSingleLine = true; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             setPadding(dp(14), dp(8), dp(14), dp(8))
             background = GradientDrawable().apply { setColor(Color.parseColor("#2A303C")); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.parseColor("#4A5568")) }
@@ -2095,9 +2095,9 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val tabScroll = tabRow
         // the title bar: the Close button sits at the top right (top left on a right-hand-drive car)
         val rhdSet = prefs().getBoolean("rhd", false)
-        val titleTv = TextView(this).apply { text = "Settings"; textSize = 20f; setTextColor(Color.parseColor("#F0F3F8")); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER_VERTICAL }
+        val titleTv = TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Settings"); textSize = 20f; setTextColor(Color.parseColor("#F0F3F8")); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER_VERTICAL }
         val closeTv = TextView(this).apply {
-            text = "Close"; textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(dp(18), dp(8), dp(18), dp(8))
+            text = org.oceanlive.nova.ui.Lang.t("Close"); textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(dp(18), dp(8), dp(18), dp(8))
             background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(Color.parseColor("#3A4150")) }
             setOnClickListener { dialog.dismiss() }
         }
@@ -2360,8 +2360,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (got.isEmpty()) { toast("No presets found in that file."); return }
         val checked = BooleanArray(got.size) { true }
         val labels = Array(got.size) { i -> got[i].name + (if (got[i].bg != null) "  \u00B7  with its own background picture" else "") }
-        darkDialog().setTitle("Presets in the file").setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
-            .setPositiveButton("Add to my presets") { _, _ ->
+        darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Presets in the file")).setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton(org.oceanlive.nova.ui.Lang.t("Add to my presets")) { _, _ ->
                 val list = readPresets(); var added = 0; var full = 0
                 for (i in got.indices) {
                     if (!checked[i]) continue
@@ -2379,7 +2379,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                 }
                 writePresets(list)
                 toast(if (added == 0) "Nothing added: 16 presets are saved already (delete one in Load Preset)" else "Added $added preset${if (added == 1) "" else "s"}" + (if (full > 0) ", $full did not fit (16 is the most)" else "") + ". Use Load to open one.")
-            }.setNegativeButton("Cancel", null).showDark()
+            }.setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
     }
     private fun isBuiltin(name: String?) = name != null && builtinPresets().any { it.first.equals(name, true) }
 
@@ -2390,11 +2390,11 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         all.addAll(readPresets())
         if (all.isEmpty()) { toast("No saved presets to share yet. Use Save first."); return }
         val checked = BooleanArray(all.size)
-        darkDialog().setTitle("Share a Preset").setMultiChoiceItems(Array(all.size) { all[it].first }, checked) { _, i, on -> checked[i] = on }
-            .setPositiveButton("Share") { _, _ ->
+        darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Share a Preset")).setMultiChoiceItems(Array(all.size) { all[it].first }, checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton(org.oceanlive.nova.ui.Lang.t("Share")) { _, _ ->
                 val pick = all.filterIndexed { i, _ -> checked[i] }
                 if (pick.isEmpty()) toast("Tick at least one preset to share.") else sendPresetList(pick)
-            }.setNegativeButton("Cancel", null).showDark()
+            }.setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
     }
     private fun sendPresetList(list: List<Pair<String, org.json.JSONObject>>) {
         Thread {
@@ -2529,7 +2529,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (m > 0) parts.add("$m minute${if (m == 1) "" else "s"}")
         if (sc > 0 || m == 0) parts.add("$sc second${if (sc == 1) "" else "s"}")
         val tv = TextView(this).apply {
-            text = "Restoring previous climate settings in ${parts.joinToString(", ")}.\nTurn this feature on or off in Settings."
+            text = org.oceanlive.nova.ui.Lang.t("Restoring previous climate settings in ${parts.joinToString(", ")}.\nTurn this feature on or off in Settings.")
             textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(dp(22), dp(12), dp(22), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.argb(235, 24, 34, 52)); cornerRadius = dp(18).toFloat(); setStroke(dp(1), Color.argb(120, 120, 190, 255)) }
             elevation = dp(12).toFloat(); alpha = 0f; isClickable = false
@@ -2559,7 +2559,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (NOVA_PORT || dongleHintDone || isFinishing || isDestroyed || !::edgeBox.isInitialized || useCan || connected) return
         dongleHintDone = true
         val tv = TextView(this).apply {
-            text = "No dongle connected. Is the source set correctly?\n(Settings: vLinker dongle or Pulse CAN bus)"
+            text = org.oceanlive.nova.ui.Lang.t("No dongle connected. Is the source set correctly?\n(Settings: vLinker dongle or Pulse CAN bus)")
             textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(dp(22), dp(12), dp(22), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.argb(235, 24, 34, 52)); cornerRadius = dp(18).toFloat(); setStroke(dp(1), Color.argb(150, 255, 170, 90)) }
             translationZ = dp(300).toFloat(); outlineProvider = null; alpha = 0f; isClickable = true
@@ -2577,7 +2577,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val offer = climSkipOffered()
         if (offer && !skipPillShown) {
             val tv = skipPill ?: TextView(this@BbDashboard).apply {
-                text = "Cancel restoring climate settings this drive"
+                text = org.oceanlive.nova.ui.Lang.t("Cancel restoring climate settings this drive")
                 textSize = 15f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setPadding(dp(22), dp(10), dp(22), dp(10)); setSingleLine(true)
                 background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.argb(235, 24, 34, 52)); cornerRadius = dp(24).toFloat(); setStroke(dp(1), Color.argb(150, 120, 190, 255)) }
                 translationZ = dp(300).toFloat(); outlineProvider = null; isClickable = true
@@ -2620,7 +2620,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         var mins = prefs().getInt("climRestoreMin", 0).coerceIn(0, 30)
         var secs = prefs().getInt("climRestoreSec", 30).coerceIn(0, 60)
         val sum = TextView(this).apply { textSize = 18f; gravity = Gravity.CENTER; setTextColor(Color.WHITE); setPadding(0, dp(4), 0, dp(8)) }
-        fun refresh() { sum.text = "$mins min  $secs s" }
+        fun refresh() { sum.text = org.oceanlive.nova.ui.Lang.t("$mins min  $secs s") }
         refresh()
         fun column(title: String, max: Int, value: Int, onChange: (Int) -> Unit): LinearLayout {
             val num = TextView(this).apply { textSize = 22f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#6FC3FF")); text = value.toString() }
@@ -2645,9 +2645,9 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             addView(column("Seconds (0-60)", 60, secs) { secs = it }, LinearLayout.LayoutParams(0, -2, 1f))
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), 0); addView(sum); addView(row) }
-        darkDialog().setTitle("Restore climate settings after").setView(col)
-            .setPositiveButton("Save") { _, _ -> prefs().edit().putInt("climRestoreMin", mins).putInt("climRestoreSec", secs).apply(); onDone() }
-            .setNegativeButton("Cancel", null).showDark()
+        darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Restore climate settings after")).setView(col)
+            .setPositiveButton(org.oceanlive.nova.ui.Lang.t("Save")) { _, _ -> prefs().edit().putInt("climRestoreMin", mins).putInt("climRestoreSec", secs).apply(); onDone() }
+            .setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
     }
 
     // ---------------------------------------------------------- auto-save of the active preset
@@ -2680,8 +2680,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
 
     /** Layout 1's Presets button: Load or Save. */
     private fun showPresetsMenu() {
-        val d = darkDialog().setTitle("Presets").setItems(arrayOf("Load", "Save", "Share a Preset", "Load presets from a file")) { dlg, w -> dlg.dismiss(); if (w == 0) showLoadPreset() else if (w == 1) showSavePreset() else if (w == 2) sendPresets() else loadPresetsFromFile() }
-            .setNegativeButton("Cancel", null).showDark()
+        val d = darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Presets")).setItems(arrayOf("Load", "Save", "Share a Preset", "Load presets from a file")) { dlg, w -> dlg.dismiss(); if (w == 0) showLoadPreset() else if (w == 1) showSavePreset() else if (w == 2) sendPresets() else loadPresetsFromFile() }
+            .setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
     }
 
     /** Save: when a preset was loaded, offer to update it or to save as a new one; otherwise go straight to naming a new one. */
@@ -2689,39 +2689,39 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val list = readPresets()
         val cur = prefs().getString("currentPreset", null)
         if (isBuiltin(cur)) {
-            darkDialog().setTitle("Save Preset")
-                .setMessage("\"$cur\" is a built-in preset and cannot be changed. Save your changes as a new preset with a name of your own; the built-in one stays as it is.")
-                .setPositiveButton("Save as new") { _, _ -> showSaveNewPreset() }.setNegativeButton("Cancel", null).showDark()
+            darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Save Preset"))
+                .setMessage(org.oceanlive.nova.ui.Lang.t("\"$cur\" is a built-in preset and cannot be changed. Save your changes as a new preset with a name of your own; the built-in one stays as it is."))
+                .setPositiveButton(org.oceanlive.nova.ui.Lang.t("Save as new")) { _, _ -> showSaveNewPreset() }.setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
             return
         }
         val at = if (cur == null) -1 else list.indexOfFirst { it.first.equals(cur, true) }
         if (at < 0) { showSaveNewPreset(); return }
         val name = list[at].first
-        darkDialog().setTitle("Save Preset")
-            .setMessage("Update current preset or Save as a new preset?\n\nCurrent preset loaded: \"$name\". Updating replaces it with the screen and settings as they are now.")
-            .setPositiveButton("Update current") { _, _ ->
+        darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Save Preset"))
+            .setMessage(org.oceanlive.nova.ui.Lang.t("Update current preset or Save as a new preset?\n\nCurrent preset loaded: \"$name\". Updating replaces it with the screen and settings as they are now."))
+            .setPositiveButton(org.oceanlive.nova.ui.Lang.t("Update current")) { _, _ ->
                 val l2 = readPresets(); val i = l2.indexOfFirst { it.first.equals(name, true) }
                 if (i >= 0) { l2[i] = l2[i].first to snapshotPrefs(); writePresets(l2); toast("Current preset \"$name\" updated", MessageIcon.DONE) }
             }
-            .setNeutralButton("Save as new") { _, _ -> showSaveNewPreset() }
-            .setNegativeButton("Cancel", null).showDark()
+            .setNeutralButton(org.oceanlive.nova.ui.Lang.t("Save as new")) { _, _ -> showSaveNewPreset() }
+            .setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
     }
 
     private fun showSaveNewPreset() {
         val input = EditText(this).apply {
-            hint = "Preset name"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            hint = org.oceanlive.nova.ui.Lang.t("Preset name"); setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
             filters = arrayOf(android.text.InputFilter.LengthFilter(65))
         }
-        val startCb = CheckBox(this).apply { text = "Load on startup (the app always starts with this preset)"; setTextColor(Color.WHITE) }
+        val startCb = CheckBox(this).apply { text = org.oceanlive.nova.ui.Lang.t("Load on startup (the app always starts with this preset)"); setTextColor(Color.WHITE) }
         input.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
             override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
             override fun afterTextChanged(e: android.text.Editable?) { if (e.toString().trim().equals(prefs().getString("startupPreset", null), true)) startCb.isChecked = true }
         })
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), 0); addView(input); addView(startCb) }
-        val d = darkDialog().setTitle("Save Preset")
-            .setMessage("Saves the skin, layout, cards and every setting as they are now. Up to 16 presets of your own; a name you have used is replaced.")
-            .setView(box).setNegativeButton("Cancel", null).setPositiveButton("Save", null).showDark()
+        val d = darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Save Preset"))
+            .setMessage(org.oceanlive.nova.ui.Lang.t("Saves the skin, layout, cards and every setting as they are now. Up to 16 presets of your own; a name you have used is replaced."))
+            .setView(box).setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).setPositiveButton(org.oceanlive.nova.ui.Lang.t("Save"), null).showDark()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val name = input.text.toString().trim()
             if (name.isEmpty()) { toast("Type a name for the preset"); return@setOnClickListener }
@@ -2744,7 +2744,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val userList = readPresets()
         val nBuilt = builtinPresets().size
         val list = (builtinPresets() + userList).toMutableList()
-        if (list.isEmpty()) { darkDialog().setTitle("Load Preset").setMessage("None").setPositiveButton("OK", null).showDark(); return }
+        if (list.isEmpty()) { darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Load Preset")).setMessage(org.oceanlive.nova.ui.Lang.t("None")).setPositiveButton(org.oceanlive.nova.ui.Lang.t("OK"), null).showDark(); return }
         var sel = -1
         val lv = ListView(this)
         fun isStart(n: String) = n.equals(prefs().getString("startupPreset", null), true)
@@ -2784,8 +2784,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         lv.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), dp(4), dp(8), dp(4))
-            addView(TextView(this@BbDashboard).apply { text = "Select a preset, then Load"; textSize = 13f; setPadding(dp(44), 0, 0, 0); setTextColor(Color.parseColor("#9FB3C4")) }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(TextView(this@BbDashboard).apply { text = "Load at Startup"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#9FB3C4")) }, LinearLayout.LayoutParams(dp(90), -2))
+            addView(TextView(this@BbDashboard).apply { text = org.oceanlive.nova.ui.Lang.t("Select a preset, then Load"); textSize = 13f; setPadding(dp(44), 0, 0, 0); setTextColor(Color.parseColor("#9FB3C4")) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(TextView(this@BbDashboard).apply { text = org.oceanlive.nova.ui.Lang.t("Load at Startup"); textSize = 13f; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#9FB3C4")) }, LinearLayout.LayoutParams(dp(90), -2))
         }
         val curP = prefs().getString("currentPreset", null)
         val autoCb = CheckBox(this).apply {
@@ -2799,8 +2799,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             // the list scrolls inside a fixed share of the screen height, so the buttons below it are never pushed off, however many presets there are
             addView(lv, LinearLayout.LayoutParams(-1, if (list.size > 7) (resources.displayMetrics.heightPixels * 0.55f).toInt() else -2))
         }
-        val d = darkDialog().setTitle("Load Preset").setView(col)
-            .setPositiveButton("Load", null).setNeutralButton("Delete", null).setNegativeButton("Cancel", null).showDark()
+        val d = darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Load Preset")).setView(col)
+            .setPositiveButton(org.oceanlive.nova.ui.Lang.t("Load"), null).setNeutralButton(org.oceanlive.nova.ui.Lang.t("Delete"), null).setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (sel < 0) { toast("Select a preset first"); return@setOnClickListener }
             d.dismiss(); applyPreset(list[sel].first, list[sel].second)
@@ -2905,7 +2905,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
             col.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
         }
-        d = darkDialog().setTitle("Layout").setView(ScrollView(this).apply { addView(col) }).setNegativeButton("Close", null).create()
+        d = darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Layout")).setView(ScrollView(this).apply { addView(col) }).setNegativeButton(org.oceanlive.nova.ui.Lang.t("Close"), null).create()
         if (backToSettings) d.setOnDismissListener { if (!picked && !layoutRecreating) ui.post { showSettings() } }   // closed without choosing: back to Settings
         safeShow(d)
         styleDark(d)
@@ -2933,7 +2933,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
             col.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
         }
-        d = darkDialog().setTitle("Skin").setView(ScrollView(this).apply { addView(col) }).setNegativeButton("Close", null).create()
+        d = darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Skin")).setView(ScrollView(this).apply { addView(col) }).setNegativeButton(org.oceanlive.nova.ui.Lang.t("Close"), null).create()
         if (backToSettings) d.setOnDismissListener { if (!picked) ui.post { showSettings() } }
         safeShow(d)
         styleDark(d)
@@ -3960,14 +3960,14 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                 val mo = 0f
                 val r = RectF(tr.right - dp(190), tr.top - mo - dp(8) - dp(34), tr.right, tr.top - mo - dp(8))
                 p.style = Paint.Style.FILL; p.color = Color.argb(225, 16, 22, 36); c.drawRoundRect(r, 10 * d, 10 * d, p)
-                p.color = Color.argb(200, 255, 255, 255); p.textSize = 13f * d; p.textAlign = Paint.Align.CENTER; c.drawText("The trash can is empty", r.centerX(), r.centerY() + 5 * d, p)
+                p.color = Color.argb(200, 255, 255, 255); p.textSize = 13f * d; p.textAlign = Paint.Align.CENTER; c.drawText(org.oceanlive.nova.ui.Lang.t("The trash can is empty"), r.centerX(), r.centerY() + 5 * d, p)
             }
             for ((rr0, n) in chips0) {
                 val rr = RectF(rr0).apply { offset(-oa[0].toFloat(), -oa[1].toFloat()) }
                 p.style = Paint.Style.FILL; p.color = Color.argb(235, 16, 22, 36); c.drawRoundRect(rr, 10 * d, 10 * d, p)
                 p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f * d; p.color = Color.argb(200, 120, 190, 255); c.drawRoundRect(rr, 10 * d, 10 * d, p)
                 p.style = Paint.Style.FILL; p.color = Color.WHITE; p.textSize = 13f * d; p.textAlign = Paint.Align.LEFT; c.drawText(trashLabel(n), rr.left + 12 * d, rr.centerY() + 5 * d, p)
-                p.color = Color.argb(220, 120, 190, 255); p.textAlign = Paint.Align.RIGHT; c.drawText("put back", rr.right - 12 * d, rr.centerY() + 5 * d, p)
+                p.color = Color.argb(220, 120, 190, 255); p.textAlign = Paint.Align.RIGHT; c.drawText(org.oceanlive.nova.ui.Lang.t("put back"), rr.right - 12 * d, rr.centerY() + 5 * d, p)
             }
         }
         val dk = d * 0.8f
@@ -3991,7 +3991,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val canUndo = trashUndo.any { it in trashedNames() }
         p.style = Paint.Style.FILL; p.color = if (canUndo) Color.argb(230, 40, 110, 200) else Color.argb(150, 20, 28, 44); c.drawRoundRect(un, 13 * d, 13 * d, p)
         p.color = if (canUndo) Color.WHITE else Color.argb(130, 255, 255, 255); p.textSize = 13f * d; p.textAlign = Paint.Align.CENTER; p.typeface = android.graphics.Typeface.DEFAULT_BOLD
-        c.drawText("Undo", un.centerX(), un.centerY() + 4.5f * d, p); p.typeface = android.graphics.Typeface.DEFAULT
+        c.drawText(org.oceanlive.nova.ui.Lang.t("Undo"), un.centerX(), un.centerY() + 4.5f * d, p); p.typeface = android.graphics.Typeface.DEFAULT
     }
     private fun cardHasCustom(v: View): Boolean {
         for ((name, c) in movableCards()) if (c === v) return readCard(name) != null
@@ -4331,7 +4331,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(body)
         val sv = ScrollView(this).apply { addView(box) }
-        val d = darkDialog().setTitle("Pulse hardware health").setView(sv).setNegativeButton("Close", null).showDark()
+        val d = darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Pulse hardware health")).setView(sv).setNegativeButton(org.oceanlive.nova.ui.Lang.t("Close"), null).showDark()
         fun head(t: String) = body.addView(TextView(this).apply { text = t; textSize = 12f; setTextColor(mute); setPadding(0, dp(12), 0, dp(2)); letterSpacing = 0.06f })
         fun row(label: String, value: String, col: Int = ink) {
             body.addView(LinearLayout(this).apply {
@@ -4385,11 +4385,11 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             else row("Storage", "not readable", mute)
             head("FAN")
             if (h.fans.isEmpty()) row("Fan", "no readout on this board", mute) else h.fans.forEach { row("Fan", it) }
-            if (!h.rootUsed) body.addView(TextView(this).apply { text = "Root is not available, so some readings may be missing."; textSize = 12f; setTextColor(mute); setPadding(0, dp(10), 0, 0) })
+            if (!h.rootUsed) body.addView(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Root is not available, so some readings may be missing."); textSize = 12f; setTextColor(mute); setPadding(0, dp(10), 0, 0) })
         }
         var alive = true
         d.setOnDismissListener { alive = false }
-        body.addView(TextView(this).apply { text = "Reading..."; textSize = 14f; setTextColor(mute) })
+        body.addView(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Reading..."); textSize = 14f; setTextColor(mute) })
         Thread {
             while (alive) {
                 val h = try { Health.read() } catch (e: Throwable) { null }
@@ -4415,8 +4415,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             if (isFinishing || perms.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) permNext()
             else {
                 darkDialog().setTitle(title).setMessage(msg)
-                    .setPositiveButton("Continue") { _, _ -> try { requestPermissions(perms, code) } catch (e: Throwable) { permNext() } }
-                    .setNegativeButton("Not now") { _, _ -> EventLog.add("permission: chose Not now (" + perms.joinToString { it.substringAfterLast('.') } + ")"); permNext() }
+                    .setPositiveButton(org.oceanlive.nova.ui.Lang.t("Continue")) { _, _ -> try { requestPermissions(perms, code) } catch (e: Throwable) { permNext() } }
+                    .setNegativeButton(org.oceanlive.nova.ui.Lang.t("Not now")) { _, _ -> EventLog.add("permission: chose Not now (" + perms.joinToString { it.substringAfterLast('.') } + ")"); permNext() }
                     .setOnCancelListener { permNext() }
                     .showDark()
             }
@@ -4435,53 +4435,53 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     }
     private fun askDevPassword() {
         if (org.oceanlive.nova.BuildConfig.NOVA_DEV_PASSWORD_SHA256.isEmpty()) {
-            darkDialog().setTitle("Developer options").setMessage("Developer options aren't in this build.")
-                .setPositiveButton("OK", null).showDark()
+            darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Developer options")).setMessage(org.oceanlive.nova.ui.Lang.t("Developer options aren't in this build."))
+                .setPositiveButton(org.oceanlive.nova.ui.Lang.t("OK"), null).showDark()
             return
         }
         val pw = EditText(this).apply {
-            hint = "Password"; setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#8893A3"))
+            hint = org.oceanlive.nova.ui.Lang.t("Password"); setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#8893A3"))
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
         }
         val holder = LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(pw, LinearLayout.LayoutParams(-1, -2)) }
-        val d = darkDialog().setTitle("Developer options").setMessage("Enter the password.").setView(holder)
-            .setPositiveButton("OK", null).setNegativeButton("Cancel", null).showDark()
+        val d = darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Developer options")).setMessage(org.oceanlive.nova.ui.Lang.t("Enter the password.")).setView(holder)
+            .setPositiveButton(org.oceanlive.nova.ui.Lang.t("OK"), null).setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (devPasswordOk(pw.text.toString().trim())) { d.dismiss(); showDevOptions() }
-            else { pw.setText(""); pw.error = "Wrong password" }
+            else { pw.setText(""); pw.error = org.oceanlive.nova.ui.Lang.t("Wrong password") }
         }
     }
 
     private fun showDevOptions() {
         val devBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(4)) }
-        devBox.add(TextView(this).apply { text = "Test switches for finding problems. Most take effect the next time the app starts."; textSize = 12f; setTextColor(Color.parseColor("#B8C2D0")) }, 0)
+        devBox.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Test switches for finding problems. Most take effect the next time the app starts."); textSize = 12f; setTextColor(Color.parseColor("#B8C2D0")) }, 0)
         devBox.add(CheckBox(this).apply {
-            text = "TEST 3: read the CAN bus with the short ID lists of build 676 (no cruise, charging or 0x610; the CAN filters are not touched). Takes effect the next time the app starts"; isChecked = prefs().getBoolean("testOldIds", false)
+            text = org.oceanlive.nova.ui.Lang.t("TEST 3: read the CAN bus with the short ID lists of build 676 (no cruise, charging or 0x610; the CAN filters are not touched). Takes effect the next time the app starts"); isChecked = prefs().getBoolean("testOldIds", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("testOldIds", on).apply(); toast("Takes effect the next time the app starts") }
         }, 0)
         devBox.add(CheckBox(this).apply {
-            text = "3a: with TEST 3 on, also read the cruise message (0x358). Takes effect the next time the app starts"; isChecked = prefs().getBoolean("testCruise", false)
+            text = org.oceanlive.nova.ui.Lang.t("3a: with TEST 3 on, also read the cruise message (0x358). Takes effect the next time the app starts"); isChecked = prefs().getBoolean("testCruise", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("testCruise", on).apply(); toast("Takes effect the next time the app starts") }
         }, 0)
         devBox.add(CheckBox(this).apply {
-            text = "3b: with TEST 3 on, also read the first bus charging messages (0x4F8, 0x610). Takes effect the next time the app starts"; isChecked = prefs().getBoolean("testChgB1", false)
+            text = org.oceanlive.nova.ui.Lang.t("3b: with TEST 3 on, also read the first bus charging messages (0x4F8, 0x610). Takes effect the next time the app starts"); isChecked = prefs().getBoolean("testChgB1", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("testChgB1", on).apply(); toast("Takes effect the next time the app starts") }
         }, 0)
         devBox.add(CheckBox(this).apply {
-            text = "3c: with TEST 3 on, also read the second bus charging messages (0x236, 0x269, 0x511, 0x630). Takes effect the next time the app starts"; isChecked = prefs().getBoolean("testChgB2", false)
+            text = org.oceanlive.nova.ui.Lang.t("3c: with TEST 3 on, also read the second bus charging messages (0x236, 0x269, 0x511, 0x630). Takes effect the next time the app starts"); isChecked = prefs().getBoolean("testChgB2", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("testChgB2", on).apply(); toast("Takes effect the next time the app starts") }
         }, 0)
         devBox.add(CheckBox(this).apply {
-            text = "Charging test window: show it when the car is plugged in or charging (and for 15 s after the app starts)"; isChecked = prefs().getBoolean("chgWin", false)
+            text = org.oceanlive.nova.ui.Lang.t("Charging test window: show it when the car is plugged in or charging (and for 15 s after the app starts)"); isChecked = prefs().getBoolean("chgWin", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("chgWin", on).apply(); chgClosed = false }
         }, 8)
         devBox.add(CheckBox(this).apply {
-            text = "Charging test window: always show it"; isChecked = prefs().getBoolean("chgAlways", false)
+            text = org.oceanlive.nova.ui.Lang.t("Charging test window: always show it"); isChecked = prefs().getBoolean("chgAlways", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("chgAlways", on).apply(); chgClosed = false }
         }, 0)
         devBox.add(CheckBox(this).apply {
-            text = "Test climate functions: the Climate screen uses a made-up climate system, so every button (power, temperatures, fan, air direction, A/C, defrost, seats, wheel...) can be tried on an emulator. NOT for the car"; isChecked = prefs().getBoolean("simClimate", false)
+            text = org.oceanlive.nova.ui.Lang.t("Test climate functions: the Climate screen uses a made-up climate system, so every button (power, temperatures, fan, air direction, A/C, defrost, seats, wheel...) can be tried on an emulator. NOT for the car"); isChecked = prefs().getBoolean("simClimate", false)
             setOnCheckedChangeListener { _, on ->
                 prefs().edit().putBoolean("simClimate", on).apply()
                 if (on) simSnap = simStart()
@@ -4494,7 +4494,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             if (v is ViewGroup) for (k in 0 until v.childCount) ink(v.getChildAt(k))
         }
         ink(devBox)
-        darkDialog().setTitle("Developer options").setView(ScrollView(this).apply { addView(devBox) }).setPositiveButton("Close", null).showDark()
+        darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Developer options")).setView(ScrollView(this).apply { addView(devBox) }).setPositiveButton(org.oceanlive.nova.ui.Lang.t("Close"), null).showDark()
     }
 
     // Nova port: the beta builds and developer token of BatteryBuddy's updater are removed (Nova updates itself)
@@ -4505,17 +4505,17 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val light = Color.parseColor("#F0F3F8")
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), dp(4)) }
         box.addView(TextView(this).apply {
-            text = "Added to the speed shown on the speed gauge, in $u. Use a minus sign to subtract. A stopped car always shows 0."
+            text = org.oceanlive.nova.ui.Lang.t("Added to the speed shown on the speed gauge, in $u. Use a minus sign to subtract. A stopped car always shows 0.")
             textSize = 13f; setTextColor(Color.parseColor("#B8C2CF")); setPadding(0, 0, 0, dp(8))
         })
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        head.addView(TextView(this).apply { text = "Speed ($u)"; textSize = 12f; setTextColor(Color.parseColor("#9AA6B4")) }, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(TextView(this).apply { text = "Adjustment"; textSize = 12f; setTextColor(Color.parseColor("#9AA6B4")); gravity = Gravity.END }, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Speed ($u)"); textSize = 12f; setTextColor(Color.parseColor("#9AA6B4")) }, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Adjustment"); textSize = 12f; setTextColor(Color.parseColor("#9AA6B4")); gravity = Gravity.END }, LinearLayout.LayoutParams(0, -2, 1f))
         box.addView(head)
         val fields = ArrayList<EditText>()
         for (i in 0 until 16) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            row.addView(TextView(this).apply { text = "${i * 10} \u2013 ${i * 10 + 10}"; textSize = 16f; setTextColor(light) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("${i * 10} \u2013 ${i * 10 + 10}"); textSize = 16f; setTextColor(light) }, LinearLayout.LayoutParams(0, -2, 1f))
             val et = EditText(this).apply {
                 setText(cur[i].toString()); textSize = 16f; setTextColor(light); gravity = Gravity.END; setSelectAllOnFocus(true)
                 inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
@@ -4533,7 +4533,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         for (b in listOf(bSave, bCancel, bReset)) bar.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
         box.addView(bar, 0)
         val sv = ScrollView(this).apply { addView(box) }
-        val d = darkDialog().setTitle("Speedometer Adjustment").setView(sv).create()
+        val d = darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Speedometer Adjustment")).setView(sv).create()
         d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         if (safeShow(d)) styleDark(d)
         bSave.setOnClickListener {
@@ -4696,7 +4696,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
             val now = java.util.Date()
             adasClockNum.text = adasTimeFmt.format(now); adasClockTitle.text = adasDateFmt.format(now)
-            adasTempNum.text = canSnap.outsideC?.let { fmt(it, "\u00B0C", 0) } ?: "--"; adasTempTitle.text = "OUTSIDE"
+            adasTempNum.text = canSnap.outsideC?.let { fmt(it, "\u00B0C", 0) } ?: "--"; adasTempTitle.text = org.oceanlive.nova.ui.Lang.t("OUTSIDE")
             val cw = adasClockBox.width; val tw = adasTempBox.width
             if (cw > 0 && tw > 0) adasTempBox.translationX = (if (prefs().getBoolean("rhd", false)) -1f else 1f) * (cw / 2f + tw / 2f + dp(22))
         }
@@ -5109,7 +5109,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     private var solBar: LinearLayout? = null
     private fun buildSimBar() {
         prefs().edit().putBoolean("simSlider", false).putBoolean("simSolarSlider", false).apply()      // the test sliders are always off when the app starts, and are not part of a preset
-        val lab = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f; text = "Test speed: off" }
+        val lab = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f; text = org.oceanlive.nova.ui.Lang.t("Test speed: off") }
         val sb = SeekBar(this).apply {
             max = 140
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -5130,7 +5130,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         simBar = bar
         // the solar test slider: 0 = off (real reading), then 0 W up to the full-scale power
         val maxW = prefs().getInt("solarMaxW", 250)
-        val labS = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f; text = "Test solar: off (real reading)" }
+        val labS = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f; text = org.oceanlive.nova.ui.Lang.t("Test solar: off (real reading)") }
         val sbS = SeekBar(this).apply {
             max = maxW + 1
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -5306,7 +5306,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
             val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             head.addView(TextView(this).apply { text = title; setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); typeface = Typeface.DEFAULT_BOLD }, LinearLayout.LayoutParams(0, -2, 1f))
-            head.addView(TextView(this).apply { text = "Done"; setTextColor(Color.parseColor("#7FB4E5")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); setPadding(dp(14), dp(8), dp(4), dp(8)); setOnClickListener { close() } })
+            head.addView(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Done"); setTextColor(Color.parseColor("#7FB4E5")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); setPadding(dp(14), dp(8), dp(4), dp(8)); setOnClickListener { close() } })
             panel.addView(head)
             val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             build(grid, close)
@@ -5356,13 +5356,13 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         }
         var spin = false
         circle("\u27F3", "Auto spin", dp(168)) { b -> spin = !spin; viewer3d?.viewAuto(spin); (b.background as GradientDrawable).setColor(Color.parseColor(if (spin) "#2E6FA6" else "#223242")) }
-        val hint = TextView(this).apply { text = "Drag to rotate  \u00B7  Pinch to zoom"; setTextColor(Color.parseColor("#9FB3C4")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); gravity = Gravity.CENTER }
+        val hint = TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Drag to rotate  \u00B7  Pinch to zoom"); setTextColor(Color.parseColor("#9FB3C4")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); gravity = Gravity.CENTER }
         val hlp = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); hlp.bottomMargin = dp(24)
         layer.addView(hint, hlp)
         // SolarSky figures in a row under the car's name: now, today's lowest (while producing) and highest, and the roof's lifetime total
         run {
             val box = LinearLayout(this); box.orientation = LinearLayout.VERTICAL; box.gravity = Gravity.CENTER_HORIZONTAL
-            box.addView(TextView(this).apply { text = "SOLAR SKY"; setTextColor(Color.parseColor("#6AA8FF")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; letterSpacing = 0.1f })
+            box.addView(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("SOLAR SKY"); setTextColor(Color.parseColor("#6AA8FF")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; letterSpacing = 0.1f })
             val rowL = LinearLayout(this); rowL.orientation = LinearLayout.HORIZONTAL; rowL.gravity = Gravity.CENTER
             box.addView(rowL, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
             fun cell(label: String): TextView {
@@ -5400,15 +5400,15 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             show()
             nameBtn.setOnClickListener {
                 val edit = EditText(this).apply {
-                    setText(prefs().getString("carName", "").orEmpty()); setSelection(text.length); setHint("Your car's name")
+                    setText(prefs().getString("carName", "").orEmpty()); setSelection(text.length); setHint(org.oceanlive.nova.ui.Lang.t("Your car's name"))
                     setSingleLine(true); filters = arrayOf(android.text.InputFilter.LengthFilter(24))
                     inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
                     setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#7C8DA0")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
                 }
                 val wrap = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(edit, FrameLayout.LayoutParams(-1, -2)) }
-                darkDialog().setTitle("Name your car").setView(wrap)
-                    .setPositiveButton("Save") { _, _ -> prefs().edit().putString("carName", edit.text.toString().trim()).apply(); show() }
-                    .setNegativeButton("Cancel", null).showDark()
+                darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Name your car")).setView(wrap)
+                    .setPositiveButton(org.oceanlive.nova.ui.Lang.t("Save")) { _, _ -> prefs().edit().putString("carName", edit.text.toString().trim()).apply(); show() }
+                    .setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
             }
             val lp = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL); lp.topMargin = dp(28)
             layer.addView(nameBtn, lp)
@@ -5546,13 +5546,13 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             textSize = 20f; setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-light", Typeface.ITALIC); gravity = Gravity.CENTER
         }
         dashBrake = TextView(this).apply {
-            text = "Brake light on"; textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; visibility = View.INVISIBLE
+            text = org.oceanlive.nova.ui.Lang.t("Brake light on"); textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; visibility = View.INVISIBLE
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setPadding(dp(18), dp(4), dp(18), dp(4))
             background = GradientDrawable().apply { setColor(Color.parseColor("#E53935")); cornerRadius = dp(16).toFloat() }
         }
         dashMode = TextView(this).apply {
-            textSize = 11f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; visibility = View.INVISIBLE; text = "EARTH"
+            textSize = 11f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; visibility = View.INVISIBLE; text = org.oceanlive.nova.ui.Lang.t("EARTH")
             typeface = Typeface.create("sans-serif", Typeface.NORMAL); letterSpacing = 0.10f
             minWidth = dp(84)
             setPadding(dp(10), dp(3), dp(10), dp(3))
@@ -5560,10 +5560,10 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         dashGear = TextView(this).apply {
             textSize = 13f; gravity = Gravity.CENTER; visibility = View.GONE; includeFontPadding = false
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); letterSpacing = 0.12f
-            contentDescription = "Gear"
+            contentDescription = org.oceanlive.nova.ui.Lang.t("Gear")
         }
         dashReady = TextView(this).apply {
-            text = "READY"; textSize = 17f; letterSpacing = 0.18f; gravity = Gravity.CENTER; visibility = View.INVISIBLE
+            text = org.oceanlive.nova.ui.Lang.t("READY"); textSize = 17f; letterSpacing = 0.18f; gravity = Gravity.CENTER; visibility = View.INVISIBLE
             typeface = Typeface.create("sans-serif-black", Typeface.BOLD); setTextColor(Color.parseColor("#7CFF3A"))
         }
         chargeBar = ChargeBarView(this)
@@ -5599,7 +5599,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         }
         pageSets = listOf(PageSet(), PageSet())
         l2FlyBtn = TextView(this).apply {
-            text = "\u2699"; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            text = org.oceanlive.nova.ui.Lang.t("\u2699"); textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = GradientDrawable().apply { setColor(Color.argb(150, 20, 24, 44)); shape = GradientDrawable.OVAL; setStroke(dp(1), Color.argb(150, 255, 255, 255)) }
             setOnClickListener {
                 l2FlyOpen = !l2FlyOpen
@@ -5677,7 +5677,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         f.addView(dashStrip, FrameLayout.LayoutParams(-1, dp(62), Gravity.BOTTOM).apply { setMargins(dp(170), 0, dp(130), dp(8)) })
         f.addView(poolBar, FrameLayout.LayoutParams(-1, dp(44), Gravity.BOTTOM).apply { setMargins(dp(170), 0, dp(130), dp(184)) })
         resBtn = TextView(this).apply {
-            text = "Screen"; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            text = org.oceanlive.nova.ui.Lang.t("Screen"); textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(dp(10), 0, dp(10), 0)
             background = GradientDrawable().apply { setColor(Color.argb(150, 20, 20, 40)); cornerRadius = dp(12).toFloat(); setStroke(dp(1), Color.argb(120, 255, 255, 255)) }
             setOnClickListener { toggleScreenSize() }
@@ -5726,14 +5726,14 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         refreshLowerLabels()
         paintLowerTabs()
         tripBtn = TextView(this).apply {
-            text = "Trip"; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            text = org.oceanlive.nova.ui.Lang.t("Trip"); textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(dp(9), 0, dp(9), 0)
             background = chipBg(12)
             visibility = View.GONE
             setOnClickListener { showTripDialog() }
         }
         climateBtn = TextView(this).apply {
-            text = "Climate"; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            text = org.oceanlive.nova.ui.Lang.t("Climate"); textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(dp(9), 0, dp(9), 0)
             background = chipBg(12)
             setOnClickListener {
@@ -5743,7 +5743,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
         }
         mediaBtn = TextView(this).apply {
-            text = "Media"; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            text = org.oceanlive.nova.ui.Lang.t("Media"); textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(dp(9), 0, dp(9), 0)
             background = chipBg(12)
             setOnClickListener {
@@ -5777,7 +5777,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         f.addView(l5Climate, FrameLayout.LayoutParams(-1, dp(200), Gravity.TOP or Gravity.START).apply { leftMargin = dp(14) })
         f.addView(lowerBox, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(10), 0, 0, dp(190)) })
         flyBtn = TextView(this).apply {
-            text = "\u2630"; textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; visibility = View.GONE
+            text = org.oceanlive.nova.ui.Lang.t("\u2630"); textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; visibility = View.GONE
             background = GradientDrawable().apply { setColor(Color.argb(190, 20, 20, 40)); shape = GradientDrawable.OVAL; setStroke(dp(1), Color.argb(150, 255, 255, 255)) }
             setOnClickListener {
                 flyOpen = !flyOpen
@@ -5845,7 +5845,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         f.addView(adasTempBox, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(0, dp(8), 0, 0) })
         // a test button in the empty space beside the clock: shows the speed sign and the traffic light (cycling red / amber / green) with nothing else moving
         testBtn = TextView(this).apply {
-            text = "Test sign"; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            text = org.oceanlive.nova.ui.Lang.t("Test sign"); textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(dp(9), 0, dp(9), 0)
             background = chipBg(12)
             setOnClickListener {
@@ -5859,7 +5859,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         testBtn.visibility = if (SHOW_TEST_BUTTON) View.VISIBLE else View.INVISIBLE
         f.addView(testBtn, FrameLayout.LayoutParams(-2, dp(30), Gravity.TOP or Gravity.START).apply { setMargins(dp(176), dp(14), 0, 0) })
         allBtn = TextView(this).apply {
-            text = "All Objects ON"; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            text = org.oceanlive.nova.ui.Lang.t("All Objects ON"); textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(dp(10), 0, dp(10), 0); background = chipBg(12)
             visibility = if (prefs().getBoolean("devAllObjects", false)) View.VISIBLE else View.GONE
             setOnClickListener {
@@ -5872,7 +5872,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         }
         f.addView(allBtn, FrameLayout.LayoutParams(-2, dp(30), Gravity.TOP or Gravity.START).apply { setMargins(dp(14), dp(110), 0, 0) })
         updateBtn = TextView(this).apply {
-            text = "Update Available"; textSize = 11f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+            text = org.oceanlive.nova.ui.Lang.t("Update Available"); textSize = 11f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
             setPadding(dp(12), 0, dp(12), 0); visibility = View.GONE
             background = GradientDrawable().apply { setColor(Color.parseColor("#E8761F")); cornerRadius = dp(15).toFloat(); setStroke(dp(1), Color.argb(170, 255, 255, 255)) }
             // Nova port: never shown (Nova updates itself)
@@ -6232,7 +6232,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     /** The Sources button on the media card. */
     private fun showSources() {
         val names = arrayOf("External Player / Bluetooth", "Local MP3 file", "Streaming Internet Radio / Shoutcast")
-        darkDialog().setTitle("Music source")
+        darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Music source"))
             .setSingleChoiceItems(names, InApp.mode) { dlg, i ->
                 dlg.dismiss()
                 when (i) {
@@ -6240,7 +6240,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                     1 -> pickLocalMusic()
                     else -> showRadioPicker()
                 }
-            }.setNegativeButton("Cancel", null).showDark()
+            }.setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
     }
 
     private fun openAudioPicker() {
@@ -6298,7 +6298,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (favs.isEmpty()) { toast("No favourite stations yet. Open Internet Radio and tap the star beside a station."); return }
         val list = ListView(this).apply { divider = ColorDrawable(Color.parseColor("#3A4150")); dividerHeight = 1; setPadding(dp(8), 0, dp(8), 0) }
         list.adapter = stationAdapter({ favs }) { st -> Favs.toggle(this, st); favs = Favs.load(this) }
-        val dlg = darkDialog().setTitle("Favourite stations").setView(list).setNegativeButton("Close", null).showDark()
+        val dlg = darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Favourite stations")).setView(list).setNegativeButton(org.oceanlive.nova.ui.Lang.t("Close"), null).showDark()
         list.setOnItemClickListener { _, _, pos, _ ->
             val pick = favs
             if (pos < pick.size) { pauseExternalMusic(); InApp.playStations(pick, pos); refreshMediaCards(); dlg.dismiss() }
@@ -6309,7 +6309,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     private fun showRadioPicker() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(4), dp(12), 0) }
         val search = EditText(this).apply {
-            hint = "Search stations"; setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#8A94A6"))
+            hint = org.oceanlive.nova.ui.Lang.t("Search stations"); setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#8A94A6"))
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
         }
         box.addView(search, LinearLayout.LayoutParams(-1, -2))
@@ -6328,12 +6328,12 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         var loadId = 0
         fun load(fetch: () -> List<Station>?) {
             val token = ++loadId
-            status.text = "Loading stations..."; items = emptyList(); adapter.notifyDataSetChanged()
+            status.text = org.oceanlive.nova.ui.Lang.t("Loading stations..."); items = emptyList(); adapter.notifyDataSetChanged()
             Thread {
                 val l = try { fetch() } catch (e: Throwable) { null }
                 ui.post {
                     if (token != loadId) return@post
-                    if (l == null) { status.text = "Could not reach the station list. Check the internet connection." }
+                    if (l == null) { status.text = org.oceanlive.nova.ui.Lang.t("Could not reach the station list. Check the internet connection.") }
                     else { items = l; status.text = if (l.isEmpty()) "No stations found." else "" }
                     adapter.notifyDataSetChanged()
                 }
@@ -6354,7 +6354,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             if (q.isNotEmpty()) load { Radio.search(q) }
             true
         }
-        val dlg = darkDialog().setTitle("Internet radio").setView(box).setNegativeButton("Close", null).showDark()
+        val dlg = darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Internet radio")).setView(box).setNegativeButton(org.oceanlive.nova.ui.Lang.t("Close"), null).showDark()
         dlg.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         list.setOnItemClickListener { _, _, pos, _ ->
             pauseExternalMusic(); InApp.playStations(items, pos); refreshMediaCards(); dlg.dismiss()
@@ -7202,7 +7202,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (l2) {
             // READY and the brake-light note sit one above the other at the top centre, clear of the car and the cards
             dashReady.textSize = 14f; dashReady.letterSpacing = 0.18f; dashReady.setPadding(0, 0, 0, 0)
-            dashBrake.textSize = 12f; dashBrake.text = "Brake light on"; dashBrake.setPadding(dp(12), dp(2), dp(12), dp(2))
+            dashBrake.textSize = 12f; dashBrake.text = org.oceanlive.nova.ui.Lang.t("Brake light on"); dashBrake.setPadding(dp(12), dp(2), dp(12), dp(2))
             (dashReady.layoutParams as? FrameLayout.LayoutParams)?.apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = dp(2) }
             (dashBrake.layoutParams as? FrameLayout.LayoutParams)?.apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = dp(28); leftMargin = 0 }
         }
@@ -7309,8 +7309,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                     EventLog.add("lower button ${slot + 1} set to ${apps[pos].key}")
                     refreshLowerLabels(); dlg?.dismiss()
                 }
-                val b = darkDialog().setTitle("Choose the app for this button").setView(list).setNegativeButton("Cancel", null)
-                if (onPick == null && slotPkg(slot).isNotEmpty()) b.setNeutralButton("Clear button") { _, _ ->
+                val b = darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Choose the app for this button")).setView(list).setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null)
+                if (onPick == null && slotPkg(slot).isNotEmpty()) b.setNeutralButton(org.oceanlive.nova.ui.Lang.t("Clear button")) { _, _ ->
                     clearSlot(slot)
                 }
                 dlg = b.showDark()
@@ -7550,7 +7550,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (scaleMph != mph) { scaleMph = mph; dashSpeedGauge.scale = speedScale(mph); dashPowerGauge.scale = powerScale() }
         dashSpeedGauge.valueText = spd?.let { String.format("%.0f", it) } ?: "--"
         dashSpeedGauge.unit = if (mph) "mph" else "km/h"
-        if (::adasSpdNum.isInitialized) { adasSpdNum.text = dashSpeedGauge.valueText; adasSpdTitle.text = "SPEED  " + dashSpeedGauge.unit }
+        if (::adasSpdNum.isInitialized) { adasSpdNum.text = dashSpeedGauge.valueText; adasSpdTitle.text = org.oceanlive.nova.ui.Lang.t("SPEED  ") + dashSpeedGauge.unit }
         dashSpeedGauge.setFraction(spd?.let { Math.pow((it / (if (mph) 112.0 else 180.0)).coerceIn(0.0, 1.0), 0.75).toFloat() })
         dashSpeedGauge.topValue = s.avgTempC?.let { fmt(it, "\u00B0C", 0) } ?: "--"
         // high-voltage battery thermal state, from the BMS: heating orange, cooling blue
@@ -7574,7 +7574,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         dashSpeedGauge.swap = prefs().getBoolean("swapGauge3", false); dashSpeedGauge.style3d = prefs().getInt("gauge3d", 0); dashSpeedGauge.speedNow = spd?.toFloat()
         dashSpeedGauge.climText = s.climateKw?.let { String.format("%.1f kW", it) } ?: "--"
         dashPowerGauge.valueText = kw?.let { String.format("%.1f", it) } ?: "--"
-        if (::adasPwrNum.isInitialized) { adasPwrNum.text = dashPowerGauge.valueText; adasPwrTitle.text = "POWER  kW" }
+        if (::adasPwrNum.isInitialized) { adasPwrNum.text = dashPowerGauge.valueText; adasPwrTitle.text = org.oceanlive.nova.ui.Lang.t("POWER  kW") }
         dashPowerGauge.setFraction(kw?.let {
             // square-root scale so everyday power fills a good part of the arc; zero sits at 20%
             if (it >= 0) (0.2 + 0.8 * Math.sqrt((it / 250.0).coerceIn(0.0, 1.0))).toFloat()
@@ -7872,19 +7872,19 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (all.isEmpty()) { toast("Nothing to choose from yet"); return }
         val cur = (l5SavedStats() ?: tripPanel.l5Pages.flatten().map { it.label }).toMutableSet()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
-        col.addView(TextView(this).apply { text = "Tick the statistics that should show in the row. They slide through five at a time; use the pause key to stop the sliding."; textSize = 13f; setTextColor(Color.parseColor("#C8CED6")); setPadding(0, 0, 0, dp(8)) })
+        col.addView(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Tick the statistics that should show in the row. They slide through five at a time; use the pause key to stop the sliding."); textSize = 13f; setTextColor(Color.parseColor("#C8CED6")); setPadding(0, 0, 0, dp(8)) })
         for (t in all) col.addView(CheckBox(this).apply {
             text = t; isChecked = t in cur; setTextColor(Color.parseColor("#F0F3F8")); textSize = 15f
             setOnCheckedChangeListener { _, on -> if (on) cur.add(t) else cur.remove(t) }
         })
-        darkDialog().setTitle("Statistics in the row").setView(ScrollView(this).apply { addView(col) })
-            .setPositiveButton("Done") { _, _ ->
+        darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Statistics in the row")).setView(ScrollView(this).apply { addView(col) })
+            .setPositiveButton(org.oceanlive.nova.ui.Lang.t("Done")) { _, _ ->
                 val keep = all.filter { it in cur }
                 prefs().edit().putString("l5Stats", keep.joinToString("|")).apply()
                 try { tripPanel.l5Pages = emptyList() } catch (e: Throwable) { }
             }
-            .setNeutralButton("Back to default") { _, _ -> prefs().edit().remove("l5Stats").apply(); try { tripPanel.l5Pages = emptyList() } catch (e: Throwable) { } }
-            .setNegativeButton("Cancel", null).showDark()
+            .setNeutralButton(org.oceanlive.nova.ui.Lang.t("Back to default")) { _, _ -> prefs().edit().remove("l5Stats").apply(); try { tripPanel.l5Pages = emptyList() } catch (e: Throwable) { } }
+            .setNegativeButton(org.oceanlive.nova.ui.Lang.t("Cancel"), null).showDark()
     }
 
     private fun tripCells(s: CanSnapshot, compact: Boolean = false): List<TripCell> {
@@ -7955,8 +7955,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         tripDlgView = v
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(4)) }
         col.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(5 * 56)))
-        val d = darkDialog().setTitle("Trip").setView(col)
-            .setNeutralButton("Reset trip", null).setNegativeButton("Close", null).create()
+        val d = darkDialog().setTitle(org.oceanlive.nova.ui.Lang.t("Trip")).setView(col)
+            .setNeutralButton(org.oceanlive.nova.ui.Lang.t("Reset trip"), null).setNegativeButton(org.oceanlive.nova.ui.Lang.t("Close"), null).create()
         d.setOnDismissListener { tripDlgView = null }
         safeShow(d)
         d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
@@ -8460,7 +8460,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     }
 
     private fun showLog(s: String) = runOnUiThread {
-        logView.append(s + "\n"); statusView.text = "Status: $s"
+        logView.append(s + "\n"); statusView.text = org.oceanlive.nova.ui.Lang.t("Status: $s")
         if (::canStatusView.isInitialized) canStatusView.text = s
     }
 

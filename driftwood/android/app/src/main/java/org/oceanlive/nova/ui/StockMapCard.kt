@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -210,7 +209,7 @@ private fun NextTurn(n: StockTurn.Next, modifier: Modifier) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         TurnArrow(n.turn, if (n.offRoute) NovaColors.Warn else c.ink, 44.dp)
         if (n.distance != null) Text(n.distance, color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = stockHeading(StockType.Title), maxLines = 1)
-        Text(n.street, Modifier.weight(1f, fill = false).widthIn(max = 520.dp), color = c.ink, fontFamily = Body, fontSize = StockType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        androidx.compose.material3.Text(n.street, Modifier.weight(1f, fill = false).widthIn(max = 520.dp), color = c.ink, fontFamily = Body, fontSize = StockType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

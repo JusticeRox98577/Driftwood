@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -144,7 +143,7 @@ private fun SongRow(s: Played.Song, on: Boolean, modifier: Modifier) {
     fun play() = PlayAgain.play(context, s, toast)
     Row(modifier.fillMaxWidth().heightIn(min = 84.dp).padding(start = if (stock) 10.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f).then(if (again && !on) Modifier.press(onClick = ::play) else Modifier)) {
-            Text(s.title, color = ink, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = if (stock) StockType.Body else NovaType.Lead, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.material3.Text(s.title, color = ink, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = if (stock) StockType.Body else NovaType.Lead, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (on) "Playing now" else Played.line(s), color = if (on && !stock) NovaColors.Cyan else NovaColors.Muted, fontFamily = Body, fontSize = if (stock) StockType.Small else NovaType.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         ListKey(if (s.starred) NovaIcon.STAR_ON else NovaIcon.STAR, "${s.title} is a favorite", s.starred) {

@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +65,11 @@ import org.oceanlive.nova.media.Media
 /** The box's home screen (it is the launcher, so Home always comes back here). */
 class MainActivity : ComponentActivity() {
     private var started = false
+
+    override fun attachBaseContext(newBase: android.content.Context) {
+        Lang.load(newBase)
+        super.attachBaseContext(Lang.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // start-up marks for Settings, Developer tools, Performance (perf/Perf.kt)

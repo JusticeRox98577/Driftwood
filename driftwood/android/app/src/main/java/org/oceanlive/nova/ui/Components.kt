@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -175,7 +174,7 @@ fun Label(text: String, modifier: Modifier = Modifier, color: Color = NovaColors
             drawRoundRect(color.copy(alpha = .25f), topLeft = androidx.compose.ui.geometry.Offset(-g, -g),
                 size = androidx.compose.ui.geometry.Size(size.width + 2 * g, size.height + 2 * g), cornerRadius = androidx.compose.ui.geometry.CornerRadius(g * 2))
         }.background(color, CircleShape))
-        Text(text.uppercase(), color = color, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = NovaType.Caption, letterSpacing = 2.sp)
+        Text(Lang.t(text).uppercase(), color = color, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = NovaType.Caption, letterSpacing = 2.sp)
         if (LocalNovaLook.current.titleCursor) Cursor(color)
     }
 }
@@ -730,9 +729,9 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
     ) {
         Row(Modifier.fillMaxWidth().press { expanded = !expanded }.padding(horizontal = 20.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 19.sp,
+            Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 19.sp,
                 color = NovaColors.Ink, modifier = Modifier.weight(1f).foundMark(title, null))
-            androidx.compose.material3.Text("⌄", fontSize = 22.sp, color = NovaColors.Cyan,
+            Text("⌄", fontSize = 22.sp, color = NovaColors.Cyan,
                 modifier = Modifier.graphicsLayer { rotationZ = turn })
         }
         // Fades in at its full height instead of growing: a growing section re-measured the whole Settings column,

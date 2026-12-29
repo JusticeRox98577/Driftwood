@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -205,7 +204,7 @@ object HomeText {
     fun dayLine(now: Date, outsideC: Double?, fahrenheit: Boolean): String {
         val day = java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(now)
         val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(now)
-        val temp = outsideC?.let { if (fahrenheit) "${(it * 9 / 5 + 32).roundToInt()}°F outside" else "${it.roundToInt()}°C outside" }
+        val temp = outsideC?.let { if (fahrenheit) Lang.t("${(it * 9 / 5 + 32).roundToInt()}°F outside") else Lang.t("${it.roundToInt()}°C outside") }
         return listOfNotNull(day, time, temp).joinToString(" · ")
     }
 }
@@ -214,7 +213,7 @@ object HomeText {
 private fun distanceAway(p: NavPlace): String? {
     val here by org.oceanlive.nova.nav.LiveMap.location.collectAsState()
     val h = here ?: return null
-    return org.oceanlive.nova.nav.guide.NavFormat.distance(HomeText.metres(h.latitude, h.longitude, p.lat, p.lon), NavSession.imperial()) + " away"
+    return org.oceanlive.nova.nav.guide.NavFormat.distance(HomeText.metres(h.latitude, h.longitude, p.lat, p.lon), NavSession.imperial()) + " " + Lang.t("away")
 }
 
 /** The beach card (the scene on Driftwood, the look's card elsewhere) with the greeting panel and the next trip. */
@@ -371,13 +370,13 @@ private fun NowPlayingCard(modifier: Modifier) {
         if (art) Artwork(n, 84.dp, 22.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // without the artwork (a narrow card) the title may take two lines rather than lose its end
-            Text(n?.title?.ifEmpty { null } ?: if (allowed) "Nothing playing" else "Music", fontFamily = Body, fontWeight = FontWeight.Bold,
+            androidx.compose.material3.Text(n?.title?.ifEmpty { null } ?: Lang.t(if (allowed) "Nothing playing" else "Music"), fontFamily = Body, fontWeight = FontWeight.Bold,
                 fontSize = if (art) 22.sp else 20.sp, lineHeight = if (art) 28.sp else 24.sp, color = ink, maxLines = if (art) 1 else 2, overflow = TextOverflow.Ellipsis)
-            Text(
+            androidx.compose.material3.Text(
                 when {
                     n != null -> listOf(n?.artist.orEmpty(), n?.app.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
-                    allowed -> "Start Spotify or any music app"
-                    else -> "Allow notification access to see what's playing"
+                    allowed -> Lang.t("Start Spotify or any music app")
+                    else -> Lang.t("Allow notification access to see what's playing")
                 },
                 fontFamily = Body, fontSize = NovaType.Body, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )

@@ -56,11 +56,16 @@ class SettingsEntry internal constructor(val section: String, val row: String?, 
     fun offered(here: SettingsHere): Boolean = (!dev || (here.icc && here.dev)) && (if (page != null) page.tab in here.pages
         else SettingsSections.shown(section, here.hardware, here.icc, here.tabs, here.display)) && here.only()
 
-    internal val titleTokens by lazy { SettingsSearch.tokens(title) }
-    internal val placeTokens by lazy { SettingsSearch.tokens(where ?: listOfNotNull(outer, section).joinToString(" ")) }
-    internal val wordTokens by lazy { SettingsSearch.tokens(words) }
-    internal val alsoTokens by lazy { SettingsSearch.tokens(also) }
-    internal val aboutTokens by lazy { SettingsSearch.tokens(about) }
+    private val titles = Words { title }
+    private val places = Words { where ?: listOfNotNull(outer, section).joinToString(" ") }
+    private val more = Words { words }
+    private val alsos = Words { also }
+    private val abouts = Words { about }
+    internal val titleTokens get() = titles.now()
+    internal val placeTokens get() = places.now()
+    internal val wordTokens get() = more.now()
+    internal val alsoTokens get() = alsos.now()
+    internal val aboutTokens get() = abouts.now()
 }
 
 /**
@@ -259,6 +264,7 @@ object SettingsIndex {
         section("Theme", "The whole look: background, cards, corners, dock, fonts and colours.", "colors appearance style skin dark light night wallpaper look how your screen looks") {
             row("Galaxy theme", "Deep space, drifting stars and glowing energy accents.", "may 4 stars space", line = "Deep space and drifting stars, for May 4 or any day", within = StockFirst.THEME)
         }
+        section("Language", "Ukrainian for Driftwood's screens", "ukrainian ukraine мова")
         section("Appearance", words = "day or night dark mode light bright theme sun automatic auto colors", line = "Follows the sun, or stays how you like it", only = { oops })
         section("Motion effects", words = "animation performance slow") {
             row("Moving background and animations", "Off keeps Driftwood fastest on this car: the background, wheels, equalizer and art stay still.", "slow smooth lag", oops = "Motion effects", line = "Moving glow and animations")
@@ -506,4 +512,11 @@ object SettingsIndex {
             row("Copy report", words = "clipboard")
         }
     }
+}
+
+/** The words of [text] that the search looks through: the English ones, and Ukrainian's too while that is on. Each is worked out once. */
+private class Words(private val text: () -> String) {
+    private val english by lazy { SettingsSearch.tokens(text()) }
+    private val both by lazy { english + SettingsSearch.tokens(Lang.t(text())) }
+    fun now(): Set<String> = if (Lang.ukrainian) both else english
 }

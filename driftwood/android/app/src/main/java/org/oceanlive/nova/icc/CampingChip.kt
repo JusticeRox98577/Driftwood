@@ -38,8 +38,9 @@ object CampingChip {
             if (forNotice && CampingMode.park() == CampingModeLogic.Park.LEFT) { app?.let { CampingMode.dismissNotice(it) }; return }
             text?.apply {
                 val more = st.warning ?: if (st.noV12) CampingModeLogic.HINT_NO_V12 else null
-                text = if (forNotice) st.notice else CampingModeLogic.chipText(SystemClock.elapsedRealtime() - st.startedAt,
+                val line = if (forNotice) st.notice else CampingModeLogic.chipText(SystemClock.elapsedRealtime() - st.startedAt,
                     CampingModeLogic.used(st.startSoc, st.soc), st.soc) + (more?.let { "\n$it" } ?: "")
+                text = line?.let { org.oceanlive.nova.ui.Lang.t(it) }
                 setTextColor((if (forNotice || more != null) 0xFFFFC46B else 0xFFE8EEF4).toInt())
             }
             main.postDelayed(this, if (forNotice) NOTICE_MS else REFRESH_MS)
@@ -70,11 +71,11 @@ object CampingChip {
             setPadding(px(16), px(10), px(12), px(10))
         }
         val button = TextView(c).apply {
-            this.text = if (notice) "OK" else "Off"
+            this.text = org.oceanlive.nova.ui.Lang.t(if (notice) "OK" else "Off")
             textSize = 16f; setTextColor(0xFF05080D.toInt()); typeface = android.graphics.Typeface.DEFAULT_BOLD
             setPadding(px(18), px(10), px(18), px(10))
             background = GradientDrawable().apply { cornerRadius = px(18).toFloat(); setColor(0xFF7FD3C4.toInt()) }
-            contentDescription = if (notice) "Close this message about camping mode" else "Turn camping mode off"
+            contentDescription = org.oceanlive.nova.ui.Lang.t(if (notice) "Close this message about camping mode" else "Turn camping mode off")
             setOnClickListener {
                 if (notice) CampingMode.dismissNotice(c) else Thread { CampingMode.stop(CampingModeLogic.ENDED_BY_OWNER) }.start()
             }

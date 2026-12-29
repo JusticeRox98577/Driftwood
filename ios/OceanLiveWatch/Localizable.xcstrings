@@ -26,6 +26,12 @@
             "state": "translated",
             "value": "12V-accu"
           }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Акумулятор 12 В"
+          }
         }
       }
     },
@@ -53,6 +59,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laden klaar"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заряджання завершено"
           }
         }
       }
@@ -82,6 +94,12 @@
             "state": "translated",
             "value": "Laden"
           }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заряджання"
+          }
         }
       }
     },
@@ -109,6 +127,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "DC-snelladen"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Швидке DC-заряджання"
           }
         }
       }
@@ -138,6 +162,12 @@
             "state": "translated",
             "value": "Werkt niet bij"
           }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не оновлюється"
+          }
         }
       }
     },
@@ -165,6 +195,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Ocean Live op je iPhone en maak verbinding om je auto hier te zien."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відкрийте Ocean Live на iPhone і підключіться, щоб побачити тут своє авто."
           }
         }
       }
@@ -194,6 +230,12 @@
             "state": "translated",
             "value": "Bereikt"
           }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Досягнуто"
+          }
         }
       }
     },
@@ -221,6 +263,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tot %@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До %@"
           }
         }
       }
@@ -316,6 +364,36 @@
               }
             }
           }
+        },
+        "uk": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Оновлено %lld день тому"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Оновлено %lld дні тому"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Оновлено %lld днів тому"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Оновлено %lld дня тому"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -343,6 +421,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld u geleden bijgewerkt"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оновлено %lld год тому"
           }
         }
       }
@@ -372,6 +456,12 @@
             "state": "translated",
             "value": "%lld min geleden bijgewerkt"
           }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оновлено %lld хв тому"
+          }
         }
       }
     },
@@ -399,6 +489,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zojuist bijgewerkt"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оновлено щойно"
           }
         }
       }
@@ -428,6 +524,12 @@
             "state": "translated",
             "value": "uit de accu"
           }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "з батареї"
+          }
         }
       }
     },
@@ -455,6 +557,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "inactief"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "очікування"
           }
         }
       }
@@ -484,6 +592,12 @@
             "state": "translated",
             "value": "naar de accu"
           }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "у батарею"
+          }
         }
       }
     },
@@ -511,6 +625,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "vermogen"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "потужність"
           }
         }
       }
@@ -540,6 +660,12 @@
             "state": "translated",
             "value": "bereik onbekend"
           }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "запас ходу невідомий"
+          }
         }
       }
     },
@@ -567,6 +693,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "regeneratie"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "рекуперація"
           }
         }
       }

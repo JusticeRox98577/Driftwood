@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -62,10 +61,10 @@ internal fun ClusterSong(n: NowPlaying?, w: Float, h: Float, ink: BoardInk, modi
             if (cover > 0f) SongCover(song, cover.dp, if (low) 8.dp else 14.dp)
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
                 val big = !low && w >= 420
-                Text(song.title, color = ink.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = if (h < 100) 22.sp else if (big) 38.sp else 26.sp,
+                androidx.compose.material3.Text(song.title, color = ink.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = if (h < 100) 22.sp else if (big) 38.sp else 26.sp,
                     lineHeight = if (big) 46.sp else 32.sp, maxLines = if (h > 230 || !low && !big) 2 else 1, overflow = TextOverflow.Ellipsis)
                 val by = artist(song)
-                if (by.isNotBlank()) Text(by, color = ink.ink, fontFamily = Body, fontSize = if (h < 100) 18.sp else if (big) 26.sp else 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (by.isNotBlank()) androidx.compose.material3.Text(by, color = ink.ink, fontFamily = Body, fontSize = if (h < 100) 18.sp else if (big) 26.sp else 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (song.durationMs > 0) {
                     Spacer(Modifier.height(if (low) 8.dp else 22.dp))
                     SongProgress(song, ink)
@@ -93,9 +92,9 @@ internal fun SongCard(song: NowPlaying, place: Area, ink: BoardInk, onMap: Boole
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         SongCover(song, 84.dp, 12.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            if (short) Say(song.title, ink.ink, 27f, FontWeight.Bold, line = 34f) else Say(song.title, ink.ink, 24f, FontWeight.Bold, lines = 2, line = 28f)
+            if (short) Own(song.title, ink.ink, 27f, FontWeight.Bold, line = 34f) else Own(song.title, ink.ink, 24f, FontWeight.Bold, lines = 2, line = 28f)
             val by = artist(song)
-            if (short && by.isNotBlank()) Say(by, ink.quiet, 24f, line = 30f)
+            if (short && by.isNotBlank()) Own(by, ink.quiet, 24f, line = 30f)
             if (song.durationMs > 0) { Spacer(Modifier.height(if (short) 8.dp else 10.dp)); SongProgress(song, ink, 5.dp) }
         }
     }
@@ -109,9 +108,9 @@ internal fun SongThird(song: NowPlaying, place: Area, ink: BoardInk, ground: Col
     Row(Modifier.fillMaxSize().background(ground, RoundedCornerShape(26.dp)).padding(pad.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         SongCover(song, cover.dp, 18.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Say(song.title, ink.ink, 34f, FontWeight.Bold, lines = 3, line = 41f)
+            Own(song.title, ink.ink, 34f, FontWeight.Bold, lines = 3, line = 41f)
             val by = artist(song)
-            if (by.isNotBlank()) Say(by, ink.quiet, 26f, modifier = Modifier.padding(top = 4.dp), line = 33f)
+            if (by.isNotBlank()) Own(by, ink.quiet, 26f, modifier = Modifier.padding(top = 4.dp), line = 33f)
             if (song.durationMs > 0) { Spacer(Modifier.height(20.dp)); SongProgress(song, ink); SongTimes(song, ink, flat = true) }
         }
     }

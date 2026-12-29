@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tile_desc">Заряд і запас ходу вашого Ocean</string>
+    <string name="complication_label">Батарея Ocean</string>
+    <string name="complication_description">Батарея Ocean %1$s</string>
+    <string name="status_charging">Заряджання</string>
+    <string name="status_dc_fast">Швидке DC-заряджання</string>
+    <string name="status_driving">Їде</string>
+    <string name="status_parked">На парковці</string>
+    <string name="status_reconnecting">Повторне підключення</string>
+    <string name="status_not_connected">Немає з\'єднання</string>
+    <string name="power_label">потужність</string>
+    <string name="power_into_battery">у батарею</string>
+    <string name="power_regenerating">рекуперація</string>
+    <string name="power_from_battery">з батареї</string>
+    <string name="power_idle">очікування</string>
+    <string name="aux_charging">Заряджається</string>
+    <string name="aux_good">У нормі</string>
+    <string name="aux_low">Низький</string>
+    <string name="aux_very_low">Дуже низький</string>
+    <string name="range_unknown">запас ходу невідомий</string>
+    <string name="to_target">До %1$d%% ≈ %2$s</string>
+    <string name="no_reading_yet">Показника ще немає</string>
+    <string name="updated_just_now">Оновлено щойно</string>
+    <string name="updated_min_ago">Оновлено %1$d хв тому</string>
+    <string name="updated_h_ago">Оновлено %1$d год тому</string>
+    <string name="open_on_phone_connect">Відкрийте Ocean Live на телефоні й підключіться до авто.</string>
+    <string name="tile_open_app">Відкрити Ocean Live</string>
+    <string name="tile_on_phone">на вашому телефоні</string>
+    <plurals name="updated_days_ago">
+        <item quantity="one">Оновлено %d день тому</item>
+        <item quantity="few">Оновлено %d дні тому</item>
+        <item quantity="many">Оновлено %d днів тому</item>
+        <item quantity="other">Оновлено %d дня тому</item>
+    </plurals>
+</resources>

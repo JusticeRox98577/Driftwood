@@ -29,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import org.oceanlive.nova.ui.kit.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -82,10 +81,13 @@ object SettingsSearch {
     private val WIFI = Regex("\\bwi fi\\b", RegexOption.IGNORE_CASE)
     private val AC = Regex("\\ba ?/ ?c\\b", RegexOption.IGNORE_CASE)
     private val A_C = Regex("\\ba[ .]c\\b", RegexOption.IGNORE_CASE)
-    private val MARKS = Regex("\\p{Mn}+")
+    private val LATIN_MARKS = Regex("(?<=\\p{IsLatin})\\p{Mn}+")
 
-    /** Pure: [s] without accents, so "cámara" and "camara" are the same word, and with "A/C" as the one word "ac". */
-    fun fold(s: String): String = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(MARKS, "").replace(AC, "ac")
+    /** Pure: [s] without Latin accents, so "cámara" and "camara" are the same word, and with "A/C" as the one word "ac". Cyrillic letters such as й and ї keep their marks. */
+    fun fold(s: String): String = java.text.Normalizer.normalize(
+        java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(LATIN_MARKS, ""),
+        java.text.Normalizer.Form.NFC,
+    ).replace(AC, "ac")
 
     /** Pure: the words of [s] to match on, as the guide's search has them ("Wi-Fi": wi, fi and wifi). */
     fun tokens(s: String): Set<String> = HelpContent.tokens(fold(s))

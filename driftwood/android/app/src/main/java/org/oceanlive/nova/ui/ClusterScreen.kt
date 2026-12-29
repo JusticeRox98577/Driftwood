@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -580,7 +579,7 @@ private fun NavPanel(m: Maneuver, modifier: Modifier) {
             Column {
                 Text(m.distance ?: "", fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 40.sp, letterSpacing = (-1).sp,
                     color = NovaColors.Ink, maxLines = 1)
-                Text(m.street, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = NovaColors.Ink,
+                androidx.compose.material3.Text(m.street, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = NovaColors.Ink,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }

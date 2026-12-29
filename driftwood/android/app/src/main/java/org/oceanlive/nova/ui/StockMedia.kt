@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,6 +51,9 @@ import kotlin.math.roundToInt
 
 /** Pure: the two lines of the Stock look's media bar and Home card. */
 internal object StockSong {
+    /** [words] as they are drawn: a song's own stay as they are, Driftwood's are in its language. */
+    fun shown(n: NowPlaying?, words: String): String = if (n == null) Lang.t(words) else words
+
     fun title(n: NowPlaying?, allowed: Boolean): String = when {
         n != null -> n.title.ifBlank { null } ?: if (n.app.isBlank()) "Music" else "Playing from ${n.app}"
         allowed -> "Nothing playing"
@@ -94,10 +96,10 @@ internal fun StockMediaBar(modifier: Modifier = Modifier) {
                 StockCover(n, art, 6.dp)
             } else Spacer(Modifier.width(if (tight) 20.dp else 60.dp))
             Column(Modifier.padding(start = if (allowed) (if (tight) 14.dp else 20.dp) else 0.dp, end = 16.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(StockSong.title(n, allowed), color = c.ink, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = if (tight) StockType.Body else StockType.Title,
+                androidx.compose.material3.Text(StockSong.shown(n, StockSong.title(n, allowed)), color = c.ink, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = if (tight) StockType.Body else StockType.Title,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val line = StockSong.line(n, allowed)
-                if (line.isNotBlank()) Text(line, color = NovaColors.Muted, fontFamily = Body, fontSize = if (tight) StockType.Small else StockType.Body,
+                if (line.isNotBlank()) androidx.compose.material3.Text(StockSong.shown(n, line), color = NovaColors.Muted, fontFamily = Body, fontSize = if (tight) StockType.Small else StockType.Body,
                     maxLines = if (allowed) 1 else 2, overflow = TextOverflow.Ellipsis)
             }
             // on a low bar the corner's tab reaches down to the words
@@ -157,10 +159,10 @@ private val CARD = RoundedCornerShape(20.dp)
 private fun SongWords(n: NowPlaying?, allowed: Boolean, size: androidx.compose.ui.unit.TextUnit, align: TextAlign, modifier: Modifier) {
     val c = Stock.colours
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(StockSong.title(n, allowed), Modifier.fillMaxWidth(), color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = stockHeading(size),
+        androidx.compose.material3.Text(StockSong.shown(n, StockSong.title(n, allowed)), Modifier.fillMaxWidth(), color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = stockHeading(size),
             textAlign = align, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val line = StockSong.line(n, allowed)
-        if (line.isNotBlank()) Text(line, Modifier.fillMaxWidth(), color = NovaColors.Muted, fontFamily = Body, fontSize = if (size.value < 25f) StockType.Small else StockType.Body,
+        if (line.isNotBlank()) androidx.compose.material3.Text(StockSong.shown(n, line), Modifier.fillMaxWidth(), color = NovaColors.Muted, fontFamily = Body, fontSize = if (size.value < 25f) StockType.Small else StockType.Body,
             textAlign = align, maxLines = if (allowed) 1 else 2, overflow = TextOverflow.Ellipsis)
     }
 }

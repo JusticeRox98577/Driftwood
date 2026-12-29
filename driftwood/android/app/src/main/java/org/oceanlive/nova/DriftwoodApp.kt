@@ -9,7 +9,7 @@ import android.content.Context
  */
 class DriftwoodApp : Application() {
     override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(base)
+        super.attachBaseContext(runCatching { org.oceanlive.nova.ui.Lang.load(base); org.oceanlive.nova.ui.Lang.wrap(base) }.getOrDefault(base))
         // the earliest point of the process: before the Application's onCreate and long before the first activity
         // launch message reaches the main thread's handler
         LaunchRaceGuard.install()

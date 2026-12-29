@@ -576,7 +576,7 @@ class BackButtonService : AccessibilityService() {
         } else if (!canDrive(pkg)) {
             // the button itself says so: a toast would be hidden under Nova's Drive overlay
             buttons.firstOrNull { it.tag == "swap_" }?.let { b ->
-                b.foreground = null; (b as? TextView)?.let { it.text = "P"; style(it, size) }; b.contentDescription = "CoastPlay opens in Park only"
+                b.foreground = null; (b as? TextView)?.let { it.text = org.oceanlive.nova.ui.Lang.t("P"); style(it, size) }; b.contentDescription = org.oceanlive.nova.ui.Lang.t("CoastPlay opens in Park only")
                 swapSaysPark = true
                 main.removeCallbacks(swapSaid); main.postDelayed(swapSaid, 2000)
             }
@@ -1556,7 +1556,7 @@ class BackButtonService : AccessibilityService() {
         }
         if (up != null) return
         val v = TextView(this).apply {
-            text = "Covered while driving"
+            text = org.oceanlive.nova.ui.Lang.t("Covered while driving")
             textSize = 22f
             gravity = Gravity.CENTER
             setTextColor(0xFFB0B0B0.toInt()); setBackgroundColor(0xFF000000.toInt())

@@ -343,7 +343,7 @@ private fun Contacts(ui: CallsUi, book: PhoneBook.Book, onAllow: () -> Unit, onD
     val people = remember(book.people, find) { book.people.filter { p -> AppSearch.matches(p.name, find) || find.filter(Char::isDigit).let { d -> d.length >= 3 && p.numbers.any { d in it.second.filter(Char::isDigit) } } } }
     Column(Modifier.fillMaxSize()) {
         if (Stock.on) StockSearch(find, { find = it }, "Search contacts", Modifier.fillMaxWidth(), onClear = { find = "" })
-        else androidx.compose.material3.OutlinedTextField(find, { find = it }, Modifier.fillMaxWidth(), singleLine = true, label = { androidx.compose.material3.Text("Search contacts") })
+        else androidx.compose.material3.OutlinedTextField(find, { find = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search contacts") })
         BookHint(ui, book, onAllow)
         if (people.isEmpty()) PhoneQuiet(if (book.state == PhoneBook.State.LOADING) "Reading..." else if (book.people.isNotEmpty()) "Nobody by that name" else "", Modifier.padding(20.dp))
         Steady(find to more) { LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {

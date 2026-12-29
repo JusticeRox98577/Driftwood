@@ -7,7 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.Alignment
@@ -95,7 +94,7 @@ internal data class Metric(val label: String, val value: String, val note: Strin
                             append(number)
                             if (unit.isNotEmpty()) {
                                 pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = 22.sp, color = energyQuiet))
-                                append(" $unit")
+                                append(" " + Lang.t(unit))
                                 pop()
                             }
                         }, modifier = slot(size + 12), maxLines = lines, color = m.tint ?: energyInk, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = (size * 1.18f).sp)

@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -264,6 +263,7 @@ fun SettingsScreen() {
             // the seasonal space look over the owner's own (ui/Galaxy.kt); on Stock behind the picker's "More"
             if (!Stock.on) GalaxySettings()
         }
+        Group("Language") { LanguageSettings() }
         // Stock has it beside the theme, as the car's own page does; it is the same choice as Map's colours
         if (Stock.on) Group("Appearance") { StockDayNight() }
 

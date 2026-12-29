@@ -52,7 +52,7 @@ object Messages {
         main.post {
             app = c
             toast?.second?.cancel(); toast = null
-            turn.say(Message(text, icon), SystemClock.elapsedRealtime(), reversing())
+            turn.say(Message(org.oceanlive.nova.ui.Lang.t(text), icon), SystemClock.elapsedRealtime(), reversing())
             look.run()
             // the camera comes first: at once, not at the next look
             if (gear == null) gear = CoroutineScope(Dispatchers.Main.immediate).launch {

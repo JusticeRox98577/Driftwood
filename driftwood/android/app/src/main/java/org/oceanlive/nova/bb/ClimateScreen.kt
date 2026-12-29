@@ -950,7 +950,7 @@ class ClimateScreenView(ctx: Context) : View(ctx) {
         fun levelLabel(cxx: Float, cyy: Float, lvl: Int) {      // Minimal seats pop-up: a small white "Level" above the number
             p.shader = null; p.style = Paint.Style.FILL; p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER
             p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            p.textSize = 11f; canvas.drawText("Level", cxx, cyy - 6f, p)
+            p.textSize = 11f; canvas.drawText(org.oceanlive.nova.ui.Lang.t("Level"), cxx, cyy - 6f, p)
             p.textSize = 24f; canvas.drawText(lvl.toString(), cxx, cyy + 16f, p)
             p.typeface = Typeface.DEFAULT
         }
@@ -1271,7 +1271,7 @@ class ClimateScreenView(ctx: Context) : View(ctx) {
     private fun drawNovaNote(c: Canvas) {
         if (width <= 0 || height <= 0) return
         novaNotePaint.textSize = 12f * resources.displayMetrics.density
-        c.drawText("Climate controls: $NOVA_NO_TX (shows the car's state only)", width / 2f, height - 6f * resources.displayMetrics.density, novaNotePaint)
+        c.drawText(org.oceanlive.nova.ui.Lang.t("Climate controls: $NOVA_NO_TX (shows the car's state only)"), width / 2f, height - 6f * resources.displayMetrics.density, novaNotePaint)
     }
 
     private fun drawAll(c: Canvas) {

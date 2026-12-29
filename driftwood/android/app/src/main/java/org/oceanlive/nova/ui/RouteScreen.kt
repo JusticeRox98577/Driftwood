@@ -19,7 +19,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -249,7 +248,7 @@ internal fun ResultCard(r: PlanResult, units: Units, parked: Boolean) {
     val metric = units == Units.KM
     GlassCard(Modifier.fillMaxWidth()) {
         Column {
-            Text(RoutePlanner.label(r.destination), color = NovaColors.Ink, fontFamily = Display, fontSize = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            androidx.compose.material3.Text(RoutePlanner.label(r.destination), color = NovaColors.Ink, fontFamily = Display, fontSize = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
             val arrive = r.arrivalSocPct.roundToInt()
             Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
@@ -287,7 +286,7 @@ internal fun ResultCard(r: PlanResult, units: Units, parked: Boolean) {
             for ((i, s) in r.stops.withIndex()) {
                 Spacer(Modifier.height(12.dp))
                 val c = s.charger.charger
-                Text("${i + 1}. ${c.name}", color = NovaColors.Ink, fontFamily = Body, fontSize = 18.sp, fontWeight = FontWeight.Medium,
+                androidx.compose.material3.Text("${i + 1}. ${c.name}", color = NovaColors.Ink, fontFamily = Body, fontSize = 18.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(RouteText.distance(s.charger.kmAlong, metric) + " in · " + (c.maxKw?.let { "${it.roundToInt()} kW" } ?: "DC") +
                     " · arrive ${s.arriveSocPct.roundToInt()} % → ${s.departSocPct.roundToInt()} % · ${RouteText.duration(s.chargeMinutes)}",
@@ -339,7 +338,7 @@ private fun PlaceRow(p: Place, units: Units, fav: Boolean?, onFav: (() -> Unit)?
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(p.name, color = NovaColors.Ink, fontFamily = Body, fontSize = 18.sp, fontWeight = if (p.hit != null) FontWeight.Bold else FontWeight.Normal,
+                androidx.compose.material3.Text(p.name, color = NovaColors.Ink, fontFamily = Body, fontSize = 18.sp, fontWeight = if (p.hit != null) FontWeight.Bold else FontWeight.Normal,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (p.hit?.web == true) Text("web", color = NovaColors.Cyan, fontFamily = Body, fontSize = NovaType.Caption, fontWeight = FontWeight.Medium,
                     modifier = Modifier.border(1.dp, NovaColors.Cyan, PillShape).padding(horizontal = 6.dp, vertical = 1.dp))
