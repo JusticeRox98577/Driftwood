@@ -33,12 +33,14 @@ class StockReadingsTest {
             assertEquals(true, f("1")); assertEquals(false, f("0")); assertEquals(false, f("2")); assertEquals(false, f("7"))
             assertNull(f(null)); assertNull(f("")); assertNull(f("on"))
         }
-        val bits = mapOf<String, (StockClimate.Readings) -> Boolean?>("ECC_ACSTS" to { it.ac }, "ECC_AUTOSTS" to { it.auto }, "ECC_CIRCSTS" to { it.recirc },
+        val bits = mapOf<String, (StockClimate.Readings) -> Boolean?>("ECC_ACSTS" to { it.ac }, "ECC_AUTOSTS" to { it.auto },
             "ECC_MAXFRNTDEFRST" to { it.frontDefrost }, "BCM_REDEFRSTHEATGCMD" to { it.rearDefrost }, "BCM_HEATEDSTEERWHLST" to { it.wheel })
         for ((n, get) in bits) {
             assertEquals(n, true, get(one(n, "1"))); assertEquals(n, false, get(one(n, "0")))
             assertNull(n, get(one(n, "3"))); assertNull(n, get(one(n, null)))
         }
+        // recirculation: 0 is recirculating, 1 outside air
+        assertEquals(listOf(true, false, null, null), listOf("0", "1", "3", null).map { one("ECC_CIRCSTS", it).recirc })
     }
 
     @Test fun numbers() {

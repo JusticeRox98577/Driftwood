@@ -184,7 +184,7 @@ internal class StockClimateReader(
             return StockClimate.Readings(
                 power = oneIsOn(at(POWER)), sync = oneIsOn(at(SYNC)),
                 ac = onOff(of(ClimateControl.Control.AC)), auto = onOff(of(ClimateControl.Control.AUTO)),
-                recirc = onOff(of(ClimateControl.Control.RECIRC)),
+                recirc = ClimatePages.recirculates(at(of(ClimateControl.Control.RECIRC))),
                 frontDefrost = onOff(of(ClimateControl.Control.FRONT_DEFROST)), rearDefrost = onOff(of(ClimateControl.Control.REAR_DEFROST)),
                 wheel = onOff(of(ClimateControl.Control.WHEEL_HEAT)),
                 airflow = ClimatePages.intOf(at(ClimateControl.AIRFLOW_DRIVER_STATUS), 0..5),

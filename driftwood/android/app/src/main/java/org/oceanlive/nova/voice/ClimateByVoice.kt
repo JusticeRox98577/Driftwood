@@ -52,7 +52,7 @@ object ClimateByVoice {
     private fun read(): ClimatePlan.Now {
         val got = VhalBridge.readBatch(PROPS.map { VhalProps.byName.getValue(it) }).map { (it as? VhalBridge.Result.Ok)?.value }
         fun at(i: Int) = got.getOrNull(TOGGLES.size + i)
-        return ClimatePlan.Now(TOGGLES.withIndex().mapNotNull { (i, c) -> ClimatePages.onOff(got.getOrNull(i))?.let { c to it } }.toMap(),
+        return ClimatePlan.Now(TOGGLES.withIndex().mapNotNull { (i, c) -> ClimatePages.isOn(c, got.getOrNull(i))?.let { c to it } }.toMap(),
             fan = ClimatePages.intOf(at(0), 0..7), driverC = ClimatePages.tempOf(at(1)), passengerC = ClimatePages.tempOf(at(2)),
             linked = ClimatePages.intOf(at(3), 0..255)?.let { it == 1 }, airflow = ClimatePages.intOf(at(4), 0..5))
     }

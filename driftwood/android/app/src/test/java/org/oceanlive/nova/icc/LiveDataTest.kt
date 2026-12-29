@@ -140,8 +140,8 @@ class LiveDataTest {
         assertEquals("On", fmt("FISKER_BUS1_ECC_ACSTS", "1"))
         assertEquals("Off", fmt("FISKER_BUS1_ECC_ACSTS", "0"))
         assertEquals("Off", fmt("FISKER_BUS1_ECC_ACSTS", "2"))      // only 1 is on
-        assertEquals("Recirculating", fmt("FISKER_BUS1_ECC_CIRCSTS", "1"))
-        assertEquals("Fresh air", fmt("FISKER_BUS1_ECC_CIRCSTS", "0"))
+        assertEquals("Recirculating", fmt("FISKER_BUS1_ECC_CIRCSTS", "0"))
+        assertEquals("Fresh air", fmt("FISKER_BUS1_ECC_CIRCSTS", "1"))
         // non-zero flags
         // 2 = fully connected; 1 and 0 = not plugged in (another owner's CAN captures)
         assertEquals("Plugged in", fmt(LiveCatalog.CABLE, "2"))

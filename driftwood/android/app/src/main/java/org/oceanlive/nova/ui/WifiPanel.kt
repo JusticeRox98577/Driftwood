@@ -23,9 +23,9 @@ import org.oceanlive.nova.icc.Wifi
 import org.oceanlive.nova.ui.kit.Button
 import org.oceanlive.nova.ui.kit.OutlinedButton
 
-/** Settings, Wi-Fi: switch it on, pick a network (a phone's hotspot or home Wi-Fi), type the password. */
+/** Settings, Wi-Fi: switch it on, pick a network (a phone's hotspot or home Wi-Fi), type the password. [ask]: asks Android at once for what the list needs. */
 @Composable
-fun WifiPanel() {
+fun WifiPanel(ask: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     if (!Wifi.available(context)) {
@@ -40,6 +40,8 @@ fun WifiPanel() {
     var note by remember { mutableStateOf("") }
     var connecting by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }   // until the first read comes back from IO
+    var blind by remember { mutableStateOf<Wifi.Blind?>(null) }     // why nothing is listed
+    if (ask) LaunchedEffect(Unit) { if (withContext(Dispatchers.IO) { Wifi.blind(context) } == Wifi.Blind.PERMISSION) Wifi.askToSee(context) }
     var currentLock by remember { mutableStateOf<Wifi.Security?>(null) }
     var sure by remember { mutableStateOf<String?>(null) }     // the open copy of a protected network, warned about once
     // what the switch was set to, shown until Android says the same (it takes a few seconds) or for 8 s
@@ -62,6 +64,7 @@ fun WifiPanel() {
             if (current != read.second.first) current = read.second.first
             if (currentLock != read.second.second) currentLock = read.second.second
             if (nets != read.third) nets = read.third
+            blind = if (nets.isEmpty()) withContext(Dispatchers.IO) { Wifi.blind(context) } else null
             loaded = true
             delay(2000)
         }
@@ -73,7 +76,12 @@ fun WifiPanel() {
     }, line = now, noteColor = if (current != null) NovaColors.Good else NovaColors.Muted)
     SettingNote("Use your phone's hotspot or home Wi-Fi, for video and downloads without the car's own data.", Modifier.padding(top = 4.dp), color = NovaColors.Dim)
     if (!on || !loaded) return
-    if (nets.isEmpty()) SettingStatus("Looking for networks… Turn on your phone's hotspot if you're using it.", Modifier.padding(top = 12.dp))
+    if (nets.isEmpty()) SettingStatus(when (blind) {
+        Wifi.Blind.PERMISSION -> "Android only lists networks for an app that may use the location."
+        Wifi.Blind.LOCATION_OFF -> "Android lists no networks while its location is off. Pick yours in Android's Wi-Fi settings."
+        null -> "Looking for networks… Turn on your phone's hotspot if you're using it."
+    }, Modifier.padding(top = 12.dp))
+    if (nets.isEmpty() && blind == Wifi.Blind.PERMISSION) Button(onClick = { Wifi.askToSee(context) }, modifier = Modifier.padding(top = 10.dp)) { Text("Show networks") }
     nets.take(15).forEach { n ->
         val here = n.ssid == current && (currentLock == null || currentLock == n.security)
         Column(Modifier.fillMaxWidth().padding(top = 8.dp)

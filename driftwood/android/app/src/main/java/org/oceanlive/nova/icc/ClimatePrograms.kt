@@ -41,7 +41,7 @@ object ClimatePrograms {
                 p == Part.POWER -> StockClimateReader.oneIsOn(r)?.let { put(p, if (it) 1.0 else 0.0) }
                 p == Part.SEAT -> (sent ?: ClimateControl.seatLevel(ClimatePages.intOf(r, 1..4)))?.let { put(p, it.toDouble()) }
                 p.temp != null -> ClimatePages.tempOf(r)?.let { put(p, it) }
-                p.toggle -> ClimatePages.onOff(r)?.let { put(p, if (it) 1.0 else 0.0) }
+                p.toggle -> (if (p == Part.RECIRC) ClimatePages.recirculates(r) else ClimatePages.onOff(r))?.let { put(p, if (it) 1.0 else 0.0) }
                 else -> ClimatePages.intOf(r, if (p == Part.FAN) 0..7 else 0..5)?.let { put(p, it.toDouble()) }
             }
         }

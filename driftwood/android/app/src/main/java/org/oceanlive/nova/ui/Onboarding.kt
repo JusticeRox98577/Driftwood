@@ -58,7 +58,10 @@ private class Check(
 )
 
 private class Step(val title: String, val lines: List<String>, val checks: List<Check> = emptyList(), val dock: Boolean = false,
-    val side: Boolean = false)
+    val side: Boolean = false, val wifi: Boolean = false)
+
+/** Whether the car is on the internet now, by its own connection or Wi-Fi. */
+private fun online(c: Context): Boolean = org.oceanlive.nova.nav.map.NavMap.online(c)
 
 private val STEPS = listOf(
     Step("Welcome to Driftwood", listOf(
@@ -70,6 +73,10 @@ private val STEPS = listOf(
         "Is your Ocean left-hand drive (steering wheel on the left) or right-hand drive?",
         "Driftwood puts the dock's Home, the floating buttons and the driver's climate controls on your side. You can change it later in Settings.",
     ), side = true),
+    Step("Connect to Wi-Fi", listOf(
+        "The next step downloads the car data bridge, so the car has to be online: on your home Wi-Fi or your phone's hotspot.",
+        "Tap your network, type its password and tap Connect. Once the car is online, tap Next.",
+    ), listOf(Check("Internet", ::online)), wifi = true),
     Step("Setting up", listOf(
         "Driftwood uses the car's own Android tools to give itself the permissions it needs (car data, music, location).",
         "This happens by itself a few seconds after Driftwood first opens. Driftwood may close and reopen once while it does: that's normal, and the tour carries on where it was.",
@@ -131,6 +138,10 @@ fun Onboarding(onDone: () -> Unit) {
     val context = LocalContext.current
     var i by remember { mutableIntStateOf(Tour.step(context).coerceIn(0, STEPS.lastIndex)) }
     fun go(n: Int) { i = n.coerceIn(0, STEPS.lastIndex); Tour.saveStep(context, i) }
+    // the Wi-Fi step is passed over while the car is online; Back still goes to it
+    var isOnline by remember { mutableStateOf(false) }
+    WhileShown { while (true) { isOnline = withContext(Dispatchers.IO) { online(context) }; delay(2000) } }
+    fun next() = go(if (STEPS.getOrNull(i + 1)?.wifi == true && isOnline) i + 2 else i + 1)
     val lift by DockLift.flow(context).collectAsState()
     val dockStep = STEPS[i].dock
     Box(Modifier.fillMaxSize().background(NovaColors.Deep)) {
@@ -160,7 +171,7 @@ fun Onboarding(onDone: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (i > 0) SecondButton(onClick = { go(i - 1) }, Modifier.weight(1f).height(64.dp)) { Text("Back", fontSize = 20.sp) }
-                Button(onClick = { if (i == STEPS.lastIndex) onDone() else go(i + 1) }, Modifier.weight(1f).height(64.dp)) {
+                Button(onClick = { if (i == STEPS.lastIndex) onDone() else next() }, Modifier.weight(1f).height(64.dp)) {
                     Text(if (i == STEPS.lastIndex) "Start using Driftwood" else "Next", fontSize = 20.sp)
                 }
             }
@@ -177,6 +188,7 @@ private fun StepPage(step: Step) {
         step.lines.forEach { Text(inThisLook(it), fontSize = 21.sp, lineHeight = 30.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 16.dp)) }
         step.checks.forEach { CheckRow(it) }
         if (step.side) DriveSidePicker()
+        if (step.wifi) Column(Modifier.fillMaxWidth().padding(top = 16.dp)) { WifiPanel(ask = true) }
         if (step.dock) {
             DockLiftSlider(Modifier.padding(top = 16.dp), numberSize = 18.sp, numberStart = 14.dp)
         }
@@ -204,11 +216,19 @@ private fun CheckRow(check: Check) {
         }
         if (check.bridge) {
             val s by org.oceanlive.nova.icc.BridgeSetup.settingUp.collectAsState()
+            var offline by remember { mutableStateOf(false) }
             if (state == false && !LocalInspectionMode.current) LaunchedEffect(Unit) {
-                while (true) { org.oceanlive.nova.icc.BridgeSetup.setUpByItself(context); delay(3000) }      // it begins once, as soon as the car is in Park
+                // it begins once, as soon as the car is in Park and online: the bridge is a download
+                while (true) {
+                    offline = !withContext(Dispatchers.IO) { online(context) }
+                    if (!offline) org.oceanlive.nova.icc.BridgeSetup.setUpByItself(context)
+                    delay(3000)
+                }
             }
             if (state == false && !s.busy) Button(onClick = { org.oceanlive.nova.icc.BridgeSetup.setUpByItself(context, byHand = true) },
                 modifier = Modifier.padding(top = 14.dp).height(56.dp)) { Text(check.fixLabel, fontSize = 18.sp) }
+            if (state == false && offline && !s.busy) Text("The car isn't online yet. Tap Back to connect it to Wi-Fi.", color = NovaColors.Warn,
+                fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
             if (state != true) s.said?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp)) }
         } else if (state == false) Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             check.fix?.let { fix ->

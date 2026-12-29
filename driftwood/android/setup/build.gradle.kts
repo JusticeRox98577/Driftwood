@@ -10,8 +10,8 @@ android {
         applicationId = "org.oceanlive.novasetup"
         minSdk = 26
         targetSdk = 27      // the Ocean's ICC runs Android 8.1
-        versionCode = 2
-        versionName = "1.1"   // 1.1: falls back to oceanlive.org/latest
+        versionCode = 3
+        versionName = "1.2"   // 1.1: falls back to oceanlive.org/latest; 1.2: the Wi-Fi menu
     }
     buildTypes {
         release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) }

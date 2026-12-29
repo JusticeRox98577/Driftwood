@@ -313,7 +313,7 @@ class ClimateProgramTest {
         val values = HashMap<String, String>()
         val sent = java.util.Collections.synchronizedList(mutableListOf<String>())
         fun id(n: String) = VhalProps.byName.getValue("FISKER_BUS1_$n").id
-        for ((n, v) in mapOf("ECC_ACSTS" to "0", "ECC_AUTOSTS" to "0", "ECC_CIRCSTS" to "0", "ECC_MAXFRNTDEFRST" to "0", "BCM_REDEFRSTHEATGCMD" to "0", "BCM_HEATEDSTEERWHLST" to "0", "ECC_WINDSPDSTS" to "3",
+        for ((n, v) in mapOf("ECC_ACSTS" to "0", "ECC_AUTOSTS" to "0", "ECC_CIRCSTS" to "1", "ECC_MAXFRNTDEFRST" to "0", "BCM_REDEFRSTHEATGCMD" to "0", "BCM_HEATEDSTEERWHLST" to "0", "ECC_WINDSPDSTS" to "3",
             "ECC_DRVRTSETSTS" to "21.0", "ECC_PASSTSETSTS" to "28.0", "ECC_DRVRAIROUTLMOD" to "2", "ECC_ICCSYSSWTCMDFB" to "1")) values["FISKER_BUS1_$n"] = v
         ClimateActions.resetSeatsForTest(); VhalBridge.resetForTest()
         var clock = 0L

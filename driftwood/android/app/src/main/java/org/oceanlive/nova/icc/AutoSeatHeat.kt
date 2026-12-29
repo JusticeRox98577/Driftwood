@@ -37,6 +37,12 @@ object AutoSeatHeat {
      */
     const val GRACE_MS = 30_000L
     /**
+     * Just after a start the car can miss a press: a seat that read off before our send and still reads off this long
+     * after it gets the same level again, up to [TRIES] sends in all. Not while the climate is off.
+     */
+    const val RETRY_MS = 15_000L
+    const val TRIES = 3
+    /**
      * While a driver profile linked to the key fob could still change on/off or the level, the decision waits for
      * the fob reading this long at most (then Settings decide alone).
      */
@@ -142,7 +148,8 @@ object AutoSeatHeat {
      * [sentAt]: the last send; [status]: the raw status reading taken as the baseline; [pending]: a send whose
      * status change hasn't been seen yet (the first change within [GRACE_MS] is ours); [confirmed]: the baseline has
      * been seen to settle (read the same twice, or right after our own send showed): step-down only sends on a
-     * confirmed baseline; [blockedSince]: a step-down due but not sent because the status couldn't be checked.
+     * confirmed baseline; [blockedSince]: a step-down due but not sent because the status couldn't be checked;
+     * [tries]: how often the start level went out ([RETRY_MS]).
      */
     data class SeatState(
         val start: Int = 0,
@@ -154,6 +161,7 @@ object AutoSeatHeat {
         val pending: Boolean = false,
         val confirmed: Boolean = false,
         val blockedSince: Long? = null,
+        val tries: Int = 1,
     )
 
     data class State(
@@ -179,6 +187,8 @@ object AutoSeatHeat {
         data class WheelPress(val on: Boolean) : Command
         /** The one-time note on the climate strip (or a toast). */
         data class Note(val text: String) : Command
+        /** The seat never came on: its level is shown as off again. */
+        data class Missed(val seat: Seat) : Command
         data class Log(val text: String) : Command
     }
 
@@ -276,7 +286,7 @@ object AutoSeatHeat {
             val cur = st.seat(seat)
             if (cur.overridden) { skipped += "${seat.label.lowercase(Locale.ROOT)} (you changed it)"; return }
             st = st.with(seat, cur.copy(start = level, level = level, managed = true, sentAt = now, status = obs.status[seat],
-                pending = true, confirmed = false))
+                pending = true, confirmed = false, tries = 1))
             cmds += Command.Level(seat, level)
         }
         seatOn(Seat.DRIVER, s.driverLevel)
@@ -308,8 +318,6 @@ object AutoSeatHeat {
         cmds += Command.Note(if (anySeat) "Seats warming ($out outside)" else "Steering wheel warming ($out outside)")
         cmds += Command.Log("$out outside, below ${shownText(s.belowC, f)}: warming ${warmed.joinToString()}" +
             (if (skipped.isEmpty()) "" else "; skipped ${skipped.joinToString()}"))
-        // without step-down there is nothing more to do once the first sends are out
-        if (s.stepDown == StepDown.OFF) st = st.copy(phase = Phase.DONE, why = "warming ${warmed.joinToString()}, no step-down")
         return Step(st, cmds)
     }
 
@@ -322,6 +330,21 @@ object AutoSeatHeat {
             val cur = st.seat(seat)
             if (!cur.managed || cur.overridden) continue
             val raw = obs.status[seat] ?: continue
+            if (seat != Seat.WHEEL && cur.pending && cur.level > 0 && cur.status == SEAT_OFF && raw == SEAT_OFF) {
+                // the car didn't take the press
+                if (now - (cur.sentAt ?: now) < RETRY_MS) continue
+                if (cur.tries < TRIES && !obs.climateOff) {
+                    st = st.with(seat, cur.copy(sentAt = now, tries = cur.tries + 1))
+                    cmds += Command.Level(seat, cur.level)
+                    cmds += Command.Log("${seat.label} still reads off: sent again")
+                } else if (cur.tries >= TRIES || now - (st.activeAt ?: now) >= WAIT_MS) {
+                    st = st.with(seat, cur.copy(overridden = true, pending = false))
+                    cmds += Command.Missed(seat)
+                    cmds += Command.Note("${seat.label} didn't turn on")
+                    cmds += Command.Log("${seat.label} didn't turn on: left alone for this drive")
+                }
+                continue
+            }
             val (next, why) = observe(seat, cur, raw, now)
             st = st.with(seat, next)
             if (why != null) cmds += Command.Log("${seat.label} $why: left to you for this drive")
@@ -354,6 +377,13 @@ object AutoSeatHeat {
             } else {
                 cmds += Command.Log("Steering wheel not read as on at the end of the step-down: left as it is")
                 st.with(Seat.WHEEL, w.copy(level = 0))
+            }
+        }
+        // without step-down there is nothing more to do once the seats have come on, or can't be read
+        if (s.stepDown == StepDown.OFF) {
+            val ours = Seat.entries.filter { st.seat(it).let { x -> x.managed && !x.overridden } }
+            if (ours.isNotEmpty() && (ours.none { st.seat(it).pending } || elapsed >= WAIT_MS)) {
+                return Step(st.copy(phase = Phase.DONE, why = "warming ${ours.joinToString { it.label.lowercase(Locale.ROOT) }}, no step-down"), cmds)
             }
         }
         // 3. finished: nothing the automation still looks after

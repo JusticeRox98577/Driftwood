@@ -539,7 +539,7 @@ class CampingCar(
             fun int(name: String): Int? = num(res.getOrNull(TICK_NAMES.indexOf(name)))?.toInt()
             fun onOff(name: String): Boolean? = when (int(name)) { 1 -> true; 0 -> false; else -> null }
             var warning: String? = null
-            if (o.freshAir) warning = airTick(onOff(CIRCULATION), onOff(DogModeLogic.CLIMATE_ON))
+            if (o.freshAir) warning = airTick(onOff(CIRCULATION)?.not(), onOff(DogModeLogic.CLIMATE_ON))
             if (o.dryMinutes > 0) dryTick(o, sinceMs, onOff(AC), onOff(DogModeLogic.CLIMATE_ON))
             if (before.workshop) workshopTick(int(GatedWrites.WORKSHOP_FEEDBACK))?.let { warning = it }
             if (o.lightsOff) {
@@ -785,8 +785,8 @@ class CampingCar(
             0 -> if (!acComing()) forget(before.copy(ac = false))
         }
         if (before.recirc) when (readInt(CIRCULATION)) {
-            0 -> recircBack = pressBack(CIRCULATION, 1, recircBack, { VhalBridge.writeClimate(ClimateControl.Control.RECIRC, 1) }) { it.copy(recirc = false) }
-            1 -> if (!recent(presses.maxOrNull(), CampingCarLogic.AIR_GAP_MS) || recircBack.at != null) forget(before.copy(recirc = false))
+            1 -> recircBack = pressBack(CIRCULATION, 0, recircBack, { VhalBridge.writeClimate(ClimateControl.Control.RECIRC, 1) }) { it.copy(recirc = false) }
+            0 -> if (!recent(presses.maxOrNull(), CampingCarLogic.AIR_GAP_MS) || recircBack.at != null) forget(before.copy(recirc = false))
         }
     }
 
@@ -861,6 +861,7 @@ class CampingCar(
         /** How often ambient lighting that comes back on is switched off again, per camping session. */
         const val AMBIENT_RETRIES = 3
 
+        /** 0: recirculating, 1: outside air. */
         const val CIRCULATION = "FISKER_BUS1_ECC_CIRCSTS"
         const val AC = "FISKER_BUS1_ECC_ACSTS"
         /** Max front defrost (0 off); read only here. */
