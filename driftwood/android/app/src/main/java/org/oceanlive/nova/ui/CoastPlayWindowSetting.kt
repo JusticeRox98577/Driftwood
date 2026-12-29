@@ -106,6 +106,6 @@ internal fun HomeMapSetting(modifier: Modifier = Modifier) {
     val choice = rememberCoastPlayWindowChoice(context)
     if (rememberCoastPlay() == null && !choice.on) return
     SettingPick("Home map", listOf("OpenStreetMap", "CoastPlay"), if (choice.on) 1 else 0, modifier, 18.sp,
-        line = "CoastPlay opens in its own window, in Park", enabled = !choice.busy) { choice.set(it == 1) }
+        line = "Experimental · CoastPlay in its own window, in Park", enabled = !choice.busy) { choice.set(it == 1) }
     choice.status?.let { SettingStatus(it, color = if (choice.wrong) NovaColors.Warn else NovaColors.Muted) }
 }

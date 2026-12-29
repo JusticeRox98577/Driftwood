@@ -376,7 +376,7 @@ object SettingsIndex {
         }
         section("Map", "Auto shows the light map by day and the dark map at night", "navigate navigation tomtom", line = "Light by day, dark at night, or always the same") {
             row("Map colours", words = "colors day night dark light auto", oops = "Map", line = "Light by day, dark at night, or always the same")
-            row("Home map", words = "coastplay carplay android auto openstreetmap window panel split screen above", line = "CoastPlay opens in its own window, in Park",
+            row("Home map", words = "coastplay carplay android auto openstreetmap window panel split screen above", line = "Experimental · CoastPlay in its own window, in Park",
                 only = { coastPlay && CoastPlayWindowSetting.offered(icc) })
         }
         section("Route planner", "Driftwood learns this car's consumption from your own drives (speed, temperature, wind, hills) and predicts the charge you'll arrive with.",
