@@ -67,6 +67,12 @@ cc -Ifirmware firmware/mtp_core.c test/test_mtp.c -o t && ./t     # descriptor +
 python3 check_uf2.py out/nova-key.uf2 out/NovaSetup.apk           # the built UF2
 ```
 
+**Only a new Setup?** Keep the firmware that is known to work in cars, and put the new app into that file:
+```
+python3 swap_app.py <the working driftwood-shell.uf2> out/NovaSetup.apk <the new file>
+```
+The file on the website is made this way: its firmware is from before release 1.02, which no car has tried yet.
+
 ## Flashing a key
 
 Hold **BOOT** on the board, plug it into a computer, let go. A drive called `RPI-RP2` appears: copy

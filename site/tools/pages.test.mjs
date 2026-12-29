@@ -137,7 +137,7 @@ test("check-site finds a stale page, a stale data file, joined Cache-Control and
     change("data/ocean-codes.json", "power steering", "power steerng");
     change("sitemap.xml", "https://oceanlive.org/about", "https://oceanlive.org/abuot");
     change("_headers", "! Cache-Control", "# Cache-Control");
-    change("driftwood-shell.html", "6671331be530b548", "0671331be530b548");
+    change("driftwood-shell.html", "2dff46e17ea09555", "0671331be530b548");
     const bad = check();
     assert.equal(bad.ok, false);
     for (const re of [/build-reference: modules\/btc\.html/, /build-releases: releases\.html/, /build-codes: data\/ocean-codes\.json/, /build-index: sitemap\.xml/,
