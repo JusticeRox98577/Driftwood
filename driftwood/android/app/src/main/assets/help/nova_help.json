@@ -2151,7 +2151,7 @@
      "id": "about",
      "title": "About",
      "lines": [
-      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.13.0 (build 88)\"."
+      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.13.1 (build 90)\"."
      ],
      "actions": [
       {
@@ -2466,7 +2466,7 @@
      "id": "still-stuck",
      "title": "Still stuck?",
      "lines": [
-      "Still stuck? In Drive check, tap Send report (no VIN, location or account data; it includes Driftwood's last 120 log lines, with the times and names of apps you opened, gear and speed) and send the ID with the report form at oceanlive.org/driftwood/report. Use the same form for any problem or idea: reports go only to the Ocean Live team, not anywhere public."
+      "Still stuck? In Drive check, tap Send report (no VIN, location or account data; it includes Driftwood's last 120 log lines, with the times and names of apps you opened, gear and speed, and which part of Driftwood was busy if it froze) and send the ID with the report form at oceanlive.org/driftwood/report. Use the same form for any problem or idea: reports go only to the Ocean Live team, not anywhere public."
      ],
      "actions": [
       {

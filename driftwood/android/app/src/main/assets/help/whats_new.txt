@@ -1,3 +1,6 @@
+2.13.1
+• Did Driftwood freeze? It now notes which part of it was busy, so we can find out why. After restarting the screen: Settings, About, Drive check, Send report. The note stays in your car until you send it, and has no VIN or location.
+
 2.13.0
 • Driftwood in Ukrainian: Settings, Language. From tomaswest, a translation of nearly every page. Some newer lines are still in English.
 • Battery Buddy no longer lowers the music while a door or the trunk is open.

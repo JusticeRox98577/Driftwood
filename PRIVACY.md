@@ -754,7 +754,9 @@ up to the last 120 lines of its own log with the time of each. Those lines name 
 that were opened (by their package names), and can hold the gear, the speed, what Driftwood did for
 charging, tires, climate, camping mode, lights and seats, which saved profile was applied (its
 number, not its name), which key fob the car reported, and any remote diagnostics commands that ran.
-There is no VIN, position or account in it.
+If Driftwood froze, the report also has when, how much memory was used, and which parts of
+Driftwood's own code were busy; that note stays in the car until you send a report. There is no VIN,
+position or account in it.
 
 **OBD survey reports (only if you send one).** If you run "Survey values" with an OBD adapter and
 tap Send survey report, Driftwood sends the raw values the chosen control units answered with, the
