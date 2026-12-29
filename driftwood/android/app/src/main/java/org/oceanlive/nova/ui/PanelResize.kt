@@ -54,7 +54,8 @@ private suspend fun transition(panel: PanelWindow, root: View, old: Rect, change
     }
     val params = WindowManager.LayoutParams(old.width(), height,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT).apply {
         gravity = Gravity.TOP or Gravity.LEFT
         x = old.left
@@ -69,20 +70,22 @@ private suspend fun transition(panel: PanelWindow, root: View, old: Rect, change
     }
     android.util.Log.i("DWResize", "Fade from ${old.flattenToString()}")
     try {
-        cover.animate().alpha(1f).setDuration(100).start()
-        delay(130)
-        if (!allowed() || panel.slot != old) return
-        val start = SystemClock.elapsedRealtime()
-        change()
-        // Accessibility can report bounds nearly a second late. Count that time
-        // toward the video handoff. A real first-frame event should replace this.
         coroutineScope {
+            val up = SystemClock.elapsedRealtime()
+            // From its first frame on, so that Reverse or a camera takes it away at once, also while it still fades in.
+            // The bounds query below can be blocked in Android: the cover goes without waiting for it.
             val watch = launch {
-                while (allowed() && SystemClock.elapsedRealtime() - start < 2000) delay(40)
-                // The bounds query can be blocked in Android. Drop the cover independently.
+                while (allowed() && SystemClock.elapsedRealtime() - up < COVER_MOST_MS) delay(COVER_LOOK_MS)
                 runCatching { wm.removeViewImmediate(cover) }
             }
             try {
+                cover.animate().alpha(1f).setDuration(100).start()
+                delay(130)
+                if (!allowed() || panel.slot != old) return@coroutineScope
+                val start = SystemClock.elapsedRealtime()
+                change()
+                // Accessibility can report bounds nearly a second late. Count that time
+                // toward the video handoff. A real first-frame event should replace this.
                 withTimeoutOrNull(1750) {
                     while (allowed() && cover.isAttachedToWindow) {
                         val next = panel.slot
@@ -110,5 +113,10 @@ private suspend fun transition(panel: PanelWindow, root: View, old: Rect, change
         if (cover.parent != null) runCatching { wm.removeViewImmediate(cover) }
     }
 }
+
+/** The cover never stays longer than this, whatever Android answers. */
+private const val COVER_MOST_MS = 2_130L
+/** How often it is asked whether the cover may still stand: not in Reverse, over a camera or out of Park. */
+private const val COVER_LOOK_MS = 40L
 
 internal fun remainingFadeWait(elapsedMs: Long) = (1400L - elapsedMs).coerceIn(0L, 1400L)

@@ -16,6 +16,15 @@ class PanelResizeTest {
         assertFalse(setting.eligible(27, true, "debug"))
     }
 
+    /** Android reads the setting when it boots: until the screen was restarted there are no windows, also after a restart of Driftwood alone. */
+    @Test fun aSettingJustWrittenWaitsForTheNextBoot() {
+        val setting = CoastPlayWindowSetting
+        assertTrue(setting.waitsForBoot(writtenIn = 12, boot = 12))
+        assertFalse(setting.waitsForBoot(writtenIn = 12, boot = 13))
+        // it was on before Driftwood asked, or this Android doesn't count its boots
+        assertFalse(setting.waitsForBoot(writtenIn = -1, boot = 12)); assertFalse(setting.waitsForBoot(writtenIn = -1, boot = -1))
+    }
+
     @Test fun slowWindowConfirmationDoesNotAddAnotherFullDelay() {
         assertEquals(1400L, remainingFadeWait(0))
         assertEquals(250L, remainingFadeWait(1150))

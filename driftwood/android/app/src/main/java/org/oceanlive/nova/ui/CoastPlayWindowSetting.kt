@@ -3,80 +3,102 @@ package org.oceanlive.nova.ui
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.BuildConfig
 import org.oceanlive.nova.Platform
+import org.oceanlive.nova.SafeStart
 import org.oceanlive.nova.icc.LocalAdb
 
+/** Whether CoastPlay may stand in a window of its own over Driftwood (ui/HomeProjection.kt), on the ICC's Android 8.1. */
 internal object CoastPlayWindowSetting {
     private const val FREEFORM = "enable_freeform_support"
     private const val KEY = "enabled"
+    /** The boot in which Driftwood wrote [FREEFORM]. */
+    private const val WRITTEN_IN = "freeformBoot"
     private fun prefs(c: Context) = c.getSharedPreferences("coastplay_window", Context.MODE_PRIVATE)
     fun eligible(sdk: Int, icc: Boolean, build: String) = sdk == 27 && icc &&
         (build == "iccPublic" || build == "iccTester" || build == "iccLocal")
-    fun supported(c: Context) = eligible(Build.VERSION.SDK_INT, Platform.isIcc(c), BuildConfig.BUILD_TYPE)
+    /** Whether this build has the setting at all: the page and the search ask the same. */
+    fun offered(icc: Boolean) = eligible(Build.VERSION.SDK_INT, icc, BuildConfig.BUILD_TYPE)
+    fun supported(c: Context) = offered(Platform.isIcc(c))
     fun defaultOn(build: String) = build == "iccLocal"
 
     fun saved(c: Context) = prefs(c).getBoolean(KEY, defaultOn(BuildConfig.BUILD_TYPE))
     fun freeform(c: Context) = Build.VERSION.SDK_INT == 27 &&
         Settings.Global.getInt(c.contentResolver, FREEFORM, 0) == 1
 
+    /** Pure: Android reads [FREEFORM] at boot only, so one written in this very [boot] does nothing yet (-1: not known). */
+    fun waitsForBoot(writtenIn: Int, boot: Int) = writtenIn >= 0 && writtenIn == boot
+    private fun boot(c: Context) = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
+
     // Window transparency is chosen before setContent. Keep the host, overlay
     // and every theme on the same mode until the process next starts.
+    // Not in a safe start: after repeated crashes Driftwood comes up as an ordinary screen.
     private var startup: Boolean? = null
     val running get() = startup == true
-    fun active(c: Context) = startup ?: (supported(c) && saved(c) && freeform(c)).also { startup = it }
+    fun active(c: Context) = startup ?: (supported(c) && saved(c) && freeform(c) &&
+        !waitsForBoot(prefs(c).getInt(WRITTEN_IN, -1), boot(c)) && !SafeStart.paused).also { startup = it }
 
+    /** Saves the choice; null: done, else why not. */
     suspend fun save(c: Context, on: Boolean): String? = withContext(Dispatchers.IO) {
         if (!supported(c) || !canChange()) return@withContext "Park and close the camera first."
+        val edit = prefs(c).edit().putBoolean(KEY, on)
         if (on && !freeform(c)) {
-            // Android reads this at boot. Never disable a shared system feature
-            // when the owner turns off only Driftwood's use of it.
+            // Never disable a shared system feature when the owner turns off only Driftwood's use of it.
             try {
                 LocalAdb.exec("settings put global $FREEFORM 1", timeoutMs = 3000, waitMs = 300, retry = false)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { return@withContext "Check ADB on this car and try again." }
-            if (!freeform(c)) return@withContext "Android did not enable freeform windows."
+            catch (_: Exception) { return@withContext "This car's ADB didn't answer. Try again." }
+            if (!freeform(c)) return@withContext "Android didn't allow windows. Try again."
+            edit.putInt(WRITTEN_IN, boot(c))
         }
-        if (!prefs(c).edit().putBoolean(KEY, on).commit()) "Couldn't save the setting." else null
+        if (!edit.commit()) "Couldn't save the setting." else null
     }
 
     fun canChange() = if (HomeProjection.emulator) OreoPanel.entry() != OreoPanel.Entry.BLOCKED else OreoPanel.parked()
 }
 
+/** Changes the setting off the main thread, and the one line under it: only when something is wrong or still to do. */
+internal class CoastPlayWindowChoice(val on: Boolean, val busy: Boolean, val status: String?, val wrong: Boolean, val set: (Boolean) -> Unit)
+
+@Composable
+internal fun rememberCoastPlayWindowChoice(context: Context): CoastPlayWindowChoice {
+    val setting = CoastPlayWindowSetting
+    val scope = rememberCoroutineScope()
+    var on by remember { mutableStateOf(setting.saved(context)) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val off = on && !setting.freeform(context)
+    val status = error ?: when {
+        busy -> "Saving…"
+        off -> "Android's windows are off. Switch this off and on."
+        // (Driftwood has no button that restarts the whole screen)
+        on != setting.active(context) && !SafeStart.paused -> "Restart the screen to finish"
+        else -> null
+    }
+    return CoastPlayWindowChoice(on, busy, status, error != null || off && !busy) { want ->
+        if (!busy) {
+            busy = true
+            scope.launch {
+                try {
+                    error = setting.save(context.applicationContext, want)
+                    on = setting.saved(context)
+                } finally { busy = false }
+            }
+        }
+    }
+}
+
+/** Developer tools: the switch. */
 @Composable
 internal fun CoastPlayWindowTools(context: Context) {
-    val setting = CoastPlayWindowSetting
-    if (!setting.supported(context)) return
+    if (!CoastPlayWindowSetting.supported(context)) return
     Group("CoastPlay window") {
-        val scope = rememberCoroutineScope()
-        var on by remember { mutableStateOf(setting.saved(context)) }
-        var busy by remember { mutableStateOf(false) }
-        var error by remember { mutableStateOf<String?>(null) }
-        SettingSwitch("Show CoastPlay above Driftwood", "Experimental · Android 8.1", on, { want ->
-            if (!busy) {
-                busy = true
-                scope.launch {
-                    try {
-                        error = setting.save(context.applicationContext, want)
-                        on = setting.saved(context)
-                    } finally { busy = false }
-                }
-            }
-        }, enabled = !busy)
-        Text("In Park, turn this on to enable Android freeform windows via local ADB. Restart the center screen to apply changes. Turning this off leaves Android freeform enabled for other apps.",
-            color = NovaColors.Muted, fontSize = NovaType.Secondary)
-        val status = error ?: when {
-            busy -> "Saving…"
-            on && !setting.freeform(context) -> "Freeform is off. Switch this off and on again to retry."
-            on != setting.active(context) -> "Restart the center screen to apply."
-            on -> "Choose Open CoastPlay here on Home."
-            else -> null
-        }
-        if (status != null) Text(status, color = if (error == null) NovaColors.Muted else NovaColors.Warn, fontSize = NovaType.Secondary)
+        val choice = rememberCoastPlayWindowChoice(context)
+        SettingSwitch("Show CoastPlay above Driftwood", "Experimental: both on one screen, in Park", choice.on, choice.set, enabled = !choice.busy)
+        choice.status?.let { SettingStatus(it, color = if (choice.wrong) NovaColors.Warn else NovaColors.Muted) }
     }
 }

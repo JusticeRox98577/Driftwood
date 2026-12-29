@@ -28,7 +28,9 @@ internal object HomeProjection {
     fun available(context: Context) = Platform.isIcc(context) &&
         ((BuildConfig.DEBUG && emulator) || CoastPlayWindowSetting.active(context))
 
-    fun freeform(context: Context) = available(context) && CoastPlayWindowSetting.freeform(context)
+    // In the car what counts is how this process started (localPanel): Android only reads its freeform setting at boot,
+    // and one changed since must never lead to the split screen below.
+    fun freeform(context: Context) = available(context) && (localPanel() || CoastPlayWindowSetting.freeform(context))
     fun localPanel() = CoastPlayWindowSetting.running && !emulator
 
     // DriveOverlay also hosts Home during the transition into Park, even when

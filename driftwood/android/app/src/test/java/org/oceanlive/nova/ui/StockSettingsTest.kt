@@ -17,7 +17,7 @@ class StockSettingsTest {
     private val files by lazy { src.walkTopDown().filter { it.extension == "kt" }.associateWith { code(it) } }
 
     /** On the page of developer tools, not on Settings' own (of AdbScreen.kt only "Driftwood while driving" is). */
-    private val devPage = setOf("AdbScreen.kt", "CarProbeScreen.kt", "VhalScreen.kt", "PerformancePanel.kt")
+    private val devPage = setOf("AdbScreen.kt", "CoastPlayWindowSetting.kt", "CarProbeScreen.kt", "VhalScreen.kt", "PerformancePanel.kt")
     /** Inside "Car data". */
     private val inside = setOf("Adapter", "Battery")
 
