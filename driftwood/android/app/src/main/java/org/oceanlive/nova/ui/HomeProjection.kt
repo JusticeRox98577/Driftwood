@@ -154,7 +154,11 @@ internal fun rememberHomeProjection(
         if (active && restore && !expanded) host?.slot?.let { Rect(it) } else null
     }
     DisposableEffect(host, active) {
-        onDispose { host?.slot = null }
+        onDispose {
+            // A confirmed or in-flight return owns the next cutout. Clearing it here
+            // would bring Driftwood to the front for a frame during the resize.
+            if (host != null) host.slot = if (expanded) host.returned else null
+        }
     }
     // Restore once on entry, never just because the window was closed or Home recomposed.
     var restoring by remember(active) { mutableStateOf(active && restore) }
@@ -255,6 +259,7 @@ internal fun DockedCoastPlay(region: FrameBox, panel: ProjectionPanel, expand: (
  * null leaves the previous layout choice intact if launch fails. */
 @Composable
 internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float, finish: (Boolean?) -> Unit) {
+    val context = LocalContext.current
     val full = rememberHomeProjection(true, true, true, { if (!it) finish(null) }, expanded = true) ?: return
     val scope = rememberCoroutineScope()
     val toast = LocalToast.current
@@ -263,14 +268,24 @@ internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float
     Box(Modifier.fillMaxSize()) {
         if (home != null) ProjectionSlot(Modifier.absoluteOffset(home.x.dp, home.y.dp).size(home.w.dp, home.h.dp), destination) {}
         Box(Modifier.fillMaxWidth().height(header.dp), contentAlignment = Alignment.Center) {
-            BigButton(if (returning) "Returning…" else "Return to Driftwood", true, height = 56.dp) {
+            PanelReturnButton(if (returning) "Returning…" else "Return to Driftwood") {
                 when {
                     returning -> Unit
-                    !HomeProjection.localPanel() -> host.resize { finish(home != null) }
+                    !HomeProjection.localPanel() -> {
+                        // Keep the player in front. Prepare Home underneath while the
+                        // freeform window manager resizes the existing player task.
+                        val target = Rect(destination.bounds)
+                        if (home != null && !target.isEmpty && host.exposedSlot != null &&
+                            OreoPanel.entry() != OreoPanel.Entry.BLOCKED &&
+                            HomeProjection.freeform(context) && HomeProjection.open(context, target)) {
+                            host.returned = target
+                        }
+                        finish(home != null)
+                    }
                     OreoPanel.entry() == OreoPanel.Entry.BLOCKED -> Unit
                     !OreoPanel.parked() -> finish(false)
                     home == null || destination.bounds.isEmpty -> toast("Return needs upright Driftwood")
-                    else -> host.resize {
+                    else -> {
                         returning = true
                         scope.launch {
                             try {

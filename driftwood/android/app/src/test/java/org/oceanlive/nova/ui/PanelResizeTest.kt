@@ -38,9 +38,12 @@ class PanelResizeTest {
         assertEquals("a word from a later Driftwood", HomeMap.OPENSTREETMAP, setting.choice("ELSE", null, "iccPublic"))
     }
 
-    @Test fun slowWindowConfirmationDoesNotAddAnotherFullDelay() {
-        assertEquals(1400L, remainingFadeWait(0))
-        assertEquals(250L, remainingFadeWait(1150))
-        assertEquals(0L, remainingFadeWait(2000))
+    @Test fun returnButtonCanCoverTheResizeHandleButNeverThePlayer() {
+        // Both measured buttons end inside the resize handle (y=59..82).
+        assertTrue(returnButtonFits(470, 29, 611, 74, 83))
+        assertTrue(returnButtonFits(442, 29, 639, 74, 83))
+        assertFalse(returnButtonFits(442, 29, 639, 84, 83))
+        assertFalse(returnButtonFits(442, 29, 442, 74, 83))
+        assertFalse(returnButtonFits(442, -1, 639, 74, 83))
     }
 }

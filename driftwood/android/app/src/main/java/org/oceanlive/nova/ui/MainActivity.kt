@@ -431,7 +431,7 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         if (panel != null && region != null) {
-                            val expand = rememberPanelRequest { if (host != null) host.resize { expanded = true } else expanded = true }
+                            val expand = rememberPanelRequest { expanded = true }
                             DockedCoastPlay(region, panel, if (host != null) expand else null) {
                                 host?.dismiss { restorePanel = it } ?: run { restorePanel = false }
                             }

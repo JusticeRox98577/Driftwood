@@ -172,7 +172,7 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
         StockMenuColumn(keys, StockMenu.of(shown), z, Modifier.at(z.menu)) { k ->
             if (k == StockKey.COASTPLAY && handleDrivingTap()) return@StockMenuColumn
             if (k == StockKey.COASTPLAY && host != null) {
-                host.resize { expanded = true }
+                expanded = true
             } else if (k == StockKey.COASTPLAY && target != null) {
                 if (panel == null) onRestore(true) else panel.open()
             } else if (k == StockKey.COASTPLAY) coastPlay?.let { CoastPlayKey.tap(context, it, here) }
@@ -190,7 +190,7 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
 @Composable
 private fun ProjectionReturn(status: FrameBox, label: String, onClick: () -> Unit) {
     Box(Modifier.at(status), contentAlignment = Alignment.Center) {
-        BigButton(label, true, height = 56.dp, onClick = onClick)
+        PanelReturnButton(label, onClick)
     }
 }
 

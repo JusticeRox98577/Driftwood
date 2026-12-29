@@ -21,7 +21,6 @@ import java.lang.reflect.Proxy
 /** Only used in the API 27 freeform test. Keep the Home card transparent to both paint and input
  * when a tap elsewhere brings the launcher above CoastPlay in the freeform stack. */
 internal class PanelWindow(val homeId: Int) {
-    var resize: ((() -> Unit) -> Unit) = { it() }
     // One-shot handoff to Home after verifying the existing player was resized.
     var returned: Rect? = null
     var observed: Rect? = null
@@ -72,7 +71,6 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
         }
     }
     val root = LocalView.current.rootView
-    PanelResizeEffect(panel, root)
     // Oreo recreates its caption on a stack change. Only hide our own maximize/close
     // strip, and only if the framework supplies the expected decor hierarchy.
     DisposableEffect(root, activity) {
