@@ -503,7 +503,7 @@ class SettingsSearchTest {
         // (what the other looks save on Navigate has no line there: the search's own says what for)
         assertEquals(emptyList<String>(), SettingsIndex.entries.filter { it.about !in said && it.page?.tab != Tab.NAVIGATE }.map { it.title })
         assertEquals(emptyList<String>(), SettingsIndex.entries.filter { (it.oops?.line ?: "") !in said || (it.oops?.rest ?: "") !in said }.map { it.title })
-        val first = File(main, "ui/StockFirst.kt").readText() + sources.getValue("TurnCameraSettings.kt") + sources.getValue("ScreenSleepSettings.kt") + sources.getValue("StockSettings.kt") + sources.getValue("StockPages.kt")
+        val first = File(main, "ui/StockFirst.kt").readText() + sources.getValue("TurnCameraSettings.kt") + sources.getValue("ScreenSleepSettings.kt") + sources.getValue("VoiceSettings.kt") + sources.getValue("TripsScreen.kt") + sources.getValue("StockSettings.kt") + sources.getValue("StockPages.kt")
         assertEquals(emptyList<String>(), StockFound.OPTIONS.filter { (_, o) -> o.line !in first && !o.own }.map { it.key.name })
         // one whose line changes with the car, or that has none, has the search's own: none of them says nothing
         assertEquals(emptyList<String>(), StockFound.OPTIONS.filter { (_, o) -> o.line.isBlank() }.map { it.key.name })

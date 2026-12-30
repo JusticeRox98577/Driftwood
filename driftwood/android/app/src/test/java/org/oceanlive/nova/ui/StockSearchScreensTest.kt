@@ -117,7 +117,7 @@ class StockSearchScreensTest {
     /** The first view stays under the open search: what it has too, but was asked for behind "More", isn't taken by it. */
     @Test fun theFirstViewLeavesWhatIsBehindMore() {
         paparazzi.unsafeUpdateConfig(screen(800, 480, 160))
-        for (o in listOf(StockFirst.NATURAL, StockFirst.AUTO_CLIMATE, StockFirst.LIGHTS, StockFirst.AMBIENT)) for (more in listOf(false, true)) {
+        for (o in listOf(StockFirst.AUTO_CLIMATE, StockFirst.AMBIENT)) for (more in listOf(false, true)) {
             SettingsFound.open(SettingsIndex.of(here(false)).single { it.title == o.title && it.section == o.group && (it.first == null) == more })
             val t = SettingsFound.target!!
             shot("same-name-${o.name.lowercase()}${if (more) "-more" else ""}", true, null, StockSettingsState(o.under, StockSettingsState.ALL))

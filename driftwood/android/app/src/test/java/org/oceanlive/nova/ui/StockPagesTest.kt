@@ -154,7 +154,8 @@ class StockPagesTest {
         val box = if (tab == Tab.BATTERY && part == null)
             StockSizes.of(W / density, H / density, StockMenu.keys(icc, true).size, StockSizes.Slot.WIDE).page
         else card(tab)
-        look(name, box, night)
+        // the trip planner before a trip is a field and four settings, one line each
+        look(name, box, night, if (tab == Tab.ROUTE) .7f else .8f)
     }
 
     private val parts = listOf("trips" to StockMore.TRIPS, "12v" to StockMore.V12, "battery-dash" to StockMore.DASH)

@@ -189,8 +189,7 @@ object SettingsIndex {
             line = "Top first. Video apps start in Park only") {
             row("Run now (in Park)", words = "start apps test")
         }
-        section("Close background apps", words = "kill recent memory ram", tells = "Which apps always stay open") {
-            row("Close background apps", "Closes apps you have left", "kill memory after minutes delay time", first = StockFirst.CLOSE)
+        section("Close background apps", "Closes apps you have left", "kill recent memory ram after minutes delay time", tells = "Which apps always stay open") {
             row("Keep apps that are playing or navigating", "Music or video playing, navigation or another ongoing notification, or a phone call: the app stays open.", "music call",
                 line = "Music, video, navigation and calls stay open")
             row("Never close these apps", words = "exceptions add app")
@@ -231,7 +230,7 @@ object SettingsIndex {
             row("Back to the defaults", words = "reset restore")
             row("Button lights", "Light behind the floating buttons", "brightness backlight", first = StockFirst.LIGHTS)
             row("Ambient lighting", "Fisker's launcher used to switch the ambient lighting on; Driftwood does now.", "cabin interior lamps brightness colour color",
-                line = "The coloured light in the cabin", first = StockFirst.AMBIENT)
+                line = "The coloured light in the cabin", first = StockFirst.AMBIENT, rest = "How bright it is")
             row("Screen orientation", "After a start, once the car is in Park", "when at start orientation landscape portrait rotate turn revolve",
                 line = "How the screen stands when the car has started", first = StockFirst.SCREEN)
             row("Picture upside down in landscape?", words = "turn it round flip rotate right-hand drive wrong way up")
