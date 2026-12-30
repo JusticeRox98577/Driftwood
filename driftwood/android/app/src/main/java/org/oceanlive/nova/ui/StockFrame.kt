@@ -148,7 +148,7 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
                 }
             } else ProjectionSlot(Modifier.at(region), panel) {
                 androidx.compose.foundation.layout.Row(Modifier.align(Alignment.Center), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp)) {
-                    BigButton("Restore map", false) { host?.dismiss(onRestore) ?: onRestore(false) }
+                    BigButton("Hide CoastPlay", false) { host?.dismiss(onRestore) ?: onRestore(false) }
                     BigButton("Open CoastPlay here", true, onClick = panel.open)
                 }
             }
@@ -174,7 +174,7 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
         StockMenuColumn(keys, StockMenu.of(shown), z, Modifier.at(z.menu)) { k ->
             if (k == StockKey.COASTPLAY && handleDrivingTap()) return@StockMenuColumn
             if (k == StockKey.COASTPLAY && host != null) {
-                host.resize { expanded = true }
+                expanded = true
             } else if (k == StockKey.COASTPLAY && target != null) {
                 if (panel == null) onRestore(true) else panel.open()
             } else if (k == StockKey.COASTPLAY) coastPlay?.let { CoastPlayKey.tap(context, it, here) }
@@ -182,20 +182,11 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
         }
         // under the bar, so that its other signs can be tapped at once
         if (bar.open != null) Box(Modifier.fillMaxSize().stockTap(label = "Close") { bar.open = null })
-        StockStatusBar(z.small, rhd, Modifier.at(z.status), showClock = host == null || panel == null, bar = bar)
-        if (host != null && panel != null) {
-            ProjectionReturn(z.status, "Restore map") { host.dismiss(onRestore) }
-        }
+        StockStatusBar(z.small, rhd, Modifier.at(z.status), bar = bar,
+            onHideCoastPlay = if (host != null && panel != null) ({ host.dismiss(onRestore) }) else null)
         // under the status bar, as wide as the cards
         coastPlayLine?.let { StockSaid(it, Modifier.absoluteOffset(z.page.x.dp, (z.status.bottom + 10f).dp).width(z.page.w.dp)) }
         StockDropdown(bar, z.small, rhd, Modifier.fillMaxSize().padding(top = (z.status.bottom + if (z.small) 4f else 10f).dp))
-    }
-}
-
-@Composable
-private fun ProjectionReturn(status: FrameBox, label: String, onClick: () -> Unit) {
-    Box(Modifier.at(status), contentAlignment = Alignment.Center) {
-        BigButton(label, true, height = 56.dp, onClick = onClick)
     }
 }
 

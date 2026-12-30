@@ -29,6 +29,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -318,7 +321,12 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
         Box(Modifier.fillMaxSize()) {
         Box(LocalPanelWindow.current?.frame(Modifier.fillMaxSize()) ?: Modifier.fillMaxSize()) {
             Backdrop()
-            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            // The IME belongs to the lower page. Shrinking the outer frame can drop
+            // the projection slot while the independent Android player stays visible.
+            val keepPanel = LocalPanelWindow.current != null && restorePanel && shown.supportsPanel()
+            val frameInsets = if (keepPanel) Modifier.systemBarsPadding().displayCutoutPadding()
+                else Modifier.safeDrawingPadding()
+            BoxWithConstraints(Modifier.fillMaxSize().then(frameInsets)) {
                 // The Ocean's screen turns (Revolve): the dock is on the left in landscape, at the bottom in portrait.
                 val landscape = maxWidth > maxHeight
                 val stock = LocalNovaLook.current.stock
@@ -381,7 +389,8 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                                 .togetherWith(fadeOut(tween(220)))
                         },
                     ) { t ->
-                        Box(Modifier.fillMaxSize()) {
+                        val page = if (keepPanel) Modifier.fillMaxSize().imePadding() else Modifier.fillMaxSize()
+                        Box(page) {
                             when (t) {
                                 Tab.HOME -> HomeScreen(panel != null, panel?.open ?: requestPanel)
                                 Tab.MEDIA -> MediaScreen()
@@ -431,7 +440,7 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         if (panel != null && region != null) {
-                            val expand = rememberPanelRequest { if (host != null) host.resize { expanded = true } else expanded = true }
+                            val expand = rememberPanelRequest { expanded = true }
                             DockedCoastPlay(region, panel, if (host != null) expand else null) {
                                 host?.dismiss { restorePanel = it } ?: run { restorePanel = false }
                             }

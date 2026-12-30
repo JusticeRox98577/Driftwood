@@ -82,6 +82,23 @@ class OreoPanelTest {
         assertNull(OreoPanel.task(both + "\n" + list, name, stackId = 2))
     }
 
+    @Test fun reconnectChoosesOnlyTheVisiblePlayerAcrossStacks() {
+        val dump = """
+            Stack id=1 bounds=[0,0][1080,1920] displayId=0 userId=0
+            taskId=2713: $name bounds=[0,0][1080,1920] userId=0 visible=true
+            Stack id=2 bounds=[0,0][1080,1920] displayId=0 userId=0
+            taskId=2687: $name bounds=[0,64][1080,864] userId=0 visible=false
+            * Hist #0: ActivityRecord{abc u0 $name t2687}
+            * Hist #0: ActivityRecord{def u0 $name t2713}
+        """.trimIndent()
+        assertEquals(2713, OreoPanel.runningPlayer(dump, dump)?.id)
+        assertEquals(2713, OreoPanel.runningPlayer(dump, dump.lines().reversed().joinToString("\n"))?.id)
+        for (bad in listOf(dump.replace("visible=false","visible=true"), dump.replace("visible=true","visible=false"),
+            dump.replace("visible=false",""), dump.replace("displayId=0","displayId=1"))) {
+            assertNull(OreoPanel.runningPlayer(bad, bad))
+        }
+    }
+
     @Test fun matchRunningPlayerAfterRestart() {
         val history = "    * Hist #0: ActivityRecord{165f89e u0 $name t10}"
         val stale = list + "\n" + list.replace("id=2", "id=1").replace("taskId=9", "taskId=10")

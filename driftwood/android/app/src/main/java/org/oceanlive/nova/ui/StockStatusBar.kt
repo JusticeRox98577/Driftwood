@@ -56,9 +56,6 @@ internal object StockStatus {
     /** "16:59", or "4:59" on a 12 hour clock (the stock bar shows no am or pm either). */
     fun clock(now: Date, hours24: Boolean): String = SimpleDateFormat(if (hours24) "HH:mm" else "h:mm", Locale.getDefault()).format(now)
 
-    /** "OV Oops OS 2.5.2": the look, as if it were the car's own system, and Driftwood's [version]; without one, the name alone. */
-    fun os(version: String): String = NovaLooks.Stock.title + if (version.isBlank() || version == "?") "" else " OS $version"
-
     /** The Wi-Fi picture for a level: 0 (on, not connected) to 4; null, off: none. */
     fun wifi(level: Int?): StockPic? = when {
         level == null -> null
@@ -118,8 +115,6 @@ internal object StockStatus {
  */
 internal data class StockRadios(val wifi: Int?, val bluetooth: Boolean?, val bars: Int? = null, val network: String? = null, val wifiOff: Boolean = false, val bluetoothOff: Boolean = false,
                                 val carWifi: Int? = null)
-/** Tests and previews: Driftwood's version beside the clock, where no package is installed. */
-internal val LocalOsVersion = staticCompositionLocalOf<String?> { null }
 /** A sign whose radio is off. */
 private const val FAINT = .4f
 /** Tests and previews: the radios as they should look. */
@@ -175,15 +170,15 @@ private fun rememberRadios(): StockRadios {
  * of the middle, the passenger airbag mark, Wi-Fi and Bluetooth on the other side. What isn't known is left out.
  */
 @Composable
-internal fun StockStatusBar(small: Boolean, rhd: Boolean, modifier: Modifier = Modifier, showClock: Boolean = true, bar: StockBar = remember { StockBar() }) {
+internal fun StockStatusBar(small: Boolean, rhd: Boolean, modifier: Modifier = Modifier, bar: StockBar = remember { StockBar() }, onHideCoastPlay: (() -> Unit)? = null) {
     val k = if (small) .7f else 1f
     val end = (if (small) 14 else 36).dp
     Box(modifier) {
-        if (showClock) StockClock(k, Modifier.align(Alignment.Center).absoluteOffset(x = 1.dp), rhd)
+        StockClock(k, Modifier.align(Alignment.Center).absoluteOffset(x = 1.dp))
         val driver = Modifier.align(if (rhd) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = (if (small) 12 else 35).dp)
         val icons = Modifier.align(if (rhd) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = end)
         Row(driver, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (rhd) DriverSide(k, reversed = true) else DriverSide(k, reversed = false)
+            DriverSide(k, rhd, onHideCoastPlay)
         }
         Row(icons, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((if (small) 6 else 20).dp)) { Radios(k, reversed = rhd, bar) }
     }
@@ -202,21 +197,28 @@ private fun StatusKey(label: String, small: Boolean, enabled: Boolean, onClick: 
 }
 
 @Composable
-private fun DriverSide(k: Float, reversed: Boolean) {
+private fun DriverSide(k: Float, reversed: Boolean, onHideCoastPlay: (() -> Unit)?) {
     val preview = LocalInspectionMode.current
     val profiles by Profiles.state.collectAsState()
     val source by CarSource.current.collectAsState()
     val linkUp = Hub.state.collectAsState().value.linkUp
+    val profile: @Composable () -> Unit = {
+        // no driver set up yet: the picker would stay shut
+        if (preview || profiles.profiles.isNotEmpty())
+            StatusKey(profiles.current?.let { "Driver: ${it.name}. Tap to change." } ?: "Driver", k < 1f, true, { Profiles.showPicker() }) {
+                // the plain sign of the stock bar, unless this driver chose a picture of their own; without that sign their letter
+                val sign = BackupDrawings.own != null || rememberCarsOwn(StockPic.PROFILE, 40 * k, 40 * k) != false
+                val own = profiles.current?.takeIf { it.picture.isNotEmpty() || !sign }
+                if (own != null) ProfileInitial(own, (40 * k).dp) else StockPicture(StockPic.PROFILE, (40 * k).dp, (40 * k).dp)
+            }
+    }
     val parts = listOf<@Composable () -> Unit>(
         {
-            // no driver set up yet: the picker would stay shut
-            if (preview || profiles.profiles.isNotEmpty())
-                StatusKey(profiles.current?.let { "Driver: ${it.name}. Tap to change." } ?: "Driver", k < 1f, true, { Profiles.showPicker() }) {
-                    // the plain sign of the stock bar, unless this driver chose a picture of their own; without that sign their letter
-                    val sign = BackupDrawings.own != null || rememberCarsOwn(StockPic.PROFILE, 40 * k, 40 * k) != false
-                    val own = profiles.current?.takeIf { it.picture.isNotEmpty() || !sign }
-                    if (own != null) ProfileInitial(own, (40 * k).dp) else StockPicture(StockPic.PROFILE, (40 * k).dp, (40 * k).dp)
-                }
+            if (onHideCoastPlay == null) profile()
+            else PanelReturnButton("Hide CoastPlay",
+                before = if (reversed) null else profile,
+                after = if (reversed) profile else null,
+                onClick = onHideCoastPlay)
         },
         // as in the other looks' header: hidden while voice is off and while the floating microphone is up
         { if (!preview && !org.oceanlive.nova.icc.BackButtonService.micFloating()) VoiceMicButton(size = (44 * k).dp, touch = if (k < 1f) 48.dp else 60.dp) },
@@ -236,7 +238,7 @@ private fun Radios(k: Float, reversed: Boolean, bar: StockBar) {
     val airbag = rememberAirbag()
     val parts = listOf<@Composable () -> Unit>(
         {
-            // nobody has compared it with the car's own mark yet: it says so where it stands
+            // Keep the icon visible regardless of the comparison status.
             if (airbag != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 StockPicture(if (airbag) StockPic.AIRBAG_ON else StockPic.AIRBAG_OFF, (126 * k).dp, (30 * k).dp,
                     description = if (airbag) "Passenger airbag on" else "Passenger airbag off")
@@ -277,7 +279,7 @@ private fun Radios(k: Float, reversed: Boolean, bar: StockBar) {
 
 /** The clock and the outside temperature, either side of a thin line at the middle; without a temperature the clock alone. */
 @Composable
-private fun StockClock(k: Float, modifier: Modifier, rhd: Boolean) {
+private fun StockClock(k: Float, modifier: Modifier) {
     val fixed = LocalNow.current
     val context = LocalContext.current
     var now by remember { mutableStateOf(fixed ?: Date()) }
@@ -295,36 +297,26 @@ private fun StockClock(k: Float, modifier: Modifier, rhd: Boolean) {
     val c = Stock.colours
     // the bar's words stand a little under its middle, their line at it
     val down = Modifier.absoluteOffset(y = (2.5f * k).dp)
-    // the look's name and version stand beside the clock, on the driver's side: the signs need the other. No room on a small screen
-    val shown = LocalOsVersion.current
-    val os: @Composable () -> Unit = {
-        if (k >= 1f) Text(remember { StockStatus.os(shown ?: installedVersion(context)) }, down, color = c.ink, fontFamily = Body, fontSize = StockType.Small, maxLines = 1, softWrap = false)
-    }
     if (temp == null) {
-        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OS_GAP)) {
-            if (!rhd) os(); ClockText(StockStatus.clock(now, hours24), c.ink, k, down); if (rhd) os()
+        Box(modifier, contentAlignment = Alignment.Center) {
+            ClockText(StockStatus.clock(now, hours24), c.ink, k, down)
         }
         return
     }
     // both sides as wide as each other, so the line stands at the very middle whatever the words
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Beside(k, Alignment.End) { if (!rhd) os(); ClockText(StockStatus.clock(now, hours24), c.ink, k, down) }
+        Beside(k, Alignment.End) { ClockText(StockStatus.clock(now, hours24), c.ink, k, down) }
         Box(Modifier.padding(horizontal = (20 * k).dp).width((2.5f * k).dp).height((30 * k).dp).background(c.faint.copy(alpha = .7f), CircleShape))
-        Beside(k, Alignment.Start) { ClockText(temp, c.ink, k, down.semantics { contentDescription = "Outside $temp" }); if (rhd) os() }
+        Beside(k, Alignment.Start) { ClockText(temp, c.ink, k, down.semantics { contentDescription = "Outside $temp" }) }
     }
 }
 
-private val OS_GAP = 26.dp
 /** One side of the clock's line: always as wide as the other, whatever stands in it; it may reach out over its outer edge. */
 @Composable
 private fun Beside(k: Float, from: Alignment.Horizontal, content: @Composable () -> Unit) = Box(Modifier.width((190 * k).dp)) {
     Row(Modifier.align(if (from == Alignment.End) Alignment.CenterEnd else Alignment.CenterStart).wrapContentWidth(from, unbounded = true),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OS_GAP)) { content() }
+        verticalAlignment = Alignment.CenterVertically) { content() }
 }
-
-/** Driftwood's version as Android has it installed ("2.5.2"), without a build's own ending. */
-private fun installedVersion(c: Context): String =
-    runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull()?.substringBefore('-').orEmpty()
 
 @Composable
 private fun ClockText(text: String, ink: Color, k: Float, modifier: Modifier = Modifier) =
