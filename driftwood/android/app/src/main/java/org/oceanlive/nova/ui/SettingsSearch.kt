@@ -81,7 +81,8 @@ object SettingsSearch {
     private val WIFI = Regex("\\bwi fi\\b", RegexOption.IGNORE_CASE)
     private val AC = Regex("\\ba ?/ ?c\\b", RegexOption.IGNORE_CASE)
     private val A_C = Regex("\\ba[ .]c\\b", RegexOption.IGNORE_CASE)
-    private val LATIN_MARKS = Regex("(?<=\\p{IsLatin})\\p{Mn}+")
+    // "script=Latin", not "IsLatin": Android 8.1 refuses that one, and the search crashed at the second letter
+    private val LATIN_MARKS = Regex("(?<=\\p{script=Latin})\\p{Mn}+")
 
     /** Pure: [s] without Latin accents, so "cámara" and "camara" are the same word, and with "A/C" as the one word "ac". Cyrillic letters such as й and ї keep their marks. */
     fun fold(s: String): String = java.text.Normalizer.normalize(

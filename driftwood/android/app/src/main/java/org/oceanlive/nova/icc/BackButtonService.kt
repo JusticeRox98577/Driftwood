@@ -573,6 +573,7 @@ class BackButtonService : AccessibilityService() {
                 return
             }
             chooseCoast()
+            stepAsideFor(pkg)
         } else if (!canDrive(pkg)) {
             // the button itself says so: a toast would be hidden under Nova's Drive overlay
             buttons.firstOrNull { it.tag == "swap_" }?.let { b ->
@@ -788,16 +789,50 @@ class BackButtonService : AccessibilityService() {
      */
     private fun lookForFront(tries: Int = 5) {
         if (destroyed || lastPkg != null) return                       // a window came up since: that says it
-        val found = runCatching {
-            val all = windows
-            try {
-                DriveOverlay.frontOf(all.map { w ->
-                    Triple(w.type, w.layer, if (w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) w.root?.let { r -> try { r.packageName?.toString() } finally { r.recycle() } } else null)
-                })
-            } finally { all.forEach { runCatching { it.recycle() } } }
-        }.getOrNull()
+        val found = appInFront()
         if (found != null) { frontIs(found); DriveLog.add("in front as the service started: $found") }
         else if (tries > 0) main.postDelayed({ lookForFront(tries - 1) }, 1_000)
+    }
+
+    /** The app whose screen is uppermost, asked of Android itself (it may have to wait for that app). Null: not known. */
+    private fun appInFront(): String? = runCatching {
+        val all = windows
+        try {
+            DriveOverlay.frontOf(all.map { w ->
+                Triple(w.type, w.layer, if (w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) w.root?.let { r -> try { r.packageName?.toString() } finally { r.recycle() } } else null)
+            })
+        } finally { all.forEach { runCatching { it.recycle() } } }
+    }.getOrNull()
+
+    /**
+     * CoastPlay was opened as an app in Park, under Nova's floating window. That goes with the event of CoastPlay's screen,
+     * which Android brings a second late (back_button_service.xml): asked here instead, so the driver doesn't look at Nova
+     * for that second. Never while driving: there CoastPlay's own window says when it is up ([coastWindow]).
+     */
+    private fun stepAsideFor(pkg: String) {
+        if (!floating() || !DriveOverlay.showing) return
+        kotlin.concurrent.thread(isDaemon = true, name = "coast-front") {
+            Thread.sleep(COAST_FIRST_MS)                          // CoastPlay's first screen only starts its CarPlay one
+            repeat(COAST_LOOKS) {
+                if (destroyed || !DriveOverlay.showing) return@thread
+                if (appInFront() == pkg) {
+                    main.post {
+                        if (destroyed || !coastChosen || !parked() || !DriveOverlay.showing) return@post
+                        frontAllowsNova(false)                    // else the floating window is put back at its next look
+                        DriveLog.add("CoastPlay is in front: the floating Nova steps aside")
+                        DriveOverlay.hide(this)
+                    }
+                    return@thread
+                }
+                Thread.sleep(COAST_LOOK_MS)
+            }
+        }
+    }
+
+    /** Whether what is in front may have the floating Nova over it, kept for the next start of the service. */
+    private fun frontAllowsNova(ok: Boolean) {
+        alwaysFrontOk = ok
+        getSharedPreferences("back_button", MODE_PRIVATE).edit().putBoolean("alwaysFront", ok).putString("alwaysFrontBootId", bootId()).apply()
     }
 
     /** CoastPlay installed, updated or removed: the swap button follows. */
@@ -1224,10 +1259,8 @@ class BackButtonService : AccessibilityService() {
         if (DriveOverlay.endsOverlay(pkg, cls, imes, type)) NovaLaunch.onFront(pkg == packageName && cls?.contains("MainActivity") == true)
         val alwaysFront = DriveOverlay.alwaysFront(pkg, cls, packageName, imes, type)
         if (alwaysFront != null && alwaysFront != alwaysFrontOk) {
-            alwaysFrontOk = alwaysFront
+            frontAllowsNova(alwaysFront)
             DriveLog.add("floating Nova: front ok=$alwaysFront, set by $pkg/${DriveLog.short(cls)}")
-            getSharedPreferences("back_button", MODE_PRIVATE).edit().putBoolean("alwaysFront", alwaysFront)
-                .putString("alwaysFrontBootId", bootId()).apply()
         }
         if (CoastPlaySwap.isCoastPlay(pkg, cls)) {
             coastSeenAt = android.os.SystemClock.elapsedRealtime()
@@ -1712,6 +1745,10 @@ class BackButtonService : AccessibilityService() {
         /** How long CoastPlay may take to answer a SHOW before Nova's own window covers the driving lock. */
         private const val COVER_AFTER_MS = 1_000L
         private const val ALWAYS_RETRY_MS = 30_000L
+        /** [stepAsideFor]: the first look, the time between two, and how many (after that the event has come). */
+        private const val COAST_FIRST_MS = 250L
+        private const val COAST_LOOK_MS = 80L
+        private const val COAST_LOOKS = 12
         /** How long Nova's window stays off a question of Android's Settings (a pairing code), if its end isn't seen. */
         private const val SETTINGS_ASKS_MS = 30_000L
         /** How long an opening of Nova on purpose counts (a cold start of its screen takes several seconds here). */

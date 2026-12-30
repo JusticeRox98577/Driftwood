@@ -69,7 +69,8 @@ object DriveOverlay {
     /**
      * Whether the floating Nova is up, for MainActivity: the overlay is opaque and full screen, so while it is up over
      * the activity (always on top), the activity shows nothing of its own instead of running a second, hidden copy of
-     * every screen (twice the main thread and drawing work on the head unit's slow CPU).
+     * every screen (twice the main thread and drawing work on the head unit's slow CPU). Only once the overlay has drawn:
+     * before that the activity is what the driver sees, and emptied at once it flashed white on each return to Nova.
      */
     val showingFlow: kotlinx.coroutines.flow.StateFlow<Boolean> get() = showingState
 
@@ -269,12 +270,26 @@ object DriveOverlay {
         runCatching { wm.addView(f, lp) }.onSuccess {
             view = v
             frame = f
-            showingState.value = true
+            coverOnceDrawn(v)
             org.oceanlive.nova.nav.LiveMap.hold(service, "overlay", true)   // the activity below is stopped: its hold is gone
             o.resume()
             raise()                                                  // floating buttons back on top
         }.onFailure { owner = null; DriveLog.lastOverlayError = it.javaClass.simpleName + ": " + it.message }
     }
+
+    /** [showingFlow] turns true a moment after [v]'s first frame, or after [DRAWN_AT_MOST_MS] without one (screen off). */
+    private fun coverOnceDrawn(v: View) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val covered = Runnable { if (view === v) showingState.value = true }
+        main.postDelayed(covered, DRAWN_AT_MOST_MS)
+        var drawn = false
+        v.viewTreeObserver.addOnDrawListener {
+            if (!drawn) { drawn = true; main.removeCallbacks(covered); main.postDelayed(covered, DRAWN_MS) }
+        }
+    }
+    /** From the overlay's first drawing to its window being on the screen. */
+    private const val DRAWN_MS = 200L
+    private const val DRAWN_AT_MOST_MS = 2_000L
 
     /** Why the overlay is not up, for the Drive check. */
     fun whyNot(context: Context): String = when {

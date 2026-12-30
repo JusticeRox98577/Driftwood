@@ -61,7 +61,7 @@ object Media {
 
     private var manager: MediaSessionManager? = null
     private var controller: MediaController? = null
-    /** A session chosen by the owner (Bluetooth audio, BluetoothAudio.kt): shown whatever else plays. */
+    /** A session chosen by the owner (Bluetooth audio, BluetoothAudio.kt): shown whatever else plays, once it has anything to show ([insteadOf]). */
     private var pinned: MediaController? = null
     private var pinnedLabel: String? = null
     private var appContext: Context? = null
@@ -116,11 +116,11 @@ object Media {
             if (!now) noSong = false
             if (turned && now) noSong = !lastIs(c) else lastPlayer.changed(c.packageName, state?.actions ?: 0L)
             hear()
-            if (turned && pinned == null) repick() else if (shown()) publish()
+            if (turned && manager != null) repick() else if (shown()) publish()
         }
         override fun onMetadataChanged(metadata: MediaMetadata?) {
             if (noSong) { noSong = !lastIs(c); hear() }
-            if (pinned == null) repick() else if (shown()) publish()
+            if (manager != null) repick() else if (shown()) publish()
         }
         override fun onSessionDestroyed() {
             unwatch(this)
@@ -205,9 +205,8 @@ object Media {
         pinned = c; pinnedLabel = label
         if (c != null) {
             controller = c
-            watch(manager?.let { sessions(it) }.orEmpty())
             _allowed.value = true
-            publish()
+            pick(manager?.let { sessions(it) }.orEmpty())
         } else {
             controller = null
             manager?.let { pick(sessions(it)) } ?: run { watch(emptyList()); _now.value = null; checkAllowed(context) }
@@ -229,14 +228,28 @@ object Media {
     private fun pick(list: List<MediaController>, stay: Boolean = false) {
         watch(list)
         lastPlayer.sessions(list.map { c -> c.packageName to { c.playbackState?.actions ?: 0L } })
-        if (pinned != null) { publish(); return }
-        val ranked = list.map { Candidate(it.playbackState?.state == PlaybackState.STATE_PLAYING,
-            !it.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank()) }
+        pinned?.let { p ->
+            val others = list.filter { it.sessionToken != p.sessionToken }
+            val instead = insteadOf(candidate(p), others.map(::candidate), others.indexOfFirst { it.sessionToken == controller?.sessionToken }.takeIf { it >= 0 })
+            controller = instead?.let { others[it] } ?: p
+            publish(); return
+        }
+        val ranked = list.map(::candidate)
         val at = list.indexOfFirst { it.sessionToken == controller?.sessionToken }.takeIf { it >= 0 && stay }
         val next = choose(ranked, at)?.let { list[it] }
         if (next?.sessionToken != controller?.sessionToken) controller = next
         publish()
     }
+
+    private fun candidate(c: MediaController) = Candidate(c.playbackState?.state == PlaybackState.STATE_PLAYING, titled(c), idle(c.playbackState?.state))
+
+    /**
+     * Pure: which of [others] is shown instead of the [pinned] session (the driver's own choice, Bluetooth); null: the
+     * pinned one. Only while that has nothing at all (no song, not playing nor paused) and another has a song: the phone
+     * plays through CoastPlay, say, in a profile that is still set to Bluetooth. [current]: the one of them shown now.
+     */
+    fun insteadOf(pinned: Candidate, others: List<Candidate>, current: Int?): Int? =
+        if (pinned.hasTitle || !pinned.idle) null else choose(others, current)?.takeIf { others[it].hasTitle }
 
     /** Pure: [best], but the session shown now ([current]) stays while no other one really plays (so a pause keeps it). */
     fun choose(list: List<Candidate>, current: Int?): Int? {
@@ -254,19 +267,23 @@ object Media {
     }
 
     /** What [best] needs to know about a session. */
-    data class Candidate(val playing: Boolean, val hasTitle: Boolean)
+    data class Candidate(val playing: Boolean, val hasTitle: Boolean, val idle: Boolean = false)
+
+    /** Pure: whether a session in [state] neither plays, is about to, nor is paused: it says nothing, has stopped or can't play. */
+    fun idle(state: Int?): Boolean = state != PlaybackState.STATE_PAUSED && !CarButtons.sessionActive(state)
 
     /**
      * Pure: which session to show (index, newest first in the list). Playing with a title wins, then anything
      * with a title, then the newest. A session that claims to play but has no title (AutoKit's always does,
-     * even with nothing on) never wins over a real one.
+     * even with nothing on) never wins over a real one. One that has no title and is [Candidate.idle] is never shown: the
+     * car's Bluetooth always has such a session, and while CoastPlay's song had no title it read "Playing from Bluetooth".
      */
     fun best(list: List<Candidate>): Int? {
         if (list.isEmpty()) return null
         list.indexOfFirst { it.playing && it.hasTitle }.takeIf { it >= 0 }?.let { return it }
         list.indexOfFirst { it.hasTitle }.takeIf { it >= 0 }?.let { return it }
-        list.indexOfFirst { !it.playing }.takeIf { it >= 0 }?.let { return it }
-        return 0
+        list.indexOfFirst { !it.playing && !it.idle }.takeIf { it >= 0 }?.let { return it }
+        return list.indexOfFirst { it.playing }.takeIf { it >= 0 }
     }
 
     private fun publish() {
@@ -275,7 +292,7 @@ object Media {
         val md = c.metadata
         val st = c.playbackState
         val pm = appContext?.packageManager
-        val app = pinnedLabel?.takeIf { pinned != null } ?: runCatching { pm!!.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0)).toString() }.getOrDefault(c.packageName)
+        val app = pinnedLabel?.takeIf { isPinned(c) } ?: runCatching { pm!!.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0)).toString() }.getOrDefault(c.packageName)
         val next = NowPlaying(
             title = md?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
             artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty(),
@@ -308,18 +325,19 @@ object Media {
 
     /** Play on [c], from the car's own play button: the chosen Bluetooth source starts as with the button on the screen ([playPause]). Main thread. */
     fun playOn(c: MediaController) {
-        if (pinned != null && c.sessionToken == pinned?.sessionToken) BluetoothAudio.play() else c.transportControls.play()
+        if (isPinned(c)) BluetoothAudio.play() else c.transportControls.play()
     }
 
     fun playPause() {
         val c = controller ?: return
         if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause()
-        else if (pinned != null) BluetoothAudio.play() else c.transportControls.play()
+        else playOn(c)
     }
+    private fun isPinned(c: MediaController) = pinned != null && c.sessionToken == pinned?.sessionToken
     /** Play / pause outright (not a toggle): voice commands, where the player may be paused only for a moment. */
     fun play() {
         val c = controller ?: return
-        if (pinned != null) BluetoothAudio.play() else c.transportControls.play()
+        playOn(c)
     }
     fun pause() { controller?.transportControls?.pause() }
     /**
@@ -344,7 +362,7 @@ object Media {
 
     /** Opens the app that's playing. */
     fun open(context: Context) {
-        if (pinned != null) return                  // Bluetooth: the phone is the app
+        if (controller?.let(::isPinned) == true) return      // Bluetooth: the phone is the app
         val pkg = controller?.packageName ?: return
         if (org.oceanlive.nova.icc.CoastPlaySwap.openFromNova(context, pkg)) return     // CoastPlay: its drive window while driving
         context.packageManager.getLaunchIntentForPackage(pkg)?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
