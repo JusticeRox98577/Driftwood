@@ -80,6 +80,12 @@ fun SettingsScreen() {
     var drivePage by rememberSaveable { mutableStateOf(false) }
     var helpPage by rememberSaveable { mutableStateOf(false) }
     val search = rememberSettingsSearch()
+    val settingsPanel = LocalPanelWindow.current
+    var wasSearching by remember(search) { mutableStateOf(false) }
+    LaunchedEffect(search.open, settingsPanel) {
+        if (wasSearching && !search.open) settingsPanel?.requestPageFocus()
+        wasSearching = search.open
+    }
     // "help" / "open help", said to Nova (voice/VoiceCommands.kt): Settings opens on the Help page
     val voice by org.oceanlive.nova.voice.VoiceNav.pending.collectAsState()
     LaunchedEffect(voice) {
