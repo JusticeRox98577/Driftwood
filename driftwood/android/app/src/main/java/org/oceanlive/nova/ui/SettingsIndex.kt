@@ -22,6 +22,8 @@ data class SettingsHere(
     val oops: Boolean = false, val list: Boolean = false,
     /** A theme of the driver's own is on: its page is there (ui/MyLookEditor.kt). */
     val mine: Boolean = false,
+    /** CoastPlay has its holiday effect to set (ui/HolidaySetting.kt). */
+    val holiday: Boolean = false,
     /** The pages that aren't hidden in the dock. */
     val pages: Collection<Tab> = tabs,
     /** The car's sound can be set here (soundOffered); its cameras can be asked for; Fisker's own launcher is on it. */
@@ -127,7 +129,7 @@ object SettingsIndex {
         section("Battery", words = "pack size capacity kwh obd", outer = "Car data", line = "For the range estimate, shown with ≈", only = { !hardware && obd })
         section("Fault code descriptions", "Type a fault code you saw (in Ocean Live, on the car's screen or on a service report) to see what it means, " +
             "likely causes and what to do.", "dtc error trouble obd codes lookup",
-            line = "Type a code you saw to read what it means")
+            line = "Type a code you saw; nothing is read from the car")
         section("Driver display", words = "instrument cluster dashboard speedometer gauges speed behind the wheel") {
             row("Show Driftwood on driver display", words = "cluster instrument on off", only = { !icc })
             row("Which screen is the driver display", words = "cluster second display output", only = { !icc && displays })
@@ -135,7 +137,7 @@ object SettingsIndex {
             row("Not for the road yet", words = "missing legal park", line = "In Park, in the Demo and as a preview only", only = { !icc })
             row("Units", words = "miles kilometers km mi mph metric imperial distance speed", first = StockFirst.UNITS, only = { oops })
             row("Turn-by-turn", "The next turn from Google Maps or Waze shows while they navigate.", "navigation directions notification access", only = { !icc })
-            row("Warning lights", "Lights you switch off here stay off on the driver display. Safety lights can't be switched off.",
+            row("Warning lights", "Safety lights can't be switched off",
                 "telltales indicators icons", line = "Safety lights can't be switched off, moved or covered", only = { !icc })
             for (t in Telltale.entries) row(t.label, words = "warning light", only = { !icc })
             row("Directions on the car's driver display", words = "navigation turns arrows cluster", oops = "Directions", line = "Shows your next turn behind the wheel",
@@ -147,18 +149,18 @@ object SettingsIndex {
         section("Driftwood while driving", words = "drive overlay lock park gear") {
             row("Keep Driftwood on screen in Drive", "The car blocks apps that aren't Fisker's once it leaves Park. With this on, Driftwood comes back over that lock " +
                 "(needs the Driftwood back button turned on in Android's Accessibility settings).", "overlay driving blocked",
-                line = "Driftwood stays when you drive off", first = StockFirst.STAY)
+                line = "Needs the Driftwood back button in Android's Accessibility", first = StockFirst.STAY)
             row("Allow Fisker's updater while driving", "For the vehicle-data bridge, which runs inside Fisker's updater app: lets you open it from the app menu outside Park.", "ota bridge",
                 line = "For the vehicle-data bridge. Don't install updates while driving.")
             row("Keep Driftwood on top in every gear", "Driftwood floats over the car's screen in Park too, so changing gear never flashes Fisker's screen.", "overlay always park reverse",
                 line = "Changing gear never flashes Fisker's screen")
             row("Open Driftwood instead of Fisker's home", "When the car starts or Fisker's home comes up by itself, Driftwood opens.", "launcher default home start",
-                line = "When the car starts, Driftwood opens")
+                line = "Long press a floating button for Fisker's screen")
             row("Free memory when Driftwood starts", "Once per car start, in Park: closes the background processes of apps you installed (never Fisker's or the car's own), " +
-                "so Driftwood and your apps run smoother.", "ram slow speed clean", line = "Closes apps you left open, once per start")
+                "so Driftwood and your apps run smoother.", "ram slow speed clean", line = "Once per start, in Park; never the car's own apps")
             row("Open FiPilot's speed warning on start", "When the car starts, Driftwood opens Fisker's Settings, Driving Assistance, FiPilot at Speed Limit Assistance, " +
                 "so you can switch the speed warning off for this drive with one tap.", "speeding chime beep limit isa",
-                line = "Opens its page, so you can switch it off with one tap")
+                line = "Opens its page; you tap the switch, Driftwood never does")
             row("Set climate to Auto at start", "Once per car start, in Park: Driftwood opens Fisker's climate screen for a few seconds and presses AUTO if it is off, " +
                 "then brings back what you had.", "ac air conditioning hvac",
                 line = "Presses AUTO on Fisker's climate screen, once per start, in Park", first = StockFirst.AUTO_CLIMATE)
@@ -184,18 +186,16 @@ object SettingsIndex {
                 line = "Left and Right work at any forward speed, by hand and with the signal", within = StockFirst.TURN, only = { DrivingCameras.offeredHere })
         }
         section("Start with the car", "Apps that start when the car starts, top first", "autostart auto start boot launch apps",
-            line = "Apps that open when the car starts, the top one first") {
+            line = "Top first. Video apps start in Park only") {
             row("Run now (in Park)", words = "start apps test")
         }
-        section("Close apps in the background", words = "kill recent memory ram", tells = "Which apps always stay open") {
-            row("Close apps left in the background", "An app you leave is closed once it has stayed in the background for the time below; switch back in time and it stays open.", "kill memory",
-                oops = "Close apps in the background", line = "Closes an app you left after a while", first = StockFirst.CLOSE)
-            row("Close after", words = "minutes delay time", first = StockFirst.CLOSE)
+        section("Close background apps", words = "kill recent memory ram", tells = "Which apps always stay open") {
+            row("Close background apps", "Closes apps you have left", "kill memory after minutes delay time", first = StockFirst.CLOSE)
             row("Keep apps that are playing or navigating", "Music or video playing, navigation or another ongoing notification, or a phone call: the app stays open.", "music call",
                 line = "Music, video, navigation and calls stay open")
             row("Never close these apps", words = "exceptions add app")
         }
-        section("Automatic heated seats", "Once per car start, when it's cold outside, Driftwood turns the seat heating on for you.", "seat heater heating warm winter", line = "Warms your seat when it is cold outside",
+        section("Automatic heated seats", "Once per start. A seat you change yourself is left alone", "seat heater heating warm winter", line = "Warms your seat when it is cold outside",
             tells = "How warm, which seats, and from which temperature") {
             row("Turn on below", words = "temperature cold degrees", line = "The temperature outside")
             row("Driver seat", words = "heating level")
@@ -214,7 +214,7 @@ object SettingsIndex {
             row("Lights off", "Ambient lighting off and the interior lamps on their shortest timer.", "ambient interior lamps dark", line = "Ambient lighting and cabin lamps off")
             row("Keep fresh air", "Checks the air setting every few seconds and asks for outside air if the car recirculates.", "recirculation ventilation",
                 line = "Asks for outside air. Keep a window slightly open too.")
-            row("Dry mode", "Runs the A/C against fogged windows.", "ac air conditioning fog humidity dehumidify windshield", line = "Runs the A/C against fogged windows")
+            row("Dry mode", "Runs the A/C against fogged windows", "ac air conditioning fog humidity dehumidify windshield", line = "Runs the A/C against fogged windows")
             row("Read the agreement again", words = "terms")
         }
         section("Car buttons", words = "steering wheel keys volume knob hardware physical shortcut") {
@@ -229,15 +229,15 @@ object SettingsIndex {
             row("Keys", words = "actions assign steering wheel media next previous")
             row("Buttons", words = "actions assign rocker flip temperature fan volume")
             row("Back to the defaults", words = "reset restore")
-            row("Button lights", "The backlight of the floating buttons.", "brightness backlight", first = StockFirst.LIGHTS, rest = "How bright they are")
+            row("Button lights", "Light behind the floating buttons", "brightness backlight", first = StockFirst.LIGHTS)
             row("Ambient lighting", "Fisker's launcher used to switch the ambient lighting on; Driftwood does now.", "cabin interior lamps brightness colour color",
-                line = "The coloured light in the cabin", first = StockFirst.AMBIENT, rest = "How bright it is")
-            row("Screen orientation", "The car turns the centre screen back toward portrait when it starts.", "when at start orientation landscape portrait rotate turn revolve",
+                line = "The coloured light in the cabin", first = StockFirst.AMBIENT)
+            row("Screen orientation", "After a start, once the car is in Park", "when at start orientation landscape portrait rotate turn revolve",
                 line = "How the screen stands when the car has started", first = StockFirst.SCREEN)
             row("Picture upside down in landscape?", words = "turn it round flip rotate right-hand drive wrong way up")
         }
         section("Fisker's launcher", "Hides Fisker's own home app for this profile, so only Driftwood is left, or brings it back.", "home app hide remove disable restore original",
-            line = "Hides Fisker's own home app, or brings it back")
+            line = "Reversible. Needs Park and Driftwood as the home screen")
         section("Charging", words = "charge amps plug") {
             row("Charge rate", words = "ac amps current speed 8 a 16 a 32 a")
             row("Charge limit", words = "percent soc maximum target", first = StockFirst.LIMIT)
@@ -252,14 +252,14 @@ object SettingsIndex {
         }
         section("ABRP live data", "Sends the car's battery %, range, speed, power, charging, odometer and temperatures to A Better Routeplanner (Iternio) while this is on",
             "a better route planner telemetry",
-            line = "A Better Routeplanner then plans with your car's real data") {
+            line = "Sends the car's battery, speed and odometer to A Better Routeplanner") {
             row("Your ABRP token", words = "code a better route planner generic")
             row("Iternio API key (from Ocean Live)", words = "code")
             row("Send live data", words = "telemetry on off share", first = StockFirst.ABRP)
             row("Send the position too", "Where the car is, so ABRP can follow the trip.", "location gps privacy")
         }
         section("Profiles", "Each driver's look and dock, floating buttons, map day/night, units, places, route planner settings and media source.", "users accounts family rename link delete who is driving picture initials",
-            line = "Each driver's look, places and settings") {
+            line = "Saved in this car, or in a linked Ocean Live account") {
             row("Add a driver", words = "new user person")
             row("Ask who's driving at start", "Off: Driftwood carries on with the last driver when it starts or the car wakes.", "don't ask question",
                 line = "Off carries on with the last driver", first = StockFirst.ASK)
@@ -268,24 +268,25 @@ object SettingsIndex {
             row("What each driver keeps", words = "profile own theme units apps shown first", line = "As it is for the one who drives now", only = { oops })
             row("Places and the trip planner's choices", words = "favorites home work saved", line = "Saved for each driver too", only = { oops })
         }
-        section("Theme", "The whole look: background, cards, corners, dock, fonts and colours.", "colors appearance style skin dark light night wallpaper look how your screen looks") {
-            row("Font", "For every theme, or each theme's own", "letters type typeface fisker inter nunito sans text", within = StockFirst.THEME)
-            row("Use my colors", "Your accent and background in OV Oops", "colour custom accent background personal", within = StockFirst.THEME, only = { oops })
-            row("Android Settings match the theme", "Dark when your theme is dark, light when it's light", "dark light night black white system", within = StockFirst.THEME, only = { icc })
+        section("Theme", "Driftwood and OV Oops follow day and night; the others stay dark", "colors appearance style skin dark light night wallpaper look how your screen looks") {
+            row("Font", words = "letters type typeface fisker inter nunito sans text", within = StockFirst.THEME)
+            row("Holiday", "The same setting as in CoastPlay", "christmas snow halloween easter fireworks seasonal effect decoration coastplay", line = "The same setting as in CoastPlay", within = StockFirst.THEME, only = { holiday })
+            row("Theme Android Settings", "Dark when your theme is dark, light when it's light", "dark light night black white system", within = StockFirst.THEME, only = { icc })
             row("Galaxy theme", "Deep space, drifting stars and glowing energy accents.", "may 4 stars space", line = "Deep space and drifting stars, for May 4 or any day", within = StockFirst.THEME)
             row("Make your own theme", "Start from the theme that is on, then change its colors, background, cards, corners and font.", "custom personal personalize design create", within = StockFirst.THEME)
             // the page of a theme of one's own (ui/MyLookEditor.kt)
             row("Theme name", words = "rename custom", only = { mine })
-            row("Accent color", words = "colour custom", only = { mine })
-            row("Background color", words = "colour custom", only = { mine })
-            row("Background picture", "A photo of your own from a USB stick or this screen's storage.", "wallpaper image custom", only = { mine })
+            row("Accent color", words = "colour custom my own colors personal", within = StockFirst.THEME, only = { mine || oops })
+            row("Background color", words = "colour custom my own colors personal", within = StockFirst.THEME, only = { mine || oops })
+            row("Background picture", words = "photo usb stick wallpaper image custom", only = { mine })
+            row("How much it is dimmed", words = "background picture darker brighter", only = { mine })
             row("Cards", words = "frosted solid outlined glass custom", only = { mine })
             row("Round corners", words = "square sharp radius custom", only = { mine })
             row("Bar design", words = "climate bar small screen lower strip style eclipse slate nocturne beam custom", only = { mine && icc })
         }
         section("Language", "The words on Driftwood's screens", "translation " + Tongue.entries.joinToString(" ") { "${it.name.lowercase()} ${it.label}" })
         section("Appearance", words = "day or night dark mode light bright theme sun automatic auto colors", line = "Follows the sun, or stays how you like it", only = { oops })
-        section("Roof", "The roof your car has. BigSky is one pane of dark glass that doesn't open: its readings and the SolarSky page aren't shown.", "sunroof solar panel glass car picture 3d top view solarsky bigsky",
+        section("Roof", "BigSky hides the SolarSky page and its readings", "sunroof solar panel glass car picture 3d top view solarsky bigsky",
             line = "The roof your car has")
         section("Motion effects", words = "animation performance slow") {
             row("Moving background and animations", "Off keeps Driftwood fastest on this car: the background, wheels, equalizer and art stay still.", "slow smooth lag", oops = "Motion effects", line = "Moving glow and animations")
@@ -293,8 +294,8 @@ object SettingsIndex {
         section("Screen sleep time", "How long the center screen stays ready after you leave", "timeout standby lock awake off turn off display seconds minutes hours")
         section("Road view", words = "adas driver assist lanes radar") {
             row("Road view card on Home (Beta)", "What driver assist sees around the car: lanes, other cars and their brake lights, drawn calmly.", "adas radar camera",
-                oops = "Road view on Home", line = "Shows the lanes and cars around you on Home", first = StockFirst.ROAD)
-            row("Floating mini radar (Beta)", "A small Road view over other apps", "adas", oops = "Floating mini radar", line = "A small road view over other apps")
+                oops = "Road view on Home", line = "The lanes and cars around you. Information only", first = StockFirst.ROAD)
+            row("Floating mini radar (Beta)", "A small Road view over other apps", "adas", oops = "Floating mini radar", line = "A small road view over other apps. Display only")
             row("Swap left and right", "Only if the Road view draws a car on your right on the left", "swapped mirrored mirror wrong side", line = "Only if cars on your right are drawn on your left")
         }
         section("Quick settings", words = "control center shade panel pull down", tells = "Where the swipe works, and your notifications") {
@@ -328,11 +329,11 @@ object SettingsIndex {
             line = "The hotspot the car itself uses", only = { CarWifi.offered })
         section("Phone", "Calls, contacts and recent calls of the phone that is connected by Bluetooth.", "call dial telephone contacts recents handsfree hands-free bluetooth mobile cell") {
             row("Calls on this screen", "Calls, contacts and recent calls of the phone that is connected by Bluetooth. They stay in the car.", "phone dial contacts recents address book on off",
-                line = "Your phone's calls, contacts and recent calls")
+                line = "Your phone's calls and contacts; they stay in the car")
             row("Phone button on the wheel", "It answers and hangs up while Fisker's launcher is hidden.", "steering wheel answer hang up key 284",
                 line = "Answers and hangs up. Check first that Car buttons calls it key 284")
         }
-        section("Driving side", "Which side the steering wheel is on. The dock, the floating buttons and the climate controls move to the driver's side.",
+        section("Driving side", "The dock and controls move to the driver's side",
             "left right hand rhd lhd uk steering wheel", line = "Which side the steering wheel is on") {
             row("Floating buttons", words = "home back bubble move drag", line = "Drag one to move them all; they snap to the edge", only = { oops && icc })
             row("Reset floating buttons position", "Drag any floating button to move them all; they snap to the nearest spot on the left or right edge.",
@@ -340,8 +341,7 @@ object SettingsIndex {
         }
         section("Dock position", "Move the menu bar up or down until it sits just above the climate buttons.", "height menu bar bottom",
             line = "How high the page ends above the climate buttons")
-        section("Dock tabs", words = "menu bar pages hide show order " + Tab.entries.filter { it != Tab.PHONE || org.oceanlive.nova.phone.Calls.OFFERED }.joinToString(" ") { it.label },
-            line = "Hide the pages you don't use") {
+        section("Dock tabs", words = "menu bar pages hide show order " + Tab.entries.filter { it != Tab.PHONE || org.oceanlive.nova.phone.Calls.OFFERED }.joinToString(" ") { it.label }) {
             row("Show all pages", words = "tabs unhide reset")
         }
         section("Dock shortcuts", "Shortcuts: the ones you choose here.", "buttons strip defrost camera surround view favorites",
@@ -354,12 +354,11 @@ object SettingsIndex {
             row("12 V battery alerts", "A message and a highlighted card on Home when the 12 V battery's grade gets worse.", "12v warning low voltage notification",
                 oops = "12 V battery", line = "Tells you when the 12 V battery gets weaker")
         }
-        section("Car health", "Lights that don't work, worn brake pads, low coolant, a weak key battery, and when the next service job is due.",
-            "service maintenance bulb brakes coolant repair wear", line = "Lights, brake pads, coolant and the next service")
+        section("Car health", words = "service maintenance bulb brakes coolant repair wear lights pads")
         section("Tell me what's open", "One card as you get out, when a window or the trunk is still open.", "windows trunk hatch doors left open reminder warning forgot",
             line = "One card as you get out, if a window or the trunk is open")
         section("Trips", "Driftwood records trips and charging sessions by itself (Energy → Trips → Trip and charging history).", "log history journeys drives", line = "Records your trips and charging by itself") {
-            row("Price per kWh", words = "cost electricity money tariff currency", first = StockFirst.PRICE)
+            row("Electricity price", "For one kWh", "price per kwh cost electricity money tariff currency", first = StockFirst.PRICE)
             row("Share trips, routes, charges and 12V history with CoastPlay/CoastPilot", "CoastPlay reads the trips, charges and 12 V readings Driftwood has kept so far and every new one",
                 "phone privacy", oops = "Share trips with CoastPlay",
                 line = "Trips with their routes, charges and 12 V readings; off until you switch it on", only = { coastPlay })
@@ -368,7 +367,7 @@ object SettingsIndex {
         section("Chargers", "Optional: with a free Open Charge Map API key, the Charge tab also shows which chargers are working.", "charging stations map ocm", line = "With a free Open Charge Map key you also see which chargers work") {
             row("Open Charge Map key", words = "ocm api code charging stations")
             row("Ocean network", words = "share chargers worked broken speed community other cars privacy delete",
-                line = "How fast chargers worked for other Oceans; off until you switch it on", only = { org.oceanlive.nova.network.OceanNetwork.available })
+                line = "Shares how chargers worked for you, never you or your car", only = { org.oceanlive.nova.network.OceanNetwork.available })
         }
         section("Voice", words = "speech assistant commands talk") {
             row("Voice commands", words = "speech assistant talk speak", first = StockFirst.COMMANDS)
@@ -383,8 +382,7 @@ object SettingsIndex {
             row("Climate by voice", "Understood on the car; Driftwood says what it did.", "ac air conditioning temperature fan defrost heat seat warm cold say speak",
                 line = "\"Set it to 70\", \"fan to three\", \"warm up my seat\"", only = { icc })
             row("Driftwood's voice", words = "tts speech speaker", only = { !oops })
-            row("Natural voice (online)", words = "tts ai speaker cloud", first = StockFirst.NATURAL)
-            row("Natural voice", words = "tts ai speaker cloud choose other", line = "Which one speaks", only = { oops })
+            row("Natural voice", "Replies go online to be spoken", "tts ai speaker cloud choose other", first = StockFirst.NATURAL)
             row("Hey Nova", words = "wake word hands free", first = StockFirst.WAKE)
             row("Listen for \"Hey Nova\"", words = "wake word hands free always", first = StockFirst.WAKE)
             row("What can I say", words = "commands list examples phrases help", first = StockFirst.SAY)
@@ -395,18 +393,17 @@ object SettingsIndex {
                 line = "Needs the voice model and the internet", first = StockFirst.COPILOT)
             row("Trips from your phone", words = "sync account send destination", line = "A trip you send from your phone starts here", first = StockFirst.PHONE_TRIPS)
         }
-        section("Map", "Auto shows the light map by day and the dark map at night", "navigate navigation tomtom", line = "Light by day, dark at night, or always the same") {
-            row("Map colours", words = "colors day night dark light auto", oops = "Map", line = "Light by day, dark at night, or always the same")
+        section("Map", words = "navigate navigation tomtom") {
+            row("Map colours", words = "colors day night dark light auto", only = { !oops })
             row("Home map", words = "automatic coastplay carplay android auto openstreetmap window panel split screen above", line = "Experimental · CoastPlay in its own window, in Park",
                 only = { coastPlay && CoastPlayWindowSetting.offered(icc) })
         }
         section("Route planner", "Driftwood learns this car's consumption from your own drives (speed, temperature, wind, hills) and predicts the charge you'll arrive with.",
-            "navigation navigate charging stops", line = "Plans with what your car really uses") {
+            "navigation navigate charging stops", line = "Route and weather come from OpenStreetMap and Open-Meteo") {
             row("Battery at arrival", words = "arrive with at least arrival reserve percent battery", first = StockFirst.RESERVE)
             row("Battery at charging stops", words = "reach minimum percent battery reserve", first = StockFirst.STOPS)
             row("Minimum charger power", words = "chargers to plan with kw power fast minimum", first = StockFirst.MIN_KW)
             row("Plan for consumption", words = "careful average cautious efficiency")
-            row("Units", words = "miles kilometres km mi metric imperial distance", first = StockFirst.UNITS)
         }
         section("Updates", words = "version upgrade software firmware") {
             row("Automatic updates", "Firmware and the Driftwood app install in Park", "automatic auto update by itself themselves", line = "In Park, as soon as they are out", first = StockFirst.AUTO_UPDATE)

@@ -91,10 +91,10 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
     SIDE("Driving side", StockName.GENERAL, "Driving side"),
     QUICK("Quick settings", StockName.GENERAL, "Quick settings"),
     UNITS("Units", StockName.GENERAL, "Driver display"),
-    CLOSE("Close apps in the background", StockName.GENERAL, "Close apps in the background"),
+    CLOSE("Close background apps", StockName.GENERAL, "Close background apps"),
     MOTION("Motion effects", StockName.GENERAL, "Motion effects", whole = true),
     START("Start with the car", StockName.GENERAL, "Start with the car"),
-    BUTTONS("Car buttons", StockName.GENERAL, "Car buttons"),
+    BUTTONS("Button actions", StockName.GENERAL, "Car buttons"),
     LIGHTS("Button lights", StockName.GENERAL, "Car buttons"),
     AMBIENT("Ambient lighting", StockName.GENERAL, "Car buttons"),
 
@@ -103,11 +103,11 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
     TURN("Turn signal camera", StockName.DRIVING, "Turn signal camera", whole = true),
     LIMIT("Charge limit", StockName.DRIVING, "Charging"),
     RESERVE("Battery at arrival", StockName.DRIVING, "Route planner"),
+    STOPS("Battery at charging stops", StockName.DRIVING, "Route planner"),
     MIN_KW("Minimum charger power", StockName.DRIVING, "Route planner"),
     PRICE("Electricity price", StockName.DRIVING, "Trips"),
     /** Its section has the floating mini radar and the switch for swapped sides beside it. */
     ROAD("Road view on Home", StockName.DRIVING, "Road view"),
-    STOPS("Battery at charging stops", StockName.DRIVING, "Route planner"),
     HISTORY("Trip history", StockName.DRIVING, "Trips", tab = Tab.BATTERY),
 
     FROM("Music source", StockName.AUDIO, "Media"),
@@ -115,7 +115,7 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
     KARAOKE("Karaoke", StockName.AUDIO, "Media"),
     PAUSE("Pause music while you talk", StockName.AUDIO, "Voice"),
     /** The switch for all of the car's buttons, so its line names them all. */
-    KEYS("The car's buttons", StockName.AUDIO, "Car buttons"),
+    KEYS("Use the car's buttons", StockName.AUDIO, "Car buttons"),
     AUTOKIT("Keys over AutoKit", StockName.AUDIO, "Car buttons"),
     SOUND("Sound", StockName.AUDIO, "Sound"),
     PLAYING("Now playing", StockName.AUDIO, "Media", tab = Tab.MEDIA),
@@ -129,6 +129,8 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
 
     THEME("Theme", StockName.DISPLAY, "Theme", whole = true),
     DAY_NIGHT("Appearance", StockName.DISPLAY, "Appearance", whole = true),
+    LANGUAGE("Language", StockName.DISPLAY, "Language", whole = true),
+    ROOF("Roof", StockName.DISPLAY, "Roof", whole = true),
     BRIGHTNESS("Automatic brightness", StockName.DISPLAY, "Quick settings"),
     /** This very page: nine pages, or one list (ui/StockSettingsList.kt). */
     LAYOUT("Settings layout", StockName.DISPLAY, null),
@@ -148,12 +150,12 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
     ACCOUNT("Ocean Live account", StockName.PROFILE, "Copilot"),
 
     COMMANDS("Voice commands", StockName.VOICE, "Voice"),
+    MODEL("Voice model", StockName.VOICE, "Voice"),
+    MICROPHONE("Microphone", StockName.VOICE, "Voice"),
     WAKE("Hey Nova", StockName.VOICE, "Voice"),
     REPLIES("Speak replies", StockName.VOICE, "Voice"),
     NATURAL("Natural voice", StockName.VOICE, "Voice"),
     COPILOT("Copilot", StockName.VOICE, "Copilot"),
-    MODEL("Voice model", StockName.VOICE, "Voice"),
-    MICROPHONE("Microphone", StockName.VOICE, "Voice"),
     SAY("What you can say", StockName.VOICE, "Voice"),
 
     /** Always at the top of Software: its heading is Driftwood and the version that is installed. */
@@ -265,24 +267,15 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         }
         StockFirst.CLOSE -> {
             var c by remember { mutableStateOf(BackgroundCloser.load(context)) }
-            val after = BackgroundClose.DELAYS_MS
-            Option(o, "Closes apps you have left") {
-                StockChoices(listOf("Off") + after.map { BackgroundClose.delayLabel(it) }, setOf(if (c.on) after.indexOfFirst { it == c.delayMs } + 1 else 0)) { i ->
-                    c = if (i == 0) c.copy(on = false) else c.copy(on = true, delayMs = after[i - 1])
-                    BackgroundCloser.save(context, c)
-                }
-            }
+            Option(o, "Closes apps you have left") { BackgroundCloseButton(c) { c = it; BackgroundCloser.save(context, it) } }
         }
         StockFirst.MOTION -> {
             val on by Motion.flow(context, default = false).collectAsState()
             Switch(o, "Moving glow and animations", on) { Motion.set(context, it) }
         }
-        StockFirst.START -> Opens(o, "Opens your apps by itself when you get in", "Choose", more)
-        StockFirst.BUTTONS -> Opens(o, "Give a button another job", "Choose", more)
-        StockFirst.LIGHTS -> {
-            var s by remember { mutableStateOf(ButtonLightsRunner.load(context)) }
-            Switch(o, "Light behind the floating buttons", s.on) { s = s.copy(on = it); ButtonLightsRunner.save(context, s) }
-        }
+        StockFirst.START -> Opens(o, "Opens your apps by itself when you get in", "Open", more)
+        StockFirst.BUTTONS -> Opens(o, "Give a button another job", "Open", more)
+        StockFirst.LIGHTS -> Option(o, "Light behind the floating buttons") { ButtonLightsButton() }
 
         // ---- Driving
         StockFirst.WARN -> Opens(o, "Turn off the ISA chime and the other alert-only driver warnings", "Open", more)
@@ -316,19 +309,12 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
                 StockStepper("$stop%", canLess = stop > all.first(), canMore = stop < all.last()) { up -> stop = stockStep(all, stop, up); val v = stop; save { it.stopMinPct = v } }
             } else Option(o, "The slowest charger a trip may use") {
                 val all = RouteSettingsText.MIN_KW
-                StockChoices(all.map { "$it kW" }, setOf(all.indexOf(kw))) { i -> kw = all[i]; save { it.minChargerKw = all[i] } }
+                DropButton(o.title, all.map { "$it kW+" }, all.indexOf(kw).takeIf { it >= 0 }) { i -> kw = all[i]; save { it.minChargerKw = all[i] } }
             }
         }
         StockFirst.PRICE -> {
             val price by TripLog.pricePerKwh.collectAsState()
-            Option(o, "For one kWh, to say what charging costs") {
-                val now = price ?: 0.0
-                StockStepper(price?.let { "%.2f".format(java.util.Locale.US, it) } ?: "Not set", canLess = price != null) { up ->
-                    // in whole hundredths, so that it stays a round number; under one hundredth it isn't set
-                    val next = Math.round(now * 100) + if (up) 1 else -1
-                    TripLog.setPricePerKwh(if (next <= 0) null else next / 100.0)
-                }
-            }
+            Option(o, PRICE_LINE) { PriceField(price) }
         }
         StockFirst.ROAD -> {
             val on by RoadCardPref.flow(context).collectAsState()
@@ -371,7 +357,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             var on by remember { mutableStateOf(ProjectionKeys.enabled(context)) }
             Switch(o, "The car's keys work while AutoKit is in front", on) { on = it; ProjectionKeys.setEnabled(context, it) }
         }
-        StockFirst.SOUND -> Opens(o, "Equalizer, and where it plays", "Adjust", more)
+        StockFirst.SOUND -> Opens(o, "Equalizer, and where it plays", "Open", more)
         StockFirst.PLAYING -> {
             val allowed by Media.allowed.collectAsState()
             Opens(o, if (allowed) "Driftwood can see the song and its keys" else "Needs Android's notification access", if (allowed) "Open Media" else "Allow") {
@@ -388,7 +374,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
                     delay(4_000)
                 }
             }
-            Opens(o, now ?: "Your phone's hotspot, or the network at home", "Choose network", more)
+            Opens(o, now ?: "Your phone's hotspot, or the network at home", "Open", more)
         }
         StockFirst.BLUETOOTH -> {
             LaunchedEffect(Unit) { BtDevices.start(context) }
@@ -434,8 +420,13 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         StockFirst.SEND -> Opens(o, "Sends a file from your phone to this screen", "Open") { SendToCarActivity.open(context) }
 
         // ---- Display
-        StockFirst.THEME -> { StockThemePicker(page = true); FontSetting(page = true); MyColorsSetting(page = true); AndroidSettingsRow(page = true) }
+        StockFirst.THEME -> { StockThemePicker(page = true); FontSetting(page = true); MyColorsSetting(page = true); HolidaySetting(page = true); AndroidSettingsRow(page = true) }
         StockFirst.DAY_NIGHT -> StockDayNight(page = true)
+        StockFirst.LANGUAGE -> Option(o, "The words on Driftwood's screens") { LanguageButton() }
+        StockFirst.ROOF -> {
+            val glass by CarPaint.glass(context).collectAsState()
+            Option(o, "The roof your car has") { StockChoices(listOf("BigSky", "SolarSky"), setOf(if (glass) 0 else 1)) { CarPaint.setGlass(context, it == 0) } }
+        }
         StockFirst.BRIGHTNESS -> {
             val s by org.oceanlive.nova.icc.ScreenLightRunner.shown.collectAsState()
             StockSettingAs(o.title, o.title, AutoBrightnessText.alone(s, org.oceanlive.nova.OwnerPreview.untriedCommands),
@@ -458,7 +449,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         StockFirst.SCREEN -> {
             var mode by remember { mutableStateOf(ScreenAtStartRunner.mode(context)) }
             val modes = ScreenAtStart.Mode.entries
-            Option(o, "Which way it stands") { StockChoices(modes.map { it.label }, setOf(mode.ordinal)) { mode = modes[it]; ScreenAtStartRunner.setMode(context, modes[it]) } }
+            Option(o, "Which way it stands") { DropButton(o.title, modes.map { it.label }, mode.ordinal) { mode = modes[it]; ScreenAtStartRunner.setMode(context, modes[it]) } }
         }
         StockFirst.SLEEP -> ScreenSleepControl(page = true)
         StockFirst.STRIP -> {
@@ -480,14 +471,14 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             var s by remember { mutableStateOf(AmbientLightRunner.load(context)) }
             Switch(o, "The coloured light in the cabin", s.on) { s = s.copy(on = it); AmbientLightRunner.save(context, s) }
         }
-        StockFirst.PAGES -> Opens(o, "Hide what you don't use", "Choose", more)
-        StockFirst.SHORTCUTS -> Opens(o, "Up to four of your own, on Home behind More", "Choose", more)
+        StockFirst.PAGES -> Opens(o, "Hide what you don't use", "Open", more)
+        StockFirst.SHORTCUTS -> Opens(o, "Up to four of your own, on Home behind More", "Open", more)
 
         // ---- Profile
         StockFirst.DRIVER -> {
             val s by Profiles.state.collectAsState()
             Option(o, null) {
-                if (s.profiles.size in 2..4) StockChoices(s.profiles.map { it.name }, setOf(s.profiles.indexOfFirst { it.id == s.active })) { Profiles.choose(context, s.profiles[it].id) }
+                if (s.profiles.size > 1) DropButton(o.title, s.profiles.map { it.name }, s.profiles.indexOfFirst { it.id == s.active }.takeIf { it >= 0 }) { Profiles.choose(context, s.profiles[it].id) }
                 else StockButton(s.current?.name ?: "Choose") { Profiles.showPicker() }
             }
         }
@@ -525,7 +516,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         }
         StockFirst.NATURAL -> {
             var on by remember { mutableStateOf(CloudVoice.enabled(context)) }
-            Switch(o, "A more human voice; replies go online to be spoken", on) { on = it; CloudVoice.setEnabled(context, it) }
+            Option(o, NATURAL_LINE) { NaturalVoiceButton(on) { on = it } }
         }
         StockFirst.COPILOT -> {
             LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Copilot.load(context) } }
@@ -580,21 +571,21 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             var s by remember { mutableStateOf(AutoSeatHeatRunner.load(context)) }
             Switch(o, "Warms your seat when it is cold outside", s.on) { s = s.copy(on = it); AutoSeatHeatRunner.save(context, s) }
         }
-        StockFirst.TIRES -> Opens(o, "Use this after filling your tires. In Park only", "Reset", more)
-        StockFirst.CAMPING -> Opens(o, "For a night in the car. In Park only", "Set up", more)
+        StockFirst.TIRES -> Opens(o, "Use this after filling your tires. In Park only", "Open", more)
+        StockFirst.CAMPING -> Opens(o, "For a night in the car. In Park only", "Open", more)
         StockFirst.CAR_DATA -> {
             val now by CarSource.current.collectAsState()
             val all = rememberCarSources()
-            Option(o, StockCarSource.line(all, now)) { StockChoices(all.map { CarSource.choiceName(it) }, setOf(all.indexOf(now))) { CarSource.choose(context, all[it]) } }
+            Option(o, StockCarSource.line(all, now)) { DropButton(o.title, all.map { CarSource.choiceName(it) }, all.indexOf(now).takeIf { it >= 0 }) { CarSource.choose(context, all[it]) } }
         }
         StockFirst.AUTO_CLIMATE -> {
             var on by remember { mutableStateOf(ClimateAutoOnStart.enabled(context)) }
             Switch(o, "Presses AUTO on Fisker's climate page once, in Park", on) { on = it; ClimateAutoOnStart.setEnabled(context, it) }
         }
-        StockFirst.CODES -> Opens(o, "What a code means", "Look up", more)
+        StockFirst.CODES -> Opens(o, "What a code means", "Open", more)
         StockFirst.FISKER -> {
             val there by produceState(false) { value = withContext(Dispatchers.IO) { runCatching { BackButtonService.fiskerOpenable(context) }.getOrDefault(false) } }
-            if (there) Opens(o, "Lights, doors and the rest", "Open Fisker's settings") {
+            if (there) Opens(o, "Lights, doors and the rest", "Open") {
                 if (!BackButtonService.showFisker() && !openFiskerApp(context)) toast("Fisker's app didn't open")
             }
         }

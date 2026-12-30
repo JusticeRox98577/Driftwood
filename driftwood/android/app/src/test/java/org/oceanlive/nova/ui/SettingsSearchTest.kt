@@ -192,7 +192,7 @@ class SettingsSearchTest {
             // the one list's two "Units" are one setting in two places, and the grey line says which
             for (l in all.groupBy { it.title.lowercase() }.values) if (l.size > 1 && l[0].title != "Units") assertEquals(l[0].title, l.size, l.map { it.about }.filter { it.isNotEmpty() }.distinct().size)
         }
-        for (t in listOf("Automatic heated seats", "Copilot", "Quick settings", "Close apps in the background", "Driving side")) {
+        for (t in listOf("Automatic heated seats", "Copilot", "Quick settings", "Driving side")) {
             val two = SettingsSearch.find(t, oops()).filter { it.title == t }
             assertEquals(t, listOf(true, false), two.map { it.first != null })
         }
@@ -214,11 +214,11 @@ class SettingsSearchTest {
     }
 
     /**
-     * Four names stand on a first view and behind "More" of the same section. The first view stays under the open search, so
+     * Two names stand on a first view and behind "More" of the same section. The first view stays under the open search, so
      * its option must not take what was meant for the other one, nor the other way round.
      */
     @Test fun theSameNameBehindMoreIsNotTheFirstViews() {
-        for (o in listOf(StockFirst.NATURAL, StockFirst.AUTO_CLIMATE, StockFirst.LIGHTS, StockFirst.AMBIENT)) {
+        for (o in listOf(StockFirst.AUTO_CLIMATE, StockFirst.AMBIENT)) {
             val (first, more) = SettingsIndex.of(oops()).filter { it.title == o.title && it.section == o.group }.also { assertEquals(o.name, 2, it.size) }.partition { it.first != null }.let { it.first.single() to it.second.single() }
             SettingsFound.open(more, now = 5_000)
             assertFalse("${o.name}: the first view's option is lit", SettingsFound.isFor(SettingsFound.target, o.group, o.title, 5_100, o))
@@ -467,7 +467,7 @@ class SettingsSearchTest {
 
     /** Everything any car, box or build can have, as far as this build goes. */
     private fun everywhere(oops: Boolean): List<SettingsHere> = listOf(here(dev = true, obd = true, coastPlay = true), here(icc = false, box = true, obd = true).copy(display = true, displays = true),
-        here(hardware = true, icc = false).copy(displays = true, product = "supernova")).flatMap { h -> listOf(false, true).map { l -> h.copy(oops = oops, list = l && oops, beta = true, sound = h.icc, cameras = h.icc, fisker = h.icc) } }
+        here(hardware = true, icc = false).copy(displays = true, product = "supernova")).flatMap { h -> listOf(false, true).map { l -> h.copy(oops = oops, list = l && oops, mine = true, holiday = true, beta = true, sound = h.icc, cameras = h.icc, fisker = h.icc) } }
 
     @Test fun everySectionAndRowIsInTheSearch() {
         for ((look, drawn) in listOf("" to drawn, "OV Oops: " to oopsDrawn)) {
@@ -587,7 +587,7 @@ class SettingsSearchTest {
         val FUN = Regex("(?:^|\n)(?:private |internal )?fun (?:<[^>]+> )?(\\w+)\\(")
         val GROUP = Regex("(?<!\\w)Group\\(\"([^\"]+)\"")
         val ON_FIRST = Regex("(?<!\\w)OnFirst\\(StockFirst\\.(\\w+)(?=[,)])")
-        val ROW = Regex("(?<!\\w)(?<!fun )(RowTitle|settingsRow|row|SwitchRow|SubTitle|Choice|NavAccessRow|SettingSwitch|SettingTitle|SettingPick|SettingStepper|StepRow|SoundTitle|StockSetting|StockSettingAs|StockListRow|StockOptionOr)\\(")
+        val ROW = Regex("(?<!\\w)(?<!fun )(RowTitle|settingsRow|row|SwitchRow|SubTitle|Choice|NavAccessRow|SettingSwitch|SettingTitle|SettingPick|SettingDrop|OneLine|ColorLine|SlideLine|SettingStepper|StepRow|SoundTitle|StockSetting|StockSettingAs|StockListRow|StockOptionOr)\\(")
         val CALL = Regex("(?:(?<![\\w.])|org\\.oceanlive\\.nova\\.icc\\.)([A-Z]\\w+)\\(")
         /** Titles that have a name of their own in the code. */
         val NAMED = mapOf("DrivingCameras.TITLE" to DrivingCameras.TITLE, "TurnCamera.TITLE" to TurnCamera.TITLE, "StockMore.OFF_PEAK.title" to StockMore.OFF_PEAK.title)
@@ -596,6 +596,6 @@ class SettingsSearchTest {
         val STEPPERS = setOf("Turn off at battery", "Turn off after")
         /** Pages of their own, and building blocks. */
         val NOT_SETTINGS = setOf("HelpScreen", "DriveCheckPage", "Group", "RowTitle", "SettingsPage", "StockToolsPage", "SettingsFrame", "StockGroup", "HealthContent", "ProfilePictureDialog", "KnownChoice", "NovaDialog", "PairDialog", "CampingAgreement",
-            "Text", "NovaSwitch", "SettingSwitch", "SettingTitle", "SettingPick", "SettingStepper", "StepRow", "SoundTitle", "StockSetting", "StockSettingAs", "StockListRow", "StockOptionOr", "StockOption", "StockButton", "StockPill", "OnFirst")
+            "Text", "NovaSwitch", "SettingSwitch", "SettingTitle", "SettingPick", "SettingDrop", "OneLine", "ColorLine", "SlideLine", "DropButton", "SettingStepper", "StepRow", "SoundTitle", "StockSetting", "StockSettingAs", "StockListRow", "StockOptionOr", "StockOption", "StockButton", "StockPill", "OnFirst")
     }
 }

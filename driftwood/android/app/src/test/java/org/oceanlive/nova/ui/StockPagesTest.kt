@@ -211,10 +211,10 @@ class StockPagesTest {
         data(true)
         try {
             for ((n, a, g) in listOf(Triple("sea", 0x5CE1E6, 0x050F22), Triple("red", 0xFF4343, null), Triple("cream", 0x7A3A14, 0xFBF4E6))) {
-                MyColors.setForPreview(true, a, g)
+                MyColors.setForPreview(a, g)
                 for (t in listOf(Tab.HOME, Tab.CLIMATE, Tab.MEDIA)) page("${t.name.lowercase()}-own-$n", t, night = n != "cream")
             }
-        } finally { MyColors.setForPreview(false) }
+        } finally { MyColors.setForPreview() }
     }
 
     /** Home's climate card, on every screen of the Ocean, and in a car without climate power and SYNC: no hole over or under what isn't there. */

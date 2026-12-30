@@ -176,7 +176,7 @@ fun ProfileSettings() {
     Column(Modifier.fillMaxWidth()) {
         SettingNote("Each driver's look and dock, floating buttons, map day/night, units, places, route planner settings and media " +
             "source. Voice and copilot settings stay with the car. A profile linked to an Ocean Live account is saved there " +
-            "and follows the driver to another Ocean with Driftwood; others stay on this car.", line = "Each driver's look, places and settings")
+            "and follows the driver to another Ocean with Driftwood; others stay on this car.", line = "Saved in this car, or in a linked Ocean Live account")
         // by driver, not by place in the list: an open row or an armed Delete never moves to the next driver
         s.profiles.forEach { p -> androidx.compose.runtime.key(p.id) { ProfileRow(p, p.id == s.active, s.profiles.size > 1, parked, s.problems[p.id]) } }
         if (parked) {

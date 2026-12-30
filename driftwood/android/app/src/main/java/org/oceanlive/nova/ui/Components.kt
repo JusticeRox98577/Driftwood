@@ -803,14 +803,15 @@ private fun Modifier.dimmedTo(a: Float) = if (a < 1f) alpha(a) else this
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * A setting that is on or off: its name, what it does ([note]) and the switch. On Stock the name is a heading, the note
- * is one short line ([line], else the note's first sentence) and the switch stands under them; [stockTitle]: its name
- * there, where that is simpler (the section's own name isn't said twice).
+ * A setting that is on or off: its name, one short line and the switch, in every look. The line is [line], else the first
+ * sentence of [note]; none where the name says it all ([PLAIN_NAMES]). [whole]: the looks but Stock show all of [note], for
+ * what must be readable first (what is sent, a risk); Stock says it in its own way beside the switch. [stockTitle]: its
+ * name there, where that is simpler (the section's own name isn't said twice).
  */
 @Composable
 fun SettingSwitch(
     title: String, note: String?, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, line: String? = null,
-    stockTitle: String = title, enabled: Boolean = true, size: androidx.compose.ui.unit.TextUnit = 20.sp, end: Dp = 16.dp, noteColor: Color = NovaColors.Muted,
+    stockTitle: String = title, enabled: Boolean = true, size: androidx.compose.ui.unit.TextUnit = 20.sp, end: Dp = 16.dp, noteColor: Color = NovaColors.Muted, whole: Boolean = false,
 ) {
     if (Stock.on) { StockSetting(stockTitle, line ?: note?.let { stockLine(it) }) {
         // the name stands apart from the switch there: TalkBack hears it with it
@@ -819,10 +820,17 @@ fun SettingSwitch(
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = end)) {
             RowTitle(title, fontSize = size)
-            if (note != null) Text(note, color = noteColor, fontSize = NovaType.Secondary)
+            settingLine(title, stockTitle, note, line, whole)?.let { Text(it, color = noteColor, fontSize = NovaType.Secondary) }
         }
         NovaSwitch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
+}
+
+/** Pure: what stands under a setting's name in the looks but Stock; null: nothing. */
+internal fun settingLine(title: String, stockTitle: String, note: String?, line: String?, whole: Boolean = false): String? = when {
+    whole && note != null -> note
+    title in PLAIN_NAMES || stockTitle in PLAIN_NAMES -> null
+    else -> line ?: note?.let { stockLine(it) }
 }
 
 /** The name over a control of its own (a choice, a list). On Stock a heading like the switches' names. */
@@ -832,13 +840,14 @@ fun SettingTitle(text: String, modifier: Modifier = Modifier, size: androidx.com
 }
 
 /**
- * What a section or control does, in the quiet colour. On Stock only [line], one short plain line (nothing without one:
- * the rest is in Help); [all]: the name of a button there that opens the whole text, for what must be readable first
+ * What a section or control does, in the quiet colour: [line], one short plain line. Without one Stock shows nothing (the
+ * rest is in Help) and the other looks [text]. [whole]: these show all of [text] although there is a line, as they do
+ * with [all]: the name of a button there that opens the whole text, for what must be readable first
  * (what the copilot sends, what camping mode does).
  */
 @Composable
-fun SettingNote(text: String, modifier: Modifier = Modifier, line: String? = null, all: String? = null, color: Color = NovaColors.Muted, size: androidx.compose.ui.unit.TextUnit = NovaType.Secondary) {
-    if (!Stock.on) { Text(text, modifier, color = color, fontSize = size); return }
+fun SettingNote(text: String, modifier: Modifier = Modifier, line: String? = null, all: String? = null, color: Color = NovaColors.Muted, size: androidx.compose.ui.unit.TextUnit = NovaType.Secondary, whole: Boolean = false) {
+    if (!Stock.on) { Text(if (whole || all != null) text else line ?: text, modifier, color = color, fontSize = size); return }
     if (line != null) LocalStockCompact.current.let { StockLine(line, Modifier.padding(start = 10.dp, top = if (it) 8.dp else 12.dp), if (it) NovaColors.Muted else Stock.colours.ink, small = it) }
     if (all != null) StockReadAll(all, text)
 }
@@ -910,6 +919,7 @@ fun SettingChoices(
 
 /**
  * A choice with its name, in one row where both fit ([Beside]).
+ * More than [CHOICES_ABREAST] are a drop-down, in every look: a choice never takes a second row.
  * [stockOnly]: the other looks don't say the name (the words of the choice do).
  */
 @Composable
@@ -917,10 +927,14 @@ fun SettingPick(
     title: String, options: List<String>, selected: Int?, titleModifier: Modifier = Modifier, size: androidx.compose.ui.unit.TextUnit = NovaType.Body, line: String? = null, stockOnly: Boolean = false,
     modifier: Modifier = Modifier, enabled: Boolean = true, buttons: Boolean = false, lay: ChoiceRow = ChoiceRow.ROW, onPick: (Int) -> Unit,
 ) {
+    if (options.size > CHOICES_ABREAST) { OneLine(title, titleModifier, line) { DropButton(title, options, selected?.takeIf { it >= 0 }, enabled = enabled, onPick = onPick) }; return }
     if (Stock.on) { StockSetting(title, line) { StockChoices(options, setOfNotNull(selected), enabled = enabled, onPick = onPick) }; return }
     if (stockOnly) SettingChoices(options, selected, modifier, enabled, buttons, lay, onPick = onPick)
     else Beside(titleModifier.fillMaxWidth(), alone = true, { SettingTitle(title, size = size) }) { SettingChoices(options, selected, modifier, enabled, buttons, lay, onPick = onPick) }
 }
+
+/** So many choices stand beside each other; more are a drop-down. */
+internal const val CHOICES_ABREAST = 3
 
 /** A number with minus and plus: [other] is how the looks but Stock draw it; there the black pill with two bubbles. */
 @Composable

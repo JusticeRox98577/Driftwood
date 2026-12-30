@@ -117,33 +117,24 @@ private fun MyLookEditor(saved: MyLook) {
         val rename by androidx.compose.runtime.rememberUpdatedState { if (name.isNotBlank() && name != draft.title) change(draft.copy(title = name)) }
         LaunchedEffect(name) { kotlinx.coroutines.delay(800); rename() }
         androidx.compose.runtime.DisposableEffect(saved.id) { onDispose { rename() } }
-        OutlinedTextField(value = name, onValueChange = { name = MyLook.title(it) }, singleLine = true,
-            label = { Text("Theme name") }, modifier = Modifier.fillMaxWidth().padding(top = 18.dp).settingsRow("Theme name"))
-
-        SettingTitle("Accent color", Modifier.padding(top = 20.dp))
-        ColorEdit(draft.accent ?: start.palette.accent.rgb(), ACCENTS, { draft = draft.copy(accent = it) }) { change(draft.copy(accent = it)) }
-        MyPalette.mistaken(look.palette)?.let { SettingStatus("Close to the color Driftwood uses for $it. Another one is easier to tell apart at a glance.", Modifier.padding(top = 6.dp), NovaColors.Warn) }
-        SettingTitle("Background color", Modifier.padding(top = 20.dp))
-        ColorEdit(draft.ground ?: start.palette.deep.rgb(), GROUNDS, { draft = draft.copy(ground = it) }) { change(draft.copy(ground = it)) }
-        if (draft.accent != null || draft.ground != null) OutlinedButton(onClick = { change(draft.copy(accent = null, ground = null)) }, modifier = Modifier.padding(top = 10.dp)) {
-            Text("${start.title}'s own colors")
+        val gap = Modifier.padding(top = 18.dp)
+        OneLine("Theme name", gap) {
+            val spoken = Lang.t("Theme name")
+            OutlinedTextField(value = name, onValueChange = { name = MyLook.title(it) }, singleLine = true, modifier = Modifier.width(380.dp).semantics { contentDescription = spoken })
         }
-        PictureEdit(draft, { draft = it }, change) { change(draft) }
-        SettingPick("Cards", SurfaceStyle.entries.map { it.label }, look.surfaces.style.ordinal, Modifier.padding(top = 20.dp), lay = ChoiceRow.FLOW) { change(draft.copy(cards = SurfaceStyle.entries[it])) }
-        SettingTitle("Round corners", Modifier.padding(top = 20.dp))
-        Slide(look.cornerScale, 0f..MyLook.MAX_CORNERS, { draft = draft.copy(corners = it) }) { change(draft) }
+        ColorLine("Accent color", draft.accent ?: start.palette.accent.rgb(), draft.accent == null, ACCENTS, gap, { draft = draft.copy(accent = it) }) { change(draft.copy(accent = it)) }
+        MyPalette.mistaken(look.palette)?.let { SettingStatus("Close to the color Driftwood uses for $it. Another one is easier to tell apart at a glance.", Modifier.padding(top = 6.dp), NovaColors.Warn) }
+        ColorLine("Background color", draft.ground ?: start.palette.deep.rgb(), draft.ground == null, GROUNDS, gap, { draft = draft.copy(ground = it) }) { change(draft.copy(ground = it)) }
+        PictureEdit(draft, gap, { draft = it }, change) { change(draft) }
+        SettingDrop("Cards", SurfaceStyle.entries.map { it.label }, look.surfaces.style.ordinal, gap) { change(draft.copy(cards = SurfaceStyle.entries[it])) }
+        SlideLine("Round corners", look.cornerScale, 0f..MyLook.MAX_CORNERS, gap, { draft = draft.copy(corners = it) }) { change(draft) }
         val fonts = MyFont.entries.filter { it.forText }
-        SettingTitle("Font", Modifier.padding(top = 20.dp))
-        SettingChoices(fonts.map { it.label } + "Theme", if (draft.heading == null && draft.body == null) fonts.size else fonts.indexOf(draft.body).takeIf { it >= 0 && draft.heading == draft.body },
-            lay = ChoiceRow.FLOW, fonts = fonts.map { it.family } + start.ownBody) { change(draft.copy(heading = fonts.getOrNull(it), body = fonts.getOrNull(it))) }
-
-        // the climate bar under the screen (icc/ClimateOverlay.kt); the bar itself follows as soon as a slider is let go
-        if (bar) {
-            SettingTitle("Bar design", Modifier.padding(top = 20.dp))
-            SettingNote("For Driftwood's climate bar, not Fisker's.")
-            for (two in StripDesign.entries.filter { it.offered || it == saved.stripDesign }.chunked(2)) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (d in two) DesignTile(d, draft, Modifier.weight(1f)) { change(draft.withStrip(d)) }
-                if (two.size == 1) Box(Modifier.weight(1f))
+        SettingDrop("Font", fonts.map { it.label } + "Theme", if (draft.heading == null && draft.body == null) fonts.size else fonts.indexOf(draft.body).takeIf { it >= 0 && draft.heading == draft.body },
+            gap, fonts = fonts.map { it.family } + start.ownBody) { change(draft.copy(heading = fonts.getOrNull(it), body = fonts.getOrNull(it))) }
+        // the climate bar under the screen (icc/ClimateOverlay.kt), Driftwood's own and not Fisker's; it follows as soon as a slider is let go
+        if (bar) OneLine("Bar design", gap) {
+            Dropped("Bar design", draft.stripDesign.title, { Text(draft.stripDesign.title, maxLines = 1) }) { close ->
+                DesignList(draft, saved.stripDesign) { close(); change(draft.withStrip(it)) }
             }
         }
 
@@ -159,18 +150,19 @@ private fun MyLookEditor(saved: MyLook) {
 
 private val PREVIEW = 116.dp
 
-/** One of the climate bar's designs, as it comes, or for the one that is on as the driver has made it. */
+/** The climate bar's designs as this theme makes them, the one that is on with the driver's own changes. [saved]: an older one stays in the list while it is used. */
 @Composable
-private fun DesignTile(d: StripDesign, draft: MyLook, modifier: Modifier, onPick: () -> Unit) {
-    val on = d == draft.stripDesign
-    val shape = rounded(18.dp)
-    val shown = remember(d, draft) { draft.withStrip(d) }
-    val look = remember(shown) { shown.look() }.after(Themes.night)
-    Column(modifier.press(role = Role.RadioButton, onClick = onPick).background(if (on) NovaColors.CyanSoft else NovaColors.haze(0x0F), shape)
-        .edge(if (on) 3.dp else 1.dp, if (on) NovaColors.Cyan else NovaColors.Edge, shape).semantics { selected = on }.padding(14.dp)) {
-        ClimateBarPicture(shown, look)
-        Text(d.title, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink, modifier = Modifier.padding(top = 10.dp))
-        Text(d.line, color = NovaColors.Muted, fontSize = NovaType.Secondary)
+internal fun DesignList(draft: MyLook, saved: StripDesign, onPick: (StripDesign) -> Unit) {
+    for (d in StripDesign.entries.filter { it.offered || it == saved }) {
+        val on = d == draft.stripDesign
+        val shown = remember(d, draft) { draft.withStrip(d) }
+        val look = remember(shown) { shown.look() }.after(Themes.night)
+        Column(Modifier.width(420.dp).press(role = Role.RadioButton) { onPick(d) }.semantics { selected = on }
+            .background(if (on) NovaColors.CyanSoft else androidx.compose.ui.graphics.Color.Transparent).padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Text(d.title, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, fontSize = NovaType.Body, color = NovaColors.Ink)
+            Text(d.line, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(bottom = 6.dp))
+            ClimateBarPicture(shown, look)
+        }
     }
 }
 
@@ -205,7 +197,7 @@ private val SAMPLED = ClimatePages.Readings(driverT = 21.0, fan = 3, toggles = m
 
 /** The driver's own picture behind everything, and how much of the background color lies over it. */
 @Composable
-private fun PictureEdit(draft: MyLook, onDraft: (MyLook) -> Unit, change: (MyLook) -> Unit, onEnd: () -> Unit) {
+private fun PictureEdit(draft: MyLook, gap: Modifier, onDraft: (MyLook) -> Unit, change: (MyLook) -> Unit, onEnd: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var said by remember { mutableStateOf("") }
@@ -220,65 +212,15 @@ private fun PictureEdit(draft: MyLook, onDraft: (MyLook) -> Unit, change: (MyLoo
             if (name != null) MyLooks.find(draft.id)?.let { change(it.copy(art = MyArt.PICTURE, picture = name)) } ?: Wallpaper.delete(context, name)
         }
     }
-    SettingTitle("Background picture", Modifier.padding(top = 20.dp))
-    SettingNote("A photo of your own from a USB stick or this screen's storage. It's copied to Driftwood and stays in this car.")
-    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedButton(onClick = {
-            runCatching { pick.launch(arrayOf("image/*")) }.onFailure { said = "This screen has no app to pick a file with." }
-        }) { Text(if (draft.picture == null) "Pick a picture" else "Pick another") }
-        if (draft.picture != null) OutlinedButton(onClick = { change(draft.copy(art = draft.art.takeIf { it != MyArt.PICTURE }, picture = null)) }) { Text("Remove it") }
-    }
-    if (said.isNotEmpty()) SettingStatus(said, Modifier.padding(top = 6.dp))
-    if (on) {
-        val dim = draft.look().dim
-        Text("How much it is dimmed", color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
-        Slide(dim, .5f..1f, { onDraft(draft.copy(dim = it)) }, onEnd)
-        SettingNote("It never gets so bright that the words on it can't be read.")
-    }
-}
-
-/** A slider that says what it is at while it moves, and once more when it is let go. */
-@Composable
-private fun Slide(value: Float, range: ClosedFloatingPointRange<Float>, onMove: (Float) -> Unit, onEnd: () -> Unit) {
-    val end by androidx.compose.runtime.rememberUpdatedState(onEnd)
-    Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onMove, modifier = Modifier.fillMaxWidth(), valueRange = range, onValueChangeFinished = { end() })
-}
-
-/** A colour: ready ones, and behind "Other" the sliders for hue, strength and brightness and its code. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ColorEdit(now: Int, ready: List<Int>, onDraft: (Int) -> Unit, onPick: (Int) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (c in ready) Box(Modifier.size(52.dp).press(role = Role.RadioButton) { onPick(c) }
-            .semantics { contentDescription = "Color ${hex(c)}"; selected = c == now }
-            .edge(if (c == now) 3.dp else 1.dp, if (c == now) NovaColors.Cyan else NovaColors.Dim, CircleShape).padding(6.dp).background(rgb(c), CircleShape))
-        ChoiceChip("Other", open || now !in ready) { open = !open }
-    }
-    if (!open) return
-    // hue and strength are kept here: black and white have none of their own to go back to
-    var at by remember { mutableStateOf(Hsv.of(now)) }
-    LaunchedEffect(now) { if (at.rgb() != now) at = Hsv.of(now) }
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        Box(Modifier.size(72.dp).background(rgb(at.rgb()), rounded(18.dp)).edge(1.dp, NovaColors.Dim, rounded(18.dp)))
-        Column(Modifier.weight(1f)) {
-            val move: (Hsv) -> Unit = { at = it; onDraft(it.rgb()) }
-            val end = { onPick(at.rgb()) }
-            Named("Hue", "${at.h.roundToInt()}°") { Slide(at.h, 0f..359f, { move(at.copy(h = it)) }, end) }
-            Named("Strength", "${(at.s * 100).roundToInt()}%") { Slide(at.s, 0f..1f, { move(at.copy(s = it)) }, end) }
-            Named("Brightness", "${(at.v * 100).roundToInt()}%") { Slide(at.v, 0f..1f, { move(at.copy(v = it)) }, end) }
+    OneLine("Background picture", gap) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = {
+                runCatching { pick.launch(arrayOf("image/*")) }.onFailure { said = "This screen has no app to pick a file with." }
+            }) { Text(if (draft.picture == null) "Pick a picture" else "Pick another") }
+            if (draft.picture != null) OutlinedButton(onClick = { change(draft.copy(art = draft.art.takeIf { it != MyArt.PICTURE }, picture = null)) }) { Text("Remove it") }
         }
     }
-    var code by remember(now) { mutableStateOf(hex(now)) }
-    OutlinedTextField(value = code, onValueChange = { v -> code = v.take(7); parseHex(code)?.let { if (it != now) onPick(it) } }, singleLine = true,
-        label = { Text("Color code, as #5CE1E6") }, modifier = Modifier.padding(top = 6.dp).width(260.dp))
-}
-
-@Composable
-private fun Named(name: String, value: String, control: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth()) {
-        Text(name, color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.weight(1f))
-        Text(value, color = NovaColors.Ink, fontSize = NovaType.Label)
-    }
-    control()
+    if (said.isNotEmpty()) SettingStatus(said, Modifier.padding(top = 6.dp))
+    // never so bright that the words on it can't be read
+    if (on) SlideLine("How much it is dimmed", draft.look().dim, .5f..1f, gap, { onDraft(draft.copy(dim = it)) }, onEnd)
 }

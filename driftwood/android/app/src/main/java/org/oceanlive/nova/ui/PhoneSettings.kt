@@ -19,7 +19,7 @@ internal fun PhoneSettings() {
     val on = remember(switches) { Calls.enabled(context) }
     val turnOn = rememberPhoneSwitch { it?.let(toast) }
     SettingSwitch("Calls on this screen", "Calls, contacts and recent calls of the phone that is connected by Bluetooth. They stay in the car.", on,
-        { if (it) turnOn() else Calls.setEnabled(context, false) }, line = "Your phone's calls, contacts and recent calls")
+        { if (it) turnOn() else Calls.setEnabled(context, false) }, line = "Your phone's calls and contacts; they stay in the car")
     if (on) PhoneWheel(Modifier.padding(top = 12.dp))
 }
 

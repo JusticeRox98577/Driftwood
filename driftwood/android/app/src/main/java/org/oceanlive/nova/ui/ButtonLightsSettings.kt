@@ -13,24 +13,19 @@ import org.oceanlive.nova.icc.ButtonLights
 import org.oceanlive.nova.icc.ButtonLightsRunner
 import org.oceanlive.nova.ui.kit.Button
 
-/**
- * Settings, Car buttons, "Button lights" (ICC): the floating buttons' backlight (icc/ButtonLights.kt). On by default at
- * Max (255). Off sends nothing. Saved as it changes; the new level is sent at once.
- */
+/** Settings, Car buttons, "Button lights" (ICC): the floating buttons' backlight (icc/ButtonLights.kt). On by default at Max (255). Off sends nothing. */
 @Composable
-fun ButtonLightsSettings() {
+fun ButtonLightsSettings() = OnFirst(StockFirst.LIGHTS) { OneLine("Button lights", Modifier.padding(top = 16.dp), line = "Light behind the floating buttons") { ButtonLightsButton() } }
+
+/** Off, or how bright. Saved as it changes; the new level is sent at once. A level that is none of these (an older choice) is said as it is. */
+@Composable
+internal fun ButtonLightsButton() {
     val context = LocalContext.current
     var s by remember { mutableStateOf(ButtonLightsRunner.load(context)) }
-    fun save(x: ButtonLights.Settings) { s = ButtonLights.sanitize(x); ButtonLightsRunner.save(context, s) }
-
-    OnFirst(StockFirst.LIGHTS) { SettingSwitch("Button lights", "The backlight of the floating buttons. Fisker's launcher used to switch these on; Driftwood does now.",
-        s.on, { save(s.copy(on = it)) }, Modifier.padding(top = 16.dp), size = NovaType.Body) }
-    val out = leftOut(StockFirst.LIGHTS)
     val levels = ButtonLights.Preset.entries
-    fun pick(i: Int) { if (levels[i].level != s.level) save(s.copy(level = levels[i].level)) }
-    // where the switch stands apart, the choice has a name of its own
-    if (s.on && Stock.on) SettingPick(if (out) "Button lights" else "Brightness", levels.map { it.label }, levels.indexOfFirst { it.level == s.level }, line = "How bright they are", modifier = Modifier.padding(top = 8.dp), onPick = ::pick)
-    else if (out) SettingTitle("Button lights", line = "Off now")
-    else if (s.on) SettingChoices(levels.map { it.label }, levels.indexOfFirst { it.level == s.level }, Modifier.padding(top = 8.dp), buttons = true, onPick = ::pick)
-    if (s.on && ButtonLights.presetOf(s.level) == null) SettingStatus("Level: " + ButtonLights.label(s.level))
+    val at = levels.indexOfFirst { it.level == s.level }
+    DropButton("Button lights", listOf("Off") + levels.map { it.label } + listOfNotNull(ButtonLights.label(s.level).takeIf { at < 0 }), if (!s.on) 0 else if (at < 0) levels.size + 1 else at + 1) { i ->
+        val level = levels.getOrNull(i - 1)?.level ?: s.level
+        s = ButtonLights.sanitize(s.copy(on = i > 0, level = level)); ButtonLightsRunner.save(context, s)
+    }
 }

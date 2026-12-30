@@ -64,7 +64,7 @@ fun FiskerLauncherSettings() {
 
     SettingNote("Hides Fisker's own home app for this profile, so only Driftwood is left, or brings it back. Reversible: " +
         "nothing on the screen's system changes. Needs the vehicle data bridge with SH, Park, and Driftwood as the home screen.",
-        line = "Hides Fisker's own home app, or brings it back")
+        line = "Reversible. Needs Park and Driftwood as the home screen")
     SettingStatus(state?.let { FiskerLauncher.stateText(it) } ?: "Fisker's launcher: checking…", Modifier.padding(top = 8.dp), NovaColors.Ink, NovaType.Body)
     val cmd = state?.let { FiskerLauncher.commandFor(it) }
     if (cmd != null) {
@@ -107,7 +107,7 @@ fun FiskerLauncherSettings() {
     Spacer(Modifier.height(16.dp))
     SettingNote("Gives the screen to Fisker's launcher so a companion app (like Pulse) can run as the home. " +
         "Driftwood comes back automatically after ${org.oceanlive.nova.icc.PulseCompanion.DEFAULT_RESTARTS} car restarts.",
-        line = "Allow Pulse Companion")
+        line = "Allow Pulse Companion", whole = true)
     if (pulseStatus.isNotEmpty()) SettingStatus(pulseStatus, Modifier.padding(top = 4.dp))
     if (!pulseActive) {
         val pulseWhy = when {

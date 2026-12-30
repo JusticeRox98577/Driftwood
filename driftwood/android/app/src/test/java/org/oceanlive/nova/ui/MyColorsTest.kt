@@ -14,10 +14,8 @@ class MyColorsTest {
     private val colours = (0 until 360 step 40).flatMap { h -> listOf(.3f, 1f).flatMap { s -> listOf(.2f, .6f, 1f).map { Hsv(h.toFloat(), s, it).rgb() } } } + listOf(0x000000, 0x808080, 0xFFFFFF)
 
     @Test fun offItIsTheCarsOwn() {
-        MyColors.setForPreview(false, 0xFF4343, 0x050F22)
+        MyColors.setForPreview()
         for (l in stocks) { assertSame(l, MyColors.on(l)); assertNull(l.stockColours) }
-        MyColors.setForPreview(true); for (l in stocks) assertSame(l, MyColors.on(l))
-        MyColors.setForPreview(false)
     }
 
     /** The accent is the picked one wherever it fills something; every word reads, on every ground there is. */

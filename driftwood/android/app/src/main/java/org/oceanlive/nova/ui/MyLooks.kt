@@ -71,7 +71,7 @@ object MyLooks {
         // a copy shares no picture's file with the first one: either can be deleted by itself
         val new = from?.takeIf { copy }?.copy(id = id, title = newTitle(all, from.title), art = from.art.takeIf { it != MyArt.PICTURE }, picture = null)
             ?: MyLook(id, newTitle(all), (from?.start() ?: NovaLooks.byName(Themes.chosenName)).let { if (it.stock) NovaLooks.Driftwood else it }.name)
-                .let { if (Stock.on && MyColors.used) it.copy(accent = MyColors.accent, ground = MyColors.ground) else it }
+                .let { if (Stock.on) it.copy(accent = MyColors.accent, ground = MyColors.ground) else it }
         save(context, all + new)
         Themes.set(context, new.look())
         return new

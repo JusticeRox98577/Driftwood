@@ -131,7 +131,7 @@ fun AdbSettings() {
         }
         // the owner's own car only
         if (on && org.oceanlive.nova.OwnerPreview.untriedCommands) SettingSwitch("Keep it on", "No limit of 4 hours, also after the car was off. What may change car settings still ends after 4 hours.",
-            stays, { stays = it; org.oceanlive.nova.icc.RemoteDiag.setStays(context, it) }, Modifier.padding(top = 6.dp), line = "No limit of 4 hours, also after the car was off")
+            stays, { stays = it; org.oceanlive.nova.icc.RemoteDiag.setStays(context, it) }, Modifier.padding(top = 6.dp), line = "No limit of 4 hours, also after the car was off", whole = true)
         if (on) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
             Column(Modifier.weight(1f)) {
                 RowTitle("Let it change car settings, too", fontSize = NovaType.Body)
@@ -619,7 +619,7 @@ fun DriveSettings() {
         BigButton("Restart Driftwood UI", true, onClick = LocalRestartDriftwood.current)
         OnFirst(StockFirst.STAY) { SettingSwitch("Keep Driftwood on screen in Drive", "The car blocks apps that aren't Fisker's once it leaves Park. With this on, Driftwood comes back over that lock " +
             "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.",
-            on, { on = it; org.oceanlive.nova.icc.DriveOverlay.setEnabled(context, it) }, line = "Driftwood stays when you drive off", size = NovaType.Body) }
+            on, { on = it; org.oceanlive.nova.icc.DriveOverlay.setEnabled(context, it) }, line = "Needs the Driftwood back button in Android's Accessibility", size = NovaType.Body) }
         var updater by remember { org.oceanlive.nova.car.Driving.load(context); mutableStateOf(org.oceanlive.nova.car.Driving.updaterWhileDriving) }
         SettingSwitch("Allow Fisker's updater while driving", "For the vehicle-data bridge, which runs inside Fisker's updater app: lets you open it from the app menu " +
             "outside Park. It has no video and goes to the background by itself. Don't install updates while driving.",
@@ -631,17 +631,17 @@ fun DriveSettings() {
         var home by remember { mutableStateOf(org.oceanlive.nova.icc.DriveOverlay.replacesHome(context)) }
         SettingSwitch("Open Driftwood instead of Fisker's home", "When the car starts or Fisker's home comes up by itself, Driftwood opens. Long press a floating button " +
             "for Fisker's screen; it stays until you open Driftwood again.",
-            home, { home = it; org.oceanlive.nova.icc.DriveOverlay.setReplacesHome(context, it) }, Modifier.padding(top = 10.dp), line = "When the car starts, Driftwood opens", size = NovaType.Body)
+            home, { home = it; org.oceanlive.nova.icc.DriveOverlay.setReplacesHome(context, it) }, Modifier.padding(top = 10.dp), line = "Long press a floating button for Fisker's screen", size = NovaType.Body)
         val np = remember { context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE) }
         var free by remember { mutableStateOf(np.getBoolean("freeMemoryOnStart", true)) }
         SettingSwitch("Free memory when Driftwood starts", "Once per car start, in Park: closes the background processes of apps you installed (never Fisker's or the " +
             "car's own), so Driftwood and your apps run smoother.",
-            free, { free = it; np.edit().putBoolean("freeMemoryOnStart", it).apply() }, Modifier.padding(top = 10.dp), line = "Closes apps you left open, once per start", size = NovaType.Body)
+            free, { free = it; np.edit().putBoolean("freeMemoryOnStart", it).apply() }, Modifier.padding(top = 10.dp), line = "Once per start, in Park; never the car's own apps", size = NovaType.Body)
         var fip by remember { mutableStateOf(org.oceanlive.nova.icc.FiPilotShortcut.enabled(context)) }
         SettingSwitch("Open FiPilot's speed warning on start", "When the car starts, Driftwood opens Fisker's Settings, Driving Assistance, FiPilot at Speed Limit Assistance, " +
             "so you can switch the speed warning off for this drive with one tap. You tap the switch; Driftwood never does. " +
             "Needs the Driftwood back button turned on.",
-            fip, { fip = it; org.oceanlive.nova.icc.FiPilotShortcut.setEnabled(context, it) }, Modifier.padding(top = 10.dp), line = "Opens its page, so you can switch it off with one tap", size = NovaType.Body)
+            fip, { fip = it; org.oceanlive.nova.icc.FiPilotShortcut.setEnabled(context, it) }, Modifier.padding(top = 10.dp), line = "Opens its page; you tap the switch, Driftwood never does", size = NovaType.Body)
         // runs before the FiPilot shortcut at car start and hands over to it (ClimateAutoOnStart.kt)
         org.oceanlive.nova.icc.ClimateAutoSetting()
         // each vent closed and opened again once per car start (icc/VentsAtStart.kt); off by default

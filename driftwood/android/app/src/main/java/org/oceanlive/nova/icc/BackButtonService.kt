@@ -1227,7 +1227,7 @@ class BackButtonService : AccessibilityService() {
         lastPkg = pkg; frontPackage = pkg; AppMargin.onFront(this, pkg)
         projectionKeys()                                         // the car's keys over AutoKit: at once, not at the next tick
         besideMenu()
-        // Settings, Close apps in the background (icc/BackgroundCloser.kt): only windows that change the main screen
+        // Settings, Close background apps (icc/BackgroundCloser.kt): only windows that change the main screen
         // (never the climate strip on the other display, which fires while the owner's app stays in front)
         if (BackgroundClose.countsAsFront(pkg, cls)) BackgroundCloser.onFront(this, pkg)
     }

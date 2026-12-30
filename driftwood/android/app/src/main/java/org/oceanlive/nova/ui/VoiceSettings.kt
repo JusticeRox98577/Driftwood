@@ -195,30 +195,8 @@ fun VoiceSettings() {
 
         // ---- the voice Nova speaks with
         SubTitle("Driftwood's voice", stock = false)
-        OnFirst(StockFirst.NATURAL) { SwitchRow("Natural voice (online)", VoiceUiText.naturalVoiceSub(copilotStatus.ready), natural) {
-            natural = it; org.oceanlive.nova.voice.CloudVoice.setEnabled(context, it)
-        } }
-        if (natural) {
-            var voiceId by remember { mutableStateOf(org.oceanlive.nova.voice.CloudVoice.voice(context)) }
-            val voices = org.oceanlive.nova.voice.CloudTts.VOICES
-            fun pick(i: Int) {
-                voiceId = voices[i].first; org.oceanlive.nova.voice.CloudVoice.setVoice(context, voiceId)
-                if (speak) org.oceanlive.nova.voice.VoiceTts.say(context, VoiceUiText.VOICE_SAMPLE)
-            }
-            if (Stock.on) SettingPick("Natural voice", voices.map { it.second }, voices.indexOfFirst { it.first == voiceId }, line = "Which one speaks", onPick = ::pick)
-            else androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((id, name) in org.oceanlive.nova.voice.CloudTts.VOICES) org.oceanlive.nova.ui.kit.FilterChip(
-                    selected = voiceId == id,
-                    onClick = {
-                        voiceId = id; org.oceanlive.nova.voice.CloudVoice.setVoice(context, id)
-                        if (speak) org.oceanlive.nova.voice.VoiceTts.say(context, VoiceUiText.VOICE_SAMPLE)
-                    },
-                    label = { Text(name) },
-                )
-            }
-            SettingStatus(VoiceUiText.NATURAL_VOICE_PRIVACY, Modifier.padding(top = 6.dp), NovaColors.Good, NovaType.Label)
-        } else if (Stock.on && leftOut(StockFirst.NATURAL)) SettingTitle("Natural voice", line = "Off now")
+        OnFirst(StockFirst.NATURAL) { OneLine("Natural voice", line = NATURAL_LINE) { NaturalVoiceButton(natural) { natural = it } } }
+        if (natural) SettingStatus(VoiceUiText.NATURAL_VOICE_PRIVACY, Modifier.padding(top = 6.dp), NovaColors.Good, NovaType.Label)
 
         // ---- "Hey Nova"
         SubTitle("Hey Nova", stock = false)
@@ -268,8 +246,25 @@ private fun SwitchRow(title: String, sub: String, checked: Boolean, line: String
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             RowTitle(title, color = NovaColors.Ink, fontSize = NovaType.Lead, fontWeight = FontWeight.Medium)
-            Text(sub, color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            settingLine(title, title, sub, line)?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Secondary) }
         }
         NovaSwitch(checked, onChange)
+    }
+}
+
+internal const val NATURAL_LINE = "Replies go online to be spoken"
+
+/** Off, or which of the online voices says the replies. [on] goes with [set]: the page has more that depends on it. */
+@Composable
+internal fun NaturalVoiceButton(on: Boolean, set: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val voices = org.oceanlive.nova.voice.CloudTts.VOICES
+    var id by remember { mutableStateOf(org.oceanlive.nova.voice.CloudVoice.voice(context)) }
+    DropButton("Natural voice", listOf("Off") + voices.map { it.second }, if (on) voices.indexOfFirst { it.first == id } + 1 else 0) { i ->
+        org.oceanlive.nova.voice.CloudVoice.setEnabled(context, i > 0); set(i > 0)
+        if (i > 0) {
+            id = voices[i - 1].first; org.oceanlive.nova.voice.CloudVoice.setVoice(context, id)
+            if (org.oceanlive.nova.ui.VoicePrefs.speakReplies(context)) org.oceanlive.nova.voice.VoiceTts.say(context, VoiceUiText.VOICE_SAMPLE)
+        }
     }
 }

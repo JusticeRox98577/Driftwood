@@ -140,9 +140,11 @@ fun SettingsScreen() {
     // read only once the search is open (ui/SettingsSearch.kt)
     val sound = soundOffered()
     val pages = LocalTabs.current
+    val asking = androidx.compose.ui.platform.LocalContext.current
+    OnResume { CoastHoliday.refresh(asking) }       // the search has its row only when CoastPlay has it
     val here = { SettingsHere(hardware, icc, platformTabs, display, dev, box, source.readsObd,
         beta = prefs.channel == "beta", displays = org.oceanlive.nova.cluster.ClusterDisplay.all.value.size > 1, product = prefs.product,
-        oops = Stock.on, mine = Themes.chosenMine != null, list = StockSettingsLayout.isList, pages = pages, sound = sound) }
+        oops = Stock.on, mine = Themes.chosenMine != null, holiday = CoastHoliday.said.value != null, list = StockSettingsLayout.isList, pages = pages, sound = sound) }
     if (devPage) {
         SettingsPage("Developer tools", search, here, toDev = { devPage = it }, onBack = { devPage = false }, icon = NovaIcon.WRENCH) {
             AdbSettings()
@@ -205,7 +207,7 @@ fun SettingsScreen() {
         }
 
         // On the Ocean's ICC: apps left in the background closed after a while (icc/BackgroundCloser.kt); off by default.
-        if (shows("Close apps in the background")) Group("Close apps in the background") {
+        if (shows("Close background apps")) Group("Close background apps") {
             BackgroundCloseSettings()
         }
 
@@ -248,7 +250,7 @@ fun SettingsScreen() {
             WhileShown { while (true) { st = a.status; kotlinx.coroutines.delay(2000) } }
             SettingNote("Sends the car's battery %, range, speed, power, charging, odometer and temperatures to A Better " +
                 "Routeplanner (Iternio) while this is on, so it plans with real data. " +
-                "Your token: ABRP, car settings, Live data, Generic.", line = "A Better Routeplanner then plans with your car's real data")
+                "Your token: ABRP, car settings, Live data, Generic.", line = "Sends the car's battery, speed and odometer to A Better Routeplanner", whole = true)
             androidx.compose.material3.OutlinedTextField(value = token, onValueChange = { token = it }, singleLine = true,
                 label = { Text("Your ABRP token") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).settingsRow("Your ABRP token"))
             androidx.compose.material3.OutlinedTextField(value = key, onValueChange = { key = it }, singleLine = true,
@@ -275,6 +277,7 @@ fun SettingsScreen() {
             // a theme of the driver's own has its font on its page
             if (Themes.current.mine == null) FontSetting()
             if (Stock.on) MyColorsSetting() else GalaxySettings()
+            HolidaySetting()
             AndroidSettingsRow()
         }
         Group("Language") { LanguageSettings() }
@@ -284,7 +287,7 @@ fun SettingsScreen() {
         // the roof of the car (ui/CarPaint.kt)
         Group("Roof") {
             val glass by CarPaint.glass(context).collectAsState()
-            if (!Stock.on) SettingNote("The roof your car has. BigSky is one pane of dark glass that doesn't open: its readings and the SolarSky page aren't shown.")
+            if (!Stock.on) SettingNote("BigSky hides the SolarSky page and its readings")
             SettingPick("Roof", listOf("BigSky", "SolarSky"), if (glass) 0 else 1, line = "The roof your car has", stockOnly = true) { CarPaint.setGlass(context, it == 0) }
         }
 
@@ -296,7 +299,6 @@ fun SettingsScreen() {
 
         // On the Ocean's ICC: how long the centre screen stays ready after the driver left (icc/ScreenSleep.kt)
         if (shows("Screen sleep time")) Group("Screen sleep time") {
-            if (!Stock.on) SettingNote(ScreenSleepText.WHAT + ". The car keeps this time itself.")
             ScreenSleepControl()
         }
 
@@ -305,11 +307,11 @@ fun SettingsScreen() {
             val roadCard by RoadCardPref.flow(context).collectAsState()
             OnFirst(StockFirst.ROAD) { SettingSwitch("Road view card on Home (Beta)", "What driver assist sees around the car: lanes, other cars and their brake lights, drawn calmly. " +
                 "Read only, for information only. Needs the vehicle-data bridge. The full view is in Car, Road.",
-                roadCard, { RoadCardPref.set(context, it) }, line = "Shows the lanes and cars around you on Home", stockTitle = "Road view on Home") }
+                roadCard, { RoadCardPref.set(context, it) }, line = "The lanes and cars around you. Information only", stockTitle = "Road view on Home") }
             val mini by MiniRadarPref.flow(context).collectAsState()
             SettingSwitch("Floating mini radar (Beta)", "A small Road view over other apps, on the edge opposite the floating buttons, never over the climate bar. " +
                 "Hidden while Driftwood or its drive screen is in front and in Reverse. Display only.",
-                mini, { MiniRadarPref.set(context, it) }, Modifier.padding(top = 12.dp), line = "A small road view over other apps", stockTitle = "Floating mini radar")
+                mini, { MiniRadarPref.set(context, it) }, Modifier.padding(top = 12.dp), line = "A small road view over other apps. Display only", stockTitle = "Floating mini radar")
             // for a car that has its sides the other way round (road/RoadDecode.kt)
             val swapped by RoadSidesPref.flow(context).collectAsState()
             SettingSwitch("Swap left and right", "Only if the Road view draws a car on your right on the left: it then draws the cars on the other side. The lane lines stay as they are.",
@@ -365,7 +367,7 @@ fun SettingsScreen() {
             SettingNote("Move the menu bar up or down until it sits just above the climate buttons. It moves as you slide.",
                 line = "How high the page ends above the climate buttons")
             DockLiftSlider()   // saved when the drag ends, not on every move
-            SettingNote("Other apps (maps, ABRP, Firefox) end at the bottom of this dock too, so nothing hides behind the climate strip.", Modifier.padding(top = 10.dp))
+            SettingNote("Other apps end above it too", Modifier.padding(top = 10.dp))
         }
 
         Group("Dock tabs") {
@@ -438,7 +440,7 @@ fun SettingsScreen() {
                 "asks it to check when Driftwood checks." + if (hadBeta) "\n$COASTPLAY_BETA_MOVED" else "", coast,
                 { coast = it; org.oceanlive.nova.icc.CoastPlayInstall.setEnabled(context, it) }, Modifier.padding(top = 8.dp),
                 line = "CarPlay and Android Auto, as an app of its own that updates itself")
-            if (hadBeta && Stock.on) SettingStatus(COASTPLAY_BETA_MOVED)
+            if (hadBeta) SettingStatus(COASTPLAY_BETA_MOVED)
             OnFirst(StockFirst.COASTPLAY) { OutlinedButton(onClick = { coast = true; org.oceanlive.nova.icc.AppUpdates.installCoastPlayNow(context) }, modifier = Modifier.padding(top = 8.dp)) {
                 Text(if (coastInstalled) "Update CoastPlay now" else "Install CoastPlay now")
             } }
@@ -637,7 +639,7 @@ fun DriveSidePicker() {
         SettingPick("Driving side", listOf("Left", "Right"), if (rhd == true) 1 else 0, line = "Which side the steering wheel is on") { if ((it == 1) != (rhd == true)) org.oceanlive.nova.icc.DriveSide.set(context, it == 1) }
         return
     }
-    SettingNote("Which side the steering wheel is on. The dock, the floating buttons and the climate controls move to the driver's side.")
+    SettingNote("The dock and controls move to the driver's side")
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(false to "Left-hand drive", true to "Right-hand drive").forEach { (r, label) ->
             val on = (rhd == true) == r
@@ -690,9 +692,7 @@ fun NovaLinkPanel() {
 fun ThemePicker() {
     if (Stock.on) { StockThemePicker(); return }
     Text("Ready-made themes", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead, color = NovaColors.Ink, modifier = Modifier.padding(bottom = 6.dp))
-    Text("The whole look: background, cards, corners, dock, fonts and colours. Driftwood is light by day and turns to the " +
-        "deep sea at night, and OV Oops is light and dark with it, as the map is (Settings, Map: Auto, Day or Night); the others are dark at every hour. " +
-        "Midnight is the calmest for night driving.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    Text("Driftwood and OV Oops follow day and night; the others stay dark", color = NovaColors.Muted, fontSize = NovaType.Secondary)
     LookRows()
 }
 
@@ -833,7 +833,6 @@ fun DockTabsPanel() {
     val context = LocalContext.current
     val hidden by DockTabs.flow(context).collectAsState()
     val offered = DockTabs.hideable(DockTabs.platformTabs(LocalHardware.current, LocalPlatform.current))
-    SettingNote("Hide pages you don't use. A space with none left leaves the dock.", line = "Hide the pages you don't use")
     for (t in offered.sortedBy { Spaces.of(it).ordinal }) {
         if (Stock.on) { StockListRow(t.label) { NovaSwitch(t.name !in hidden, { DockTabs.setShown(context, t, it) }) }; continue }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {

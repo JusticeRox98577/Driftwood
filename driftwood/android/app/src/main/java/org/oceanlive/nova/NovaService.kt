@@ -133,7 +133,7 @@ class NovaService : Service() {
         // which did it before; on by default. ICC only; never Demo.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.ScreenLightRunner.start(this) }
-        // "Android Settings match the theme" (icc/DarkSettings.kt): Android's own Settings dark with a dark look, by two add-ons
+        // "Theme Android Settings" (icc/DarkSettings.kt): Android's own Settings dark with a dark look, by two add-ons
         // installed in Park; on by default. Not in a safe start; ICC only.
         if (!SafeStart.paused && org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.DarkSettingsRunner.start(this) }

@@ -131,7 +131,5 @@ internal fun FontSetting(page: Boolean = false) {
     val offered = AppFont.offered(AppFonts.car != null)
     val fonts = offered.map { when (it) { AppFont.FISKER -> AppFonts.car!!.family; AppFont.INTER -> Inter; AppFont.NUNITO -> NunitoSans; AppFont.THEME -> look.ownBody } }
     val at = offered.indexOf(AppFonts.shown)
-    val pick = { i: Int -> AppFonts.set(context, offered[i]) }
-    if (Stock.on) StockSettingAs("Font", "Font", line = "For every theme, or each theme's own", page = page) { StockChoices(offered.map { it.title }, setOf(at), fonts = fonts, onPick = pick) }
-    else Beside(Modifier.padding(top = 18.dp), alone = true, { SettingTitle("Font") }) { SettingChoices(offered.map { it.title }, at, lay = ChoiceRow.FLOW, fonts = fonts, onPick = pick) }
+    OneLine("Font", Modifier.padding(top = 18.dp), page = page) { DropButton("Font", offered.map { it.title }, at, fonts) { AppFonts.set(context, offered[it]) } }
 }

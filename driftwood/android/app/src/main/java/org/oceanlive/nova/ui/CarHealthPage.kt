@@ -308,9 +308,9 @@ internal fun CarHealthLink() {
         Column(Modifier.padding(top = 12.dp)) { HealthContent(wide = false) }
         return
     }
-    if (Stock.on) StockSetting("Car health", HealthText.summary(r) + ". Lights, brake pads, coolant and the next service") { StockButton("Open") { openCarHealth(openTab) } }
+    if (Stock.on) StockSetting("Car health", HealthText.summary(r)) { StockButton("Open") { openCarHealth(openTab) } }
     else Column {
-        SettingNote("Lights that don't work, worn brake pads, low coolant, a weak key battery, and when the next service job is due. Now: ${HealthText.summary(r).replaceFirstChar { it.lowercase() }}.")
+        SettingNote(HealthText.summary(r))
         Button(onClick = { openCarHealth(openTab) }, modifier = Modifier.padding(top = 8.dp)) { Text("Open") }
     }
 }

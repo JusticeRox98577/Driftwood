@@ -24,8 +24,17 @@ import org.oceanlive.nova.icc.BackgroundCloser
 import org.oceanlive.nova.icc.StartWithCar
 import org.oceanlive.nova.ui.kit.OutlinedButton
 
+/** Off, or how long an app you left stays. */
+@Composable
+internal fun BackgroundCloseButton(c: BackgroundClose.Config, save: (BackgroundClose.Config) -> Unit) {
+    val after = BackgroundClose.DELAYS_MS
+    DropButton("Close background apps", listOf("Off") + after.map { BackgroundClose.delayLabel(it) }, if (c.on) after.indexOfFirst { it == c.delayMs } + 1 else 0) { i ->
+        save(if (i == 0) c.copy(on = false) else c.copy(on = true, delayMs = after[i - 1]))
+    }
+}
+
 /**
- * Settings, "Close apps in the background" (head unit only; icc/BackgroundCloser.kt): on/off (off by default), the
+ * Settings, "Close background apps" (head unit only; icc/BackgroundCloser.kt): on/off (off by default), the
  * delay, "Keep apps that are playing or navigating", and the owner's own exceptions, picked from the installed apps.
  */
 @Composable
@@ -47,19 +56,9 @@ fun BackgroundCloseSettings() {
     val labels = remember(apps) { apps.toMap() }
     fun save(c: BackgroundClose.Config) { config = c; BackgroundCloser.save(context, c) }
 
-    OnFirst(StockFirst.CLOSE) { SettingSwitch("Close apps left in the background", "An app you leave is closed once it has stayed in the background for the time below; switch back in time " +
-        "and it stays open. Never closed: Driftwood, Fisker's OTA updater (it hosts the bridge), the home screen, " +
-        "the keyboard, accessibility apps, the car's own and system apps, apps set to start with the car, and your " +
-        "exceptions. Each close is noted in the Drive check log.", config.on, { save(config.copy(on = it)) },
-        line = "Closes an app you left after a while", stockTitle = "Close apps in the background") }
-    // where the first view has the switch, what follows is there while it is off too: a section is never just its name
+    OnFirst(StockFirst.CLOSE) { OneLine("Close background apps", line = "Closes apps you have left") { BackgroundCloseButton(config, ::save) } }
+    // where the first view has the choice, what follows is there while it is off too: a section is never just its name
     if (!config.on && !leftOut(StockFirst.CLOSE)) return
-
-    OnFirst(StockFirst.CLOSE) {
-        SettingPick("Close after", BackgroundClose.DELAYS_MS.map { BackgroundClose.delayLabel(it) }, BackgroundClose.DELAYS_MS.indexOfFirst { it == config.delayMs }, Modifier.padding(top = 12.dp)) {
-            save(config.copy(delayMs = BackgroundClose.DELAYS_MS[it]))
-        }
-    }
 
     SettingSwitch("Keep apps that are playing or navigating", "Music or video playing, navigation or another ongoing notification, or a phone call: the app stays open.",
         config.keepPlaying, { save(config.copy(keepPlaying = it)) }, Modifier.padding(top = 12.dp), line = "Music, video, navigation and calls stay open", size = NovaType.Body)

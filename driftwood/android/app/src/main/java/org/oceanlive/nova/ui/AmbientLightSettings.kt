@@ -35,7 +35,7 @@ fun AmbientLightSettings() {
 
     OnFirst(StockFirst.AMBIENT) { SettingSwitch("Ambient lighting", "Fisker's launcher used to switch the ambient lighting on; Driftwood does now.", s.on, { save(s.copy(on = it)) },
         Modifier.padding(top = 16.dp), line = "The coloured light in the cabin", size = NovaType.Body) }
-    if (leftOut(StockFirst.AMBIENT)) SettingTitle("Ambient lighting", line = if (s.on) "How bright it is" else "Off now")
+    if (leftOut(StockFirst.AMBIENT)) SettingTitle("Ambient lighting", line = if (s.on) null else "Off now")
     if (s.on) Row(verticalAlignment = Alignment.CenterVertically) {
         val r = AmbientLight.RANGE
         Slider(value = drag ?: s.brightness.toFloat(), onValueChange = { drag = it },

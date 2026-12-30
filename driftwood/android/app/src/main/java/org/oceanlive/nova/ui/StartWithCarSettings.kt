@@ -52,7 +52,7 @@ fun StartWithCarSettings() {
     SettingNote("Apps that start when the car starts, top first, about 1.5 s apart, so they have their data when you switch to " +
         "them. Driftwood comes back to the front at the end, unless you pick another app to show first. Video apps start " +
         "in Park only. In background: the app's service where it has one, otherwise its screen opens for a moment.",
-        line = "Apps that open when the car starts, the top one first")
+        line = "Top first. Video apps start in Park only")
     val front = config.front?.takeIf { f -> rows.any { it.pkg == f } }
     SettingStatus("Shown first: " + (front?.let { labels[it] ?: it } ?: "Driftwood"), Modifier.padding(top = 8.dp), NovaColors.Ink, NovaType.Body)
     if (rows.isEmpty()) SettingStatus("No other apps installed.")

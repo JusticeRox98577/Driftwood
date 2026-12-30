@@ -1,19 +1,13 @@
 package org.oceanlive.nova.ui
 
 import android.content.Context
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.Driving
 
@@ -22,12 +16,9 @@ import org.oceanlive.nova.car.Driving
  * steps from the background to the words, so one card still stands on another. In prefs "nova"; a theme made from OV Oops starts with them.
  */
 object MyColors {
-    private const val USED = "myColors"
     private const val ACCENT = "myAccent"
     private const val GROUND = "myBackground"
 
-    var used by mutableStateOf(false)
-        private set
     var accent: Int? by mutableStateOf(null)
         private set
     var ground: Int? by mutableStateOf(null)
@@ -37,20 +28,20 @@ object MyColors {
 
     /** Reads them. Call before the first frame. */
     fun load(context: Context) = prefs(context).let { p ->
-        setForPreview(p.getBoolean(USED, false), p.getString(ACCENT, null)?.let(::parseHex), p.getString(GROUND, null)?.let(::parseHex))
+        setForPreview(p.getString(ACCENT, null)?.let(::parseHex), p.getString(GROUND, null)?.let(::parseHex))
     }
 
-    fun set(context: Context, used: Boolean = this.used, accent: Int? = this.accent, ground: Int? = this.ground) {
-        prefs(context).edit().putBoolean(USED, used).putString(ACCENT, accent?.let(::hex)).putString(GROUND, ground?.let(::hex)).apply()
-        setForPreview(used, accent, ground)
+    fun set(context: Context, accent: Int? = this.accent, ground: Int? = this.ground) {
+        prefs(context).edit().putString(ACCENT, accent?.let(::hex)).putString(GROUND, ground?.let(::hex)).apply()
+        setForPreview(accent, ground)
         Themes.changed()
     }
 
     /** For tests and previews: nothing is saved. */
-    internal fun setForPreview(used: Boolean, accent: Int? = null, ground: Int? = null) { this.used = used; this.accent = accent; this.ground = ground }
+    internal fun setForPreview(accent: Int? = null, ground: Int? = null) { this.accent = accent; this.ground = ground }
 
-    /** [stock] by day or at night, in these colours when they are used. */
-    fun on(stock: NovaLook): NovaLook = if (!used || accent == null && ground == null) stock else paint(stock, accent, ground)
+    /** [stock] by day or at night, in these colours where one was picked. */
+    fun on(stock: NovaLook): NovaLook = if (accent == null && ground == null) stock else paint(stock, accent, ground)
 
     /** Pure. */
     internal fun paint(stock: NovaLook, accent: Int?, ground: Int?): NovaLook {
@@ -74,20 +65,12 @@ object MyColors {
     }
 }
 
-/** Settings, Theme on OV Oops: the driver's own colours in it. [page]: on the first view of Display. */
+/** Settings, Theme on OV Oops: the driver's own colours in it, or the theme's. [page]: on the first view of Display. */
 @Composable
 internal fun MyColorsSetting(page: Boolean = false) {
     val context = LocalContext.current
-    StockSettingAs("Use my colors", "Use my colors", line = "Your accent and background in OV Oops", page = page) {
-        NovaSwitch(MyColors.used, { MyColors.set(context, used = it) }, Modifier.semantics { contentDescription = "Use my colors" })
-    }
     val car by Hub.state.collectAsState()
-    if (!MyColors.used || Driving.knownDriving(car.vehicle)) return
-    val now = Themes.current.palette
-    Column(Modifier.padding(start = 10.dp, bottom = if (page) 44.dp else 0.dp)) {
-        SettingTitle("Accent color", Modifier.padding(top = if (page) 0.dp else 20.dp))
-        ColorEdit(MyColors.accent ?: Stock.colours.on.rgb(), ACCENTS, {}) { MyColors.set(context, accent = it) }
-        SettingTitle("Background color", Modifier.padding(top = 20.dp))
-        ColorEdit(MyColors.ground ?: now.deep.rgb(), GROUNDS, {}) { MyColors.set(context, ground = it) }
-    }
+    if (Driving.knownDriving(car.vehicle)) return
+    ColorLine("Accent color", MyColors.accent ?: Stock.colours.on.rgb(), MyColors.accent == null, ACCENTS, page = page) { MyColors.set(context, accent = it) }
+    ColorLine("Background color", MyColors.ground ?: Themes.current.palette.deep.rgb(), MyColors.ground == null, GROUNDS, page = page) { MyColors.set(context, ground = it) }
 }

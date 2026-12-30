@@ -5,9 +5,13 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -17,6 +21,7 @@ import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +54,33 @@ class MyLookPageTest {
         fun rows(mine: Boolean, icc: Boolean) = SettingsHere(false, icc, emptyList(), display = false, dev = false, mine = mine).let { h -> SettingsIndex.of(h).filter { it.section == "Theme" }.mapNotNull { it.row } }
         for (icc in listOf(false, true)) assertTrue(rows(false, icc).none { it in page + bar })
         assertTrue(rows(true, false).containsAll(page) && rows(true, false).none { it in bar }); assertTrue(rows(true, true).containsAll(page + bar))
+    }
+
+    /** What the page's buttons open: the colour picker, and the lists. */
+    @Test fun whatTheRowsOpen() {
+        val sea = MyLook("a", "Night sea", "Ocean", accent = 0x5CE1E6, ground = 0x050F22)
+        for ((n, l) in listOf("sea" to sea.look(), "stock" to NovaLooks.Stock, "paper" to MyLook("c", "Paper", "Driftwood", accent = 0x7A3A14, ground = 0xFBF4E6).look())) {
+            Themes.setForPreview(l, hour = 20f, night = n != "paper")
+            paparazzi.snapshot("my-theme-opened-$n") {
+                CompositionLocalProvider(LocalMotion provides false, LocalInspectionMode provides true, LocalPlatform provides Platform.ICC) {
+                    NovaTheme { Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(30.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Box(Modifier.width(560.dp)) { ColorPicker(0x5CE1E6, ACCENTS, {}) {} }
+                        Row(horizontalArrangement = Arrangement.spacedBy(30.dp)) {
+                            Column(Modifier.width(300.dp)) { DropList(Tongue.entries.map { it.label } + "Car's language", 3) {} }
+                            Column { DesignList(sea.withStrip(StripDesign.BEAM), StripDesign.BEAM) {} }
+                        }
+                    } }
+                }
+            }
+        }
+    }
+
+    /** The wheel: red at its right, then clockwise through yellow and green; white in the middle; a black one turns bright. */
+    @Test fun theColourWheel() {
+        fun at(x: Float, y: Float, from: Hsv = Hsv(10f, .5f, .8f)) = onWheel(from, x, y, 100f)
+        assertEquals(Hsv(0f, 1f, .8f), at(100f, 0f)); assertEquals(90f, at(0f, 50f).h, .01f); assertEquals(.5f, at(0f, 50f).s, .001f)
+        assertEquals(270f, at(0f, -100f).h, .01f); assertEquals("outside it", 1f, at(-300f, 0f).s, 0f); assertEquals(0f, at(0f, 0f).s, 0f)
+        assertEquals(0xFF0000, at(100f, 0f, Hsv.of(0x000000)).rgb())
     }
 
     @Test fun thePage() {

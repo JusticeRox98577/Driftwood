@@ -84,7 +84,7 @@ fun DriverDisplaySettings(prefs: Prefs) {
             "The driver display never shows video or other apps; only the reverse camera, in R.", Modifier.padding(top = 8.dp))
         LayoutPick(ClusterLayout.of(settings.layout, Stock.on), settings) { ClusterConfig.setLayout(context, it) }
         RoadNote(missing)
-        SettingPick("Units", Units.entries.map { u -> if (Stock.on) (if (u == Units.MI) "Miles" else "Kilometres") else if (u == Units.MI) "Miles (mph, Wh/mi)" else "Kilometres (km/h, Wh/km)" },
+        SettingPick("Units", Units.entries.map { u -> if (Stock.on) (if (u == Units.MI) "Miles" else "Kilometers") else if (u == Units.MI) "Miles (mph, Wh/mi)" else "Kilometres (km/h, Wh/km)" },
             settings.units.ordinal, stockOnly = true, modifier = Modifier.padding(top = 12.dp)) { ClusterConfig.setUnits(context, Units.entries[it]) }
         NavAccessRow("Turn-by-turn", "The next turn from Google Maps or Waze shows while they navigate.",
             "Shows the next turn from Google Maps or Waze. Driftwood needs notification access to read their directions.")
@@ -93,7 +93,7 @@ fun DriverDisplaySettings(prefs: Prefs) {
         }
 
         SettingTitle("Warning lights", Modifier.padding(top = 18.dp, bottom = 4.dp), 20.sp, line = "Safety lights can't be switched off, moved or covered")
-        SettingNote("Lights you switch off here stay off on the driver display. Safety lights can't be switched off.")
+        SettingNote("Safety lights can't be switched off")
         for (t in Telltale.entries) LightRow(t, Telltales.enabled(t, settings.disabledLights)) { ClusterConfig.setLight(context, t, it) }
     }
 }
@@ -183,10 +183,9 @@ fun IccDriverDisplaySettings(prefs: Prefs, dev: Boolean) {
     LaunchedEffect(Unit) { ClusterConfig.load(context) }
     val settings by ClusterConfig.settings.collectAsState()
     Group("Driver display") {
-        SettingNote("The car draws this display itself. Driftwood can add its directions to it, nothing else.")
         IccClusterNavRows(prefs, dev)
         OnFirst(StockFirst.UNITS) {
-            SettingPick("Units", Units.entries.map { if (it == Units.MI) "Miles and feet" else "Kilometres and metres" }, settings.units.ordinal, stockOnly = true, modifier = Modifier.padding(top = 12.dp)) {
+            SettingPick("Units", Units.entries.map { if (it == Units.MI) "Miles" else "Kilometers" }, settings.units.ordinal, stockOnly = true, modifier = Modifier.padding(top = 12.dp)) {
                 ClusterConfig.setUnits(context, Units.entries[it])
             }
         }
@@ -210,10 +209,8 @@ fun IccClusterNavRows(prefs: Prefs, dev: Boolean) {
     val now = if (on) status.line else org.oceanlive.nova.icc.ClusterNavStatus.OFF.line
     OnFirst(StockFirst.DIRECTIONS) { SettingSwitch("Directions on the car's driver display", now, on, { on = it; org.oceanlive.nova.icc.IccClusterNav.setEnabled(context, it) }, Modifier.padding(top = 12.dp),
         line = "Shows your next turn behind the wheel", stockTitle = "Directions") }
-    if (Stock.on && on) SettingStatus(now)
-    SettingNote("Driftwood shows its directions on the driver display only while a Driftwood trip is running. CarPlay (CoastPlay) and the " +
-        "car's own navigation take priority. If CarPlay guides at the same time as a Driftwood trip, end one of them or " +
-        "turn this off.", Modifier.padding(top = 6.dp))
+    if (on) SettingStatus(now)
+    SettingNote("Only on a Driftwood trip; CarPlay and the car's own directions go first", Modifier.padding(top = 6.dp))
     if (dev) {
         var o by remember { mutableStateOf(org.oceanlive.nova.icc.IccClusterNav.options) }
         fun set(n: org.oceanlive.nova.nav.guide.ClusterTurnMap.Options) { o = n; org.oceanlive.nova.icc.IccClusterNav.setOptions(context, n) }

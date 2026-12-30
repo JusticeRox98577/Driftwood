@@ -11,7 +11,7 @@ import org.oceanlive.nova.ui.GalaxyTheme
 import org.oceanlive.nova.ui.Themes
 
 /**
- * "Android Settings match the theme" at run time ([DarkSettings] decides): puts the add-ons in place through the car's own
+ * "Theme Android Settings" at run time ([DarkSettings] decides): puts the add-ons in place through the car's own
  * ADB, in Park and quietly, and switches them when the look turns dark or light. It never restarts the car's screen and
  * writes to no system partition. A car without one of the apps, or without ADB, goes on as before.
  */

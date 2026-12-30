@@ -258,7 +258,7 @@ object SettingsSections {
     /** Only on the Ocean's own head unit. */
     val ICC_ONLY = setOf("Wi-Fi", "Car's internet", "Dock position", "ABRP live data", "Driftwood while driving", "Start with the car",
         "Car buttons", "Fisker's launcher", "Automatic heated seats", "Charging", "Tires",
-        "Close apps in the background", "Camping mode", "Sound", "Tell me what's open", "Car health", "Screen sleep time",
+        "Close background apps", "Camping mode", "Sound", "Tell me what's open", "Car health", "Screen sleep time",
         "Driver warnings", "Regenerative braking", org.oceanlive.nova.icc.TurnCamera.TITLE)
     const val DRIVER_DISPLAY = "Driver display"
     /** Only without Nova hardware (an AI box or the head unit). */

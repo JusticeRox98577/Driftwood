@@ -205,8 +205,7 @@ private fun CampingOptionRows(o: CampingOptions, enabled: Boolean, bridge: Boole
     val dry = CampingCarLogic.DRY_CHOICES
     if (!Stock.on) {
         SettingTitle("Dry mode", Modifier.padding(top = 12.dp), 20.sp)
-        SettingNote("Runs the A/C against fogged windows. The car has no humidity sensor, so choose how long. The temperature, the air " +
-            "source and the vents stay as they are.")
+        SettingNote("Runs the A/C against fogged windows")
     }
     fun pick(i: Int) { if (dry[i] != o.dryMinutes) save(o.copy(dryMinutes = dry[i])) }
     if (Stock.on) SettingPick("Dry mode", dry.map { CampingCarLogic.dryLabel(it) }, dry.indexOfFirst { it == o.dryMinutes }, line = "Runs the A/C against fogged windows", enabled = enabled && bridge, onPick = ::pick)

@@ -1,7 +1,7 @@
 package org.oceanlive.nova.icc
 
 /**
- * Settings, "Close apps in the background" (head unit only; off until the owner turns it on): an app that leaves the
+ * Settings, "Close background apps" (head unit only; off until the owner turns it on): an app that leaves the
  * front is closed once it has stayed in the background for the chosen time, so forgotten apps stop using the head
  * unit's memory and CPU. Driftwood itself, Fisker's OTA updater (which hosts the owner's bridge), the home screen, the
  * keyboard, accessibility apps, system apps and the car's own apps are never closed; nor, with "Keep apps that are

@@ -136,10 +136,10 @@ class StockSearchScreensTest {
     /** The driver's own colours in OV Oops: the switch, and with it the two colours. */
     @Test fun ownColours() {
         try { for (list in listOf(false, true)) for (used in listOf(false, true)) {
-            MyColors.setForPreview(used, 0x5CE1E6, 0x050F22)
-            SettingsFound.open(entry("Use my colors", list))
+            MyColors.setForPreview(0x5CE1E6.takeIf { used }, 0x050F22.takeIf { used })
+            SettingsFound.open(entry("Accent color", list))
             shot("own-colors${if (used) "-on" else ""}${if (list) "-list" else ""}", true, null, StockSettingsState(StockName.DISPLAY, StockSettingsState.ALL, list = list))
-        } } finally { MyColors.setForPreview(false) }
+        } } finally { MyColors.setForPreview() }
     }
 
     /** Developer tools has the same search, under the car's own header. */

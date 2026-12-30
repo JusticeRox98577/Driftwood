@@ -9,7 +9,7 @@ The theme that is on has one page:
 | Setting | What it does |
 | --- | --- |
 | Theme name | |
-| Accent color, Background color | Any color. What is filled has the very accent you picked; only words in it are moved until they read |
+| Accent color, Background color | Any color, or **Theme** for its own. What is filled has the very accent you picked; only words in it are moved until they read |
 | Background picture | A photo of your own, dimmed as far as the words on it need |
 | Cards, Round corners | Frosted, solid or outlined; square to round |
 | Font | One for headings and text, or the one of the theme it started from |
@@ -18,7 +18,7 @@ The theme that is on has one page:
 Text is adjusted until it reads at 4.5:1 or better on whatever is behind it (`MyLookTest`), and the page is closed while the car is
 driving. A theme saved with more than this (colors at night, artwork, the Ridge, Index and Journey designs and so on) keeps it.
 
-**OV Oops** keeps its layout. **Use my colors** gives it your accent and background color (`MyColors.kt`); its climate bar follows.
+**OV Oops** keeps its layout and takes your accent and background color (`MyColors.kt`); its climate bar follows.
 
 | What | Where |
 | --- | --- |

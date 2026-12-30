@@ -33,8 +33,7 @@ fun ScreenAtStartSettings() {
 
     if (!Stock.on) Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
         SettingTitle("Screen orientation")
-        SettingNote("The car turns the centre screen back toward portrait when it starts. Driftwood can turn it to your " +
-            "orientation once the car is in Park and the screen has stopped moving (at most two turns per start).")
+        SettingNote("After a start, once the car is in Park")
     }
     val modes = ScreenAtStart.Mode.entries
     fun pick(i: Int) { if (modes[i] != mode) { mode = modes[i]; ScreenAtStartRunner.setMode(context, modes[i]) } }

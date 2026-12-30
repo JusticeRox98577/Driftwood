@@ -76,7 +76,7 @@ import org.oceanlive.nova.nav.map.MapTheme
  * where is this table; StockSettingsTest fails when a section isn't in it.
  */
 enum class StockName(val label: String, val icon: NovaIcon, vararg val groups: String) {
-    GENERAL("General", NovaIcon.TUNE, "Driving side", "Start with the car", "Quick settings", "Car buttons", "Close apps in the background", "Motion effects"),
+    GENERAL("General", NovaIcon.TUNE, "Driving side", "Start with the car", "Quick settings", "Car buttons", "Close background apps", "Motion effects"),
     DRIVING("Driving", NovaIcon.WHEEL, "Driver warnings", "Regenerative braking", "Driftwood while driving", "Turn signal camera", "Map", "Route planner", "Road view", "Trips", "Chargers", "Charging", "Tires"),
     AUDIO("Audio", NovaIcon.MUSIC, "Media", "Sound"),
     CONNECTIVITY("Connectivity", NovaIcon.WIFI, "Wi-Fi", "Car's internet", "Phone", "Copilot", "ABRP live data", "Driftwood link", "Show on the car's screen"),
@@ -454,6 +454,16 @@ internal fun StockFindCard(look: (() -> Unit)?, wide: Boolean, page: @Composable
 @Composable
 internal fun StockSetting(title: String, line: String?, control: (@Composable () -> Unit)?) = StockSettingAs(title, title, line, control = control)
 
+/** Options whose name and control say it all: one line on the page, in every look. What they do is still written beside them, for the search's results. */
+internal val PLAIN_NAMES = setOf(
+    "Font", "Language", "Holiday", "Appearance", "Roof", "Settings layout", "Screen orientation", "Directions", "Directions on the driver display",
+    "Driving side", "Units", "Motion effects", "Button lights", "Brightness", "Ambient lighting", "Automatic heated seats", "Fault codes",
+    "Hey Nova", "Speak replies", "Microphone", "What you can say", "Files from your phone", "Add a driver", "Help", "Take the tour again", "Developer options",
+    "Close background apps", "Keep apps that are playing or navigating", "Pause music while you talk", "Pause music while listening", "Music source",
+    "Battery at arrival", "Battery at charging stops", "Minimum charger power", "Screen sleep time", "Ask who's driving at start",
+    "Show Driftwood when the car starts", "Traffic-light warning", "Blind-spot warning",
+)
+
 /**
  * One option of Settings: its name (left out when it is the section's own, but in the one list it is the heading of a
  * section that begins with it, [StockList.ONE]) and a short line, with its control in the same row where that fits ([Beside]).
@@ -462,6 +472,7 @@ internal fun StockSetting(title: String, line: String?, control: (@Composable ()
  */
 @Composable
 internal fun StockSettingAs(found: String, title: String, line: String?, page: Boolean = false, under: (@Composable () -> Unit)? = null, live: Boolean = false, control: (@Composable () -> Unit)?) {
+    @Suppress("NAME_SHADOWING") val line = line.takeUnless { control != null && title in PLAIN_NAMES }
     val section = LocalStockGroup.current
     val own = section.equals(title, ignoreCase = true)
     val compact = LocalStockCompact.current

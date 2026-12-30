@@ -19,7 +19,7 @@ internal fun AndroidSettingsRow(page: Boolean = false) {
     val s by DarkSettingsRunner.shown.collectAsState()
     val note = if (s.on && s.waits) "Starts after the screen's next restart" else "Dark when your theme is dark, light when it's light"
     val set = { on: Boolean -> DarkSettingsRunner.setOn(context, on) }
-    if (Stock.on) StockSettingAs("Android Settings match the theme", "Android Settings match the theme", line = note, page = page) {
-        StockSwitch(s.on, set, Modifier.semantics { contentDescription = "Android Settings match the theme" })
-    } else SettingSwitch("Android Settings match the theme", note, s.on, set, Modifier.padding(top = 18.dp))
+    if (Stock.on) StockSettingAs("Theme Android Settings", "Theme Android Settings", line = note.takeIf { s.on && s.waits }, page = page) {
+        StockSwitch(s.on, set, Modifier.semantics { contentDescription = "Theme Android Settings" })
+    } else SettingSwitch("Theme Android Settings", note, s.on, set, Modifier.padding(top = 18.dp))
 }

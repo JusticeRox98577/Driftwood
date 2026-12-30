@@ -149,7 +149,7 @@ class StockSettingsTest {
         val all = files.filterKeys { it.name != "StockSettingsList.kt" }.values.joinToString("\n")
         for (t in StockList.ONE) {
             assertTrue(t, t in titles())
-            assertTrue("$t has no option of that name", Regex("""(?:StockSetting|StockSettingAs|SettingSwitch|SettingPick|StockOptionOr|SwitchRow)\((?:page, )?"${Regex.escape(t)}"|stockTitle = "${Regex.escape(t)}"""").containsMatchIn(all))
+            assertTrue("$t has no option of that name", Regex("""(?:StockSetting|StockSettingAs|OneLine|SettingSwitch|SettingPick|StockOptionOr|SwitchRow)\((?:page, )?"${Regex.escape(t)}"|stockTitle = "${Regex.escape(t)}"""").containsMatchIn(all))
         }
     }
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -339,13 +340,19 @@ private fun ShareHistoryRow() {
         "shows them on phones allowed there. While this is on, new trips are recorded with their route. Turning it off deletes the saved routes at once."
     SettingSwitch("Share trips, routes, charges and 12V history with CoastPlay/CoastPilot", what, on,
         { org.oceanlive.nova.icc.HistoryProvider.setShared(context, it); on = org.oceanlive.nova.icc.HistoryProvider.shared(context) }, Modifier.padding(top = 12.dp),
-        line = "Trips with their routes, charges and 12 V readings; off until you switch it on", stockTitle = "Share trips with CoastPlay", size = NovaType.Body)
+        line = "Trips with their routes, charges and 12 V readings; off until you switch it on", stockTitle = "Share trips with CoastPlay", size = NovaType.Body, whole = true)
     // who sees what must be readable before it is switched on
     if (Stock.on) StockReadAll("What is shared", what)
 }
 
 @Composable
-private fun PriceRow(price: Double?) {
+private fun PriceRow(price: Double?) = OneLine("Electricity price", Modifier.padding(top = 12.dp), line = PRICE_LINE) { PriceField(price) }
+
+internal const val PRICE_LINE = "For one kWh"
+
+/** The price of one kWh, typed; empty: not set. */
+@Composable
+internal fun PriceField(price: Double?) {
     // The text is the field's own while it's being edited; the price is saved on Done or when the field loses focus
     // (saving on every key turned "0." into "0" under the cursor). It follows the saved price only while not focused.
     var text by rememberSaveable { mutableStateOf(price?.let { TripText.plain(it) } ?: "") }
@@ -356,18 +363,14 @@ private fun PriceRow(price: Double?) {
         val p = TripText.parsePrice(text)
         if (text.isBlank()) TripLog.setPricePerKwh(null) else if (p != null) TripLog.setPricePerKwh(p)
     }
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (Stock.on) StockLine("Price per kWh", Modifier.weight(1f).padding(start = 10.dp).settingsRow("Price per kWh"))
-        else RowTitle("Price per kWh", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary, modifier = Modifier.weight(1f))
-        OutlinedTextField(
-            value = text, singleLine = true, placeholder = { Text("not set") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { commit(); focus.clearFocus() }),
-            onValueChange = { text = it },
-            modifier = Modifier.padding(start = 12.dp).fillMaxWidth(.4f)
-                .onFocusChanged { f -> if (focused && !f.isFocused) commit(); focused = f.isFocused },
-        )
-    }
+    OutlinedTextField(
+        value = text, singleLine = true, placeholder = { Text("not set") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { commit(); focus.clearFocus() }),
+        onValueChange = { text = it },
+        modifier = Modifier.width(200.dp)
+            .onFocusChanged { f -> if (focused && !f.isFocused) commit(); focused = f.isFocused },
+    )
 }
 
 /** The words and numbers on the trips screen. Pure, so tested. */

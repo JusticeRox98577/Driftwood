@@ -329,7 +329,7 @@ private fun OceanNetworkSetting() {
     SettingSwitch("Ocean network", "See how fast chargers worked for other Oceans, and share how they worked for yours: the public charger, " +
         "whether it charged, its highest speed, the energy, the minutes and the day. Never you, your car, the time, or a charge at home.",
         on, { org.oceanlive.nova.network.OceanNetwork.setOn(context, it) }, Modifier.padding(top = 16.dp).settingsRow("Ocean network"),
-        line = "How fast chargers worked for other Oceans; off until you switch it on")
+        line = "Shares how chargers worked for you, never you or your car", whole = true)
     Toggle("Delete what I shared", false) {
         scope.launch {
             val why = withContext(Dispatchers.IO) { org.oceanlive.nova.network.OceanNetwork.forget(context) }

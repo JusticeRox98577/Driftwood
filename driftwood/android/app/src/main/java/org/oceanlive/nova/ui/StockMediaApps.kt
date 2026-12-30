@@ -187,7 +187,7 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
         if (!storeHidden) null else { { StockOption("Store", "Hidden in Settings, Pages") { StockButton("Show it") { DockTabs.setShown(context, Tab.STORE, true) } } } },
         { StockOption("Files from your phone", "Sends a file to this screen") { StockButton("Open") { SendToCarActivity.open(context) } } },
         if (!icc) null else { { StockOption("Start with the car", "Opens your apps by itself when you get in") { StockButton("Choose") { settings("Start with the car") } } } },
-        if (!icc) null else { { StockOption("Close apps in the background", "Closes apps you have left") { StockButton("Choose") { settings("Close apps in the background") } } } },
+        if (!icc) null else { { StockOption("Close background apps", "Closes apps you have left") { StockButton("Choose") { settings("Close background apps") } } } },
     )
     BoxWithConstraints(modifier.onGloballyPositioned { places.page = it }) {
         val wide = maxWidth >= 800.dp
