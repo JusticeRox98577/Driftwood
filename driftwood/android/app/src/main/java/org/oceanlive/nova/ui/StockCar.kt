@@ -35,7 +35,7 @@ import org.oceanlive.nova.voice.VoiceNav
  * The car ([StockPic.CAR_TOP], res/drawable-nodpi/car_top.webp, car_front, car_rear and their _paint) is rendered from
  * straight above from Fisker Ocean 3D by CoastPlay (github.com/cariacou/fisker-ocean-3d), these pictures CC BY 4.0, adapted from
  * fisker-ocean-3d-model by jdebardi and contributors, based on "Fisker Ocean (low-poly)" by LagzDesign, both CC BY 4.0.
- * Changed: rendered to pictures, without its badges and names; the solar roof's lines and the front lamps are drawn by us.
+ * Changed: rendered to pictures, the roof made solid.
  * driftwood/tools/stock-car makes them again. ui/CarPaint.kt gives the car its paint.
  */
 @Composable

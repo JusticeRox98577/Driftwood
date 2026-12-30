@@ -32,26 +32,28 @@ import org.oceanlive.nova.icc.OpenParts
 import org.oceanlive.nova.icc.OpenParts.Part
 
 /**
- * The picture of the car from above, in its paint, with the doors and the trunk that are open standing open.
+ * The picture of the car from above, in its paint, with the doors, the trunk and the sunroof that are open standing open.
  *
  * Three pictures and how the light falls on the painted body of each (res/drawable-nodpi/car_top, car_front, car_rear and
  * their _paint): closed; both front doors and the trunk open; both rear doors open. Of the last two only what the open
- * part changed is taken over, on its own side of the car. Rendered from "Fisker Ocean 3D" (ui/StockCar.kt has the credit);
- * driftwood/tools/stock-car makes them again. A car without the solar roof has a plain dark pane drawn over it ([glass]).
+ * part changed is taken over, on its own side of the car. The sunroof's panel slides back over the fixed one behind it, by as much
+ * as it is open, and car_roof is what is seen under it ([slide]). Rendered from "Fisker Ocean 3D" (ui/StockCar.kt has the
+ * credit, tools/stock-car/README.md how they are made). A car without the solar roof has a plain dark pane drawn over it ([glass]).
  */
 internal object CarTop {
     /** The closed car's picture. */
-    const val W = 277
-    const val H = 620
+    const val W = 500
+    const val H = 1119
     /** The ground the open ones stand on, and where the closed car begins on it. */
-    const val GROUND_W = 522
-    const val GROUND_H = 664
-    const val LEFT = 122
+    const val GROUND_W = 940
+    const val GROUND_H = 1199
+    const val LEFT = 220
     /** On the front picture the tailgate is below this, the doors are above. */
-    private const val TRUNK_FROM = 450
+    private const val TRUNK_FROM = 812
 
-    /** [open]: the parts that stand open, as [FL] and so on; [lit]: the colour of their edge; [half]: at half the size; [glass]: the roof is one dark pane. */
-    data class Key(val colour: Int?, val open: Int = 0, val lit: Int = 0, val half: Boolean = false, val glass: Boolean = false)
+    /** [open]: the parts that stand open, as [FL] and so on; [small]: so many times smaller (1, 2, 4); [glass]: the roof is one dark pane; [roof]: how far
+     *  its panel is back, in tenths ([tenths]). */
+    data class Key(val colour: Int?, val open: Int = 0, val small: Int = 1, val glass: Boolean = false, val roof: Int = 0)
     const val FL = 1
     const val FR = 2
     const val RL = 4
@@ -69,6 +71,10 @@ internal object CarTop {
         }
     }
 
+    /** Pure: how far the sunroof's panel is back, in tenths: at least one when it is open at all, all the way when nobody knows how far. */
+    fun tenths(open: Collection<Part>, amount: Map<Part, Float>): Int =
+        if (Part.ROOF !in open) 0 else Math.round((amount[Part.ROOF] ?: 1f) * 10).coerceIn(1, 10)
+
     private val cache = object : android.util.LruCache<Key, Bitmap>(4) {}
 
     /** What is ready without waiting; null: [picture] has to make it first, off the main thread. */
@@ -78,13 +84,13 @@ internal object CarTop {
     fun picture(c: Context, k: Key): Bitmap = cache.get(k) ?: synchronized(cache) { cache.get(k) ?: make(c, k).also { cache.put(k, it) } }
 
     private fun make(c: Context, k: Key): Bitmap {
-        if (k.half) return picture(c, k.copy(half = false)).let { Bitmap.createScaledBitmap(it, it.width / 2, it.height / 2, true) }
+        if (k.small > 1) return picture(c, k.copy(small = k.small / 2)).let { Bitmap.createScaledBitmap(it, it.width / 2, it.height / 2, true) }
         fun read(id: Int): IntArray {
             val b = BitmapFactory.decodeResource(c.resources, id, BitmapFactory.Options().apply { inScaled = false })
             return IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }.also { b.recycle() }
         }
         val px = read(R.drawable.car_top)
-        if (k.glass) glass(px)
+        if (k.glass) glass(px) else if (k.roof > 0) slide(px, read(R.drawable.car_roof), k.roof)
         val light = if (k.colour != null || k.open != 0) read(R.drawable.car_top_paint) else null
         if (k.open == 0) {
             if (k.colour != null) CarPaint.paint(px, light!!, k.colour)
@@ -92,14 +98,11 @@ internal object CarTop {
         }
         val all = IntArray(GROUND_W * GROUND_H); val on = IntArray(GROUND_W * GROUND_H)
         for (y in 0 until H) { px.copyInto(all, y * GROUND_W + LEFT, y * W, (y + 1) * W); light!!.copyInto(on, y * GROUND_W + LEFT, y * W, (y + 1) * W) }
-        val edge = BooleanArray(all.size)
         fun take(picture: Int, paint: Int, part: (x: Int, y: Int) -> Int) {
             val p = read(picture); val l = read(paint)
             for (i in p.indices) {
-                val bits = l[i] shr 8 and 3
-                if (bits == 0 || k.open and part(i % GROUND_W, i / GROUND_W) == 0) continue
-                if (bits and 1 != 0) { all[i] = p[i]; on[i] = l[i]; edge[i] = false }
-                if (bits and 2 != 0) edge[i] = true
+                if (l[i] shr 8 and 1 == 0 || k.open and part(i % GROUND_W, i / GROUND_W) == 0) continue
+                all[i] = p[i]; on[i] = l[i]
             }
         }
         val middle = LEFT + W / 2
@@ -107,12 +110,11 @@ internal object CarTop {
             take(R.drawable.car_front, R.drawable.car_front_paint) { x, y -> if (y >= TRUNK_FROM) TRUNK else if (x < middle) FL else FR }
         if (k.open and (RL or RR) != 0) take(R.drawable.car_rear, R.drawable.car_rear_paint) { x, _ -> if (x < middle) RL else RR }
         if (k.colour != null) CarPaint.paint(all, on, k.colour)
-        for (i in all.indices) if (edge[i]) all[i] = k.lit
         return Bitmap.createBitmap(all, GROUND_W, GROUND_H, Bitmap.Config.ARGB_8888)
     }
 
-    /** The roof's glass on the closed picture, from the windshield's frame to the tailgate's spoiler: left, top, right, bottom, and how round its corners are. */
-    private val PANE = floatArrayOf(67.5f, 263f, 210f, 541f, 5f)
+    /** The roof's glass on the closed picture, both of its panels: left, top, right, bottom, and how round its corners are. */
+    private val PANE = floatArrayOf(122f, 490f, 379f, 943f, 6f)
 
     /** Pure: one dark pane over the solar roof in [px], the closed picture: no cells, no lines, no gap, only a faint light along it. */
     fun glass(px: IntArray) {
@@ -134,6 +136,24 @@ internal object CarTop {
             px[i] = out
         }
     }
+    /** The sunroof's panel on the closed picture, right and bottom not in it, and how far it goes back over the fixed one behind it. */
+    private const val PANEL_LEFT = 123
+    private const val PANEL_TOP = 491
+    private const val PANEL_RIGHT = 378
+    private const val PANEL_BOTTOM = 709
+    const val TRAVEL = 210
+
+    /** Pure: the panel [tenths] of its way back in [px], the closed picture; where it was, [under], as big as the panel. */
+    fun slide(px: IntArray, under: IntArray, tenths: Int) {
+        val w = PANEL_RIGHT - PANEL_LEFT; val h = PANEL_BOTTOM - PANEL_TOP; val down = TRAVEL * tenths / 10
+        val panel = IntArray(w * h)
+        for (y in 0 until h) {
+            val at = (PANEL_TOP + y) * W + PANEL_LEFT
+            px.copyInto(panel, y * w, at, at + w); under.copyInto(px, at, y * w, (y + 1) * w)
+        }
+        for (y in 0 until h) panel.copyInto(px, (PANEL_TOP + down + y) * W + PANEL_LEFT, y * w, (y + 1) * w)
+    }
+
     private val TINT = floatArrayOf(.88f, 1f, 1.14f)
 
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
@@ -145,8 +165,8 @@ internal object CarTop {
         c.drawBitmap(b, null, to, smooth)
     }
 
-    /** Whether a car [h] pixels long is drawn from the picture at half its size. */
-    fun half(h: Float): Boolean = h * 2 <= H
+    /** By how much the picture is made smaller, in halves, for a car [h] pixels long. */
+    fun small(h: Float): Int = if (h * 4 <= H) 4 else if (h * 2 <= H) 2 else 1
 
     internal fun resetForTest() = cache.evictAll()
 }
@@ -157,14 +177,16 @@ internal fun CarFromAbove(shown: OpenShown?, width: Dp, height: Dp, modifier: Mo
     val context = LocalContext.current
     val rhd = DriveSide.flow(context).collectAsState().value == true
     val open = CarTop.open(shown?.parts?.open.orEmpty(), rhd)
+    val glass = rememberGlassRoof()
+    val roof = if (glass) 0 else CarTop.tenths(shown?.parts?.open.orEmpty(), shown?.parts?.amount.orEmpty())
     Box(modifier.size(width, height), contentAlignment = Alignment.Center) {
         val w = minOf(width, height * OpenShapes.WIDE); val h = w / OpenShapes.WIDE
-        val key = CarTop.Key(rememberCarPaint(), open, OpenShapes.lit(Stock.on && Themes.current.palette.light), CarTop.half(with(LocalDensity.current) { h.toPx() }), rememberGlassRoof())
-        var made by remember(key) { mutableStateOf(if (open == 0) null else CarTop.ready(context, key)) }
-        if (open != 0 && made == null) LaunchedEffect(key) { made = withContext(Dispatchers.Default) { CarTop.picture(context, key) } }
+        val key = CarTop.Key(rememberCarPaint(), open, CarTop.small(with(LocalDensity.current) { h.toPx() }), glass, roof)
+        var made by remember(key) { mutableStateOf(if (open == 0 && roof == 0) null else CarTop.ready(context, key)) }
+        if ((open != 0 || roof != 0) && made == null) LaunchedEffect(key) { made = withContext(Dispatchers.Default) { CarTop.picture(context, key) } }
         val b = made
         if (b == null) StockPicture(StockPic.CAR_TOP, w, h)
-        else Spacer(Modifier.size(w, h).drawBehind { drawIntoCanvas { CarTop.draw(it.nativeCanvas, b, 0f, 0f, size.width, size.height, open = true) } })
+        else Spacer(Modifier.size(w, h).drawBehind { drawIntoCanvas { CarTop.draw(it.nativeCanvas, b, 0f, 0f, size.width, size.height, open != 0) } })
         if (shown != null) OpenOverlay(shown, w, h)
     }
 }

@@ -1426,7 +1426,7 @@ function roofData(){
  return {samples,typical,hour,today,n,days,total,driveK,use,recorded,life,annual,best,bestMonth,year,peak:Math.max(...samples)}
 }
 function skyCar(){
- // Match the paired stepped paths in Driftwood's stock-car/comp.py, in the cropped image coordinates.
+ // The paired stepped paths of the solar roof as this page draws them; the app's are in ui/SolarSkyPage.kt.
  const traces=[[76,402,576],[57,412,558],[38,402,540],[19,412,522],
                [74,706,612],[53,706,626],[32,706,640]]
  const paths=traces.map(([dx,edge,inner])=>{

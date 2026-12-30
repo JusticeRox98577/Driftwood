@@ -401,11 +401,11 @@
     "• With an OBD adapter the power still comes from the adapter."],
     "actions": ["tab:BATTERY"]},
    {"title": "What is open, and which tire", "lines": [
-    "Open doors, windows and the trunk light up on the car from above, and Car says them in words: \"Trunk and rear left window open\". It needs the vehicle-data bridge.",
+    "Open doors, the trunk and the sunroof stand open on the car from above, open windows are coloured, and Car says them in words: \"Trunk and rear left window open\". It needs the vehicle-data bridge.",
     "• A tire the car warns about turns amber at its wheel: \"Rear left tire: check it\". The car has no pressures to show, and \"No warning\" only means that its lamps are off.",
     "• As you get out, one card names what is still open: windows and the trunk. It comes once per stop, goes when all is closed or another gear is in, and stays away in camping and dog mode. Settings, \"Tell me what's open\" switches it off.",
-    "• Driftwood learns your car: a door or window counts once the car has said both, closed and open. So open and close each of them once. Until then you may read \"Nothing open, as far as the car says\". \"Doors, windows and trunk closed\" comes only when every one of them was read just now.",
-    "• The rear window and the roof aren't told yet: which of their values means closed has to be seen on a car first. Look at them yourself.",
+    "• Driftwood learns your car: a door or window counts once the car has said both, closed and open. So open and close each of them once. Until then you may read \"Nothing open, as far as the car says\". \"Doors, windows, trunk and roof closed\" comes only when every one of them was read just now.",
+    "• The sunroof slides back on the picture as far as it is open. The rear window isn't told yet: which of its values means closed has to be seen on a car first. Look at it yourself.",
     "This is new. Look twice before you rely on it, and tell us when a part is wrong."],
     "actions": ["tab:CAR", "settings:Tell me what's open"]},
    {"title": "Car health and service reminders", "lines": [

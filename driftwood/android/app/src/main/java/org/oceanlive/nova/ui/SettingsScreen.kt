@@ -470,7 +470,7 @@ fun SettingsScreen() {
         val credits = "Car drawing from \"Fisker Ocean (low-poly)\" by LagzDesign (sketchfab.com/LagzDesign), CC BY 4.0, " +
             "changed: drawn as lines. Car from above: Fisker Ocean 3D by CoastPlay (github.com/cariacou/fisker-ocean-3d), pictures CC BY 4.0, " +
             "adapted from fisker-ocean-3d-model by jdebardi and contributors, based on \"Fisker Ocean (low-poly)\" by LagzDesign, both CC BY 4.0; " +
-            "changed: rendered to pictures without its badges, roof lines and front lamps drawn by us. " +
+            "changed: rendered to pictures, the roof made solid. " +
             "Fonts: Sora, Nunito Sans, Space Grotesk and Inter, SIL Open Font License 1.1."
         val dashboard = "Battery dashboard from BatteryBuddy by DarrenHD23 (MIT)"
         if (Stock.on) StockReadAll("Credits", "$credits\n\n$dashboard")

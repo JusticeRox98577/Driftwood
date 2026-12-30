@@ -714,7 +714,7 @@ object StockArt {
     private fun painted(context: Context, k: Key, want: Int): Raw {
         val all = CarTop.picture(context, CarTop.Key(k.paint, glass = k.glass))
         val n = stockSample(all.width, all.height, want)
-        return Picture(if (n > 1) Bitmap.createScaledBitmap(all, all.width / n, all.height / n, true) else all.copy(Bitmap.Config.ARGB_8888, false), halved = n > 1)
+        return Picture(if (n > 1) CarTop.picture(context, CarTop.Key(k.paint, small = n.coerceAtMost(4), glass = k.glass)).copy(Bitmap.Config.ARGB_8888, false) else all.copy(Bitmap.Config.ARGB_8888, false), halved = n > 1)
     }
 
     /** The launcher's resources: by its package, which works while it is hidden or removed for this user; else from its file. */

@@ -34,7 +34,7 @@ import org.oceanlive.nova.ui.StockArt
 import org.oceanlive.nova.ui.Themes
 
 /**
- * The card as the driver gets out: the car from above with what is still open lit, one sentence and OK. icc/OpenWatch.kt says
+ * The card as the driver gets out: the car from above with what is still open, one sentence and OK. icc/OpenWatch.kt says
  * when. A window of its own over whatever is on the screen (CampingWindows), in plain views, there only while it has
  * something to say and the car reads P: it goes the moment another gear is in, as it would lie over the camera. The car
  * draws a side camera's picture above every app, so while one is open the card stands under it (icc/CameraPlace.kt).
@@ -127,23 +127,28 @@ object OpenCard {
             background = GradientDrawable().apply { cornerRadius = px(if (stock) 20 else 28).toFloat(); setColor((if (stock) s.card else NovaColors.Panel.copy(alpha = 1f)).toArgb()); setStroke(px(2), (if (stock) s.secondary else NovaColors.Edge).toArgb()) }
             elevation = 8f * d
             // open doors aren't told here, so the car needs no room for them at its sides
-            addView(CarView(c, parts, rhd, amount), LinearLayout.LayoutParams(px(150), px(290)).apply { marginEnd = px(34) })
+            addView(CarView(c, parts, rhd, amount), LinearLayout.LayoutParams(px(150), px(CAR)).apply { marginEnd = px(34) })
             addView(words)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
     }
 
+    /** How high the car's view is, and how much of that the car takes. */
+    private const val CAR = 290
+    private const val SHARE = .94f
+
     /** The car from above, in a plain view. */
     private class CarView(c: Context, private val parts: List<Part>, private val rhd: Boolean, private val amount: Map<Part, Float>) : View(c) {
         private val glass = CarPaint.glass(c).value
-        private val key = CarTop.Key(CarPaint.colour(c).value, CarTop.open(parts, rhd), OpenShapes.lit(Stock.on && Themes.current.palette.light), glass = glass)
+        private val key = CarTop.Key(CarPaint.colour(c).value, CarTop.open(parts, rhd), CarTop.small(CAR * c.resources.displayMetrics.density * SHARE), glass,
+            if (glass) 0 else CarTop.tenths(parts, amount))
         private var car = CarTop.ready(c, key)
         init { if (car == null) StockArt.later { val b = CarTop.picture(c, key); post { car = b; invalidate() } } }
         override fun onDraw(canvas: Canvas) {
-            val h = height * .94f; val w = h * OpenShapes.WIDE
+            val h = height * SHARE; val w = h * OpenShapes.WIDE
             val x = (width - w) / 2
             car?.let { CarTop.draw(canvas, it, x, 0f, w, h, key.open != 0) }
-            OpenShapes.draw(canvas, x, 0f, w, h, parts, emptyList(), rhd, Stock.on && Themes.current.palette.light, amount, glass)
+            OpenShapes.draw(canvas, x, 0f, w, h, parts, emptyList(), rhd, Stock.on && Themes.current.palette.light, amount)
         }
     }
 }

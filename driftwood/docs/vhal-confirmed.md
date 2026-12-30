@@ -960,15 +960,15 @@ When these went well: set `ChargeCodes.CONFIRMED` to true.
 | Door windows | `FISKER_BUS2_BCM_AP_FL_LEFRNT/RIFRNT/LERE/RIREWINPOSNINFO` | 0 up, 96.5 down (seen for the front left one) |
 | Small rear windows ("doggy windows"; at 95 % down they count as all the way down) | `FISKER_BUS2_BCM_AP_TL_LERE/RIREWINPOSNINFO` with `..._LERE/RIREWINSTS` | two scales, see "Windows" above (both seen) |
 | Rear window | `FISKER_BUS2_BCM_AP_RW_WINPOSNINFO` (559940454) | a guess: as the small windows |
-| Roof | `FISKER_BUS1_BCM_SUNROOFPOSNINFO` (557842952) | a guess: 0 closed, 1 to 100 open |
+| Roof | `FISKER_BUS1_BCM_SUNROOFPOSNINFO` (557842952) | 0 closed, 100 all the way back, seen on a car's bus as its roof opened; by VHAL not compared yet |
 | Tire lamps | `FISKER_BUS1_ESP_TPMS_WARNLAMPFL/FR/RL/RR` (557843119 to 557843122) | 0 off, 1 lit, 2 blinking; all four alike: it doesn't say which |
 
 The hood isn't in it: whether `BCM_FRNTHOODLIDSTS` is the hood is in doubt.
 
-A part counts (it lights up, is told on the card and on Home, and can be said to be closed) only once this car has said both,
+A part counts (it is shown open, is told on the card and on Home, and can be said to be closed) only once this car has said both,
 closed and open. What was seen is kept on the car (`open_parts`). The front left window counts from the
-start, a small one once it was seen closed. Before that an open door or window reads "may be open". The rear window and the roof never count, not even once both of their
-values were seen, as nobody knows which of the two is closed (`Part.guess`): so the page says "Doors, windows and trunk closed", and
+start, a small one once it was seen closed. Before that an open door or window reads "may be open". The rear window never counts, not even once both of its
+values were seen, as nobody knows which of the two is closed (`Part.guess`): so the page says "Doors, windows, trunk and roof closed", and
 "All closed" only comes back with test 1. A value that isn't in the table is no reading.
 
 Read in one request: every 2 s for the first minute of a stop, then every 5 s for 10 minutes or until the driver's door was
@@ -980,8 +980,8 @@ To test in the car, in Park, Car data (VHAL) open:
 1. All closed: write down all of the table. Then open and close each part once and read it again, the roof and the rear window
    also half way. Do 0 and 1, and 127.5 and 0, stand for what the table says? On a car with the wheel on the right: is
    `DRFRNT` the driver's door, or the left one?
-   Which end of the rear window's and the roof's scale is closed? Put that in `OpenParts.isOpen` and take them out of `Part.guess`.
-2. After that, with all closed: Car says "Doors, windows and trunk closed". Open each part once more: the right one lights up on the car.
+   Which end of the rear window's scale is closed? Put that in `OpenParts.isOpen` and take it out of `Part.guess`.
+2. After that, with all closed: Car says "Doors, windows, trunk and roof closed". Open each part once more: the right one opens on the car.
 3. Drive a little, park, lower one window, open your door: the card names it. Raise it: the card goes. Close the door and open
    it again: no card. Drive and park again with all closed: no card. Then with the card on the screen shift to R: it goes at once
    and the camera is free.

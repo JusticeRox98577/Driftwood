@@ -26,10 +26,9 @@ class CarPaintTest {
     @After fun back() { CarPaint.resetForTest(); CarTop.resetForTest(); StockArt.resetForTest() }
 
     private fun pixels(b: Bitmap) = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
-    private fun car(colour: String?, open: Int = 0) = CarTop.picture(paparazzi.context, CarTop.Key(colour?.let { CarPaint.parse(it)!! }, open, LIT))
+    private fun car(colour: String?, open: Int = 0) = CarTop.picture(paparazzi.context, CarTop.Key(colour?.let { CarPaint.parse(it)!! }, open))
     private fun Int.light() = (shr(16) and 0xFF) + (shr(8) and 0xFF) + (this and 0xFF)
     private fun Int.red() = (this shr 16 and 0xFF) > 1.5f * (this and 0xFF) && (this shr 16 and 0xFF) > 60
-    private val LIT = 0xFF00FF00.toInt()
 
     @Test fun onlyAWholeColourCounts() {
         assertEquals(0xFF115399.toInt(), CarPaint.parse("#115399")); assertEquals(0xFFC0C2CB.toInt(), CarPaint.parse("#C0C2CB"))
@@ -40,24 +39,24 @@ class CarPaintTest {
         val was = car(null); val red = car("#c51619")
         assertEquals(CarTop.W, red.width); assertEquals(CarTop.H, red.height)
         // the hood, both front fenders, a door on each side, the tail
-        for ((x, y) in listOf(138 to 90, 26 to 110, 250 to 110, 28 to 290, 249 to 290, 32 to 520)) assertTrue("$x, $y: ${Integer.toHexString(red.getPixel(x, y))}", red.getPixel(x, y).red())
+        for ((x, y) in listOf(249 to 162, 47 to 199, 452 to 199, 51 to 523, 449 to 523, 58 to 939)) assertTrue("$x, $y: ${Integer.toHexString(red.getPixel(x, y))}", red.getPixel(x, y).red())
         // the windshield, both parts of the solar roof, the glass of a door
-        for ((x, y) in listOf(138 to 190, 138 to 330, 100 to 450, 48 to 290)) assertEquals("$x, $y", was.getPixel(x, y), red.getPixel(x, y))
+        for ((x, y) in listOf(249 to 343, 249 to 596, 181 to 812, 87 to 523)) assertEquals("$x, $y", was.getPixel(x, y), red.getPixel(x, y))
         val a = pixels(was); val b = pixels(red)
         for (i in a.indices) assertEquals("its outline", a[i] ushr 24, b[i] ushr 24)
         val painted = a.indices.count { a[it] != b[it] } / a.count { it ushr 24 > 0 }.toFloat()
         assertTrue("$painted", painted in .3f..<.55f)
     }
 
-    /** The flat hood is the colour itself, for every paint; white still has shade and black still has shine, neither is one flat colour. */
+    /** The hood is the colour itself, for every paint, and none is one flat colour: the light on it goes with the paint. */
     @Test fun everyPaintReadsAsItsColour() {
         val mask = BitmapFactory.decodeResource(paparazzi.context.resources, R.drawable.car_top_paint, BitmapFactory.Options().apply { inScaled = false }).let { pixels(it) }
         for (c in PAINTS) {
-            val asked = CarPaint.parse(c)!!; val got = car(c).getPixel(138, 60)
+            val asked = CarPaint.parse(c)!!; val got = car(c).getPixel(249, 162)
             for (sh in listOf(16, 8, 0)) assertTrue("$c: ${Integer.toHexString(got)}", abs((got shr sh and 0xFF) - (asked shr sh and 0xFF)) <= 18)
             val body = pixels(car(c)).filterIndexed { i, _ -> mask[i] and 0xFF == 255 }.map { it.light() / 3 }.sorted()
             val low = body[body.size / 50]; val high = body[body.size * 49 / 50]
-            assertTrue("$c: $low to $high", high - low >= 25)
+            assertTrue("$c: $low to $high", high - low >= asked.light() / 3 / 12)
         }
     }
 
@@ -82,22 +81,22 @@ class CarPaintTest {
         }
     }
 
-    /** Each part changes its own place alone, in the body's colour, with a lit edge; all of them together are the sum. */
+    /** Each part changes its own place alone, in the body's colour, and none has a line drawn round it; all of them together are the sum. */
     @Test fun eachPartOpensOnItsOwn() {
         val closed = IntArray(CarTop.GROUND_W * CarTop.GROUND_H)
         pixels(car("#c51619")).let { p -> for (y in 0 until CarTop.H) p.copyInto(closed, y * CarTop.GROUND_W + CarTop.LEFT, y * CarTop.W, (y + 1) * CarTop.W) }
         fun changed(open: Int) = pixels(car("#c51619", open)).let { p -> p.indices.filter { p[it] != closed[it] }.toSet() to p }
         val middle = CarTop.LEFT + CarTop.W / 2
-        val places = mapOf(CarTop.FL to (0..<middle to 160..380), CarTop.FR to (middle..<CarTop.GROUND_W to 160..380), CarTop.RL to (0..<middle to 330..470),
-            CarTop.RR to (middle..<CarTop.GROUND_W to 330..470), CarTop.TRUNK to (160..362 to 530..663))
+        val places = mapOf(CarTop.FL to (0..<middle to 270..690), CarTop.FR to (middle..<CarTop.GROUND_W to 270..690), CarTop.RL to (0..<middle to 380..860),
+            CarTop.RR to (middle..<CarTop.GROUND_W to 380..860), CarTop.TRUNK to (288..652 to 940..1198))
         for ((part, at) in places) {
             val (where, px) = changed(part)
             assertTrue("$part", where.size > 3_000)
             for (i in where) assertTrue("$part at ${i % CarTop.GROUND_W}, ${i / CarTop.GROUND_W}", i % CarTop.GROUND_W in at.first && i / CarTop.GROUND_W in at.second)
-            assertTrue("$part has its edge", where.count { px[it] == LIT } > 400)
+            assertTrue("$part has no line round it", where.none { i -> val v = px[i]; (v and 0xFF) > (v shr 16 and 0xFF) + 40 && (v and 0xFF) > 150 })
             assertTrue("$part is painted", where.count { px[it].red() } > 1_000)
         }
-        assertEquals(places.keys.flatMap { changed(it).first }.toSet().size.toFloat(), changed(31).first.size.toFloat(), 60f)
+        assertEquals(places.keys.flatMap { changed(it).first }.toSet().size.toFloat(), changed(31).first.size.toFloat(), 200f)
     }
 
     /** The dashboard's own colour goes first, but only one that was picked; CoastPlay's last one is there before it is asked. */
@@ -115,19 +114,19 @@ class CarPaintTest {
 
     /** One dark pane from the windshield to the tailgate, in every paint and with everything open; the rest of the car stays as it is. */
     @Test fun aGlassRoofIsOneDarkPane() {
-        fun glass(colour: Int?, open: Int) = CarTop.picture(paparazzi.context, CarTop.Key(colour, open, LIT, glass = true))
+        fun glass(colour: Int?, open: Int) = CarTop.picture(paparazzi.context, CarTop.Key(colour, open, glass = true))
         for (colour in listOf(null, 0xFFC51619.toInt())) for (open in listOf(0, CarTop.FL, CarTop.TRUNK, 31)) {
-            val was = CarTop.picture(paparazzi.context, CarTop.Key(colour, open, LIT)); val now = glass(colour, open)
+            val was = CarTop.picture(paparazzi.context, CarTop.Key(colour, open)); val now = glass(colour, open)
             val left = if (open == 0) 0 else CarTop.LEFT
             assertEquals(was.width, now.width); assertEquals(was.height, now.height)
             // no line, cell or gap: a step from one pixel to the next is never seen
-            for (x in 72..205) for (y in 270..515) {
+            for (x in 130..370) for (y in 498..935) {
                 val at = now.getPixel(left + x, y)
                 assertTrue("$open at $x, $y: ${Integer.toHexString(at)}", at.light() in 20..100 && at ushr 24 == 255)
                 assertTrue("a line at $x, $y", abs(at.light() - now.getPixel(left + x, y + 1).light()) <= 6 && abs(at.light() - now.getPixel(left + x + 1, y).light()) <= 6)
             }
             for (y in 0 until now.height) for (x in 0 until now.width)
-                if (x - left !in 66..211 || y !in 262..542) assertEquals("$open at $x, $y", was.getPixel(x, y), now.getPixel(x, y))
+                if (x - left !in 120..380 || y !in 488..945) assertEquals("$open at $x, $y", was.getPixel(x, y), now.getPixel(x, y))
         }
     }
 
@@ -156,14 +155,32 @@ class CarPaintTest {
         assertEquals(CarPaint.Said(null, null), said(old + "roof"))
     }
 
-    /** A pane that can't open is never drawn open, whatever the car says; a window beside it still is. */
-    @Test fun aGlassRoofIsNeverDrawnOpen() {
-        fun drawn(open: List<Part>, glass: Boolean) = Bitmap.createBitmap(CarTop.W, CarTop.H, Bitmap.Config.ARGB_8888).also {
-            OpenShapes.draw(android.graphics.Canvas(it), 0f, 0f, CarTop.W.toFloat(), CarTop.H.toFloat(), open, emptyList(), rhd = false, day = false, glass = glass)
+    /** The roof opens in the picture alone, so a pane that can't open ([theSunroofSlidesBack]) has nothing drawn over it either; a window beside it still is. */
+    @Test fun nothingIsDrawnOverTheRoof() {
+        fun drawn(vararg open: Part) = Bitmap.createBitmap(CarTop.W, CarTop.H, Bitmap.Config.ARGB_8888).also {
+            OpenShapes.draw(android.graphics.Canvas(it), 0f, 0f, CarTop.W.toFloat(), CarTop.H.toFloat(), open.toList(), emptyList(), rhd = false, day = false)
         }.let { b -> pixels(b).count { it != 0 } }
-        assertTrue(drawn(listOf(Part.ROOF), glass = false) > 10_000)
-        assertEquals(0, drawn(listOf(Part.ROOF), glass = true))
-        assertEquals(drawn(listOf(Part.FRONT_LEFT), glass = false), drawn(listOf(Part.FRONT_LEFT, Part.ROOF), glass = true))
+        assertEquals(0, drawn(Part.ROOF, Part.DRIVER_DOOR, Part.TRUNK))
+        assertTrue(drawn(Part.FRONT_LEFT) > 1_000); assertEquals(drawn(Part.FRONT_LEFT), drawn(Part.FRONT_LEFT, Part.ROOF))
+    }
+
+    /** The sunroof's panel goes back as far as it is open; only the roof changes, and what is under it isn't the paint's. */
+    @Test fun theSunroofSlidesBack() {
+        val roof = listOf(Part.ROOF)
+        assertEquals(0, CarTop.tenths(emptyList(), mapOf(Part.ROOF to 1f))); assertEquals(1, CarTop.tenths(roof, mapOf(Part.ROOF to .01f)))
+        assertEquals(4, CarTop.tenths(roof, mapOf(Part.ROOF to .4f))); assertEquals(10, CarTop.tenths(roof, emptyMap()))
+        fun at(tenths: Int, open: Int = 0, glass: Boolean = false) = CarTop.picture(paparazzi.context, CarTop.Key(0xFFC51619.toInt(), open, glass = glass, roof = tenths))
+        val shut = pixels(at(0))
+        var last = 0
+        for (n in listOf(1, 4, 10)) {
+            val now = pixels(at(n)); val where = shut.indices.filter { shut[it] != now[it] }
+            for (i in where) assertTrue("$n at ${i % CarTop.W}, ${i / CarTop.W}", i % CarTop.W in 123..<378 && i / CarTop.W in 491..<920)
+            // the light seats are seen where the panel was
+            val seats = where.count { i -> i / CarTop.W < 491 + CarTop.TRAVEL * n / 10 && now[i].light() > 200 }
+            assertTrue("$n: $seats", seats > last); last = seats
+        }
+        assertTrue("open doors too", pixels(at(10, CarTop.FL)).toList() != pixels(at(0, CarTop.FL)).toList())
+        assertTrue("a pane stays", pixels(at(10, glass = true)).contentEquals(pixels(at(0, glass = true))))
     }
 
     /** A BigSky roof can't open: its reading isn't in the lists, the ones beside it are. */

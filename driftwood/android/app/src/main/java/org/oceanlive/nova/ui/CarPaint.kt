@@ -16,8 +16,6 @@ import org.oceanlive.nova.icc.CoastPlaySwap
 import org.oceanlive.nova.icc.CoastPlayUpdateAsk
 import org.oceanlive.nova.message.CoastPlayHeight
 import kotlin.concurrent.thread
-import kotlin.math.pow
-import kotlin.math.roundToInt
 
 /**
  * The paint of our picture of the car from above (ui/CarTop.kt): the one picked by hand in the
@@ -119,33 +117,25 @@ internal object CarPaint {
     }
 
     /**
-     * Pure: gives the painted body in [px] the [colour]. [on], from the pictures' _paint files: red the light that falls
-     * there, green what shines there, blue how much of the pixel is body; the rest of the car stays as it is.
-     * White is never quite white and black never quite black, so that both still have their shape.
+     * Pure: gives the painted body in [px], which is in [OWN], the [colour]. [on], from the pictures' _paint files: red is how much of
+     * the paint's colour the pixel has, the light on it included; the rest of the car stays as it is.
      */
     fun paint(px: IntArray, on: IntArray, colour: Int) {
-        val own = FloatArray(3) { linear(colour shr (16 - 8 * it) and 0xFF) * .93f + .006f }
-        val light = FloatArray(256) { linear(it).pow(2.4f) }
-        val shine = FloatArray(256) { (linear(it) - linear(32)).coerceAtLeast(0f) * .45f }   // (32: what shines on the flat hood, which is the colour itself)
+        val by = IntArray(3) { (colour shr (16 - 8 * it) and 0xFF) - (OWN shr (16 - 8 * it) and 0xFF) }
         for (i in px.indices) {
-            val at = on[i]
-            val body = at and 0xFF
-            if (body == 0) continue
-            val l = light[at shr 16 and 0xFF]; val s = shine[at shr 8 and 0xFF]
+            val m = on[i] shr 16 and 0xFF
+            if (m == 0) continue
             var out = px[i] and (0xFF shl 24)
             for (k in 0..2) {
                 val sh = 16 - 8 * k
-                val was = px[i] shr sh and 0xFF
-                val now = screen(own[k] * l + s * (1 - own[k]))
-                out = out or ((was + (now - was) * body / 255f).roundToInt() shl sh)
+                out = out or (((px[i] shr sh and 0xFF) + Math.round(by[k] * m / 255f)).coerceIn(0, 255) shl sh)
             }
             px[i] = out
         }
     }
 
-    private fun linear(v: Int): Float = (v / 255f).let { if (it <= .04045f) it / 12.92f else ((it + .055f) / 1.055f).pow(2.4f) }
-    private val SCREEN = IntArray(4096) { (it / 4095f).let { v -> if (v <= .0031308f) v * 12.92f else 1.055f * v.pow(1 / 2.4f) - .055f }.times(255).roundToInt().coerceIn(0, 255) }
-    private fun screen(v: Float): Int = SCREEN[(v * 4095).roundToInt().coerceIn(0, 4095)]
+    /** The paint the pictures are in: Horizon Gray. */
+    private const val OWN = 0x535661
 
     internal fun resetForTest(colour: Int? = null, glass: Boolean = false) { looked = true; flow.value = colour; plain.value = glass }
 }

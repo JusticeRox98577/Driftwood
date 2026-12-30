@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,7 +23,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
-import org.oceanlive.nova.R
 import org.oceanlive.nova.car.*
 import org.oceanlive.nova.cluster.Units
 
@@ -153,8 +151,8 @@ private fun distanceRate(trips: List<Trip>): Double? {
 @Composable private fun SolarRoof(producing: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val paint = rememberCarPaint()
-    val plain = ImageBitmap.imageResource(R.drawable.car_top)
-    val car = remember(paint, plain) { paint?.let { CarTop.picture(context, CarTop.Key(it)).asImageBitmap() } ?: plain }
+    val small = CarTop.small(with(androidx.compose.ui.platform.LocalDensity.current) { 540.dp.toPx() })
+    val car = remember(paint, small) { CarTop.picture(context, CarTop.Key(paint, small = small)).asImageBitmap() }
     val phase = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(producing) {
         while (producing) {
@@ -163,22 +161,25 @@ private fun distanceRate(trips: List<Trip>): Double? {
         }
     }
     val paths = remember {
-        // Seven mirrored paths from Driftwood tools/stock-car/comp.py, layered on car_top.webp.
-        listOf(Triple(76,373,503), Triple(57,383,490), Triple(38,373,477), Triple(19,383,464),
-            Triple(74,660,524), Triple(53,660,541), Triple(32,660,558)).map { (dx, edge, end) ->
-            val turn = end + if (end > edge) -12 else 12
+        // The roof's own lines on car_top.webp, one side of each: how far from the car's middle, and how far down a car 620 long.
+        listOf(
+            floatArrayOf(8.1f, 278f, 8.1f, 337f, 0f, 337f),
+            floatArrayOf(23f, 278f, 23f, 339.8f, 8.1f, 339.8f, 8.1f, 359.8f, 0f, 359.8f),
+            floatArrayOf(38.9f, 278f, 38.9f, 358.8f, 24f, 358.8f, 24f, 379f, 0f, 379f),
+            floatArrayOf(54.9f, 278f, 54.9f, 382f, 40.4f, 382f),
+            floatArrayOf(8.1f, 515.5f, 8.1f, 454.5f, 0f, 454.5f),
+            floatArrayOf(23f, 515.5f, 23f, 451.8f, 8.1f, 451.8f, 8.1f, 430.8f, 0f, 430.8f),
+            floatArrayOf(38.9f, 515.5f, 38.9f, 431.8f, 24f, 431.8f, 24f, 410.8f, 0f, 410.8f),
+            floatArrayOf(54.9f, 515.5f, 54.9f, 407.8f, 40.4f, 407.8f)).map { at ->
             val trace = Path().apply {
-                moveTo(dx.toFloat(), edge.toFloat())
-                lineTo(dx.toFloat(), turn.toFloat())
-                lineTo(dx - 9f, turn.toFloat())
-                lineTo(dx - 9f, end.toFloat())
-                lineTo(0f, end.toFloat())
+                moveTo(at[0], at[1])
+                for (i in 2 until at.size step 2) lineTo(at[i], at[i + 1])
             }
             PathMeasure().apply { setPath(trace, false) }
         }
     }
     val segment = remember { Path() }
-    val stroke = remember { Stroke(4f, cap = StrokeCap.Round, join = StrokeJoin.Round) }
+    val stroke = remember { Stroke(3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round) }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Canvas(Modifier.widthIn(max = 540.dp).fillMaxWidth().aspectRatio(620f/278f)) {
             withTransform({
@@ -198,8 +199,8 @@ private fun distanceRate(trips: List<Trip>): Double? {
                     val end = travel(t)
                     val lime = Color(0xffcaff60).copy(alpha = ((end - start) * 6f).coerceAtMost(1f))
                     if (end > start) for (sign in listOf(1f, -1f)) withTransform({
-                        translate(138.5f, -26.5f)
-                        scale(sign * .82f, .82f, Offset.Zero)
+                        translate(139f, 0f)
+                        scale(sign, 1f, Offset.Zero)
                     }) {
                         for (path in paths) {
                             segment.reset()

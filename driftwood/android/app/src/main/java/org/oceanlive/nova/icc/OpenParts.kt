@@ -8,8 +8,8 @@ import org.oceanlive.nova.OwnerPreview
  *
  * What a value means was seen on a car for the front left window and the two small ones only. Each other part counts once
  * this car has said both, closed and open ([Seen]): a signal that never changes says nothing. Until then it isn't lit, isn't
- * told, and stands on Car data as it always did. The rear window and the roof don't count at all until somebody has seen
- * which end of their scale is closed ([Part.guess]). Nothing here ever takes a part that wasn't read for closed.
+ * told, and stands on Car data as it always did. The rear window doesn't count at all until somebody has seen which end of
+ * its scale is closed ([Part.guess]). Nothing here ever takes a part that wasn't read for closed.
  */
 object OpenParts {
     /** Whether the parts were compared with the car (docs/vhal-confirmed.md); until then the pages say so (OwnerPreview.tellsGuess). */
@@ -33,13 +33,14 @@ object OpenParts {
         SMALL_RIGHT("right doggy window", "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", Kind.WINDOW, settled = true, status = "FISKER_BUS2_BCM_AP_TL_RIREWINSTS"),
         /** The glass of the tailgate; taken to have the small windows' scale. */
         REAR_WINDOW("rear window", "FISKER_BUS2_BCM_AP_RW_WINPOSNINFO", Kind.REAR_WINDOW),
+        /** In percent, 0 closed and 100 all the way back: seen on a car on its bus as the roof opened. */
         ROOF("roof", "FISKER_BUS1_BCM_SUNROOFPOSNINFO", Kind.ROOF);
 
         /**
          * Which end of its scale is closed is a guess: having seen both doesn't tell which is which, so it is never open and never
          * closed here. Once it was seen on a car (docs/vhal-confirmed.md), it is no guess any more.
          */
-        val guess: Boolean get() = kind == Kind.REAR_WINDOW || kind == Kind.ROOF
+        val guess: Boolean get() = kind == Kind.REAR_WINDOW
     }
 
     private val DOGGY = setOf(Part.SMALL_LEFT, Part.SMALL_RIGHT)
@@ -119,11 +120,12 @@ object OpenParts {
     /** From this share on a window is all the way down: it rests a little before its end. */
     const val ALL_DOWN = .95f
 
-    /** Pure: how far down the window [p] is, 0 up .. 1 down; null: no window, not read, or nobody knows its scale. */
+    /** Pure: how far down the window [p] is, 0 up .. 1 down, or how far back the roof; null: neither, not read, or nobody knows its scale. */
     fun amount(p: Part, raw: String?, scale: Scale? = scale(p, raw), owners: Boolean = OwnerPreview.untriedCommands): Float? {
-        if (p.kind != Kind.WINDOW) return null
+        if (p.kind != Kind.WINDOW && p.kind != Kind.ROOF) return null
         if (p in DOGGY) return doggy(raw)?.let { d -> scale?.let { percent(d, it, owners) } }?.let { (it / 100).toFloat().coerceIn(0f, 1f) }
         val v = raw?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
+        if (p.kind == Kind.ROOF) return if (v in 0.0..100.0) (v / 100).toFloat() else null
         return percent(p, v)?.let { (it / 100).toFloat().coerceIn(0f, 1f) }
     }
 
@@ -193,6 +195,9 @@ object OpenParts {
         return Now(open, maybe, closed, read, amount.filterKeys { it in open }, unsure)
     }
 
+    /** How far [p] is open for the words: a roof all the way back is just open, it isn't down. */
+    private fun far(p: Part, amount: Map<Part, Float>): Float? = amount[p]?.takeIf { p != Part.ROOF || it < ALL_DOWN }
+
     /** "partly open", "all the way down"; "open" where nobody knows how far. */
     private fun how(a: Float?): String = when { a == null -> "open"; a >= ALL_DOWN -> "all the way down"; else -> "partly open" }
 
@@ -201,7 +206,7 @@ object OpenParts {
         val doggy = parts.filter { it in DOGGY }.takeIf { d -> d.isNotEmpty() && d.all { it in amount } }.orEmpty()
         val rest = parts - doggy.toSet()
         val out = ArrayList<String>()
-        if (rest.isNotEmpty()) out += names(rest) + " " + how(rest.singleOrNull()?.let { amount[it] })
+        if (rest.isNotEmpty()) out += names(rest) + " " + how(rest.singleOrNull()?.let { far(it, amount) })
         if (doggy.size == 1) out += doggy[0].label + " " + how(amount[doggy[0]])
         if (doggy.size == 2) {
             val (l, r) = listOf(Part.SMALL_LEFT, Part.SMALL_RIGHT).map { how(amount[it]) }
@@ -245,7 +250,7 @@ object OpenParts {
 
     /** The card's sentence as the driver gets out: "The rear left window is still partly open". */
     fun stillOpen(parts: List<Part>, amount: Map<Part, Float> = emptyMap()): String {
-        val how = parts.map { how(amount[it]) }.distinct().singleOrNull() ?: "open"
+        val how = parts.map { how(far(it, amount)) }.distinct().singleOrNull() ?: "open"
         return if (parts.toSet() == DOGGY) "Both doggy windows are still $how" else if (parts.size == 1) "The ${parts[0].label} is still $how" else "The " + names(parts) + " are still open"
     }
 

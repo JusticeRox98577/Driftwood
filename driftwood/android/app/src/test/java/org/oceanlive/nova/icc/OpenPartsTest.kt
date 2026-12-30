@@ -68,28 +68,28 @@ class OpenPartsTest {
         assertEquals(seen, Seen.of(seen.text())); assertEquals(Seen(), Seen.of(null)); assertEquals(Seen(), Seen.of("GONE;;x"))
     }
 
-    /** Nobody knows which end of these is closed: having seen both of them doesn't tell, so they are never open and never closed. */
+    /** Nobody knows which end of the rear window's is closed: having seen both doesn't tell, so it is never open and never closed. */
     @Test fun aGuessedScaleNeverCounts() {
-        val guessed = listOf(Part.REAR_WINDOW, Part.ROOF)
+        val guessed = listOf(Part.REAR_WINDOW)
         assertEquals(guessed, Part.entries.filter { it.guess })
         for (p in guessed) for (v in listOf("0", "40", "127.5")) for (seen in listOf(Seen(), all)) {
             val n = OpenParts.now(seen) { if (it == p) v else null }
             assertTrue(n.open.isEmpty() && n.maybe.isEmpty() && n.closed.isEmpty())
             assertNull("no word of the car's", OpenParts.words(n))
-            // with all the rest shut: no word of these two, and never "all"
-            assertEquals("Doors, windows and trunk closed", words(all) { if (it == p) v else shut(it) })
+            // with all the rest shut: no word of it, and never "all"
+            assertEquals("Doors, windows, trunk and roof closed", words(all) { if (it == p) v else shut(it) })
             assertTrue(OpenParts.left(OpenParts.now(all) { if (it == p) v else shut(it) }).isEmpty())
         }
     }
 
     @Test fun closedOnlyWhatWasReadAndCounts() {
-        assertEquals("Doors, windows and trunk closed", words(raw = car()))
+        assertEquals("Doors, windows, trunk and roof closed", words(raw = car()))
         for (p in Part.entries) {
             val w = words { if (it == p) null else shut(it) }!!
             assertFalse("$p not read: $w", w == "All closed")
             assertFalse("$p: $w", when (p.kind) { Kind.DOOR -> "oors" in w; Kind.WINDOW -> if (p in doggies) "indows" in w && "door windows" !in w else "indows" in w; Kind.TRUNK -> "runk" in w; Kind.REAR_WINDOW -> "ear window" in w; Kind.ROOF -> "oof" in w })
         }
-        assertEquals("Windows and trunk closed", words { if (it == Part.DRIVER_DOOR) null else shut(it) })
+        assertEquals("Windows, trunk and roof closed", words { if (it == Part.DRIVER_DOOR) null else shut(it) })
         assertEquals("a car nobody opened anything on yet", "Nothing open, as far as the car says", words(Seen(), car()))
         assertNull("nothing read", words { null })
     }
@@ -101,14 +101,27 @@ class OpenPartsTest {
         assertEquals("2 doors, trunk and front left window open, both doggy windows partly open", words(raw = car(Part.DRIVER_DOOR, Part.REAR_LEFT_DOOR, Part.TRUNK, Part.FRONT_LEFT, Part.SMALL_LEFT, Part.SMALL_RIGHT)))
         assertEquals("The rear left window is still open", OpenParts.stillOpen(listOf(Part.REAR_LEFT)))
         assertEquals("The trunk and 2 windows are still open", OpenParts.stillOpen(listOf(Part.TRUNK, Part.REAR_LEFT, Part.FRONT_LEFT)))
-        assertEquals("doors stand open because people get out", listOf(Part.TRUNK, Part.REAR_LEFT), OpenParts.left(OpenParts.now(all, car(Part.DRIVER_DOOR, Part.REAR_RIGHT_DOOR, Part.TRUNK, Part.REAR_LEFT, Part.ROOF))))
+        assertEquals("doors stand open because people get out", listOf(Part.TRUNK, Part.REAR_LEFT, Part.ROOF), OpenParts.left(OpenParts.now(all, car(Part.DRIVER_DOOR, Part.REAR_RIGHT_DOOR, Part.TRUNK, Part.REAR_LEFT, Part.ROOF))))
+    }
+
+    /** The roof counts once it was seen closed and open, as a door does; in percent, and never "down". */
+    @Test fun theRoof() {
+        assertEquals("Roof may be open", words(Seen()) { if (it == Part.ROOF) "40" else null })
+        val seen = Seen().with(car()).with(car(Part.ROOF)); assertTrue(seen.both(Part.ROOF))
+        assertEquals("Roof partly open", words(seen, car(Part.ROOF)))
+        assertEquals("Roof open", words { if (it == Part.ROOF) "100" else shut(it) })
+        assertEquals(.4f, OpenParts.amount(Part.ROOF, "40")!!, 0f)
+        assertEquals("The roof is still open", OpenParts.stillOpen(listOf(Part.ROOF), mapOf(Part.ROOF to 1f)))
+        assertEquals("The roof is still partly open", OpenParts.stillOpen(listOf(Part.ROOF), mapOf(Part.ROOF to .4f)))
+        // 127 is no reading
+        assertNull(words { if (it == Part.ROOF) "127" else null })
     }
 
     /** How far down: the doggy windows above all, which run the other way round. */
     @Test fun partOrAllTheWayDown() {
         fun st(v: String) = v + if (v == "127.5") "/0" else "/1"
         fun doggy(l: String, r: String) = words { when (it) { Part.SMALL_LEFT -> st(l); Part.SMALL_RIGHT -> st(r); else -> shut(it) } }
-        assertEquals("Doors, windows and trunk closed", doggy("127.5", "127.5"))
+        assertEquals("Doors, windows, trunk and roof closed", doggy("127.5", "127.5"))
         assertEquals("Left doggy window partly open", doggy("64", "127.5")); assertEquals("Right doggy window all the way down", doggy("127.5", "0"))
         assertEquals("Both doggy windows partly open", doggy("100", "20")); assertEquals("Both doggy windows all the way down", doggy("0", "2"))
         assertEquals("Left doggy window all the way down, right one partly open", doggy("0", "64"))
@@ -116,7 +129,7 @@ class OpenPartsTest {
         assertEquals("Trunk open, left doggy window partly open", words(raw = car(Part.TRUNK, Part.SMALL_LEFT)))
         assertEquals(0f, OpenParts.amount(Part.SMALL_LEFT, "127.5/0")!!, 0f)
         for (p in Part.entries) for (v in listOf(null, "x", "-1", "255")) assertNull(OpenParts.amount(p, v))
-        for (p in listOf(Part.ROOF, Part.REAR_WINDOW, Part.TRUNK, Part.DRIVER_DOOR)) assertNull("$p", OpenParts.amount(p, "1"))
+        for (p in listOf(Part.REAR_WINDOW, Part.TRUNK, Part.DRIVER_DOOR)) assertNull("$p", OpenParts.amount(p, "1"))
         assertEquals("Both doggy windows are still all the way down", OpenParts.stillOpen(listOf(Part.SMALL_LEFT, Part.SMALL_RIGHT), mapOf(Part.SMALL_LEFT to 1f, Part.SMALL_RIGHT to 1f)))
         assertEquals("Both doggy windows are still open", OpenParts.stillOpen(listOf(Part.SMALL_LEFT, Part.SMALL_RIGHT), mapOf(Part.SMALL_LEFT to 1f, Part.SMALL_RIGHT to .4f)))
         assertEquals("The left doggy window is still partly open", OpenParts.stillOpen(listOf(Part.SMALL_LEFT), mapOf(Part.SMALL_LEFT to .4f)))

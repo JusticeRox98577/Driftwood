@@ -84,19 +84,18 @@ internal fun rememberOpen(): OpenShown {
     }
 }
 
-/** The open windows and roof and which tire, over the car's picture of [width] x [height]. Its open doors and trunk are in the picture (ui/CarTop.kt). */
+/** The open windows and which tire, over the car's picture of [width] x [height]. Its open doors, trunk and roof are in the picture (ui/CarTop.kt). */
 @Composable
 internal fun OpenOverlay(shown: OpenShown, width: Dp, height: Dp, modifier: Modifier = Modifier) {
     if (shown.parts.open.isEmpty() && shown.wheels.isEmpty()) return
     val rhd = DriveSide.flow(LocalContext.current).collectAsState().value == true
     val day = Stock.on && Themes.current.palette.light
-    val glass = rememberGlassRoof()
     Spacer(modifier.size(width, height).drawBehind {
-        drawIntoCanvas { OpenShapes.draw(it.nativeCanvas, 0f, 0f, size.width, size.height, shown.parts.open, shown.wheels, rhd, day, shown.parts.amount, glass) }
+        drawIntoCanvas { OpenShapes.draw(it.nativeCanvas, 0f, 0f, size.width, size.height, shown.parts.open, shown.wheels, rhd, day, shown.parts.amount) }
     })
 }
 
-/** The car from above with what is open lit and the tire that is meant in amber. */
+/** The car from above with what is open and the tire that is meant in amber. */
 @Composable
 internal fun OpenCar(shown: OpenShown?, width: Dp, height: Dp, modifier: Modifier = Modifier) {
     val says = "Your car" + shown?.spoken.orEmpty()
@@ -105,12 +104,12 @@ internal fun OpenCar(shown: OpenShown?, width: Dp, height: Dp, modifier: Modifie
 
 /**
  * Where the parts are on our picture of the car (res/drawable-nodpi/car_top.webp), as shares of its width and length from its
- * left front corner, and how an open window or roof and a tire look. Drawn on Android's own canvas, so that a page and the card
+ * left front corner, and how an open window and a tire look. Drawn on Android's own canvas, so that a page and the card
  * (icc/OpenCard.kt) show the same.
  */
 internal object OpenShapes {
     /** The picture's width for its length. */
-    const val WIDE = 277f / 620f
+    const val WIDE = CarTop.W / CarTop.H.toFloat()
 
     private const val OPEN_NIGHT = 0xFFA4ABD6
     private const val OPEN_DAY = 0xFF8187BF
@@ -122,18 +121,17 @@ internal object OpenShapes {
         Part.REAR_LEFT to floatArrayOf(.141f, .577f, .191f, .577f, .199f, .583f, .200f, .704f, .179f, .721f, .166f, .722f, .144f, .665f),
         Part.SMALL_LEFT to floatArrayOf(.173f, .766f, .181f, .760f, .202f, .745f, .202f, .821f, .184f, .834f, .173f, .773f),
         Part.REAR_WINDOW to floatArrayOf(.245f, .918f, .380f, .927f, .500f, .930f, .620f, .927f, .755f, .918f, .762f, .930f, .682f, .938f, .500f, .945f, .319f, .938f, .238f, .930f),
-        Part.ROOF to floatArrayOf(.245f, .440f, .755f, .440f, .755f, .633f, .245f, .633f),
     )
     /** The same glass where its door, or the trunk, stands open. */
     val SWUNG: Map<Part, FloatArray> = mapOf(
-        Part.FRONT_LEFT to floatArrayOf(-.307f, .426f, .032f, .338f, .018f, .356f, -.116f, .402f, -.182f, .421f, -.264f, .442f, -.283f, .445f),
-        Part.REAR_LEFT to floatArrayOf(-.179f, .622f, -.065f, .598f, .126f, .573f, .139f, .597f, .125f, .601f, -.123f, .631f, -.150f, .631f),
-        Part.REAR_WINDOW to floatArrayOf(.231f, .947f, .256f, .903f, .269f, .898f, .733f, .898f, .747f, .906f, .771f, .947f),
+        Part.FRONT_LEFT to floatArrayOf(-.150f, .503f, .065f, .359f, .072f, .374f, .050f, .397f, -.030f, .473f, -.100f, .515f),
+        Part.REAR_LEFT to floatArrayOf(-.178f, .622f, -.045f, .594f, .135f, .572f, .142f, .598f, -.120f, .631f, -.165f, .631f),
+        Part.REAR_WINDOW to floatArrayOf(.235f, .949f, .255f, .897f, .745f, .897f, .765f, .949f, .500f, .946f),
     )
     private val MIRROR = mapOf(Part.FRONT_RIGHT to Part.FRONT_LEFT, Part.REAR_RIGHT to Part.REAR_LEFT, Part.SMALL_RIGHT to Part.SMALL_LEFT)
 
-    /** The colour of what is open, on a dark page or a light one ([day]). */
-    fun lit(day: Boolean): Int = (if (day) OPEN_DAY else OPEN_NIGHT).toInt()
+    /** The colour of an open window, on a dark page or a light one ([day]). */
+    private fun lit(day: Boolean): Int = (if (day) OPEN_DAY else OPEN_NIGHT).toInt()
 
     /** Pure: what stands open with [p] in it, as [CarTop] has it; 0: nothing does. */
     private fun holder(p: Part): Int = when (p) {
@@ -149,33 +147,29 @@ internal object OpenShapes {
         else -> "LEFT" in p.name
     }
 
-    /** [glass]: the roof is a plain pane, which can't stand open. */
     fun draw(c: Canvas, x: Float, y: Float, w: Float, h: Float, open: List<Part>, wheels: List<Wheel>, rhd: Boolean, day: Boolean,
-             amount: Map<Part, Float> = emptyMap(), glass: Boolean = false) {
+             amount: Map<Part, Float> = emptyMap()) {
         val lit = lit(day)
         val doors = CarTop.open(open, rhd)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = w * .018f; strokeJoin = Paint.Join.ROUND; color = lit }
         fun soft(colour: Int, alpha: Int) = (colour and 0xFFFFFF) or (alpha shl 24)
         fun shape(at: FloatArray, mirror: Boolean) = Path().apply {
             for (i in at.indices step 2) { val px = x + (if (mirror) 1 - at[i] else at[i]) * w; val py = y + at[i + 1] * h; if (i == 0) moveTo(px, py) else lineTo(px, py) }
             close()
         }
-        for (p in open) if (!glass || p != Part.ROOF) when (p.kind) {
-            OpenParts.Kind.DOOR, OpenParts.Kind.TRUNK -> {}            // the picture itself has them ([CarTop])
+        for (p in open) when (p.kind) {
+            OpenParts.Kind.DOOR, OpenParts.Kind.TRUNK, OpenParts.Kind.ROOF -> {}   // the picture itself has them ([CarTop])
             else -> {
                 val at = MIRROR[p] ?: p
                 val s = shape((if (doors and holder(p) != 0) SWUNG[at] else null) ?: GLASS.getValue(at), p in MIRROR)
-                fill.color = if (p == Part.ROOF) soft(lit, 0x8C) else lit
+                fill.color = lit
                 val part = amount[p]?.takeIf { it < OpenParts.ALL_DOWN }
                 if (part == null) c.drawPath(s, fill) else {
                     // partly open: its outline, and as much of it filled as is open
                     val b = android.graphics.RectF().also { s.computeBounds(it, true) }
                     fill.color = soft(lit, 0x40); c.drawPath(s, fill)
                     c.save(); c.clipRect(b.left, b.bottom - b.height() * part.coerceAtLeast(.12f), b.right, b.bottom); fill.color = lit; c.drawPath(s, fill); c.restore()
-                    c.drawPath(s, Paint(edge).apply { strokeWidth = w * .009f })
                 }
-                if (p == Part.ROOF) c.drawPath(s, edge)
             }
         }
         for (wheel in wheels) {
