@@ -267,7 +267,7 @@ object SettingsIndex {
             row("What each driver keeps", words = "profile own theme units apps shown first", line = "As it is for the one who drives now", only = { oops })
             row("Places and the trip planner's choices", words = "favorites home work saved", line = "Saved for each driver too", only = { oops })
         }
-        section("Theme", "Driftwood and OV Oops follow day and night; the others stay dark", "colors appearance style skin dark light night wallpaper look how your screen looks custom personal personalize design create make your own theme") {
+        section("Theme", words = "colors appearance style skin dark light night wallpaper look how your screen looks custom personal personalize design create make your own theme") {
             row("Font", words = "letters type typeface fisker inter nunito sans text", within = StockFirst.THEME)
             row("Holiday", "The same setting as in CoastPlay", "christmas snow halloween easter fireworks seasonal effect decoration coastplay", line = "The same setting as in CoastPlay", within = StockFirst.THEME, only = { holiday })
             row("Theme Android Settings", "Dark when your theme is dark, light when it's light", "dark light night black white system", within = StockFirst.THEME, only = { icc })

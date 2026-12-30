@@ -71,6 +71,8 @@ internal fun MyColorsSetting(page: Boolean = false) {
     val context = LocalContext.current
     val car by Hub.state.collectAsState()
     if (Driving.knownDriving(car.vehicle)) return
-    ColorLine("Accent color", MyColors.accent ?: Stock.colours.on.rgb(), MyColors.accent == null, ACCENTS, page = page) { MyColors.set(context, accent = it) }
-    ColorLine("Background color", MyColors.ground ?: Themes.current.palette.deep.rgb(), MyColors.ground == null, GROUNDS, page = page) { MyColors.set(context, ground = it) }
+    val plain = NovaLooks.Stock.after(Themes.night)
+    val accent = Stock.colours(plain).on.rgb(); val ground = plain.palette.deep.rgb()
+    ColorLine("Accent color", MyColors.accent ?: accent, accent, MyColors.accent == null, ACCENTS, { MyColors.paint(plain, it, MyColors.ground) }, page = page) { MyColors.set(context, accent = it) }
+    ColorLine("Background color", MyColors.ground ?: ground, ground, MyColors.ground == null, GROUNDS, { MyColors.paint(plain, MyColors.accent, it) }, page = page) { MyColors.set(context, ground = it) }
 }

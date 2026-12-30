@@ -67,7 +67,7 @@ fun ThemePicker(page: Boolean = false) {
     Themes.current
     val mine = MyLooks.find(Themes.chosenMine)
     val now = mine?.title ?: NovaLooks.byName(Themes.chosenName).title
-    OneLine("Theme", line = "Driftwood and OV Oops follow day and night; the others stay dark".takeUnless { Stock.on }, page = page) {
+    OneLine("Theme", page = page) {
         Dropped("Theme", now, { Text(now, maxLines = 1) }) { close ->
             ThemeList({ close(); Themes.set(context, it) }) {
                 close()
@@ -142,9 +142,9 @@ private fun MyLookEditor(saved: MyLook) {
             val spoken = Lang.t("Theme name")
             OutlinedTextField(value = name, onValueChange = { name = MyLook.title(it) }, singleLine = true, modifier = Modifier.width(380.dp).semantics { contentDescription = spoken })
         }
-        ColorLine("Accent color", draft.accent ?: start.palette.accent.rgb(), draft.accent == null, ACCENTS, gap, { draft = draft.copy(accent = it) }) { change(draft.copy(accent = it)) }
+        ColorLine("Accent color", draft.accent ?: start.palette.accent.rgb(), start.palette.accent.rgb(), draft.accent == null, ACCENTS, { draft.copy(accent = it).look().after(Themes.night) }, gap, { draft = draft.copy(accent = it) }) { change(draft.copy(accent = it)) }
         MyPalette.mistaken(look.palette)?.let { SettingStatus("Close to the color Driftwood uses for $it. Another one is easier to tell apart at a glance.", Modifier.padding(top = 6.dp), NovaColors.Warn) }
-        ColorLine("Background color", draft.ground ?: start.palette.deep.rgb(), draft.ground == null, GROUNDS, gap, { draft = draft.copy(ground = it) }) { change(draft.copy(ground = it)) }
+        ColorLine("Background color", draft.ground ?: start.palette.deep.rgb(), start.palette.deep.rgb(), draft.ground == null, GROUNDS, { draft.copy(ground = it).look().after(Themes.night) }, gap, { draft = draft.copy(ground = it) }) { change(draft.copy(ground = it)) }
         PictureEdit(draft, gap, { draft = it }, change) { change(draft) }
         SettingDrop("Cards", SurfaceStyle.entries.map { it.label }, look.surfaces.style.ordinal, gap) { change(draft.copy(cards = SurfaceStyle.entries[it])) }
         SlideLine("Round corners", look.cornerScale, 0f..MyLook.MAX_CORNERS, gap, { draft = draft.copy(corners = it) }) { change(draft) }

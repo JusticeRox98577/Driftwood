@@ -13,11 +13,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedTextField
@@ -39,6 +42,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -105,44 +110,53 @@ internal fun DropList(options: List<String>, selected: Int?, fonts: List<FontFam
 }
 
 /**
- * A colour in one line: the colour itself, which opens the picker, and "Theme" for the look's own. [own]: that one is on.
- * [onDraft]: as the finger moves; [onPick]: as it is let go, null for the look's own.
+ * A colour in one line, on two buttons that wear what they give: the colour that is on, which opens the picker, and "Theme" in the look's
+ * own ([theme]). [own]: that one is on. [looks]: the whole look in a colour, for the picture in the picker. [onDraft]: as the finger
+ * moves; [onPick]: as it is let go, null for the look's own.
  */
 @Composable
-internal fun ColorLine(title: String, now: Int, own: Boolean, ready: List<Int>, modifier: Modifier = Modifier, onDraft: (Int) -> Unit = {}, page: Boolean = false, onPick: (Int?) -> Unit) {
+internal fun ColorLine(title: String, now: Int, theme: Int, own: Boolean, ready: List<Int>, looks: (Int) -> NovaLook, modifier: Modifier = Modifier, onDraft: (Int) -> Unit = {}, page: Boolean = false, onPick: (Int?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     OneLine(title, modifier, page = page) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val spoken = "${Lang.t(title)}, ${hex(now)}"
-            val pill: @Composable (Modifier, @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) -> Unit = { m, c ->
-                // grey on OV Oops: on the accent's own colour its swatch would be gone
-                if (Stock.on) StockPill({ open = true }, m, filled = false, slim = true, content = c) else OutlinedButton(onClick = { open = true }, modifier = m, content = c)
-            }
-            pill(Modifier.semantics { contentDescription = spoken }) {
-                Box(Modifier.size(28.dp).background(rgb(now), CircleShape).edge(2.dp, LocalContentColor.current, CircleShape))
-                Text(hex(now), modifier = Modifier.padding(start = 12.dp), maxLines = 1)
-            }
-            ChoiceChip("Theme", own, role = Role.RadioButton) { if (!own) onPick(null) }
+            ColorButton(hex(now), now, !own, "${Lang.t(title)}, ${hex(now)}") { open = true }
+            ColorButton("Theme", theme, own, "${Lang.t(title)}, ${Lang.t("Theme")}") { if (!own) onPick(null) }
         }
     }
-    if (open) NovaAlertDialog(onDismissRequest = { open = false }, title = { Text(title) }, text = { ColorPicker(now, ready, onDraft, onPick) },
+    if (open) NovaAlertDialog(onDismissRequest = { open = false }, title = { Text(title) }, text = { ColorPicker(now, ready, looks, onDraft, onPick) },
         confirmButton = { OutlinedButton(onClick = { open = false }) { Text("Done") } })
 }
 
-/** The picker: a wheel for the colour, a slider for how bright it is, its code, and ready ones. */
+/** A button filled with [colour], its words white or black ([readable]). The one that is [on] has the ring. */
+@Composable
+private fun ColorButton(text: String, colour: Int, on: Boolean, spoken: String, onClick: () -> Unit) {
+    val fill = rgb(colour); val shape = RoundedCornerShape(35.dp)
+    Box(Modifier.press(role = Role.RadioButton, onClick = onClick).semantics { contentDescription = spoken; selected = on }
+        .edge(if (on) 3.dp else 1.dp, if (on) NovaColors.Ink else NovaColors.Dim, shape).padding(if (on) 6.dp else 1.dp)
+        .heightIn(min = if (on) 48.dp else 58.dp).widthIn(min = 110.dp).background(fill, shape).padding(horizontal = 22.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = readable(fill), fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+    }
+}
+
+/** White as long as it reads well, as on the app's own buttons. */
+private fun readable(on: Color) = if (contrast(Color.White, on) >= 3.0) Color.White else Color.Black
+
+/** The picker: the look as the colour makes it, a wheel for the colour, a slider for how bright it is, its code, and ready ones. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ColorPicker(now: Int, ready: List<Int>, onDraft: (Int) -> Unit, onPick: (Int) -> Unit) {
+internal fun ColorPicker(now: Int, ready: List<Int>, looks: (Int) -> NovaLook, onDraft: (Int) -> Unit, onPick: (Int) -> Unit) {
     // hue and strength are kept here: black and white have none of their own to go back to
     var at by remember { mutableStateOf(Hsv.of(now)) }
     LaunchedEffect(now) { if (at.rgb() != now) at = Hsv.of(now) }
     val move: (Hsv) -> Unit = { at = it; onDraft(it.rgb()) }
     Column(Modifier.fillMaxWidth()) {
+        val look = looks(at.rgb())
+        ThemeMiniature(look, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 18.dp).width(330.dp).height(195.dp).edge(1.dp, NovaColors.Dim, miniFrame(look)))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             ColorWheel(at, 200.dp, move) { onPick(at.rgb()) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Brightness", color = NovaColors.Muted, fontSize = NovaType.Label)
-                Slide(at.v, 0f..1f, { move(at.copy(v = it)) }) { onPick(at.rgb()) }
+                BrightnessBar(at, { move(at.copy(v = it)) }) { onPick(at.rgb()) }
                 var code by remember(now) { mutableStateOf(hex(now)) }
                 OutlinedTextField(value = code, onValueChange = { v -> code = v.take(7); parseHex(code)?.let { if (it != now) onPick(it) } }, singleLine = true,
                     label = { Text("Color code") }, modifier = Modifier.fillMaxWidth())
@@ -151,8 +165,37 @@ internal fun ColorPicker(now: Int, ready: List<Int>, onDraft: (Int) -> Unit, onP
         FlowRow(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (c in ready) Box(Modifier.size(52.dp).press(role = Role.RadioButton) { onPick(c) }
                 .semantics { contentDescription = "Color ${hex(c)}"; selected = c == now }
-                .edge(if (c == now) 3.dp else 1.dp, if (c == now) NovaColors.Cyan else NovaColors.Dim, CircleShape).padding(6.dp).background(rgb(c), CircleShape))
+                .edge(if (c == now) 3.dp else 1.dp, if (c == now) NovaColors.Ink else NovaColors.Dim, CircleShape).padding(if (c == now) 6.dp else 1.dp).background(rgb(c), CircleShape))
         }
+    }
+}
+
+/** How bright the colour is: a bar from black to the colour at its brightest, so each place on it is what it gives. */
+@Composable
+private fun BrightnessBar(at: Hsv, onMove: (Float) -> Unit, onEnd: () -> Unit) {
+    val move by rememberUpdatedState(onMove); val end by rememberUpdatedState(onEnd)
+    val edge = NovaColors.Dim
+    Canvas(Modifier.fillMaxWidth().height(52.dp).semantics {
+        contentDescription = Lang.t("Brightness")
+        progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(at.v, 0f..1f)
+        setProgress { move(it.coerceIn(0f, 1f)); end(); true }
+    }.pointerInput(Unit) {
+        awaitEachGesture {
+            val k = 20.dp.toPx()
+            fun to(x: Float) = move(((x - k) / (size.width - 2 * k)).coerceIn(0f, 1f))
+            val down = awaitFirstDown(); down.consume(); to(down.position.x)
+            drag(down.id) { it.consume(); to(it.position.x) }
+            end()
+        }
+    }) {
+        val k = 20.dp.toPx(); val h = 28.dp.toPx(); val top = (size.height - h) / 2
+        val round = androidx.compose.ui.geometry.CornerRadius(h / 2); val bar = androidx.compose.ui.geometry.Size(size.width, h)
+        drawRoundRect(Brush.horizontalGradient(listOf(Color.Black, rgb(at.copy(v = 1f).rgb())), startX = k, endX = size.width - k), Offset(0f, top), bar, round)
+        drawRoundRect(edge, Offset(0f, top), bar, round, style = Stroke(1.dp.toPx()))
+        val p = Offset(k + at.v * (size.width - 2 * k), center.y)
+        drawCircle(rgb(at.rgb()), k - 3.dp.toPx(), p)
+        drawCircle(Color.Black, k - 1.5.dp.toPx(), p, style = Stroke(1.5.dp.toPx()))
+        drawCircle(Color.White, k - 3.dp.toPx(), p, style = Stroke(3.dp.toPx()))
     }
 }
 

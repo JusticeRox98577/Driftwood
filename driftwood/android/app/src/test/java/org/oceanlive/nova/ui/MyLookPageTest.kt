@@ -77,7 +77,7 @@ class MyLookPageTest {
             paparazzi.snapshot("my-theme-opened-$n") {
                 CompositionLocalProvider(LocalMotion provides false, LocalInspectionMode provides true, LocalPlatform provides Platform.ICC) {
                     NovaTheme { Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(30.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                        Box(Modifier.width(560.dp)) { ColorPicker(0x5CE1E6, ACCENTS, {}) {} }
+                        Box(Modifier.width(560.dp)) { ColorPicker(0x5CE1E6, ACCENTS, { c -> if (n == "stock") MyColors.paint(l.after(true), c, null) else sea.copy(accent = c).look() }, {}) {} }
                         Row(horizontalArrangement = Arrangement.spacedBy(30.dp)) {
                             Column(Modifier.width(300.dp)) { DropList(Tongue.entries.map { it.label } + "Car's language", 3) {} }
                             Column { DesignList(sea.withStrip(StripDesign.BEAM), StripDesign.BEAM) {} }
