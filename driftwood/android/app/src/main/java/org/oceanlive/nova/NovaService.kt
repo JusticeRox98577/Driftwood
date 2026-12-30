@@ -92,6 +92,7 @@ class NovaService : Service() {
                     .onFailure { android.util.Log.w("NovaService", "Climate strip startup failed", it) }
             }
             runCatching { org.oceanlive.nova.icc.VhalBridge.keepFlashIdle(this) }
+            runCatching { org.oceanlive.nova.icc.StockClimate.ventMemory.attach(this) }
             runCatching { org.oceanlive.nova.icc.SideCamera.atServiceStart(this) }
             runCatching { org.oceanlive.nova.icc.CameraBridge.giveBackLeft(this) }     // and the camera an older Driftwood held
             runCatching { org.oceanlive.nova.icc.CameraCrossRunner.start(this) }       // the X in the car's own camera picture

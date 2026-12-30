@@ -4,6 +4,7 @@ import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.ClimateControl
 import org.oceanlive.nova.icc.ClimatePages
 import org.oceanlive.nova.icc.StockClimate
+import org.oceanlive.nova.icc.VentMemory
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -76,29 +77,31 @@ object StockClimateLogic {
 
     // ---- header and footer: what the car hasn't got leaves no gap ----
 
-    enum class Head(val label: String) { POWER("Climate"), SYNC("SYNC"), AC("A/C"), AUTO("AUTO"), RECIRC("Recirculation") }
-
-    private val HEAD_AT = floatArrayOf(159f, 365f, 579f, 786f, 998f)
+    enum class Head(val label: String) {
+        POWER("Climate"), SYNC("SYNC"), AC("A/C"), AUTO("AUTO"), RECIRC("Recirculation"),
+        FRONT("Windshield defrost"), REAR("Rear defrost")
+    }
+    const val HEADER_KEY = 150f
 
     /** How far right of its word's middle a key's line stands (only SYNC's is off). */
     fun lineOff(key: Head): Float = if (key == Head.SYNC) 3.75f else 0f
 
-    /** The header's keys with their middles: the stock places when all five are there, else evenly between its ends. */
+    /** The two defrosters stay together, with the same signs as on the strip. */
     fun header(o: StockClimate.Offers): List<Pair<Head, Float>> {
         val keys = Head.entries.filter { (it != Head.POWER || o.power) && (it != Head.SYNC || o.sync) }
-        if (keys.size == HEAD_AT.size) return keys.mapIndexed { i, k -> k to HEAD_AT[i] }
-        val step = (HEAD_AT.last() - HEAD_AT.first()) / (keys.size - 1)
-        return keys.mapIndexed { i, k -> k to HEAD_AT.first() + i * step }
+        return keys.mapIndexed { i, k -> k to (i + .5f) * W / keys.size }
     }
 
-    enum class Foot { REAR_LEFT, LOCK, MORE, REAR_RIGHT }
+    enum class Foot { REAR_LEFT, MAX_AC, WARM, DOG, LOCK, MORE, REAR_RIGHT }
 
-    /** The footer's keys with their middles; "More" is always there, alone in the middle when the lock isn't offered. */
+    /** Keep the seat controls at the ends even if only one of them is available. */
     fun footer(rearLeft: Boolean, lock: Boolean, rearRight: Boolean): List<Pair<Foot, Float>> = buildList {
-        if (rearLeft) add(Foot.REAR_LEFT to 149f)
-        if (lock) add(Foot.LOCK to 492f)
-        add(Foot.MORE to if (lock) 659f else W / 2)
-        if (rearRight) add(Foot.REAR_RIGHT to 1001f)
+        val edge = if (rearLeft || rearRight) W / 7f else 0f
+        if (rearLeft) add(Foot.REAR_LEFT to edge / 2)
+        val middle = listOfNotNull(Foot.MAX_AC, Foot.WARM, Foot.DOG, Foot.LOCK.takeIf { lock }, Foot.MORE)
+        val step = (W - 2 * edge) / middle.size
+        middle.forEachIndexed { i, key -> add(key to edge + step * (i + .5f)) }
+        if (rearRight) add(Foot.REAR_RIGHT to W - edge / 2)
     }
 
     // ---- air direction ----
@@ -135,10 +138,7 @@ object StockClimateLogic {
     /** The knobs belong to the dash vents: shown while air goes there and the climate isn't [off]. */
     fun knobs(off: Boolean, airflow: Int?, frontDefrost: Boolean?): Boolean = !off && outlets(airflow, frontDefrost).vents
 
-    /**
-     * The one line about the controls nobody has seen work in a car yet, by what this car has of them ([o]); null: all are
-     * [confirmed]. Not on each key: once, at the foot of the page.
-     */
+    /** First-use text for the controls offered on Home and the strip. */
     fun news(o: StockClimate.Offers, confirmed: (ClimateControl.StockControl) -> Boolean = { it.confirmed }): String? = news(newNames(o, confirmed))
 
     fun news(names: List<String>): String? =
@@ -171,9 +171,8 @@ object StockClimateLogic {
     // ---- seats ----
 
     /**
-     * A front seat's level; null: not known. As on Driftwood's other climate screens the one last sent from here comes
-     * first, and the car's reading only counts before that: if it stayed at "off", every tap would send 3 again and the heat
-     * could not be switched off here. The other way round once the reading was seen to follow ([readingFirst]).
+     * Use the observed front seat level when available. Fall back to the last command for missing readings.
+     * An unverified sensor stuck at off must still let taps cycle down through the levels.
      */
     fun seat(r: StockClimate.Readings, driver: Boolean, sent: Map<Boolean, Int>, readingFirst: Boolean = ClimateControl.FRONT_SEAT_READING_CONFIRMED): Int? {
         val read = if (driver) r.driverSeat else r.passengerSeat
@@ -274,19 +273,43 @@ object StockClimateLogic {
      * tells a vent's place only in steps of 20 percent, and halfway places while its motor runs. Shown as read, a knob
      * jumped back after a drag, and the others twitched at every tap. [now]: time since boot.
      */
+    internal data class VentDisplay(val knob: Knob, val remembered: Boolean = false) {
+        val description get() = (if (remembered) "Last setting, " else "") + words(knob)
+    }
+
     class VentPlace {
         private var shown: Knob = Knob.Unknown
         private var before: Knob = Knob.Unknown
+        private var beforeOpen: Knob.At? = null
         private var sentAt = NEVER
         /** Where it last stood open: a closed vent opens there again. */
         @get:Synchronized var lastOpen: Knob.At? = null
             private set
 
         /** [k] was just sent. */
-        @Synchronized fun sent(k: Knob, now: Long) { before = shown; sentAt = now; show(k) }
+        @Synchronized fun sent(k: Knob, now: Long) { before = shown; beforeOpen = lastOpen; sentAt = now; show(k) }
 
         /** The car didn't take [k] after all; a newer one that is on its way stays. */
-        @Synchronized fun refused(k: Knob) { if (shown == k && sentAt != NEVER) { sentAt = NEVER; show(before) } }
+        @Synchronized fun refused(k: Knob) { if (shown == k && sentAt != NEVER) { sentAt = NEVER; lastOpen = beforeOpen; show(before) } }
+
+        /** The remembered position is only a visual fallback. Live feedback takes priority after the motor settles. */
+        @Synchronized internal fun display(at: StockClimate.VentAt?, entry: VentMemory.Entry, now: Long): VentDisplay {
+            val read = knob(at)
+            if (now - sentAt in 0 until SETTLE_MS) return VentDisplay(shown)
+            val saved = entry.saved ?: return VentDisplay(shown(read, now))
+            val open = if (saved.x != null && saved.y != null) Knob.At(saved.x, saved.y) else null
+            if (open != null) lastOpen = open
+            val moving = entry.sentAt?.let { now - it in 0 until SETTLE_MS } == true
+            if (!moving && read != Knob.Unknown) return VentDisplay(shown(read, now))
+            val fallback = when {
+                saved.closed && (moving || at?.closed != false) -> Knob.Closed
+                open == null -> Knob.Unknown
+                moving -> open
+                else -> Knob.At(at?.x ?: open.x, at?.y ?: open.y)
+            }
+            show(fallback)
+            return VentDisplay(fallback, remembered = !moving && fallback != Knob.Unknown)
+        }
 
         /** What to show now that the car says [read]. */
         @Synchronized fun shown(read: Knob, now: Long): Knob {
@@ -301,7 +324,7 @@ object StockClimateLogic {
     }
     private const val NEVER = Long.MIN_VALUE / 2
     /** A vent's motor has arrived, and its place was read again after that ([StockClimateReader] reads the vents every 4 s). */
-    const val SETTLE_MS = 9_000L
+    const val SETTLE_MS = VentMemory.SETTLE_MS
 
     /** Whether the car means the same place, a step more or less: what lies between two steps may be told as either. */
     fun same(a: Knob, b: Knob): Boolean = if (a is Knob.At && b is Knob.At) near(a.x, b.x) && near(a.y, b.y) else a == b
@@ -357,10 +380,7 @@ object StockClimateLogic {
     }
 }
 
-/**
- * Which of the new climate controls a driver was told about, kept over restarts: by a line on the climate page, or where the
- * page has no room for it, and on Home and the lower screen's strip, by one note at the first press. Each name once.
- */
+/** Home and the lower strip share their first-use record. The climate page only reports operational issues. */
 internal object StockClimateNews {
     private const val KEY = "climateNewsSaid"
 

@@ -172,6 +172,10 @@ private val LocalClimateColours = staticCompositionLocalOf { ClimateColours.of(N
 private typealias IconDraw = (android.graphics.Canvas, Paint, Float, Float, Float) -> Unit
 
 @Composable
+internal fun MaxAcSymbol(modifier: Modifier, colour: Color) =
+    Icon(modifier, true, colour, StripIcons::snowflake)
+
+@Composable
 private fun Icon(modifier: Modifier, on: Boolean?, colour: Color = Color.White, draw: IconDraw) {
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE } }
     Canvas(modifier) {

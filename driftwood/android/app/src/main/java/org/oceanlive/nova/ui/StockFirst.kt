@@ -138,6 +138,7 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
     SCREEN("Screen orientation", StockName.DISPLAY, "Car buttons"),
     SLEEP("Screen sleep time", StockName.DISPLAY, "Screen sleep time", whole = true),
     STRIP("Climate bar", StockName.DISPLAY, "Driftwood while driving"),
+    ADJUST_PAGE("Show Adjust on the climate bar", StockName.DISPLAY, null),
     PAGES("Pages", StockName.DISPLAY, "Dock tabs"),
     SHORTCUTS("Shortcuts", StockName.DISPLAY, "Dock shortcuts"),
 
@@ -180,11 +181,11 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
 
     companion object {
         /** On the head unit only, though the section they are in is elsewhere too. */
-        private val ICC = setOf(WARN, KEYS, AUTOKIT, SCREEN, BRIGHTNESS, STRIP, AMBIENT, AUTO_CLIMATE, LIGHTS, TOUR, DEVELOPER, DIRECTIONS, BRIDGE)
+        private val ICC = setOf(WARN, KEYS, AUTOKIT, SCREEN, BRIGHTNESS, STRIP, ADJUST_PAGE, AMBIENT, AUTO_CLIMATE, LIGHTS, TOUR, DEVELOPER, DIRECTIONS, BRIDGE)
 
         /** In the one list (ui/StockSettingsList.kt): what no section has, over the sections of its name and under them. The rest of the options is in the sections. */
         val TOP = setOf(VERSION, FROM, KARAOKE, PLAYING, LAYOUT)
-        val END = setOf(STRIP, HISTORY, BLUETOOTH, SEND, COASTPLAY, PICTURE, MY_CLIMATE, PLACES)
+        val END = setOf(STRIP, ADJUST_PAGE, HISTORY, BLUETOOTH, SEND, COASTPLAY, PICTURE, MY_CLIMATE, PLACES)
 
         /** Pure: the options under [name] on this device, whose pages are [tabs]; [shows]: whether a section is there (ui/HelpContent.kt). */
         fun of(name: StockName, icc: Boolean, tabs: Collection<Tab>, shows: (String) -> Boolean): List<StockFirst> =
@@ -465,6 +466,13 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             val shown = remember(choice, launcher, up, safe, taps) { ClimateOverlay.decision(context).shown }
             Option(o, "Driftwood's looks like the car's own. Slide it sideways for more") {
                 StockChoices(listOf("Driftwood", "Fisker"), StockStrip.lit(shown)) { i -> ClimateOverlay.pick(context, fisker = i == 1)?.let { toast(it) }; taps++ }
+            }
+        }
+        StockFirst.ADJUST_PAGE -> {
+            var enabled by remember { mutableStateOf(ClimateOverlay.adjustPageEnabled(context)) }
+            Switch(o, "Add a third page with touch controls for temperature, fan and volume", enabled) {
+                ClimateOverlay.setAdjustPageEnabled(context, it)
+                enabled = it
             }
         }
         StockFirst.AMBIENT -> {

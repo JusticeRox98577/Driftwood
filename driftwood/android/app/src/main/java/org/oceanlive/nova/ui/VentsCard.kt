@@ -50,7 +50,7 @@ fun VentsCard(modifier: Modifier = Modifier) {
         Text("Vents", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = NovaColors.Ink, modifier = Modifier.semantics { heading() })
         // two abreast, as they sit in the dash: the driver's pair and the passenger's
         for (pair in StockClimate.Vent.entries.chunked(2)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            for (v in pair) VentTile(v, StockClimateLogic.knob(r.vents[v]), Modifier.weight(1f)) { note = it }
+            for (v in pair) VentTile(v, r.vents[v], Modifier.weight(1f)) { note = it }
         }
         if (note.isNotEmpty()) Text(note, color = NovaColors.Warn, fontSize = NovaType.Secondary)
         VentsAtStartSetting()
@@ -58,19 +58,19 @@ fun VentsCard(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun VentTile(v: StockClimate.Vent, read: Knob, modifier: Modifier, note: (String) -> Unit) {
+private fun VentTile(v: StockClimate.Vent, at: StockClimate.VentAt?, modifier: Modifier, note: (String) -> Unit) {
     val stands = rememberVentPlace(v)
     // looked at again at every reading, after every press, and once the car has had its time to follow
     var pressed by remember(v) { mutableIntStateOf(0) }
-    var settled by remember(v) { mutableIntStateOf(0) }
-    LaunchedEffect(pressed) { delay(StockClimateLogic.SETTLE_MS); settled++ }
-    val knob = remember(read, pressed, settled) { stands.shown(read, StockClimate.clock()) }
-    fun go(k: Knob) { sendVent(v, k, stands, note) { settled++ }; pressed++ }
+    val display = rememberVentDisplay(v, at, stands, pressed)
+    val knob = display.knob
+    fun go(k: Knob) { sendVent(v, k, stands, note) { pressed++ }; pressed++ }
     val shut = knob == Knob.Closed
     val p = LocalNovaLook.current.palette
     Column(modifier.background(NovaColors.Ink.copy(alpha = .05f), rounded(20.dp)).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(v.label, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink)
-        Text(Lang.t(StockClimateLogic.words(knob)).replaceFirstChar { it.uppercase() }, color = NovaColors.Muted, fontSize = NovaType.Secondary, textAlign = TextAlign.Center, minLines = 2, maxLines = 2)
+        val direction = Lang.t(StockClimateLogic.words(knob)).replaceFirstChar { it.uppercase() }
+        Text(if (display.remembered) Lang.t("Last setting") + " · " + direction else direction, color = NovaColors.Muted, fontSize = NovaType.Secondary, textAlign = TextAlign.Center, minLines = 2, maxLines = 2)
         VentKey("▲", "${v.label} up", !shut) { go(StockClimateLogic.nudge(knob, 0, -1)) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             VentKey("◀", "${v.label} left", !shut) { go(StockClimateLogic.nudge(knob, -1, 0)) }
