@@ -46,8 +46,9 @@ fun BluetoothPanel(modifier: Modifier = Modifier, forgetInPark: Boolean = false)
             BtIcon(d, known[d.address], if (d.audio) NovaColors.Good else NovaColors.Muted, 26.dp)
             Column(Modifier.weight(1f)) {
                 androidx.compose.material3.Text(d.name, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                androidx.compose.material3.Text(BtWords.line(known[d.address]?.label, Lang.t(if (d.audio) "Playing in the car" else "Paired")), fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
+                androidx.compose.material3.Text(BtWords.line(known[d.address]?.label, Lang.t(BtWords.state(d))), fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
             }
+            BtUses(d, 22.dp)
             BtPill(if (d.audio) "Disconnect" else "Connect", on = !d.audio) { if (d.audio) BtDevices.disconnect(d.address) else BtDevices.connect(d.address) }
             if (forgetInPark) Text("Forget in Park", fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted, maxLines = 1)
             else BtPill("Forget", on = false) { BtDevices.forget(d.address) }
@@ -66,16 +67,16 @@ internal object BtWords {
     /** What [d] is: CoastPlay's word for it before Bluetooth's. */
     fun kind(d: BtDevices.Device, known: CoastPlayPhones.Known?): BtKind = known?.kind ?: d.kind
 
-    /** What a phone is connected for. */
-    fun state(d: BtDevices.Device): String = when {
-        d.audio && d.calls -> "Music and calls"
-        d.audio -> "Music only"
-        d.calls -> "Calls only"
-        else -> "Paired"
-    }
+    fun state(d: BtDevices.Device): String = if (d.audio || d.calls) "Connected" else "Paired"
 
-    /** The line under its name: what is known of it ("iPhone 17 Pro · iOS 27.2"), then its [state]. */
-    fun line(label: String?, state: String): String = if (label.isNullOrBlank()) state else "$label · $state"
+    /** The line under its name: what is known of it ("iPhone 17 Pro · iOS 27.2"), else its [state]. */
+    fun line(label: String?, state: String): String = label?.ifBlank { null } ?: state
+
+    /** What a phone is connected for ([on]) or could be: its small signs, in words. */
+    data class Use(val icon: NovaIcon, val on: Boolean, val words: String)
+    fun uses(d: BtDevices.Device): List<Use> = listOfNotNull(
+        if (d.calls) Use(NovaIcon.PHONE, true, "Calls, connected") else if (d.canCall) Use(NovaIcon.PHONE, false, "Calls, not connected") else null,
+        if (d.audio) Use(NovaIcon.MUSIC, true, "Music, connected") else if (d.canPlay) Use(NovaIcon.MUSIC, false, "Music, not connected") else null)
 
     /** Over the list: who is connected. */
     fun summary(paired: List<BtDevices.Device>): String = paired.filter { it.audio || it.calls }.let { on ->
@@ -105,6 +106,12 @@ internal fun BtIcon(d: BtDevices.Device, known: CoastPlayPhones.Known?, color: C
         BtKind.PHONE -> NovaIcon.MOBILE
         BtKind.UNIT -> NovaIcon.CAR_UNIT
     }, color, size, Modifier.semantics { contentDescription = kind.words })
+}
+
+/** Calls and music: lit while [d] is connected for them, faint while it could be, absent where it has none. */
+@Composable
+internal fun BtUses(d: BtDevices.Device, size: Dp) = Row(horizontalArrangement = Arrangement.spacedBy(size * .45f)) {
+    for (u in BtWords.uses(d)) Icon(u.icon, if (u.on) NovaColors.Cyan else NovaColors.Dim.copy(alpha = .45f), size, Modifier.semantics { contentDescription = u.words })
 }
 
 @Composable

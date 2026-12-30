@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -100,9 +100,11 @@ internal object StockStatus {
  * What the radios say: [wifi] 1..4 connected, 0 on without a network, null off; [bluetooth] whether a phone is connected,
  * null off; [bars] 0..4 of the car's own mobile signal and its [network], null not read (they need the vehicle-data bridge).
  */
-internal data class StockRadios(val wifi: Int?, val bluetooth: Boolean?, val bars: Int? = null, val network: String? = null)
+internal data class StockRadios(val wifi: Int?, val bluetooth: Boolean?, val bars: Int? = null, val network: String? = null, val wifiOff: Boolean = false, val bluetoothOff: Boolean = false)
 /** Tests and previews: Driftwood's version beside the clock, where no package is installed. */
 internal val LocalOsVersion = staticCompositionLocalOf<String?> { null }
+/** A sign whose radio is off. */
+private const val FAINT = .4f
 /** Tests and previews: the radios as they should look. */
 internal val LocalStockRadios = staticCompositionLocalOf<StockRadios?> { null }
 
@@ -118,17 +120,17 @@ private fun readMobile(): Pair<String?, String?>? {
 /** Blocks (both ask Android's services). */
 @Suppress("DEPRECATION", "MissingPermission")
 private fun readRadios(c: Context): StockRadios {
+    val m = runCatching { c.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager }.getOrNull()
+    val a = runCatching { BluetoothAdapter.getDefaultAdapter() }.getOrNull()
     val wifi = runCatching {
-        val m = c.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         if (m?.isWifiEnabled != true) null else m.connectionInfo?.takeIf { it.networkId != -1 }?.let { WifiManager.calculateSignalLevel(it.rssi, 5).coerceAtLeast(1) } ?: 0
     }.getOrNull()
     val bluetooth = runCatching {
-        val a = BluetoothAdapter.getDefaultAdapter()
         if (a?.isEnabled != true) null
         // the head unit is the phone's loudspeaker and hands-free set (media/BtDevices.kt)
         else listOf(BtDevices.A2DP_SINK, BtDevices.HEADSET_CLIENT).any { a.getProfileConnectionState(it) == BluetoothProfile.STATE_CONNECTED }
     }.getOrNull()
-    return StockRadios(wifi, bluetooth)
+    return StockRadios(wifi, bluetooth, wifiOff = m != null && wifi == null, bluetoothOff = a != null && bluetooth == null)
 }
 
 @Composable
@@ -217,36 +219,34 @@ private fun Radios(k: Float, reversed: Boolean, bar: StockBar) {
     val radios = rememberRadios()
     SideEffect { bar.radios = radios }
     val airbag = rememberAirbag()
-    val openTab = LocalOpenTab.current
-    val tabs = LocalTabs.current
     val parts = listOf<@Composable () -> Unit>(
         {
             // nobody has compared it with the car's own mark yet: it says so where it stands
-            // It is only read. A tap leads to where Fisker's own settings are opened: the airbag's is there, never here
-            if (airbag != null) Row(Modifier.requiredHeight(if (k < 1f) 48.dp else 80.dp).then(if (Tab.SETTINGS in tabs) Modifier.stockTap(label = "Open settings") {
-                bar.open = null; SettingsFocus.request("Fisker's own settings"); openTab(Tab.SETTINGS)
-            } else Modifier), verticalAlignment = Alignment.CenterVertically) {
+            if (airbag != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 StockPicture(if (airbag) StockPic.AIRBAG_ON else StockPic.AIRBAG_OFF, (126 * k).dp, (30 * k).dp,
                     description = if (airbag) "Passenger airbag on" else "Passenger airbag off")
                 if (org.oceanlive.nova.OwnerPreview.tellsGuess(org.oceanlive.nova.icc.ClimateControl.AIRBAG_CONFIRMED)) StockWord("unconfirmed", NovaColors.Muted, NovaType.Label * k)
             }
         },
         {
-            StockStatus.net(radios.wifi, radios.bars)?.let { pic ->
-                val wifi = StockStatus.wifi(radios.wifi) == pic
+            // switched off, a sign stays there faint: its tap is the way to switch it on again
+            val off = radios.wifiOff && radios.bars == null
+            (StockStatus.net(radios.wifi, radios.bars) ?: StockPic.WIFI_0.takeIf { off })?.let { pic ->
+                val wifi = off || StockStatus.wifi(radios.wifi) == pic
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!wifi) radios.network?.takeIf { (radios.bars ?: 0) > 0 }?.let { StockWord(it, Stock.colours.ink, if (k < 1f) NovaType.Label else StockType.Small) }
-                    StatusKey(if (wifi) StockStatus.wifiWords(radios.wifi ?: 0) else StockStatus.mobileWords(radios.bars ?: 0, radios.network), k < 1f, true,
+                    StatusKey(if (off) "Wi-Fi is off" else if (wifi) StockStatus.wifiWords(radios.wifi ?: 0) else StockStatus.mobileWords(radios.bars ?: 0, radios.network), k < 1f, true,
                         { bar.toggle(StockDrop.CONNECTION) }) {
-                        if (wifi) StockPicture(pic, (50 * k).dp, (40 * k).dp) else StockPicture(pic, (44 * k).dp, (34 * k).dp, Modifier.absoluteOffset(y = k.dp))
+                        if (wifi) StockPicture(pic, (50 * k).dp, (40 * k).dp, if (off) Modifier.alpha(FAINT) else Modifier) else StockPicture(pic, (44 * k).dp, (34 * k).dp, Modifier.absoluteOffset(y = k.dp))
                     }
                 }
             }
         },
         {
-            radios.bluetooth?.let { on ->
-                StatusKey(if (on) "Bluetooth, a phone is connected" else "Bluetooth on", k < 1f, true, { bar.toggle(StockDrop.BLUETOOTH) }) {
-                    StockPicture(if (on) StockPic.BLUETOOTH_ON else StockPic.BLUETOOTH, (24 * k).dp, (38 * k).dp)
+            val on = radios.bluetooth
+            if (on != null || radios.bluetoothOff) {
+                StatusKey(when (on) { true -> "Bluetooth, a phone is connected"; false -> "Bluetooth on"; null -> "Bluetooth is off" }, k < 1f, true, { bar.toggle(StockDrop.BLUETOOTH) }) {
+                    StockPicture(if (on == true) StockPic.BLUETOOTH_ON else StockPic.BLUETOOTH, (24 * k).dp, (38 * k).dp, if (on == null) Modifier.alpha(FAINT) else Modifier)
                 }
             }
         },

@@ -19,16 +19,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.icc.CarWifi
 import org.oceanlive.nova.icc.Wifi
@@ -46,37 +51,91 @@ internal enum class StockDrop { CONNECTION, BLUETOOTH }
 
 /** The bar's signs and what hangs under them: one at a time. */
 internal class StockBar {
-    var open: StockDrop? by mutableStateOf(null)
+    private var shown: StockDrop? by mutableStateOf(null)
+    var open: StockDrop?
+        get() = shown
+        set(d) { shown = d; ask = null }
+    /** A question about the switch of the open card, in place of what stands there. */
+    var ask: StockAsk? by mutableStateOf(null)
     /** What the bar's own signs show right now. */
     var radios: StockRadios? by mutableStateOf(null)
     fun toggle(d: StockDrop) { open = if (open == d) null else d }
 }
 
-/** The way to the internet as Android has it now: the [network]'s name (null: hidden from us, or none), what it is [over], and whether anything comes [through]. */
-internal data class StockInternet(val network: String? = null, val over: Over? = null, val through: Boolean = false) {
+/** Asked before something in use is cut: [words], and whether its button turns the radio [on] or off. */
+internal data class StockAsk(val words: String, val on: Boolean) {
+    companion object {
+        /** Pure: null: nothing to ask. [connected]: the phones on calls or music; [session]: a phone runs in CoastPlay. */
+        fun bluetoothOff(connected: List<String>, session: Boolean): StockAsk? =
+            if (connected.isNotEmpty()) StockAsk("This disconnects ${connected.joinToString(", ")}.", false) else wifiOff(session)
+        fun wifiOff(session: Boolean): StockAsk? = if (session) StockAsk("CoastPlay is in use and may stop.", false) else null
+        fun wifiOn(hotspot: Boolean): StockAsk? = if (hotspot) StockAsk("This stops the car's hotspot.", true) else null
+    }
+}
+
+/** The way to the internet as Android has it now: what it is [over], whether anything comes [through], and the Wi-Fi's own [link] (null: on none). */
+internal data class StockInternet(val link: Wifi.Link? = null, val over: Over? = null, val through: Boolean = false) {
     enum class Over { WIFI, MOBILE, OTHER }
 
     /** Pure: in words. */
     val words: String get() = when {
         over == null -> "Not connected"
-        !through -> "Connected, but no internet"
+        !through -> "No internet"
         over == Over.WIFI -> "Connected over Wi-Fi"
         over == Over.MOBILE -> "Connected over the mobile network"
         else -> "Connected"
     }
 
     companion object {
-        /** Pure: the Wi-Fi's own line: [level] as in [StockRadios.wifi]. */
-        fun wifi(level: Int?, network: String?): String = when {
-            level == null -> "Off"
-            level <= 0 -> "On, not connected"
-            else -> network ?: "Connected"
-        }
+        /** Pure: a signal of [level] 1 to 4 in a word; null: none. */
+        fun strength(level: Int?): String? = when { level == null || level <= 0 -> null; level >= 3 -> "Strong"; level == 2 -> "Good"; else -> "Weak" }
+
+        /** Pure: what is worth knowing about the Wi-Fi: "5GHz · Strong · 433Mbps", of what Android tells. [word]: into the reader's language. */
+        fun details(link: Wifi.Link, level: Int?, word: (String) -> String = { it }): String =
+            listOfNotNull(Wifi.band(link.mhz), strength(level)?.let(word), link.mbps?.let { "${it}Mbps" }).joinToString(" · ")
     }
 }
 /** Tests and previews: a bar with something open under it, and the way to the internet as it should look. */
 internal val LocalStockBar = staticCompositionLocalOf<StockBar?> { null }
 internal val LocalStockInternet = staticCompositionLocalOf<StockInternet?> { null }
+/** Tests and previews: how both switches stand. */
+internal val LocalStockFlip = staticCompositionLocalOf<StockFlip?> { null }
+
+/** A radio's switch: the real state ([on]; null: not read yet, or no such radio), what was asked for and isn't there yet ([want]), and whether that was [refused]. */
+internal data class StockFlip(val on: Boolean?, val want: Boolean? = null, val refused: Boolean = false) {
+    fun asked(turn: Boolean) = StockFlip(on, turn)
+    /** The state was [read]; [last]: there is no more waiting for what was asked. */
+    fun read(read: Boolean?, last: Boolean = false): StockFlip = when {
+        want == null -> copy(on = read, refused = refused && read == on)
+        read == want -> StockFlip(read)
+        last -> StockFlip(read, refused = true)
+        else -> copy(on = read)
+    }
+}
+
+/** A switch of the car's: [state], and [turn] for a finger's wish. Nothing else ever turns it. */
+private class Flip(val state: StockFlip, val turn: (Boolean) -> Unit)
+
+/** [read] and [set] ask Android's services, off the main thread; [set] false: refused at once. */
+@Composable
+private fun rememberFlip(first: Boolean?, read: () -> Boolean?, set: (Boolean) -> Boolean): Flip {
+    LocalStockFlip.current?.let { return Flip(it) {} }
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf(StockFlip(first)) }
+    WhileShown { while (true) { val now = withContext(Dispatchers.IO) { read() }; state = state.read(now); delay(if (state.want != null) 500 else 2_000) } }
+    return Flip(state) { turn ->
+        if (state.want == null) {
+            state = state.asked(turn)
+            scope.launch {
+                val taken = withContext(Dispatchers.IO) { set(turn) }
+                var left = if (taken) 24 else 0
+                while (state.want != null && left-- > 0) delay(500)
+                val now = withContext(Dispatchers.IO) { read() }
+                if (state.want != null) state = state.read(now, last = true)
+            }
+        }
+    }
+}
 
 /** Blocks: it asks Android's services. */
 private fun readInternet(c: Context): StockInternet {
@@ -87,7 +146,7 @@ private fun readInternet(c: Context): StockInternet {
         caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> StockInternet.Over.MOBILE
         else -> StockInternet.Over.OTHER
     }
-    return StockInternet(Wifi.current(c), over, caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
+    return StockInternet(Wifi.link(c), over, caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
 }
 
 /**
@@ -102,32 +161,64 @@ internal fun StockDropdown(bar: StockBar, small: Boolean, rhd: Boolean, modifier
     val c = Stock.colours
     val edge = if (small) 12.dp else 19.dp
     Box(modifier.padding(start = edge, end = edge, bottom = edge), contentAlignment = if (rhd) Alignment.TopStart else Alignment.TopEnd) {
-        Column(Modifier.widthIn(max = 700.dp).fillMaxWidth().semantics { paneTitle = if (open == StockDrop.BLUETOOTH) "Bluetooth" else "Connection" }
+        Column(Modifier.widthIn(max = 700.dp).fillMaxWidth().semantics { paneTitle = if (open == StockDrop.BLUETOOTH) "Bluetooth" else "Wi-Fi" }
             .background(if (c === Stock.Night) c.control else c.body, RoundedCornerShape(if (small) 14.dp else 20.dp))
             .pointerInput(Unit) {}                                   // a tap on it isn't one beside it
             .verticalScroll(rememberScrollState()).padding(if (small) 16.dp else 26.dp), verticalArrangement = Arrangement.spacedBy(if (small) 10.dp else 18.dp)) {
             when (open) {
-                StockDrop.BLUETOOTH -> Phones()
+                StockDrop.BLUETOOTH -> Phones(bar)
                 StockDrop.CONNECTION -> Connection(bar)
             }
         }
     }
 }
 
+/** The card's name and its [line] under it, with its switch at the right. */
 @Composable
-private fun DropTitle(title: String, line: String) = Column {
-    StockHeading(title, Modifier.semantics { heading() })
-    StockLine(line, Modifier.padding(top = 4.dp), color = NovaColors.Muted)
+private fun DropTitle(title: String, line: String, flip: Flip? = null, onFlip: (Boolean) -> Unit = {}) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    val s = flip?.state
+    Column(Modifier.weight(1f)) {
+        StockHeading(title, Modifier.semantics { heading() })
+        Text(when { s?.want == true -> "Switching on…"; s?.want == false -> "Switching off…"; else -> line }, Modifier.padding(top = 4.dp),
+            color = NovaColors.Muted, fontFamily = Body, fontSize = StockType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (s != null && (s.on != null || s.want != null)) StockSwitch(s.want ?: (s.on == true), onFlip, Modifier.semantics { contentDescription = title }, enabled = s.want == null)
+}
+
+/** [ask] in the card: Cancel at the left, going on at the right. */
+@Composable
+private fun Question(bar: StockBar, ask: StockAsk, turn: (Boolean) -> Unit) {
+    StockLine(ask.words)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        StockButton("Cancel", filled = false) { bar.ask = null }
+        StockButton(if (ask.on) "Turn on" else "Turn off") { bar.ask = null; turn(ask.on) }
+    }
+}
+
+/** Whether a phone runs in CoastPlay, as it says itself (ui/HomeMapAuto.kt); it is asked when the card opens. */
+@Composable
+private fun coastPlayRuns(): State<CoastPlaySession.Said?> {
+    if (!LocalInspectionMode.current) FollowCoastPlaySession()
+    return CoastPlaySession.said.collectAsState()
 }
 
 @Composable
-private fun Phones() {
+private fun Phones(bar: StockBar) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { BtDevices.start(context) }
     val paired by BtDevices.paired.collectAsState()
     val status by BtDevices.status.collectAsState()
     val known = rememberKnownPhones(paired)
-    DropTitle("Bluetooth", BtWords.summary(paired))
+    val session by coastPlayRuns()
+    val flip = rememberFlip(remember { bar.radios?.let { r -> if (r.bluetooth != null) true else if (r.bluetoothOff) false else null } }, QuickControls::bluetoothOn, QuickControls::setBluetooth)
+    val off = flip.state.on == false
+    DropTitle("Bluetooth", if (off) "Bluetooth is off" else BtWords.summary(paired), flip) { turn ->
+        val ask = if (turn) null else StockAsk.bluetoothOff(paired.filter { it.audio || it.calls }.map { it.name }, session?.session != null)
+        if (ask != null) bar.ask = ask else { bar.ask = null; flip.turn(turn) }
+    }
+    if (flip.state.refused) StockLine("Bluetooth didn't switch. Try the car's own settings.", color = NovaColors.Warn, small = true)
+    bar.ask?.let { Question(bar, it, flip.turn); return }
+    if (off || flip.state.want != null) return
     for (d in paired) Row(Modifier.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         val about = known[d.address]
         val here = d.audio || d.calls
@@ -135,8 +226,9 @@ private fun Phones() {
         Column(Modifier.weight(1f)) {
             // its own words: never translated
             androidx.compose.material3.Text(d.name, fontFamily = Body, fontSize = StockType.Body, color = Stock.colours.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            androidx.compose.material3.Text(BtWords.line(about?.label, Lang.t(BtWords.state(d))), fontFamily = Body, fontSize = StockType.Small, lineHeight = StockType.Body, color = NovaColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            androidx.compose.material3.Text(BtWords.line(about?.label, Lang.t(BtWords.state(d))), fontFamily = Body, fontSize = StockType.Small, lineHeight = StockType.Body, color = NovaColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        BtUses(d, 26.dp)
         StockButton(if (here) "Disconnect" else "Connect", filled = !here, slim = true) { if (here) BtDevices.disconnect(d.address) else BtDevices.connect(d.address) }
     }
     if (status.isNotEmpty()) StockLine(status, color = NovaColors.Muted, small = true)
@@ -146,18 +238,41 @@ private fun Phones() {
 @Composable
 private fun Connection(bar: StockBar) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val openTab = LocalOpenTab.current
     val given = LocalStockInternet.current
     var net by remember { mutableStateOf(given) }
     if (given == null) WhileShown { while (true) { net = withContext(Dispatchers.IO) { readInternet(context) }; delay(2_000) } }
-    val radios = bar.radios
-    DropTitle("Connection", net?.words ?: "Checking…")
-    val level = radios?.wifi
-    Reading("Wi-Fi", StockInternet.wifi(level, net?.network), said = net?.network == null || (level ?: 0) <= 0, under = level?.takeIf { it > 0 }?.let { "Signal $it of 4" })
+    val radios = bar.radios ?: LocalStockRadios.current
+    val session by coastPlayRuns()
+    val flip = rememberFlip(remember { radios?.let { r -> if (r.wifi != null) true else if (r.wifiOff) false else null } }, { QuickControls.wifiOn(context) }) { QuickControls.setWifi(context, it); true }
+    val off = flip.state.on == false
+    DropTitle("Wi-Fi", if (off) "Wi-Fi is off" else net?.words ?: "Checking…", flip) { turn ->
+        scope.launch {
+            val ask = if (turn) StockAsk.wifiOn(withContext(Dispatchers.IO) { Wifi.hotspotOn(context) }) else StockAsk.wifiOff(session?.session != null)
+            bar.ask = ask
+            if (ask == null) flip.turn(turn)
+        }
+    }
+    if (flip.state.refused) StockLine("Wi-Fi didn't switch. Try the car's own settings.", color = NovaColors.Warn, small = true)
+    bar.ask?.let { Question(bar, it, flip.turn); return }
+    val on = !off && flip.state.want == null
+    net?.link?.takeIf { on }?.let { link ->
+        val level = radios?.wifi?.takeIf { it > 0 }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            StockStatus.wifi(level)?.let { StockPicture(it, 50.dp, 40.dp) }
+            Column(Modifier.weight(1f)) {
+                // the network's own name: never translated
+                androidx.compose.material3.Text(link.ssid ?: "Wi-Fi", fontFamily = Body, fontSize = StockType.Body, color = Stock.colours.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val more = StockInternet.details(link, level, Lang::t)
+                if (more.isNotEmpty()) androidx.compose.material3.Text(more, fontFamily = Body, fontSize = StockType.Small, lineHeight = StockType.Body, color = NovaColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
     // the car only tells its own signal while Wi-Fi isn't connected (ui/StockStatusBar.kt)
     radios?.bars?.let { Reading("Mobile signal", if (it <= 0) "No signal" else "$it of 4", under = radios.network) }
     // Wi-Fi's settings are there on the Ocean's own head unit only
-    if (LocalPlatform.current != org.oceanlive.nova.Platform.ICC || LocalHardware.current || Tab.SETTINGS !in LocalTabs.current) return
+    if (!on || LocalPlatform.current != org.oceanlive.nova.Platform.ICC || LocalHardware.current || Tab.SETTINGS !in LocalTabs.current) return
     fun settings(section: String) { bar.open = null; SettingsFocus.request(section); openTab(Tab.SETTINGS) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         StockButton("Wi-Fi settings") { settings("Wi-Fi") }
@@ -165,12 +280,12 @@ private fun Connection(bar: StockBar) {
     }
 }
 
-/** A reading: its name, and its [value] at the right. [said]: the value is Driftwood's own word, not a network's name. */
+/** A reading: its name, its [value] at the right, and what is [under] that. */
 @Composable
-private fun Reading(name: String, value: String, said: Boolean = true, under: String? = null) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+private fun Reading(name: String, value: String, under: String? = null) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
     StockLine(name)
     Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-        androidx.compose.material3.Text(if (said) Lang.t(value) else value, fontFamily = Body, fontSize = StockType.Body, color = Stock.colours.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        StockLine(value)
         if (under != null) StockLine(under, color = NovaColors.Muted, small = true)
     }
 }
