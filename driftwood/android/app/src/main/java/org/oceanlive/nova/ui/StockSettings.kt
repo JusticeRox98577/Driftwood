@@ -456,12 +456,10 @@ internal fun StockSetting(title: String, line: String?, control: (@Composable ()
 
 /** Options whose name and control say it all: one line on the page, in every look. What they do is still written beside them, for the search's results. */
 internal val PLAIN_NAMES = setOf(
-    "Font", "Language", "Holiday", "Appearance", "Roof", "Settings layout", "Screen orientation", "Directions", "Directions on the driver display",
-    "Driving side", "Units", "Motion effects", "Button lights", "Brightness", "Ambient lighting", "Automatic heated seats", "Fault codes",
-    "Hey Nova", "Speak replies", "Microphone", "What you can say", "Files from your phone", "Add a driver", "Help", "Take the tour again", "Developer options",
-    "Close background apps", "Keep apps that are playing or navigating", "Pause music while you talk", "Pause music while listening", "Music source",
-    "Battery at arrival", "Battery at charging stops", "Minimum charger power", "Screen sleep time", "Ask who's driving at start",
-    "Show Driftwood when the car starts", "Traffic-light warning", "Blind-spot warning",
+    "Font", "Language", "Appearance", "Roof", "Settings layout", "Screen orientation", "Directions", "Directions on the driver display",
+    "Driving side", "Units", "Motion effects", "Brightness", "Ambient lighting", "Speak replies", "Microphone", "What you can say", "Files from your phone",
+    "Help", "Take the tour again", "Keep apps that are playing or navigating", "Pause music while you talk", "Pause music while listening",
+    "Battery at arrival", "Battery at charging stops", "Traffic-light warning", "Blind-spot warning",
 )
 
 /**
