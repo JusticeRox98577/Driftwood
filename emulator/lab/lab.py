@@ -82,7 +82,7 @@ class Lab:
     def __init__(self):
         self.lock=threading.RLock()
         self.face=0;self.indicators=0
-        self.port=None;self.quarter=True;self.displays=False;self.body=False
+        self.port=None;self.quarter=True;self.displays=0;self.body=False
         self.values={};self.history=deque(maxlen=120);self.error='Connecting'
         self.frames=[];self.record=None;self.replay=None;self.index=0;self.playtime=0;self.paused=False;self.speed=1
         self.profile=None;self.step=0;self.events=deque(maxlen=10)
@@ -92,7 +92,8 @@ class Lab:
         if not self.port:
             verify()
             port=int(adb('forward','tcp:0','tcp:8899'))
-            self.displays=adb('shell','settings','get','global','ocean_lab_stack')!='0'
+            raw=adb('shell','settings','get','global','ocean_lab_stack')
+            self.displays=int(raw) if raw in ('0','1','2') else 1
             for attr,key in [('face','ocean_lab_face'), ('indicators','ocean_lab_indicators')]:
                 raw=adb('shell','settings','get','global',key)
                 setattr(self,attr,int(raw) if raw.isdigit() else 0)
@@ -199,9 +200,9 @@ class Lab:
                 self.indicators=flags
         elif k=='displays':
             verify()
-            if v not in (0,1):raise ValueError('Choose cockpit or center screen')
+            if v not in (0,1,2):raise ValueError('Choose cockpit, center and climate, or center screen')
             adb('shell','settings','put','global','ocean_lab_stack',str(int(v)))
-            self.displays=v==1
+            self.displays=int(v)
         else:
             if self.profile:raise ValueError('Stop scenario before editing inputs')
             self.send(*self.controls(k,v))

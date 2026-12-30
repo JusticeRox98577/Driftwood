@@ -21,11 +21,15 @@ import org.oceanlive.nova.icc.HeadUnit
 @Composable
 internal fun LabCockpit(center: @Composable () -> Unit) {
     if (!HeadUnit.simulator()) { center(); return }
-    val stacked = labSetting("ocean_lab_stack", 1) == 1
+    // 0: the center screen alone, 1: with the driver display and the climate strip, 2: with the climate strip only, which
+    // leaves the center screen about as tall as in the car
+    val layout = labSetting("ocean_lab_stack", 1)
+    val driver = layout == 1
+    val strip = driver || layout == 2
     val ocean = labSetting("ocean_lab_face", 0) == 0
     val options = labSetting("ocean_lab_indicators", 0)
     Column(Modifier.fillMaxSize()) {
-        if (stacked) {
+        if (driver) {
             Box(Modifier.fillMaxWidth().aspectRatio(1920f / 360f).background(Color.Black)) {
                 ClusterApp(preview = true, lab = true, oceanOptions = options.takeIf { ocean })
             }
@@ -34,12 +38,12 @@ internal fun LabCockpit(center: @Composable () -> Unit) {
             // At the AVD's 128 dpi, the shorter Stock frame drops the car. Fit
             // the center content at 120 dpi without resizing the Android display.
             val native = LocalDensity.current
-            val density = remember(stacked, native) {
-                if (stacked) Density(native.density * 120f / 128f, native.fontScale) else native
+            val density = remember(driver, native) {
+                if (driver) Density(native.density * 120f / 128f, native.fontScale) else native
             }
             CompositionLocalProvider(LocalDensity provides density) { center() }
         }
-        if (stacked) {
+        if (strip) {
             AndroidView(factory = { ClimateOverlay.labStrip(it) },
                 modifier = Modifier.fillMaxWidth().height(with(LocalDensity.current) { ClimateOverlay.VISIBLE.toDp() })
                     .clipToBounds().background(Color.Black))
