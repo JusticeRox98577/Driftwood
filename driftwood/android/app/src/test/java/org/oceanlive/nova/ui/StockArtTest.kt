@@ -171,7 +171,7 @@ class StockArtTest {
             }
         })
     }
-    private fun folder() { StockArt.resetForTest(); StockArt.readFromForTest(Folder(tmp.root)) }
+    private fun folder(dir: File = tmp.root) { StockArt.resetForTest(); StockArt.readFromForTest(Folder(dir)) }
 
     /** Pictures and fonts from a folder, named as the launcher's. */
     private class Folder(private val dir: File) : StockArt.Source {
@@ -513,8 +513,9 @@ class StockArtTest {
         inter[0].copyTo(File(tmp.root, "${StockArt.FONT_MEDIUM[0]}.ttf"))
         folder(); StockArt.ready(paparazzi.context, key(StockPic.PROFILE)); assertTrue(StockArt.medium != null)
         StockArt.drop(); assertNull(StockArt.heading); assertNull(StockArt.medium)
-        File(tmp.root, "${StockArt.FONT_BOLD[0]}.ttf").delete()
-        folder(); StockArt.ready(paparazzi.context, key(StockPic.PROFILE)); assertNull(StockArt.medium)
+        // another folder, not one file less: Windows keeps a font that was loaded
+        val two = tmp.newFolder(); for (n in listOf(StockArt.FONT_REGULAR[0], StockArt.FONT_MEDIUM[0])) inter[0].copyTo(File(two, "$n.ttf"))
+        folder(two); StockArt.ready(paparazzi.context, key(StockPic.PROFILE)); assertNull(StockArt.medium)
     }
 
     /** The lower screen's strip: a picture keeps the clear edge that puts it in its place, one with nothing in it is ours, and all are there whatever is missing. */

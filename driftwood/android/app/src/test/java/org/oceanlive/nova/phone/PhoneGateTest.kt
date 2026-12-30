@@ -21,7 +21,7 @@ import java.io.File
 class PhoneGateTest {
     private val src = File("src/main/java/org/oceanlive/nova")
     private fun code(f: File) = f.readText().replace(Regex("/\\*[\\s\\S]*?\\*/"), "").lines().joinToString("\n") { it.substringBefore("//") }
-    private val all by lazy { src.walkTopDown().filter { it.extension == "kt" }.associate { it.relativeTo(src).path to code(it) } }
+    private val all by lazy { src.walkTopDown().filter { it.extension == "kt" }.associate { it.relativeTo(src).invariantSeparatorsPath to code(it) } }
     private val phone get() = all.filterKeys { it.startsWith("phone/") }
 
     /** The owner's own car alone, until a drive with it went well. */

@@ -4,6 +4,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import org.oceanlive.nova.replace
 
 /**
  * The map styles kept on disk ([NavMap] picks which). A copy is written beside the old one, synced and renamed over it,
@@ -28,7 +29,7 @@ internal object StyleCache {
             f.parentFile?.listFiles { x -> x.name.endsWith(".tmp") && System.currentTimeMillis() - x.lastModified() > 3_600_000L }?.forEach { it.delete() }
             tmp = File.createTempFile(f.name, ".tmp", f.parentFile)
             FileOutputStream(tmp).use { it.write(json.toByteArray()); it.fd.sync() }
-            if (!tmp.renameTo(f)) throw IOException("rename")
+            if (!tmp.replace(f)) throw IOException("rename")
             // after the style: cut short in between, the old version makes the new copy be fetched again, never kept wrongly
             val v = versionFile(f)
             if (version != null) v.writeText(version) else v.delete()

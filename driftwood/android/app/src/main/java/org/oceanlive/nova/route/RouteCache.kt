@@ -1,6 +1,7 @@
 package org.oceanlive.nova.route
 
 import java.io.File
+import org.oceanlive.nova.replace
 import java.security.MessageDigest
 
 /**
@@ -39,7 +40,7 @@ class RouteCache(private val root: File) {
         val tmp = File.createTempFile(f.name, ".tmp", f.parentFile)
         try {
             tmp.writeText("$now\n$value")
-            tmp.renameTo(f) || (tmp.exists() && run { f.delete(); tmp.renameTo(f) })
+            synchronized(prunedAt) { tmp.replace(f) }   // never while prune() looks at the old one: it would delete the new
         } finally { tmp.delete() }                  // (gone already when the rename worked)
     }.getOrDefault(false)
 
@@ -54,7 +55,7 @@ class RouteCache(private val root: File) {
      * Drops expired files (twice their lifetime, so offline use keeps stale ones a while), the oldest past [maxBytes]
      * and unfinished writes older than [TMP_MAX_MS] (a newer one is still being written).
      */
-    fun prune(now: Long = System.currentTimeMillis(), maxBytes: Long = MAX_BYTES) {
+    fun prune(now: Long = System.currentTimeMillis(), maxBytes: Long = MAX_BYTES): Unit = synchronized(prunedAt) {
         runCatching {
             val all = ArrayList<Pair<File, Long>>()
             for (k in Kind.entries) {

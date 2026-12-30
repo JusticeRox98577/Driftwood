@@ -11,6 +11,7 @@ import android.util.Base64
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
+import org.oceanlive.nova.replace
 import java.io.InputStream
 import java.io.OutputStream
 import java.math.BigInteger
@@ -351,7 +352,7 @@ class AdbKey private constructor(private val priv: PrivateKey, private val pub: 
         private fun save(f: File, bytes: ByteArray) {
             val tmp = File(f.path + ".tmp")
             java.io.FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
-            check(tmp.renameTo(f)) { "couldn't keep the key" }
+            check(tmp.replace(f)) { "couldn't keep the key" }
         }
 
         /**
