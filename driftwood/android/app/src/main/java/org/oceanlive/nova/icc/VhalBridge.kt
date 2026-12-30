@@ -645,53 +645,65 @@ object VhalBridge {
     private inline fun <T> reading(read: () -> T): T =
         try { read() } catch (e: java.net.SocketTimeoutException) { throw NoReplyException() }
 
+    private fun openBridge(s: Socket, timeoutMs: Int = TIMEOUT_MS): Pair<BufferedReader, java.io.OutputStream> {
+        s.connect(InetSocketAddress(HOST, PORT), timeoutMs)
+        s.soTimeout = timeoutMs
+        s.tcpNoDelay = true
+        val out = s.getOutputStream()
+        val r = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8), 256)
+        auth(r, out)
+        return r to out
+    }
+
+    @Volatile private var authMethod: java.lang.reflect.Method? = null
+    @Volatile private var authChecked = false
+
+    private fun auth(reader: BufferedReader, out: java.io.OutputStream) {
+        if (!authChecked) {
+            authChecked = true
+            authMethod = try {
+                Class.forName("org.oceanlive.nova.icc.BridgeAuthClient")
+                    .getMethod("handshake", BufferedReader::class.java, java.io.OutputStream::class.java)
+            } catch (_: Throwable) { null }
+        }
+        val m = authMethod ?: return
+        val ok = m.invoke(null, reader, out) as Boolean
+        if (!ok) throw java.io.IOException("bridge auth failed")
+    }
+
     private val socketTransport = object : Transport {
         override fun exchange(line: String): String? = Socket().use { s ->
-            s.connect(InetSocketAddress(HOST, PORT), TIMEOUT_MS)
-            s.soTimeout = TIMEOUT_MS
-            s.tcpNoDelay = true
-            val out = s.getOutputStream()
+            val (r, out) = openBridge(s)
             out.write((line + "\n").toByteArray(Charsets.US_ASCII))
             out.flush()
-            reading { BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8)).readLine() }
+            reading { r.readLine() }
         }
 
         override fun exchangeAll(lines: List<String>): List<String?> = Socket().use { s ->
-            s.connect(InetSocketAddress(HOST, PORT), TIMEOUT_MS)
-            s.soTimeout = TIMEOUT_MS
-            s.tcpNoDelay = true
-            val out = s.getOutputStream()
+            val (r, out) = openBridge(s)
             val sb = StringBuilder(lines.size * 16)
             for (l in lines) sb.append(l).append('\n')
             out.write(sb.toString().toByteArray(Charsets.US_ASCII))
             out.flush()
-            val r = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8), 256)
             val replies = ArrayList<String?>(lines.size)
             for (i in lines.indices) {
                 val l = reading { r.readLine() }
                 replies.add(l)
-                if (l == null) break                       // closed early: the rest count as "no response"
+                if (l == null) break
             }
             replies
         }
 
         override fun exchangeReply(line: String): List<String> = Socket().use { s ->
-            s.connect(InetSocketAddress(HOST, PORT), TIMEOUT_MS)
-            s.soTimeout = REPLY_TIMEOUT_MS                  // pm can take a few seconds before it answers
-            s.tcpNoDelay = true
-            val out = s.getOutputStream()
+            val (r, out) = openBridge(s, REPLY_TIMEOUT_MS)
             out.write((line + "\n").toByteArray(Charsets.US_ASCII))
             out.flush()
-            val r = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
             readReply { timeoutMs -> s.soTimeout = timeoutMs; r.readLine() }
         }
 
         override fun exchangeInto(batch: Batch, replies: Array<String?>) = Socket().use { s ->
             replies.fill(null)
-            s.connect(InetSocketAddress(HOST, PORT), TIMEOUT_MS)
-            s.soTimeout = TIMEOUT_MS
-            s.tcpNoDelay = true
-            val out = s.getOutputStream()
+            val (_, out) = openBridge(s)
             out.write(batch.bytes)
             out.flush()
             reading { readLinesInto(s.getInputStream(), replies) }
