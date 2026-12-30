@@ -834,7 +834,7 @@ object VhalBridge {
     /** One request that somebody waits for with a finger on the key: it counts toward the ~20 a second, but waits for nobody. */
     private fun urgent(line: String): Result { pacer.reserve(); return sendNow(line) }
     private fun pace() { val wait = pacer.reserve(); if (wait > 0) sleep(wait) }
-    private fun sendNow(line: String): Result {
+    internal fun sendNow(line: String): Result {
         return try {
             parse(transport.exchange(line)).also { replied() }
         } catch (e: Exception) {

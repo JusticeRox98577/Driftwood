@@ -29,7 +29,8 @@ object RegenLevel {
     }
 
     fun readCurrent(): Int? {
-        val reply = VhalBridge.sendNow("GETI $PROP_REGEN_FB") ?: return null
+        val result = VhalBridge.sendNow("GETI $PROP_REGEN_FB")
+        val reply = (result as? VhalBridge.Result.Ok)?.value ?: return null
         val parts = reply.split(" ")
         if (parts.size < 2 || parts[0] != "OK") return null
         return parts[1].toIntOrNull()
