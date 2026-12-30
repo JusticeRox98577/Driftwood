@@ -4,8 +4,32 @@ import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.oceanlive.nova.icc.ChargeTire.Outcome
+import org.oceanlive.nova.icc.ChargeTire.Rate
+import org.oceanlive.nova.icc.ChargeTire.RateOutcome
 
 class ChargeLimitEditTest {
+    @Test fun acLimitIsImmediateWithOneWriteAndNoSuccessMessage() = runBlocking {
+        val edit = ChargeLimitEdit(this, 0)
+        val writes = mutableListOf<Rate>()
+        fun tap(r: Rate) = edit.rate(Rate.A32, r) { target ->
+            writes += target
+            RateOutcome.Set(target,null,null,verified=true)
+        }
+        tap(Rate.A16)
+        assertEquals(16, edit.state.value.desired)
+        tap(Rate.A8)
+        assertEquals(8, edit.state.value.desired)
+        assertTrue(writes.isEmpty())
+        yield()
+        assertEquals(listOf(Rate.A8),writes)
+        assertNull(edit.state.value.error)
+        assertEquals(8, edit.state.value.verified)
+        edit.rate(Rate.A8, Rate.A16) { RateOutcome.Set(it,null,null) }
+        yield()
+        assertNull(edit.state.value.verified)
+        assertNull(edit.state.value.desired)
+        assertTrue(edit.state.value.error!!.contains("16 A"))
+    }
     @Test fun immediateTapsCoalesceAndStopAtBounds() = runBlocking {
         val edit = ChargeLimitEdit(this, 0)
         val writes = mutableListOf<Pair<Int, Int>>()

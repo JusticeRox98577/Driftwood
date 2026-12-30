@@ -112,7 +112,7 @@ class OwnerPreviewGateTest {
         assertTrue(ClimateControl.StockControl.entries.none { it.confirmed })
         for ((what, c) in listOf("airbag" to ClimateControl.AIRBAG_CONFIRMED, "sleep" to ScreenSleep.CONFIRMED, "cheap hours" to OffPeak.CONFIRMED, "turn signal" to TurnCamera.CONFIRMED, "sound" to SoundRules.CONFIRMED, "mute" to WriteRules.MUTE_CONFIRMED)) assertFalse(what, c)
         assertEquals("New, not tried in every car yet", OwnerPreview.NEW)
-        assertEquals(mapOf("StockClimateLogic.kt" to 1, "ScreenSleepSettings.kt" to 1, "OffPeakPage.kt" to 1, "TurnCameraSettings.kt" to 1, "SoundPage.kt" to 1),
+        assertEquals(mapOf("StockClimateLogic.kt" to 1, "ScreenSleepSettings.kt" to 1, "TurnCameraSettings.kt" to 1, "SoundPage.kt" to 1),
             everything.filter { it.key != "OwnerPreview.kt" }.mapValues { Regex("OwnerPreview\\.NEW\\b").findAll(it.value).count() }.filter { it.value > 0 })
         assertEquals("on the climate page once, and not on its keys", 1, Regex("StockClimateLogic\\.news\\(").findAll(code("ui/StockClimateScreen.kt")).count())
         // where the page has no room for the line, on Home and on the lower screen's strip: one note for all of them, each name once

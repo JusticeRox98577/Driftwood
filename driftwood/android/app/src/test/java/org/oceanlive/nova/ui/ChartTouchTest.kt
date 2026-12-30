@@ -81,7 +81,8 @@ class ChartTouchTest {
         }
         host.addView(chart, FrameLayout.LayoutParams(-1, -1))
         try { screen.gif(host, "chartTouch", 0L, 1500L, 30) } finally { recomposer.cancel(); scope.cancel() }
+        val currency = EnergyMoney(null)
         assertEquals(mapOf("start" to "Dec 7 16.0 kWh", "touched" to "Dec 2 11.0 kWh",
-            "changed" to "Dec 7 16.00", "touched again" to "Dec 2 11.00"), seen)
+            "changed" to "Dec 7 ${currency.money(16.0)}", "touched again" to "Dec 2 ${currency.money(11.0)}"), seen)
     }
 }
