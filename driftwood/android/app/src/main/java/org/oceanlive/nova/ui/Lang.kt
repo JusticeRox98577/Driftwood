@@ -114,13 +114,17 @@ object Lang {
         return base.createConfigurationContext(Configuration().apply { setLocale(l) })
     }
 
+    private const val STEP = " › "
+
     /** [en] in the current language. */
     fun t(en: String): String {
         if (!on || en.isEmpty()) return en
         map[en]?.let { return it }
         if (en.none { it.isLetter() }) return en
         synchronized(found) { found[en] }?.let { return it }
-        return (matchTemplate(en) ?: en).also { synchronized(found) { found[en] = it } }
+        // where a setting is, "General › More › Driving side": each step by itself, as its own page writes it
+        val said = if (STEP in en) en.split(STEP).joinToString(STEP) { t(it) } else matchTemplate(en) ?: en
+        return said.also { synchronized(found) { found[en] = it } }
     }
 
     fun t(en: CharSequence): CharSequence = t(en.toString())

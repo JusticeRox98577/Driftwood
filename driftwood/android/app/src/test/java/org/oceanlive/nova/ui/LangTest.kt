@@ -64,6 +64,13 @@ class LangTest {
     /** Android's three codes for Norwegian are one, and a language Driftwood hasn't got is English. */
     @Test fun codesOfTheCar() { assertEquals(Tongue.of("nb"), Tongue.of("no")); assertEquals(null, Tongue.of("xx")); assertEquals("en", Lang.pick("xx", java.util.Locale.forLanguageTag("xx"))) }
 
+    /** Where a setting is: every step in the language, a name without a translation as it is. */
+    @Test fun thePlaceOfASettingIsSaidStepByStep() {
+        Lang.loadJson("""{"General":"Allgemein","More":"Mehr","{0} of {1}":"{0} von {1}"}""")
+        assertEquals("Allgemein › Mehr › ABRP", Lang.t("General › More › ABRP"))
+        assertEquals("Mehr", Lang.t("More"))
+    }
+
     @Test fun templatesTranslateKnownCapturedWords() {
         Lang.loadJson("""{"Turn off: {0}":"Вимкнути: {0}","Battery":"Батарея","nobody":"нікого","Choose {0}":"Оберіть {0}","{0} h":"{0} год"}""")
         assertEquals("Вимкнути: Батарея", Lang.t("Turn off: Battery"))

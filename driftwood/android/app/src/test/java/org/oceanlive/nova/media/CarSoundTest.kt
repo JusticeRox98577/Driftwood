@@ -343,7 +343,7 @@ class CarSoundTest {
         fun start(gear: Gear? = null, up: Boolean = true, drives: Boolean = false) {
             VhalBridge.gear = { Gear.P }; assertNull(set(Settings(Tones(sub = 2, bass = 4), surround = true)))
             fresh(here = true); if (!up) five(); CarSound.carStarted = { true }; CarSound.drives = { this.drives }; this.up = up; this.drives = drives; VhalBridge.gear = { gear }
-            VhalBridge.recheck(); clear(); CarSound.atServiceStart(context); Thread.sleep(80); CarSound.settleForTest()
+            VhalBridge.recheck(); clear(); CarSound.atServiceStart(context); soon { calls.size >= 5 }; Thread.sleep(60); CarSound.settleForTest()
             assertEquals("the tones don't wait", 5, calls.size); assertEquals(emptyList<String>(), sets)
         }
         fun soonAll(n: Int) { soon { sets.size >= n }; Thread.sleep(60); CarSound.settleForTest() }
