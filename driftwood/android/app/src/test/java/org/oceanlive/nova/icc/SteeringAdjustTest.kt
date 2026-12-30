@@ -197,7 +197,7 @@ class SteeringAdjustTest {
     @Test fun parseAndDescribe() {
         val c = SteeringAdjust.column(listOf(VhalBridge.Result.Ok("12"), VhalBridge.Result.Ok("30.0"), VhalBridge.Result.Err("x"), VhalBridge.Result.Ok(null)))
         assertEquals(Column(12, 30, null, null), c)
-        assertEquals("reach 12 (status not read), tilt 30 (status not read)", SteeringAdjust.describe(c))
+        assertEquals("reach 30 (status not read), tilt 12 (status not read)", SteeringAdjust.describe(c))
         assertEquals("Done", SteeringAdjust.outcomeText(Outcome.Ended(End.DONE, 2, true)))
         for (e in End.entries) {
             assertFalse("$e", "isn't moving" in SteeringAdjust.outcomeText(Outcome.Ended(e, 1, true)))

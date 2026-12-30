@@ -66,6 +66,15 @@ fun SteeringWheelCard() {
     }
     if (!session.active && !SteeringAdjust.showRow(snap?.bridgeUp)) return
 
+    if (Stock.on && !session.active) {
+        val why = snap?.why
+        StockOption("Steering wheel", session.message ?: why ?: SteeringAdjust.INFO) {
+            StockButton("Adjust", enabled = snap != null && why == null) {
+                SteeringAdjustRunner.start()
+            }
+        }
+        return
+    }
     SideCard("Steering wheel") {
         if (session.active) {
             Text(SteeringAdjust.ADJUSTING, fontFamily = Body, fontWeight = FontWeight.SemiBold,

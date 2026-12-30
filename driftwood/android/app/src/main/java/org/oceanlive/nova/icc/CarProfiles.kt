@@ -98,6 +98,7 @@ object CarProfileModel {
          */
         val autoSeatsOn: Boolean? = null,
         val autoSeatsLevel: Int? = null,
+        val mirrorAndWheel: PositionValues = emptyMap(),
     )
 
     /** Pure: [name] tidied (trimmed, one line, at most [NAME_MAX]); "Driver" when empty. */
@@ -144,7 +145,7 @@ object CarProfileModel {
     fun mine(list: List<Profile>, own: String?, taken: Set<String>, name: String, newId: String, got: CarProfiles.Captured): Profile {
         val p = of(list, own, taken, name) ?: Profile(newId, cleanName(name))
         return p.copy(climate = got.climate.copy(fanLevel = got.fan, driverSeatHeat = p.climate.driverSeatHeat, passengerSeatHeat = p.climate.passengerSeatHeat),
-            seat = if (got.seat.isEmpty) p.seat else got.seat)
+            seat = if (!p.seat.isEmpty || got.seat.isEmpty) p.seat else got.seat)
     }
 
     /** Pure: a set temperature as it may be sent; one the car can't have is left out. */
@@ -186,6 +187,9 @@ object CarProfileModel {
             if (p.climate.vents.isNotEmpty()) put("vents", JSONObject().apply { for ((v, at) in p.climate.vents) put(v.name, "${at.upDown ?: 0},${at.leftRight}") })
         })
         put("seat", JSONObject().apply { putOpt("track", p.seat.track); putOpt("height", p.seat.height); putOpt("back", p.seat.back) })
+        if (p.mirrorAndWheel.isNotEmpty()) put("positions", JSONObject().apply {
+            p.mirrorAndWheel.forEach { (axis, value) -> put(axis.storageKey, value) }
+        })
         p.autoSeatsOn?.let { put("aSeats", it) }
         putOpt("aSeatsLvl", p.autoSeatsLevel)
     }
@@ -206,6 +210,11 @@ object CarProfileModel {
             climate = Climate(c.intOrNull("ac"), c.intOrNull("autoSts"), c.intOrNull("recirc"), c.intOrNull("fan"),
                 c.intOrNull("dSeat"), c.intOrNull("pSeat"),
                 c.optDouble("dT").takeIf { it.isFinite() }, c.optDouble("pT").takeIf { it.isFinite() }, c.intOrNull("air"), vents),
+            mirrorAndWheel = buildMap {
+                val pos = o.optJSONObject("positions") ?: return@buildMap
+                for (axis in DriverPositions.axes) if (axis.group != PositionGroup.SEAT)
+                    pos.intOrNull(axis.storageKey)?.takeIf { it >= 0 }?.let { put(axis, it) }
+            },
             seat = Seat(s.intOrNull("track"), s.intOrNull("height"), s.intOrNull("back")),
             autoSeatsOn = if (o.has("aSeats") && !o.isNull("aSeats")) o.opt("aSeats") as? Boolean else null,
             autoSeatsLevel = o.intOrNull("aSeatsLvl"),
@@ -236,7 +245,7 @@ object CarProfileModel {
     /** Pure: the saved seat value against the current one (within ±[SEAT_TOLERANCE]). */
     fun seatMatch(saved: Int?, now: Int?): SeatMatch = when {
         saved == null || now == null -> SeatMatch.UNKNOWN
-        abs(saved - now) <= SEAT_TOLERANCE -> SeatMatch.MATCHES
+        abs(saved.toLong() - now) <= SEAT_TOLERANCE -> SeatMatch.MATCHES
         else -> SeatMatch.DIFFERS
     }
 
@@ -625,7 +634,7 @@ object CarProfiles {
 
     /** [p]'s climate by itself, as [first] has watched since: once, or not at all, or not yet ([OwnClimate.Next.WAIT]). */
     fun byItself(p: CarProfileModel.Profile, first: GetsIn, why: String): Pair<OwnClimate.Next, Report?> {
-        if (demo() || justApplied(p.id)) return OwnClimate.Next.LEAVE to null
+        if (p.climate.isEmpty || demo() || justApplied(p.id)) return OwnClimate.Next.LEAVE to null
         val r = if (first.look() == OwnClimate.Next.SEND) VhalBridge.byItself { apply(p, why, first) } else null
         if (r?.refused == BUSY) return OwnClimate.Next.WAIT to null          // somebody else's goes out just now
         if (first.next == OwnClimate.Next.LEAVE) log("climate left alone ($why): ${first.why}")
@@ -639,6 +648,7 @@ object CarProfiles {
      */
     fun apply(p: CarProfileModel.Profile, why: String = "button", first: GetsIn? = null): Report {
         if (demo()) return Report(p.name, emptyList(), "Not in Demo: there's no real car")
+        if (p.climate.isEmpty) return Report(p.name, emptyList())
         if (!applying.compareAndSet(false, true)) return Report(p.name, emptyList(), BUSY)
         try {
             if (!VhalBridge.available()) return Report(p.name, emptyList(), "The car's climate isn't reachable")

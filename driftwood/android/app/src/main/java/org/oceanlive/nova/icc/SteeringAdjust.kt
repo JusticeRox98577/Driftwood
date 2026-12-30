@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   gear leaving Park or not read, the screen left, an error. The 0 is tried up to [OFF_TRIES] times; when none got
  *   through, or Driftwood was stopped during a move, only the 0 is tried again until the car took it (also after a
  *   restart: [OwedStop]).
- * - Read only, to log: the column's reach (Y, in/out) and tilt (Z, up/down) statuses ([Y_STS], [Z_STS]) and positions
+ * - Read only, to log: the column's tilt (Y, up/down) and reach (Z, in/out) statuses ([Y_STS], [Z_STS]) and positions
  *   ([Y_POS], [Z_POS]), while nothing moves, so a read never delays the 0.
  * - The memory-sync commands ICC_STEERWHLYDIRDATASYNCNCMD / ZDIR (557843747 / 557843748) move the column to stored
  *   positions: never used here.
@@ -204,7 +204,7 @@ object SteeringAdjust {
 
     /** Pure: one line for the log. */
     fun describe(c: Column): String =
-        "reach ${c.yPos ?: "not read"} (status ${c.ySts ?: "not read"}), tilt ${c.zPos ?: "not read"} (status ${c.zSts ?: "not read"})"
+        "reach ${c.zPos ?: "not read"} (status ${c.zSts ?: "not read"}), tilt ${c.yPos ?: "not read"} (status ${c.ySts ?: "not read"})"
 
     sealed class Outcome {
         data class Refused(val why: String) : Outcome()

@@ -152,6 +152,10 @@ internal fun StockCarPage(modifier: Modifier = Modifier, extras: List<StockExtra
                 else for ((name, value) in facts) StockListRow(name) { StockLine(value) }
             }
         }
+        // Keep the hold controls together at full width, outside the two-column options.
+        if (LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current) {
+            SteeringWheelCard()
+        }
     }
 }
 

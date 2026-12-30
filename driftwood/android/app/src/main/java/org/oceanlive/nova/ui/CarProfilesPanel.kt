@@ -55,6 +55,7 @@ fun CarProfilesSection(modifier: Modifier = Modifier) {
     var msg by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<CarProfiles.Report?>(null) }
     var editing by remember { mutableStateOf<ProfileDraft?>(null) }
+    var positions by remember { mutableStateOf<Profile?>(null) }
     var deleting by remember { mutableStateOf<Profile?>(null) }
 
     // the seat's current position, every 10 s while shown (3 reads; display only)
@@ -101,7 +102,7 @@ fun CarProfilesSection(modifier: Modifier = Modifier) {
             Modifier.padding(top = 10.dp), if (busy) "Reading the car…" else "Save current", ::saveCurrent)
         else if (list.isEmpty()) Text("No profiles yet. Set the climate the way you like it, then Save current.", fontFamily = Body,
             fontSize = NovaType.Secondary, color = NovaColors.Muted, modifier = Modifier.padding(top = 12.dp))
-        for (p in list) ProfileRow(p, seatNow, busy, onApply = { apply(p) }, onEdit = { editing = ProfileDraft.from(p) }, onDelete = { deleting = p })
+        for (p in list) ProfileRow(p, seatNow, busy, onPositions = { positions = p }, onApply = { apply(p) }, onEdit = { editing = ProfileDraft.from(p) }, onDelete = { deleting = p })
         if (Stock.on && CarProfileModel.canAdd(list) && list.isNotEmpty()) StockButton("Save current", Modifier.padding(top = 26.dp), enabled = !busy, onClick = ::saveCurrent)
         results?.let { r ->
             Column(Modifier.padding(top = 12.dp)) {
@@ -117,6 +118,14 @@ fun CarProfilesSection(modifier: Modifier = Modifier) {
         if (msg.isNotEmpty()) Text(msg, fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Warn, modifier = Modifier.padding(top = 10.dp))
     }
 
+    positions?.let { original ->
+        DriverPositionGuide(original, { positions = null }) { updated ->
+            withContext(Dispatchers.IO) {
+                if (original !in CarProfiles.load(context)) "Profile changed. Reopen positions."
+                else CarProfiles.save(context, updated)
+            }
+        }
+    }
     editing?.let { d ->
         ProfileEditor(d, onDismiss = { editing = null }, onSave = { p, driver ->
             scope.launch {
@@ -168,7 +177,7 @@ internal fun tempWords(c: CarProfileModel.Climate, fahrenheit: Boolean): String?
     listOfNotNull(c.driverC, c.passengerC).map { ClimateControl.tempDisplay(it, fahrenheit) }.distinct().joinToString(" and ").ifEmpty { null }
 
 @Composable
-private fun ProfileRow(p: Profile, seatNow: CarProfileModel.Seat, busy: Boolean, onApply: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun ProfileRow(p: Profile, seatNow: CarProfileModel.Seat, busy: Boolean, onPositions: () -> Unit, onApply: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -181,6 +190,7 @@ private fun ProfileRow(p: Profile, seatNow: CarProfileModel.Seat, busy: Boolean,
                 SecondButton(enabled = !busy, onClick = onDelete) { Text("Delete") }
             }
         }
+        SecondButton(enabled = !busy, onClick = onPositions) { Text("Seat, mirrors & steering wheel") }
         if (!p.seat.isEmpty) {
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Seat  " + seatLine("track", p.seat.track, seatNow.track) + "  ·  " + seatLine("height", p.seat.height, seatNow.height) +
@@ -210,6 +220,7 @@ internal data class ProfileDraft(
     val seat: CarProfileModel.Seat, val useSeat: Boolean,
     val fobNow: Int?, val fob: Int?, val autoApply: Boolean,
     val autoSeatsOn: Boolean? = null, val autoSeatsLevel: Int? = null,
+    val mirrorAndWheel: org.oceanlive.nova.icc.PositionValues = emptyMap(),
     val useTemps: Boolean = false, val useAir: Boolean = false, val useVents: Boolean = false,
 ) {
     fun toProfile(): Profile = Profile(
@@ -220,6 +231,7 @@ internal data class ProfileDraft(
             recircStatus = captured.recircStatus.takeIf { useRecirc }, fanLevel = fan, driverSeatHeat = driverHeat,
             passengerSeatHeat = passengerHeat, driverC = captured.driverC.takeIf { useTemps }, passengerC = captured.passengerC.takeIf { useTemps },
             airflow = captured.airflow.takeIf { useAir }, vents = if (useVents) captured.vents else emptyMap()),
+        mirrorAndWheel = mirrorAndWheel,
         seat = if (useSeat) seat else CarProfileModel.Seat(),
         autoSeatsOn = autoSeatsOn, autoSeatsLevel = autoSeatsLevel,
     )
@@ -233,6 +245,7 @@ internal data class ProfileDraft(
         fun from(p: Profile) = ProfileDraft(p.id, p.name, p.climate, p.climate.acStatus != null, p.climate.autoStatus != null,
             p.climate.recircStatus != null, p.climate.fanLevel, p.climate.driverSeatHeat, p.climate.passengerSeatHeat,
             p.seat, !p.seat.isEmpty, null, p.fobSlot, p.autoApply, p.autoSeatsOn, p.autoSeatsLevel,
+            mirrorAndWheel = p.mirrorAndWheel,
             useTemps = tempWords(p.climate, false) != null, useAir = p.climate.airflow != null, useVents = p.climate.vents.isNotEmpty())
     }
 }
@@ -270,10 +283,10 @@ internal fun ProfileEditor(start: ProfileDraft, onDismiss: () -> Unit, onSave: (
                         d = d.copy(captured = cap.climate, useAc = d.useAc && cap.climate.acStatus != null,
                             useAuto = d.useAuto && cap.climate.autoStatus != null, useRecirc = d.useRecirc && cap.climate.recircStatus != null,
                             useTemps = tempWords(cap.climate, false) != null, useAir = cap.climate.airflow != null, useVents = cap.climate.vents.isNotEmpty(),
-                            seat = cap.seat, useSeat = d.useSeat && !cap.seat.isEmpty, fobNow = cap.fob)
+                            fobNow = cap.fob)
                         reading = false
                     }
-                }) { Text(if (reading) "Reading…" else "Read again from the car") }
+                }) { Text(if (reading) "Reading…" else "Refresh climate and key") }
                 LevelPick("Fan", (1..7).map { it to "$it" }, d.fan) { d = d.copy(fan = it) }
                 if ((d.fan != null || d.useAir && d.captured.airflow != null) && d.useAuto && d.captured.autoStatus == 1) {
                     Text("A fan level or an air direction usually turns AUTO off; AUTO is checked again after they are set.",
