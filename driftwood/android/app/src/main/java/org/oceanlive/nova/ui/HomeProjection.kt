@@ -57,6 +57,13 @@ internal object HomeProjection {
 
     /** A launch whose window was never seen in its place. Home finishes it once, on its next chance (main thread). */
     var unfinished: OreoPanel.FitAttempts? = null
+    /** The placement that runs now. */
+    var placing: kotlinx.coroutines.Job? = null
+
+    /** CoastPlay has the whole screen as an ordinary app. The panel comes back with Home (main thread). */
+    var full by mutableStateOf(false)
+    /** Home is in front again: its panel takes the running CoastPlay back, without starting it anew. */
+    var back by mutableStateOf(false)
 
     /** One pixel short: Android 8.1 drops a later resize to the bounds it was launched with. */
     fun launchBounds(bounds: Rect) = Rect(bounds).apply { bottom -= 1 }
@@ -136,7 +143,7 @@ internal fun rememberHomeProjection(
             onRestoreChange(false)
             toast("CoastPlay · ${result.reason}")
         }
-    }
+    }.also { HomeProjection.placing = it }
     // Moving Home into the freeform stack can replace this screen and cancel the placement
     // it had just started. Go on with that launch: CoastPlay is running and has the focus.
     fun finish(): Boolean {
@@ -149,6 +156,11 @@ internal fun rememberHomeProjection(
         host.slot = target
         place(host, target, launch)
         return true
+    }
+    fun begin(host: PanelWindow, target: Rect) {
+        val launch = OreoPanel.FitAttempts(OreoPanel.area(HomeProjection.launchBounds(target)))
+        HomeProjection.unfinished = launch.takeUnless { expanded }
+        place(host, target, launch)
     }
     val open: () -> Unit = open@{
         if (!active || bounds.isEmpty) return@open
@@ -167,9 +179,7 @@ internal fun rememberHomeProjection(
         val opened = HomeProjection.open(context, target)
         if (opened) host?.let { it.dismissed = false; it.slot = target }
         if (opened && host != null && HomeProjection.localPanel()) {
-            val launch = OreoPanel.FitAttempts(OreoPanel.area(HomeProjection.launchBounds(target)))
-            HomeProjection.unfinished = launch.takeUnless { expanded }
-            place(host, target, launch)
+            begin(host, target)
         }
         onRestoreChange(opened)
         if (!opened) toast("Could not open CoastPlay")
@@ -187,7 +197,7 @@ internal fun rememberHomeProjection(
         }
     }
     // Restore once on entry, never just because the window was closed or Home recomposed.
-    var restoring by remember(active) { mutableStateOf(active && restore) }
+    var restoring by remember(active) { mutableStateOf(active && restore && !HomeProjection.back) }
     LaunchedEffect(active) {
         if (restoring) {
             withTimeoutOrNull(800) {
@@ -224,11 +234,27 @@ internal fun rememberHomeProjection(
                 open()
                 // Reveal the normal controls if Android declines to bring the task forward.
                 withTimeoutOrNull(1500) { snapshotFlow { window.isWindowFocused }.first { !it } }
-            } else if (!finish() && HomeProjection.localPanel()) {
-                OreoPanel.note("restoring · Home has no place for it or isn't in front")
+            } else if (!finish() && !expanded && HomeProjection.localPanel()) {
+                // Home was made again behind CoastPlay: its panel comes back when Home is in front.
+                OreoPanel.note("restoring · waits for Home to be in front")
+                HomeProjection.full = true
             }
             restoring = false
         }
+    }
+    LaunchedEffect(active, HomeProjection.back) {
+        if (!HomeProjection.back || !active || expanded || host == null) return@LaunchedEffect
+        withTimeoutOrNull(800) { while (bounds.isEmpty) withFrameNanos { } }
+        if (!bounds.isEmpty && OreoPanel.parked()) {
+            val target = Rect(bounds)
+            host.slot = target
+            begin(host, target)
+        } else {
+            host.slot = null
+            onRestoreChange(false)
+            OreoPanel.note("back from full screen · no place for it, or not in Park")
+        }
+        HomeProjection.back = false
     }
     return ProjectionPanel(bounds, restoring, open)
 }
@@ -267,6 +293,69 @@ internal fun rememberPanelRequest(open: () -> Unit): () -> Unit {
     }
 }
 
+/**
+ * "Full screen" in Park: CoastPlay as an ordinary app over the whole screen, as the swap button opens it, so leaving Park,
+ * Reverse and the lock are the service's as ever. Home stays under it as it was, and the floating Home and swap buttons
+ * lead back ([BackFromFullScreen]). [strip]: without those buttons, Driftwood's own window with a way back on it.
+ */
+@Composable
+internal fun rememberFullScreen(strip: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val window = LocalWindowInfo.current
+    val toast = LocalToast.current
+    val here = rememberHere()
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    return full@{
+        if (!HomeProjection.localPanel() || !hasWayBack()) return@full strip()
+        if (busy || !OreoPanel.parked()) return@full
+        busy = true
+        scope.launch {
+            try {
+                // One that is still being placed would take it back into the panel.
+                HomeProjection.placing?.let { it.cancel(); it.join() }
+                HomeProjection.unfinished = null
+                if (!OreoPanel.enlarge() && OreoPanel.parked())
+                    CoastPlaySwap.installed(context.packageManager)?.let { CoastPlayKey.tap(context, it, here) }
+                // Only once Home is really behind it: else Home would take it back at once.
+                if (withTimeoutOrNull(5000) { snapshotFlow { window.isWindowFocused }.first { !it } } != null) HomeProjection.full = true
+                else {
+                    OreoPanel.note("full screen · CoastPlay didn't come to the front")
+                    toast("Could not open CoastPlay")
+                }
+            } finally { busy = false }
+        }
+    }
+}
+
+/** The floating buttons run: they stand over CoastPlay and open Driftwood. */
+private fun hasWayBack() = org.oceanlive.nova.icc.BackButtonService.overlayService() != null
+
+/** Home is in front again after full screen, whoever brought it there: the panel comes back on the page that is open. */
+@Composable
+internal fun BackFromFullScreen(host: PanelWindow, set: (Boolean) -> Unit) {
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val change by rememberUpdatedState(set)
+    LaunchedEffect(HomeProjection.full, focused) {
+        if (!HomeProjection.full || !focused) return@LaunchedEffect
+        while (!OreoPanel.parked()) {
+            host.slot = null
+            kotlinx.coroutines.delay(500)
+        }
+        // Home that came up by itself (the lock went as the car parked) gives way: the service opens CoastPlay again.
+        withTimeoutOrNull(3000) { while (org.oceanlive.nova.icc.BackButtonService.coastActive()) kotlinx.coroutines.delay(100) }
+        if (OreoPanel.running() == false) {      // the phone went meanwhile
+            host.slot = null
+            change(false)
+        } else {
+            host.dismissed = false
+            HomeProjection.back = true
+            change(true)
+        }
+        HomeProjection.full = false
+    }
+}
+
 /** A sibling of the header and page, outside AnimatedContent and all page scrolling. */
 @Composable
 internal fun DockedCoastPlay(region: FrameBox, panel: ProjectionPanel, expand: (() -> Unit)?, close: () -> Unit) {
@@ -283,7 +372,8 @@ internal fun DockedCoastPlay(region: FrameBox, panel: ProjectionPanel, expand: (
     }
 }
 
-/** Both layouts keep the same header and measure the return slot in screen coordinates.
+/** Full screen without the floating buttons ([rememberFullScreen]): a strip of Driftwood stays above CoastPlay, the only way back.
+ * Both layouts keep the same header and measure the return slot in screen coordinates.
  * null leaves the previous layout choice intact if launch fails. */
 @Composable
 internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float, finish: (Boolean?) -> Unit) {

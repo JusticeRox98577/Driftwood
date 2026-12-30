@@ -140,6 +140,31 @@ internal object OreoPanel {
         } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     }
 
+    /** CoastPlay out of the panel, into Android's ordinary full-screen stack. Null: nothing of it stands in the panel's. */
+    internal fun fullCommand(list: String): String? =
+        runningPlayer(list, list)?.takeIf { it.stack == 2 }?.let { "am stack move-task ${it.id} 1 true" }
+
+    /** False: CoastPlay has no window to enlarge, so it is opened as an app. What went wrong is in the kept log. */
+    suspend fun enlarge(): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val list = LocalAdb.exec(INSPECT, timeoutMs = 3500, limit = 32768, waitMs = 500, retry = false)
+            val command = fullCommand(list) ?: return@withContext false
+            ensureActive()
+            if (parked()) LocalAdb.exec(command, timeoutMs = 3500, waitMs = 500, retry = false)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            note("full screen · ${e.javaClass.simpleName}")
+        }
+        true
+    }
+
+    /** Whether CoastPlay's player still runs. Null: no answer. */
+    suspend fun running(): Boolean? = withContext(Dispatchers.IO) {
+        try {
+            val list = LocalAdb.exec(INSPECT, timeoutMs = 1800, limit = 32768, waitMs = 200, retry = false)
+            if ("Stack id=" in list) playerRecord.containsMatchIn(list) else null
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+    }
+
     suspend fun recoverDefault(homeId: Int) = withContext(Dispatchers.IO) {
         if (homeId <= 0 || !parked()) return@withContext
         try {
@@ -451,7 +476,7 @@ internal object OreoPanel {
             }
             failure(issue)
         } catch (e: CancellationException) {
-            note("$stage · Home's screen was replaced or closed")
+            note("$stage · interrupted, Home's screen changed")
             throw e
         } catch (e: Exception) {
             failure(if (!parked()) "Check Park and close the camera" else e.javaClass.simpleName)

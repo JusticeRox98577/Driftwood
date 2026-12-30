@@ -82,6 +82,13 @@ class OreoPanelTest {
             assertFalse(other, OreoPanel.leftInDefault(other))
     }
 
+    @Test fun fullScreenOnlyMovesThePanelsOwnRunningPlayer() {
+        val state = list + "\n * Hist #0: ActivityRecord{165f89e u0 $name t9}"
+        assertEquals("am stack move-task 9 1 true", OreoPanel.fullCommand(state))
+        for (other in listOf(state.replace("id=2", "id=1"), state.replace("t9}", "t10}"),
+            state.replace("displayId=0", "displayId=1"), list, "")) assertNull(other, OreoPanel.fullCommand(other))
+    }
+
     @Test fun waitsForAnUnreadGearButNotForAKnownOneOrACamera() {
         for (gear in listOf(null, Gear.UNKNOWN)) {
             assertTrue(OreoPanel.parkUnread(OreoPanel.entry(gear, false), gear))
