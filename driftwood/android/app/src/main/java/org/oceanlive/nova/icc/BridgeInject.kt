@@ -2,6 +2,8 @@ package org.oceanlive.nova.icc
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import java.io.IOException
 
@@ -18,8 +20,23 @@ object BridgeInject {
     private const val BRIDGE_CLASS = "com.oceanlive.Bridge"
     private const val OLD_INJECTOR = "org.oceanlive.injector"
 
+    private val busyState = MutableStateFlow(false)
+    /** While it runs, Fisker's updater may come to the front for a moment: nothing opens a window then. */
+    val busy: StateFlow<Boolean> get() = busyState
+
+    /** Pure: what puts Driftwood ([pkg]) back in front of the updater. Not the Home key: without a default home app Android asks for one. */
+    internal fun backCommand(pkg: String) = "am start --activity-no-animation -n $pkg/org.oceanlive.nova.ui.MainActivity"
+
+    @Synchronized
     fun run(ctx: Context): String {
+        busyState.value = true
+        try { return inject(ctx) } finally { busyState.value = false }
+    }
+
+    private fun inject(ctx: Context): String {
         val adb = MiniAdb()
+        // the bridge only starts while Driftwood is in front, so that is where to go back to
+        var opened = false
         try {
             adb.connect()
             Log.i(TAG, "adbd connected")
@@ -39,9 +56,10 @@ object BridgeInject {
                 pid = waitPid(adb)
             }
             if (pid == null) {
+                opened = true
                 adb.shell("am start --activity-no-animation -n $OTA_ACT")
                 pid = waitPid(adb)
-                adb.shell("input keyevent 3")
+                adb.shell(backCommand(ctx.packageName))
             }
             if (pid == null) return "failed: OTA process did not start"
             Log.i(TAG, "OTA pid $pid")
@@ -68,7 +86,7 @@ object BridgeInject {
             if (!injected) throw (lastErr ?: IOException("jdwp inject failed after retries"))
             Log.i(TAG, result)
 
-            adb.shell("input keyevent 3")
+            if (opened) adb.shell(backCommand(ctx.packageName))
 
             val probe = adb.shell("echo \"LIST V\" | toybox nc -w 2 127.0.0.1 8899")
             Log.i(TAG, "probe: ${probe.trim()}")

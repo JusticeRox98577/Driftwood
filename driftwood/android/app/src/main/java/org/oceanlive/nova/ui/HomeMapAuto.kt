@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.SafeStart
+import org.oceanlive.nova.icc.BridgeInject
 import org.oceanlive.nova.icc.CoastPlaySwap
 import org.oceanlive.nova.icc.CoastPlayUpdateAsk
 import org.oceanlive.nova.icc.LiveCamera
@@ -115,7 +116,9 @@ internal fun HomeMapFollowsSession(host: PanelWindow?, window: Boolean, home: Bo
     val said = CoastPlaySession.said.collectAsState().value ?: return
     val parked by remember { Hub.state.map { OreoPanel.parked() }.distinctUntilChanged() }.collectAsState(OreoPanel.parked())
     val camera by LiveCamera.open.collectAsState()
-    val ready = home && LocalWindowInfo.current.isWindowFocused && host?.sheetVisible != true
+    // the car data bridge starts at about the same time as the phone: its step first
+    val bridge by BridgeInject.busy.collectAsState()
+    val ready = home && !bridge && LocalWindowInfo.current.isWindowFocused && host?.sheetVisible != true
     val had = remember { booleanArrayOf(window) }
     LaunchedEffect(said, window, parked, camera, ready) {
         val step = CoastPlayWindowSetting.auto.step(said.session, had[0], window, OreoPanel.parked(), ready && !SafeStart.paused)
