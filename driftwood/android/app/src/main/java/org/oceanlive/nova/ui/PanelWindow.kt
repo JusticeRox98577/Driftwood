@@ -34,7 +34,7 @@ internal class PanelWindow(val homeId: Int) {
     }
     // A freeform player is a separate Android task. Removing the hole alone
     // cannot put our other pages above it if the player still has focus.
-    // Only explicit handoffs request focus. Ordinary taps on the player must keep working.
+    // Explicit handoffs take the fast path. Later focus changes need evidence of video overflow.
     var focusRequest by mutableStateOf(0L)
         private set
     fun requestPageFocus() { focusRequest++ }
@@ -94,22 +94,35 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
     }
     val cameraOpen = LiveCamera.open.collectAsState()
     val request = panel.focusRequest
+    val focused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    fun eligible(slot: Rect) = panel.focusRequest == request && panel.exposedSlot == slot &&
+        !panel.dismissed && !cameraOpen.value && OreoPanel.parked() &&
+        activity.isInMultiWindowMode && !activity.isFinishing && !activity.isDestroyed &&
+        root.isShown && !root.hasWindowFocus() && slot.height() < root.height / 2
+
+    suspend fun bringPageForward(slot: Rect) {
+        if (!eligible(slot) || !frontPlayer(slot) || !eligible(slot)) return
+        runCatching {
+            @Suppress("DEPRECATION")
+            activity.getSystemService(ActivityManager::class.java).appTasks
+                .singleOrNull { it.taskInfo.id == panel.homeId }?.moveToFront()
+        }.onFailure { android.util.Log.w("DWPanel", "Page focus failed", it) }
+    }
+    // Keep the fast handoff separate. Replaying it on every focus change would
+    // pull ordinary touches away from the player.
     LaunchedEffect(panel, request) {
         if (request == 0L || !HomeProjection.localPanel()) return@LaunchedEffect
-        // Let the IME close and the restored window settle. Oreo can composite the
-        // video into the freeform shadow until the transparent Home comes to front.
         kotlinx.coroutines.delay(350)
-        val slot = panel.exposedSlot ?: return@LaunchedEffect
-        fun eligible() = panel.focusRequest == request && panel.exposedSlot == slot &&
-            !panel.dismissed && !cameraOpen.value && OreoPanel.parked() &&
-            activity.isInMultiWindowMode && !activity.isFinishing && !activity.isDestroyed &&
-            root.isShown && !root.hasWindowFocus() && slot.height() < root.height / 2
-        if (eligible() && frontPlayer(slot) && eligible()) {
-            runCatching {
-                @Suppress("DEPRECATION")
-                activity.getSystemService(ActivityManager::class.java).appTasks
-                    .singleOrNull { it.taskInfo.id == panel.homeId }?.moveToFront()
-            }.onFailure { android.util.Log.w("DWPanel", "Page focus failed", it) }
+        panel.exposedSlot?.let { bringPageForward(it) }
+    }
+    // A reconnect or adopting a running player can bypass the handoff entirely.
+    // One delayed check per loss of focus, cancelled when the panel goes away.
+    val slot = panel.exposedSlot
+    if (!focused && !cameraOpen.value && slot != null && HomeProjection.localPanel()) {
+        LaunchedEffect(panel, slot, request) {
+            kotlinx.coroutines.delay(1500)
+            if (eligible(slot) && frontPlayer(slot) && eligible(slot) && OreoPanel.hasOverhang(panel.homeId, slot))
+                bringPageForward(slot)
         }
     }
     DisposableEffect(root) {

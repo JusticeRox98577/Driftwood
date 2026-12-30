@@ -172,6 +172,37 @@ class OreoPanelTest {
         mCurrentFocus=Window{5098df1 u0 $name}
     """.trimIndent()
 
+    private val panelArea = "[0,64][1080,864]"
+    private val overflow = captionDump.replace(player.area, panelArea).replace("1080,753", "1080,800")
+        .substringBefore("android.widget.LinearLayout") + """
+          android.view.SurfaceView{abc123 V.E...... ........ 0,0-1080,1856}
+        mCurrentFocus=Window{5098df1 u0 $name}
+        TouchStates: <no displays touched>
+        PendingEvent: <none>
+        InboundQueue: <empty>
+    """.trimIndent()
+
+    @Test fun onlyRecoverAnIdlePlayerWithTheFullHeightVideoInTheShortPanel() {
+        assertTrue(OreoPanel.overhang(overflow, 440, panelArea))
+        assertFalse(OreoPanel.overhang(overflow, 441, panelArea))
+        assertFalse(OreoPanel.overhang(overflow, 440, player.area))
+        val full = "[0,64][1080,1920]"
+        assertFalse(OreoPanel.overhang(overflow.replace(panelArea, full).replace("1080,800", "1080,1856"), 440, full))
+        for (other in listOf(
+            "1080,1856" to "1080,800", "1080,1856" to "1080,810",
+            "1080,800" to "1080,736", "1080,1856" to "900,1856",
+            "V.E......" to "G.E......", "visible=true" to "visible=false",
+            "ACTIVITY $name" to "ACTIVITY other/app", "u0 $name}" to "u0 other/app}",
+            "t429}" to "t430}", "displayId=0" to "displayId=1", "userId=0" to "userId=1",
+            "no displays touched" to "touch active", "PendingEvent: <none>" to "PendingEvent: touch",
+            "InboundQueue: <empty>" to "InboundQueue: 1", "TouchStates:" to "unknown:"
+        )) assertFalse(other.toString(), OreoPanel.overhang(overflow.replace(other.first, other.second), 440, panelArea))
+        for (row in listOf("ACTIVITY ", "SurfaceView", "id/content", "mCurrentFocus", "TouchStates")) {
+            val duplicate = overflow.lines().single { row in it }
+            assertFalse(row, OreoPanel.overhang(overflow + "\n" + duplicate, 440, panelArea))
+        }
+    }
+
     @Test fun refreshOnlyOnReturnAndOnceAfterValidation() {
         val hidden = captionDump.replace("31c651 V", "31c651 G")
         val refresh = OreoPanel.ReturnRefresh(true)

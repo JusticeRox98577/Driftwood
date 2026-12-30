@@ -148,6 +148,47 @@ internal object OreoPanel {
         Regex("""LinearLayout\{\S+ V\.\S+ \S+ 0,0-(\d+),(\d+) #\w+ android:id/caption\}""")
     }
 
+    // On one ICC the panel was 1080 x 800 but the video view stayed 1080 x 1856.
+    // Oreo can then draw into the freeform shadow. Only read geometry and idle flags.
+    internal const val OVERHANG_INSPECT = INSPECT +
+        "; dumpsys activity com.coastplay | grep -E 'ACTIVITY |android:id/content}|android[.]view[.]SurfaceView[{]'" +
+        "; dumpsys window windows | grep mCurrentFocus" +
+        "; dumpsys input | grep -E '^[ ]*(TouchStates:|PendingEvent:|InboundQueue:)'"
+
+    private val videoPattern by lazy {
+        Regex("""^android\.view\.SurfaceView\{\S+ V\.\S+ \S+ 0,0-(\d+),(\d+)\}$""")
+    }
+
+    internal fun overhang(info: String, homeId: Int, area: String): Boolean {
+        if (!matches(info, homeId, area) || !canAdopt(info, homeId, area, dismissed = true)) return false
+        val (left, top, right, bottom) = areaPattern.matchEntire(area)?.groupValues?.drop(1)
+            ?.map { it.toIntOrNull() ?: return false } ?: return false
+        val height = bottom - top
+        if (left != 0 || top <= 0 || right != 1080 || bottom > 1920 || height !in 200 until 960) return false
+        val lines = info.lines().map { it.trim() }
+        fun unique(prefix: String) = lines.singleOrNull { it.startsWith(prefix) }
+        if (unique("ACTIVITY ")?.startsWith("ACTIVITY $PLAYER ") != true ||
+            unique("mCurrentFocus=")?.endsWith(" u0 $PLAYER}") != true ||
+            unique("TouchStates:") != "TouchStates: <no displays touched>" ||
+            unique("PendingEvent:") != "PendingEvent: <none>" ||
+            unique("InboundQueue:") != "InboundQueue: <empty>") return false
+        val content = lines.singleOrNull { it.endsWith("android:id/content}") } ?: return false
+        val frame = contentPattern.find(content)?.groupValues ?: return false
+        if (frame.drop(1) != listOf("0", right.toString(), height.toString())) return false
+        val surface = unique("android.view.SurfaceView{") ?: return false
+        val video = videoPattern.matchEntire(surface)?.groupValues ?: return false
+        return video[1].toIntOrNull() == right && video[2].toIntOrNull() == 1920 - top
+    }
+
+    suspend fun hasOverhang(homeId: Int, target: Rect): Boolean = withContext(Dispatchers.IO) {
+        if (!parked() || !valid(target)) return@withContext false
+        val area = "[${target.left},${target.top}][${target.right},${target.bottom}]"
+        try {
+            val info = LocalAdb.exec(OVERHANG_INSPECT, timeoutMs = 2500, limit = 32768, waitMs = 200, retry = false)
+            overhang(info, homeId, area)
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+    }
+
     internal fun captionCommand(info: String, homeId: Int, expected: Task): String? {
         if (expected.stack != 2 || runningPlayer(info, info) != expected ||
             !matches(info, homeId, expected.area)) return null
