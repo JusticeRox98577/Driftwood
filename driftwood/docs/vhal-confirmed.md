@@ -1134,3 +1134,20 @@ level ground, wheels chocked on both sides, someone in the driver's seat with a 
 5. Switch it off. How long until the feedback leaves 9, and does the car power down by itself about 10 minutes later?
 
 Only when all of that is written down here: set the two constants, then try "Keep the car on" for a few minutes, awake.
+
+### Profile position guide and wheel recall preview
+
+Manual adjustments on one Ocean isolated steering Y as tilt (up decreases Y) and Z as reach
+(toward the driver increases Z). The profile reader preserves the previous serialized keys.
+Seat and mirror readings are for comparison only.
+
+Powered recall is disabled in all builds, with a separate owner-only check. Its tests use
+a fake clock, column feedback and transport. No key, phone, profile switch or wake event
+triggers motion. The preview uses the existing steering control and stop retries. The timer
+requests a stop on a separate thread but shares the same serialized bridge. It cannot
+interrupt a blocked write or run after process death. A persisted stop can only help on restart.
+
+Before enabling powered recall, validate reach direction, pulse calibration, run-on, switch
+override, fresh Park feedback and loss of the process or transport on a controlled test rig.
+Require an independent bound on travel after a lost stop. Do not infer a safe bound from
+simulator timing. Driver selection recall remains out of scope pending that validation.

@@ -41,7 +41,9 @@ internal class WheelSeek(val target: WheelTarget, started: Long) {
     private var direction = 0
     private var reversed = false
     private var moving = false
-    private var result: Finished? = null
+    var result: Finished? = null
+        private set
+    fun expire() = finish(RecallResult.LIMIT)
 
     fun ready(now: Long) = !moving && now >= sampleAfter
 
@@ -103,5 +105,41 @@ internal class WheelSeek(val target: WheelTarget, started: Long) {
         // Tilt decreases upward. Reach direction remains a simulator assumption pending hardware validation.
         val move = if (tilt) (if (diff < 0) Move.UP else Move.DOWN) else (if (diff > 0) Move.OUT else Move.IN)
         return Pulse(move, ms)
+    }
+}
+
+/** Reach direction, stop timing and controller behaviour on process loss are still unverified.
+ * Keep the powered action unavailable even to owner builds until those checks are reviewed. */
+internal object WheelValidation {
+    const val complete = false
+}
+
+/** Backstop for a stalled loop, not an independent hardware cutoff. The regular
+ * OFF still runs and is the only one allowed to clear a persisted stop. */
+internal class PulseGuard(delayMs: Long, stop: () -> Unit) {
+    @Volatile var expired = false
+        private set
+    private var armed = true
+    private val job = timer.schedule({
+        synchronized(this) {
+            if (armed) {
+                expired = true
+                runCatching(stop)
+            }
+        }
+    }, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+
+    @Synchronized fun disarm(): Boolean {
+        armed = false
+        job.cancel(false)
+        return expired
+    }
+
+    companion object {
+        private val timer by lazy {
+            java.util.concurrent.ScheduledThreadPoolExecutor(1) { r ->
+                Thread(r, "wheel-stop").apply { isDaemon = true }
+            }.apply { removeOnCancelPolicy = true }
+        }
     }
 }
