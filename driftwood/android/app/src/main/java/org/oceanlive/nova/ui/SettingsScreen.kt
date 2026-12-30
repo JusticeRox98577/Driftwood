@@ -176,6 +176,9 @@ fun SettingsScreen() {
         if (icc) IccDriverDisplaySettings(prefs, dev)
         else if (hardware || source == Source.DEMO || cluster != null) DriverDisplaySettings(prefs)
 
+        // On the Ocean's ICC: regen braking level, applied on every car start (icc/RegenLevel.kt).
+        if (shows("Regenerative braking")) RegenSettings()
+
         // On the Ocean's ICC: Nova while driving, and where the dock sits. The test tools are under Developer options.
         if (shows("Driftwood while driving")) DriveSettings()
 

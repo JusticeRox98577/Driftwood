@@ -71,6 +71,9 @@ class NovaService : Service() {
         // Nothing unless the owner switched an app on; ICC only.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.StartWithCar.atServiceStart(this) { running } }
+        // Regen braking level: apply the saved level on every car start (icc/RegenLevel.kt).
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.RegenLevel.applyOnStart(this) }
         // the floating-buttons service (CoastPlay's SHOW/HIDE, the driving lock): back if Android didn't bind it again
         // after this process was restarted (an update, a crash or ANR kill); nothing when it runs or is switched off
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
