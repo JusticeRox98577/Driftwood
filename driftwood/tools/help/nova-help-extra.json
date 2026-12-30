@@ -2,6 +2,7 @@
  "_about": "Driftwood's in-car Help = the website's Driftwood guide (driftwood-guide.html) + this file (tools/help/make_help.py). Fold these into the website guide when it is next updated, then delete them here. The website describes the released version; what only the next build has goes here until that version is out. Camping mode stands in both: HelpContentTest checks it here, and the entry here takes the website's place.",
 
  "replace": [
+  {"find": "The roof animation runs while power is being generated.", "with": "The roof animation runs while power is being generated. With BigSky chosen as the roof in Settings there is no SolarSky page."},
   {
    "find": "nobody has compared it with the car's own yet: go by the car's own.",
    "with": "nobody has compared it with the car's own yet: go by the car's own. With OV Oops a tap on Bluetooth or the signal shows your phones or the Wi-Fi, with a switch for each."
