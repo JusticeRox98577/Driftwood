@@ -46,7 +46,8 @@ class MusicAppsScreensTest {
     private fun screen(w: Int, h: Int, dpi: Int = 128) = DeviceConfig(screenWidth = w, screenHeight = h, xdpi = dpi, ydpi = dpi,
         orientation = if (w > h) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT, density = Density.create(dpi))
 
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = screen(1080, 1920), theme = "android:Theme.Material.NoActionBar", useDeviceResolution = true)
+    private val looked = Looked()
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = screen(1080, 1920), theme = "android:Theme.Material.NoActionBar", snapshotHandler = looked.handler, useDeviceResolution = true)
 
     private val cached = Platform::class.java.getDeclaredField("cached").apply { isAccessible = true }
     private var was: Any? = null
@@ -126,9 +127,9 @@ class MusicAppsScreensTest {
     private fun there(name: String) = runCatching { finger.part(name) }.isSuccess
     private val wait = Array(9) { { } }
 
-    private fun frames(name: String, edit: MusicEdit, scroll: ScrollState, look: NovaLook, vararg steps: () -> Unit) {
+    private fun frames(name: String, edit: MusicEdit, scroll: ScrollState, look: NovaLook, vararg steps: () -> Unit, motion: Boolean = look != NovaLooks.Stock) {
         Themes.setForPreview(look, hour = 20f, night = true)
-        finger.frames(name, *steps) { Set(edit, motion = look != NovaLooks.Stock) { MusicAppsPage { m -> Column(m.verticalScroll(scroll)) { MusicAppsRow(); Spacer(Modifier.height(3000.dp)) } } } }
+        finger.frames(name, *steps) { Set(edit, motion) { MusicAppsPage { m -> Column(m.verticalScroll(scroll)) { MusicAppsRow(); Spacer(Modifier.height(3000.dp)) } } } }
     }
 
     /** Held, and in the same go dragged on; then another one; then an X; then "Done"; the second time with Motion effects on. */
@@ -148,6 +149,33 @@ class MusicAppsScreensTest {
                 { down(tile("Remove").center) }, { up() }, {}, { assertEquals(4, own()!!.size); assertTrue(edit.on) },
                 { down(tile("Done").center) }, { up() }, {}, {}, { assertFalse(edit.on); assertFalse(there("Remove")) })
             assertEquals("the page stayed where it was", 0, scroll.value)
+        }
+    }
+
+    /** Whether the picture changes from one frame to the next, over three of them; the places to touch never do. */
+    private fun moves(says: String, want: Boolean): Array<() -> Unit> {
+        var before: Looked.Shot? = null; var x: Rect? = null; var changed = false
+        fun look() {
+            val now = looked.last!!
+            before?.let { b -> if ((0 until now.h / 4 step 2).any { v -> (0 until now.w step 2).any { u -> now[u, v] != b[u, v] } }) changed = true }
+            before = now
+            if (there("Remove")) tile("Remove").let { r -> x?.let { assertEquals("$says: the X's place", it, r) }; x = r }
+        }
+        return arrayOf({ look() }, { look() }, { look() }, { look() }, { assertEquals(says, want, changed) })
+    }
+
+    /** They wiggle while they are arranged, with Motion effects on; else nothing moves. */
+    @Test fun wigglesOnlyWhileArranged() {
+        // the tiles come in, a pressed one springs back, one slides to its place
+        val settle = Array(14) { { } }
+        for (look in listOf(NovaLooks.Stock, NovaLooks.Ocean)) {
+            gear(Gear.P)
+            val edit = MusicEdit()
+            frames("musicapps-wiggle-${look.name}", edit, ScrollState(0), look, *settle, *moves("as they stand", false),
+                { edit.on = true }, *settle, *moves("arranged", true), { down(tile("Done").center) }, { up() }, *settle, *moves("done", false),
+                { edit.on = true }, *settle, *moves("arranged again", true), { gear(Gear.D) }, *settle, *moves("out of Park", false), motion = true)
+            gear(Gear.P); edit.on = true
+            frames("musicapps-still-${look.name}", edit, ScrollState(0), look, *settle, { assertTrue(there("Remove")) }, *moves("Motion effects off", false), motion = false)
         }
     }
 

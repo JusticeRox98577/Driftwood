@@ -4,7 +4,11 @@ import android.content.ComponentName
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -47,6 +51,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -179,6 +185,9 @@ private fun MusicTiles(row: List<String>, editing: Boolean, add: Boolean, onAdd:
 
     val scope = rememberCoroutineScope()
     val slides = LocalMotion.current && editing
+    // they wiggle while they are arranged: one clock for all of them, and none at all otherwise. Read while drawing only: a frame of it turns
+    // the layers and builds nothing anew
+    val wiggle = if (slides) rememberInfiniteTransition(label = "wiggle").animateFloat(-1.6f, 1.6f, infiniteRepeatable(tween(140), RepeatMode.Reverse), label = "wiggle") else null
     /** The tile under the finger, where it is, and the row as it would be if it were dropped now. */
     var held by remember { mutableStateOf<String?>(null) }
     var heldAt by remember { mutableStateOf(Offset.Zero) }
@@ -226,11 +235,17 @@ private fun MusicTiles(row: List<String>, editing: Boolean, add: Boolean, onAdd:
                         }
                     }
                 }.scale(if (mine) 1.08f else 1f), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.padding(top = TILE_TOP)) { tile(pkg, place, icon) }
-                // its middle on the picture's corner
+                // round the picture's middle, a tile and its neighbours against each other; the one that is dragged keeps still
+                val tilt = if (mine || wiggle == null) null else { { wiggle.value * if ((place % across + place / across) % 2 == 0) 1f else -1f } }
+                Box(Modifier.padding(top = TILE_TOP).then(if (tilt == null) Modifier else Modifier.graphicsLayer {
+                    transformOrigin = TransformOrigin(.5f, (icon / 2).toPx() / size.height); rotationZ = tilt()
+                })) { tile(pkg, place, icon) }
+                // its middle on the picture's corner; the X is seen to turn with the tile, the place to touch it stays
                 if (editing) Box(Modifier.absoluteOffset(x = icon / 2 - 4.dp, y = TILE_TOP - 16.dp).press { if (held == null) onRow(row - pkg) }
                     .size(48.dp).semanticsLabel("Remove"), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(34.dp).background(if (stock) Stock.colours.ink else NovaColors.Ink, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(Modifier.then(if (tilt == null) Modifier else Modifier.graphicsLayer {
+                        transformOrigin = TransformOrigin(.5f - (icon / 2 - 4.dp) / 34.dp, .5f + (icon / 2 - 8.dp) / 34.dp); rotationZ = tilt()
+                    }).size(34.dp).background(if (stock) Stock.colours.ink else NovaColors.Ink, CircleShape), contentAlignment = Alignment.Center) {
                         Icon(NovaIcon.CLOSE, if (stock) Stock.colours.ground else NovaColors.Deep, 22.dp)
                     }
                 }
