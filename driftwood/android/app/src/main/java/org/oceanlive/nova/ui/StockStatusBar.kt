@@ -70,10 +70,18 @@ internal object StockStatus {
     }
 
     /**
-     * What stands for the way to the internet. Wi-Fi while it is connected ([wifi] 1 to 4). Else the car's own mobile
-     * signal ([bars]), as the car's own bar does it. Neither known: Wi-Fi as it is, null for none.
+     * What stands for the way to the internet: the car's mobile signal and Wi-Fi, side by side when there are both. Wi-Fi is
+     * the screen's own while that is connected ([wifi] 1 to 4), else the one the car's modem is on ([carWifi]). Without a
+     * Wi-Fi the mobile signal alone ([bars]), as the car's own bar does it; no signal isn't shown beside a Wi-Fi that works.
+     * Nothing known of the car: Wi-Fi as it is, null for none.
      */
-    fun net(wifi: Int?, bars: Int?): StockPic? = if (wifi != null && wifi > 0 || bars == null) wifi(wifi) else when {
+    fun net(wifi: Int?, bars: Int?, carWifi: Int? = null): Pair<StockPic?, StockPic?> {
+        val on = wifi?.takeIf { it > 0 } ?: carWifi
+        return if (on != null) signal(bars?.takeIf { it > 0 }) to wifi(on) else if (bars != null) signal(bars) to null else null to wifi(wifi)
+    }
+
+    /** The picture of [bars] of 4; null: none. */
+    fun signal(bars: Int?): StockPic? = if (bars == null) null else when {
         bars <= 0 -> StockPic.SIGNAL_0
         bars <= 2 -> StockPic.SIGNAL_2
         bars == 3 -> StockPic.SIGNAL_3
@@ -82,10 +90,17 @@ internal object StockStatus {
 
     /** The bars, of 4, for the car's reading of its mobile signal: 1 weak, 2 good, 3 full, anything else none; null: not read. */
     fun bars(raw: String?): Int? = raw?.trim()?.toDoubleOrNull()?.let { when (it.toInt()) { 1 -> 2; 2 -> 3; 3 -> 4; else -> 0 } }
+    /**
+     * The Wi-Fi the car's modem is on, 1 to 4, for its two readings; null: on none, or not read. Nobody has seen the scale of
+     * its [strength] yet: 1 to 4 are taken as they are, anything else is a connected Wi-Fi's full sign.
+     */
+    fun carWifi(connected: String?, strength: String?): Int? =
+        if (connected?.trim()?.toDoubleOrNull()?.toInt() != 1) null else strength?.trim()?.toDoubleOrNull()?.toInt()?.takeIf { it in 1..4 } ?: 4
     /** "4G" for the car's reading of its network; null: none, or not read. */
     fun network(raw: String?): String? = when (raw?.trim()?.toDoubleOrNull()?.toInt()) { 1 -> "3G"; 2 -> "4G"; 5, 6, 7 -> "5G"; else -> null }
     fun mobileWords(bars: Int, network: String?): String = if (bars <= 0) "No mobile signal" else "Mobile signal, $bars of 4" + (network?.let { ", $it" } ?: "")
 
+    const val CAR_WIFI = "The car is on Wi-Fi"
     fun wifiWords(level: Int): String = if (level <= 0) "Wi-Fi on, not connected" else "Wi-Fi, $level of 4"
 
     /** What must never be hidden by a look that is this quiet: the Demo car, and a car that says nothing. */
@@ -98,9 +113,11 @@ internal object StockStatus {
 
 /**
  * What the radios say: [wifi] 1..4 connected, 0 on without a network, null off; [bluetooth] whether a phone is connected,
- * null off; [bars] 0..4 of the car's own mobile signal and its [network], null not read (they need the vehicle-data bridge).
+ * null off; [bars] 0..4 of the car's own mobile signal and its [network], null not read (they need the vehicle-data bridge);
+ * [carWifi] 1..4 the Wi-Fi the car's modem is on, null on none or not read.
  */
-internal data class StockRadios(val wifi: Int?, val bluetooth: Boolean?, val bars: Int? = null, val network: String? = null, val wifiOff: Boolean = false, val bluetoothOff: Boolean = false)
+internal data class StockRadios(val wifi: Int?, val bluetooth: Boolean?, val bars: Int? = null, val network: String? = null, val wifiOff: Boolean = false, val bluetoothOff: Boolean = false,
+                                val carWifi: Int? = null)
 /** Tests and previews: Driftwood's version beside the clock, where no package is installed. */
 internal val LocalOsVersion = staticCompositionLocalOf<String?> { null }
 /** A sign whose radio is off. */
@@ -108,13 +125,12 @@ private const val FAINT = .4f
 /** Tests and previews: the radios as they should look. */
 internal val LocalStockRadios = staticCompositionLocalOf<StockRadios?> { null }
 
-private val MOBILE = listOf("FISKER_BUS1_TBOX_4GSIGIND", "FISKER_BUS1_TBOX_CONN_TYP").mapNotNull { VhalProps.byName[it] }
-/** Blocks: the car's mobile signal and network, as it writes them; null: no bridge, or no answer. */
-private fun readMobile(): Pair<String?, String?>? {
+private val MOBILE = listOf("FISKER_BUS1_TBOX_4GSIGIND", "FISKER_BUS1_TBOX_CONN_TYP", "FISKER_BUS1_TBOX_WIFI_CONNECTSTS", "FISKER_BUS1_TBOX_WIFI_CONNECTSTRGTHSTS").mapNotNull { VhalProps.byName[it] }
+/** Blocks: the car's mobile signal and network, its modem's Wi-Fi and that one's strength, as it writes them; null: no bridge, or no answer. */
+private fun readMobile(): List<String?>? {
     if (VhalBridge.availableCached() != true) return null
     val r = runCatching { VhalBridge.readBatch(MOBILE) }.getOrNull() ?: return null
-    val bars = (r.getOrNull(0) as? VhalBridge.Result.Ok)?.value ?: return null
-    return bars to (r.getOrNull(1) as? VhalBridge.Result.Ok)?.value
+    return List(4) { (r.getOrNull(it) as? VhalBridge.Result.Ok)?.value }.takeIf { it[0] != null || it[2] != null }
 }
 
 /** Blocks (both ask Android's services). */
@@ -140,14 +156,13 @@ private fun rememberRadios(): StockRadios {
     val context = LocalContext.current
     var r by remember { mutableStateOf(StockRadios(null, null)) }
     WhileShown {
-        var mobile: Pair<String?, String?>? = null; var missed = 0; var n = 0
+        var mobile: List<String?>? = null; var missed = 0; var n = 0
         while (true) {
             r = withContext(Dispatchers.IO) {
                 val now = readRadios(context)
-                // the car's mobile signal: every 10 s, and only while Wi-Fi isn't connected; one missed answer changes nothing
-                if ((now.wifi ?: 0) > 0) n = 0
-                else if (n++ % 5 == 0) readMobile().let { m -> if (m != null) { mobile = m; missed = 0 } else if (++missed > 2) mobile = null }
-                now.copy(bars = StockStatus.bars(mobile?.first), network = StockStatus.network(mobile?.second))
+                // the car's modem: every 10 s; one missed answer changes nothing
+                if (n++ % 5 == 0) readMobile().let { m -> if (m != null) { mobile = m; missed = 0 } else if (++missed > 2) mobile = null }
+                now.copy(bars = StockStatus.bars(mobile?.get(0)), network = StockStatus.network(mobile?.get(1)), carWifi = StockStatus.carWifi(mobile?.get(2), mobile?.get(3)))
             }
             delay(2_000)
         }
@@ -230,14 +245,20 @@ private fun Radios(k: Float, reversed: Boolean, bar: StockBar) {
         },
         {
             // switched off, a sign stays there faint: its tap is the way to switch it on again
-            val off = radios.wifiOff && radios.bars == null
-            (StockStatus.net(radios.wifi, radios.bars) ?: StockPic.WIFI_0.takeIf { off })?.let { pic ->
-                val wifi = off || StockStatus.wifi(radios.wifi) == pic
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!wifi) radios.network?.takeIf { (radios.bars ?: 0) > 0 }?.let { StockWord(it, Stock.colours.ink, if (k < 1f) NovaType.Label else StockType.Small) }
-                    StatusKey(if (off) "Wi-Fi is off" else if (wifi) StockStatus.wifiWords(radios.wifi ?: 0) else StockStatus.mobileWords(radios.bars ?: 0, radios.network), k < 1f, true,
+            val off = radios.wifiOff && radios.bars == null && radios.carWifi == null
+            val (signal, wifi) = StockStatus.net(radios.wifi, radios.bars, radios.carWifi)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (signal != null) {
+                    radios.network?.takeIf { (radios.bars ?: 0) > 0 }?.let { StockWord(it, Stock.colours.ink, if (k < 1f) NovaType.Label else StockType.Small) }
+                    StatusKey(StockStatus.mobileWords(radios.bars ?: 0, radios.network), k < 1f, true, { bar.toggle(StockDrop.CONNECTION) }) {
+                        StockPicture(signal, (44 * k).dp, (34 * k).dp, Modifier.absoluteOffset(y = k.dp))
+                    }
+                }
+                (wifi ?: StockPic.WIFI_0.takeIf { off })?.let { pic ->
+                    val own = radios.wifi ?: 0
+                    StatusKey(if (off) "Wi-Fi is off" else if (own <= 0 && radios.carWifi != null) StockStatus.CAR_WIFI else StockStatus.wifiWords(own), k < 1f, true,
                         { bar.toggle(StockDrop.CONNECTION) }) {
-                        if (wifi) StockPicture(pic, (50 * k).dp, (40 * k).dp, if (off) Modifier.alpha(FAINT) else Modifier) else StockPicture(pic, (44 * k).dp, (34 * k).dp, Modifier.absoluteOffset(y = k.dp))
+                        StockPicture(pic, (50 * k).dp, (40 * k).dp, if (off) Modifier.alpha(FAINT) else Modifier)
                     }
                 }
             }

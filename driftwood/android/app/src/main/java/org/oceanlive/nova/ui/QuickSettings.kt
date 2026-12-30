@@ -619,7 +619,7 @@ fun rememberQuickSnapshot(): QsSnapshot {
         now = fixed ?: clock,
         outsideC = signals[CarKeys.OUTSIDE_C], fahrenheit = f, socPct = signals[CarKeys.SOC], v12mV = state.status?.v12mV,
         inputs = QsInputs(
-            wifiOn = sy?.wifiOn, wifiNetwork = sy?.wifiNet, bluetoothOn = sy?.btOn, bluetoothDevice = QuickControls.bluetoothDevice(),
+            wifiOn = sy?.wifiOn, wifiNetwork = sy?.wifiNet, throughCar = sy?.throughCar == true, bluetoothOn = sy?.btOn, bluetoothDevice = QuickControls.bluetoothDevice(),
             dndOn = sy?.dnd, look = QuickControls.lookOf(look),
             carData = if (hardware && source == org.oceanlive.nova.Source.NOVA) null else when (source) {
                 org.oceanlive.nova.Source.HEAD_UNIT -> "Car's own"; org.oceanlive.nova.Source.OBD -> "OBD"
@@ -644,7 +644,7 @@ fun rememberQuickSnapshot(): QsSnapshot {
 }
 
 /** The system's side, read off the main thread. */
-private data class Sys(val wifiOn: Boolean?, val wifiNet: String?, val btOn: Boolean?, val dnd: Boolean?, val brightness: Float?,
+private data class Sys(val wifiOn: Boolean?, val wifiNet: String?, val throughCar: Boolean, val btOn: Boolean?, val dnd: Boolean?, val brightness: Float?,
                        val canBrightness: Boolean, val volume: Float?, val driverDisplay: Boolean?,
                        val brightnessAuto: Boolean = false, val canAutoBrightness: Boolean = false,
                        val climateDisplay: Boolean = false, val climateStrip: Boolean = false) {
@@ -652,7 +652,7 @@ private data class Sys(val wifiOn: Boolean?, val wifiNet: String?, val btOn: Boo
         fun read(c: android.content.Context): Sys {
             val icc = runCatching { org.oceanlive.nova.Platform.isIcc(c) }.getOrDefault(false)
             return Sys(
-                QuickControls.wifiOn(c), QuickControls.wifiNetwork(c), QuickControls.bluetoothOn(), QuickControls.dndOn(c),
+                QuickControls.wifiOn(c), QuickControls.wifiNetwork(c), QuickControls.throughCar(c), QuickControls.bluetoothOn(), QuickControls.dndOn(c),
                 QuickControls.brightness(c), QuickControls.canSetBrightness(c), QuickControls.volume(c), QuickControls.driverDisplay(c),
                 QuickControls.brightnessAuto(c) == true, QuickControls.canRestoreAutoBrightness(c),
                 climateDisplay = icc && org.oceanlive.nova.icc.ClimateOverlay.hasDisplay(c),

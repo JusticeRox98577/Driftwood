@@ -83,7 +83,7 @@ internal data class StockInternet(val link: Wifi.Link? = null, val over: Over? =
         !through -> "No internet"
         over == Over.WIFI -> "Connected over Wi-Fi"
         over == Over.MOBILE -> "Connected over the mobile network"
-        else -> "Connected"
+        else -> org.oceanlive.nova.icc.WayOnline.THROUGH_CAR
     }
 
     companion object {
@@ -269,7 +269,7 @@ private fun Connection(bar: StockBar) {
             }
         }
     }
-    // the car only tells its own signal while Wi-Fi isn't connected (ui/StockStatusBar.kt)
+    if (radios?.carWifi != null) Reading("The car's own Wi-Fi", "Connected")
     radios?.bars?.let { Reading("Mobile signal", if (it <= 0) "No signal" else "$it of 4", under = radios.network) }
     // Wi-Fi's settings are there on the Ocean's own head unit only
     if (!on || LocalPlatform.current != org.oceanlive.nova.Platform.ICC || LocalHardware.current || Tab.SETTINGS !in LocalTabs.current) return

@@ -98,6 +98,8 @@ class QuickSettingsLogicTest {
     @Test fun wifiAndBluetoothStatesInPlainWords() {
         assertEquals("Off", QsTiles.build(QsInputs(wifiOn = false, wifiNetwork = "x"))[0].state)
         assertEquals("On, not connected", QsTiles.build(QsInputs(wifiOn = true))[0].state)
+        assertEquals("Online through the car", QsTiles.build(QsInputs(wifiOn = true, throughCar = true))[0].state)
+        assertEquals("Home", QsTiles.build(QsInputs(wifiOn = true, wifiNetwork = "Home", throughCar = true))[0].state)
         assertEquals("On", QsTiles.build(QsInputs(bluetoothOn = true))[0].state)
         assertEquals("Off", QsTiles.build(QsInputs(bluetoothOn = false, bluetoothDevice = "x"))[0].state)
         assertEquals("Directions off", QsTiles.build(QsInputs(driverDisplay = false)).first { it.id == QsTileId.DRIVER_DISPLAY }.state)

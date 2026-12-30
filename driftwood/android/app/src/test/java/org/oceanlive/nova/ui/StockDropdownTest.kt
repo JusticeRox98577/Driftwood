@@ -43,6 +43,7 @@ class StockDropdownTest {
         assertEquals("Connected over Wi-Fi", StockInternet(null, Over.WIFI, true).words)
         assertEquals("Connected over the mobile network", StockInternet(null, Over.MOBILE, true).words)
         assertEquals("No internet", StockInternet(null, Over.WIFI, false).words)
+        assertEquals("Online through the car", StockInternet(null, Over.OTHER, true).words)
     }
 
     @Test fun whatIsWorthKnowingAboutTheWifi() {

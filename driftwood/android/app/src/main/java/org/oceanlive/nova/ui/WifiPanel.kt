@@ -19,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.oceanlive.nova.icc.WayOnline
 import org.oceanlive.nova.icc.Wifi
 import org.oceanlive.nova.ui.kit.Button
 import org.oceanlive.nova.ui.kit.OutlinedButton
@@ -39,6 +40,7 @@ fun WifiPanel(ask: Boolean = false) {
     var picked by remember { mutableStateOf<String?>(null) }   // by name and lock (Network.key): a poll that changes the signal level keeps it open
     var note by remember { mutableStateOf("") }
     var connecting by remember { mutableStateOf(false) }
+    var throughCar by remember { mutableStateOf(false) }   // online over the car's modem, not over this Wi-Fi
     var loaded by remember { mutableStateOf(false) }   // until the first read comes back from IO
     var blind by remember { mutableStateOf<Wifi.Blind?>(null) }     // why nothing is listed
     if (ask) LaunchedEffect(Unit) { if (withContext(Dispatchers.IO) { Wifi.blind(context) } == Wifi.Blind.PERMISSION) Wifi.askToSee(context) }
@@ -64,12 +66,14 @@ fun WifiPanel(ask: Boolean = false) {
             if (current != read.second.first) current = read.second.first
             if (currentLock != read.second.second) currentLock = read.second.second
             if (nets != read.third) nets = read.third
+            throughCar = withContext(Dispatchers.IO) { WayOnline.throughCar(context) }
             blind = if (nets.isEmpty()) withContext(Dispatchers.IO) { Wifi.blind(context) } else null
             loaded = true
             delay(2000)
         }
     }
-    val now = when { !loaded -> "Checking…"; want == true && !on -> "Switching on…"; want == false && on -> "Switching off…"; !on -> "Off"; current != null -> "Connected to $current"; else -> "On, not connected" }
+    val now = when { !loaded -> "Checking…"; want == true && !on -> "Switching on…"; want == false && on -> "Switching off…"; !on -> "Off"
+        else -> WayOnline.words(current, throughCar, "On, not connected") { "Connected to $it" } }
     SettingSwitch("Wi-Fi", now, loaded && (want ?: on), { turn ->
         want = turn; note = ""
         scope.launch { withContext(Dispatchers.IO) { Wifi.setOn(context, turn) } }

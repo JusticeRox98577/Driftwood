@@ -43,6 +43,7 @@ object QuickControls {
     // Wi-Fi (icc/Wifi.kt: Android 8.1 still lets an app switch it; the car's ADB is the fallback, so off the main thread)
     fun wifiOn(c: Context): Boolean? = if (org.oceanlive.nova.icc.Wifi.available(c)) org.oceanlive.nova.icc.Wifi.isOn(c) else null
     fun wifiNetwork(c: Context): String? = org.oceanlive.nova.icc.Wifi.current(c)
+    fun throughCar(c: Context): Boolean = org.oceanlive.nova.icc.WayOnline.throughCar(c)
     /** Blocking. */
     fun setWifi(c: Context, on: Boolean) = org.oceanlive.nova.icc.Wifi.setOn(c, on)
 

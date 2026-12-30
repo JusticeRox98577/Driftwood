@@ -112,6 +112,8 @@ enum class QsTileId { WIFI, BLUETOOTH, DND, LOOK, CAR_DATA, DRIVER_DISPLAY, CLIM
 data class QsInputs(
     val wifiOn: Boolean? = null,
     val wifiNetwork: String? = null,
+    /** Online over the car's modem, not over this Wi-Fi (icc/WayOnline.kt). */
+    val throughCar: Boolean = false,
     val bluetoothOn: Boolean? = null,
     val bluetoothDevice: String? = null,
     val dndOn: Boolean? = null,
@@ -153,7 +155,7 @@ object QsTiles {
         i.stopCharging?.let { add(QsTile(QsTileId.STOP_CHARGING, "Stop charging", it, null)) }
         i.wifiOn?.let { on ->
             add(QsTile(QsTileId.WIFI, "Wi-Fi", when { !on -> "Off"; armed == QsTileId.WIFI -> QsConfirm.AGAIN
-                i.wifiNetwork != null -> i.wifiNetwork; else -> "On, not connected" }, on, more = true))
+                else -> org.oceanlive.nova.icc.WayOnline.words(i.wifiNetwork, i.throughCar, "On, not connected") }, on, more = true))
         }
         i.bluetoothOn?.let { on ->
             add(QsTile(QsTileId.BLUETOOTH, "Bluetooth", when { !on -> "Off"; armed == QsTileId.BLUETOOTH -> QsConfirm.AGAIN

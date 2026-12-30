@@ -38,10 +38,16 @@ class StockFrameTextTest {
         assertEquals(listOf(0, 2, 3, 4, 0), listOf("0", "1", "2", "3", "9").map { StockStatus.bars(it) })
         assertNull(StockStatus.bars(null)); assertNull(StockStatus.bars("-"))
         assertEquals(listOf("3G", "4G", "5G", "5G", "5G", null, null), listOf("1", "2", "5", "6", "7", "0", null).map { StockStatus.network(it) })
-        for (wifi in 1..4) for (bars in listOf(null, 0, 3)) assertEquals("Wi-Fi first", StockStatus.wifi(wifi), StockStatus.net(wifi, bars))
-        for (wifi in listOf(null, 0)) assertEquals(listOf(StockPic.SIGNAL_0, StockPic.SIGNAL_2, StockPic.SIGNAL_3, StockPic.SIGNAL_4), listOf(0, 2, 3, 4).map { StockStatus.net(wifi, it) })
+        // Wi-Fi alone, beside a mobile signal, and never beside "no signal"
+        for (wifi in 1..4) for (bars in listOf(null, 0)) assertEquals(null to StockStatus.wifi(wifi), StockStatus.net(wifi, bars))
+        for (wifi in 1..4) assertEquals(StockPic.SIGNAL_3 to StockStatus.wifi(wifi), StockStatus.net(wifi, 3))
+        // the modem's own Wi-Fi, while the screen has none (CarPlay's hotspot); the screen's own first
+        for (wifi in listOf(null, 0)) assertEquals(null to StockPic.WIFI_2, StockStatus.net(wifi, 0, carWifi = 2))
+        assertEquals(StockPic.SIGNAL_4 to StockPic.WIFI_1, StockStatus.net(1, 4, carWifi = 3))
+        assertEquals(listOf(null, null, null, 2, 4, 4), listOf(null to null, "0" to "3", "2" to "3", "1" to "2", "1" to "0", "1" to null).map { StockStatus.carWifi(it.first, it.second) })
+        for (wifi in listOf(null, 0)) assertEquals(listOf(StockPic.SIGNAL_0, StockPic.SIGNAL_2, StockPic.SIGNAL_3, StockPic.SIGNAL_4), listOf(0, 2, 3, 4).map { StockStatus.net(wifi, it).first })
         // without the bridge the car's signal isn't known: as before
-        assertEquals(StockPic.WIFI_0, StockStatus.net(0, null)); assertNull(StockStatus.net(null, null))
+        assertEquals(null to StockPic.WIFI_0, StockStatus.net(0, null)); assertEquals(null to null, StockStatus.net(null, null))
         assertEquals("Mobile signal, 3 of 4, 4G", StockStatus.mobileWords(3, "4G")); assertEquals("No mobile signal", StockStatus.mobileWords(0, "4G"))
         assertEquals("both are read", 2, listOf("FISKER_BUS1_TBOX_4GSIGIND", "FISKER_BUS1_TBOX_CONN_TYP").count { org.oceanlive.nova.icc.VhalProps.byName.containsKey(it) })
     }
