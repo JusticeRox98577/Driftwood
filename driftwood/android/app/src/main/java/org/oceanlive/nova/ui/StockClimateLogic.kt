@@ -364,8 +364,10 @@ object StockClimateLogic {
 internal object StockClimateNews {
     private const val KEY = "climateNewsSaid"
 
-    /** What Home and the strip have of them. */
+    /** What the strip has of them. */
     fun keys(o: StockClimate.Offers) = StockClimate.Offers(o.power, o.sync, rearLeft = false, rearRight = false, rearLock = false)
+    /** And what Home has. */
+    fun seats(o: StockClimate.Offers) = StockClimate.Offers(power = false, sync = false, rearLeft = o.rearLeft, rearRight = o.rearRight, rearLock = false)
 
     /** The words for those of [o] that weren't named yet, and they count as named from now on; null: all of them were. */
     fun take(context: android.content.Context, o: StockClimate.Offers): String? = runCatching {

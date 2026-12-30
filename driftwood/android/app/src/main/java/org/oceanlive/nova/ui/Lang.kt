@@ -16,7 +16,11 @@ enum class Tongue(val code: String, val label: String, val country: String) {
     UKRAINIAN("uk", "🇺🇦 Українська", "UA"),
     SPANISH("es", "🇪🇸 Español", "ES"),
     FRENCH("fr", "🇫🇷 Français", "FR"),
-    GERMAN("de", "🇩🇪 Deutsch", "DE");
+    GERMAN("de", "🇩🇪 Deutsch", "DE"),
+    NORWEGIAN("nb", "🇳🇴 Norsk", "NO"),
+    DUTCH("nl", "🇳🇱 Nederlands", "NL"),
+    SWEDISH("sv", "🇸🇪 Svenska", "SE"),
+    DANISH("da", "🇩🇰 Dansk", "DK");
 
     companion object {
         /** The one for a language code of Android's: Norwegian has three. Null: Driftwood hasn't got it. */

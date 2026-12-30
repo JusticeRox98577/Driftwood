@@ -415,7 +415,7 @@ object ClimatePages {
         /** The bar's inset in the black strip. */
         const val INSET = 4
         const val RADIUS = 28f
-        const val ICON_PX = 34f
+        const val ICON_PX = 40f
         const val TEXT_PX = 26f
         /**
          * The numbers are what is read while driving, and the display is only 66 px high: as large as fits between "−" and "+".
@@ -426,6 +426,8 @@ object ClimatePages {
         /** A/C, AUTO, MAX; and "Climate". */
         const val WORD_PX = 34f
         const val NAME_PX = 28f
+        /** What a heated seat and the heated wheel are drawn in while they warm. */
+        const val WARM = 0xFFFF6656.toInt()
         /** A note's text when it doesn't fit at [TEXT_PX] in the pill. */
         const val NOTE_SMALL_PX = 20f
 

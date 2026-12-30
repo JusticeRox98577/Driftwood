@@ -53,21 +53,22 @@ class StockClimateLogicTest {
 
     // ---- Home's card ----
 
-    /** Its height is shared out without a hole in it, with the power key or without, on every screen: never 200 dp of nothing. */
-    @Test fun homesCardHasNoHole() {
-        // the car's own: the stock card as it was
-        val own = StockHomeClimate.of(485f, 717f, power = true)
-        assertEquals(1f, own.scale, 0f); assertEquals(125f, own.key, 0f)
-        assertEquals(80f, own.top, 1f); assertEquals(75f, own.mid, 1f); assertEquals(27f, own.low, 1f)
-        for ((w, h) in listOf(485f to 717f, 485f to 560f, 547f to 1106f, 300f to 330f, 262f to 540f, 262f to 700f)) for (power in listOf(true, false)) {
-            val l = StockHomeClimate.of(w, h, power)
-            val what = "$w x $h power=$power $l"
-            // the numbers themselves are 90 high in their line of 130: 20 dp of it over and under them is air too
-            assertTrue(what, listOf(l.top, l.mid, l.low).all { (it + 20f) * l.scale <= 200f })
-            if (!power) assertEquals("the key's place closes", 0f, l.mid, 0f)
-            val all = (l.top + l.mid + l.low + 130f + (if (power) 110f else 0f) + 2 * l.key + StockHomeClimate.BETWEEN + StockHomeClimate.FOOT) * l.scale
-            assertEquals(what, h, all, 1f)
+    /** Its height is shared out evenly on every screen, and the seats' keys stay large enough for a finger. */
+    @Test fun homesCardFillsItsHeight() {
+        val own = StockHomeClimate.of(485f, 717f)
+        assertEquals("the car's own", 1f, own.scale, 0f); assertTrue(own.rear)
+        for ((w, h) in listOf(485f to 717f, 485f to 560f, 547f to 1106f, 300f to 330f, 262f to 540f, 262f to 700f)) {
+            val l = StockHomeClimate.of(w, h); val what = "$w x $h $l"
+            assertTrue(what, l.gap * l.scale <= 180f)
+            assertEquals(what, h, (3 * l.gap + StockHomeClimate.TEMPS + l.seats) * l.scale, 1f)
+            assertTrue("$what: a key is ${StockHomeClimate.KEY * l.scale}", StockHomeClimate.KEY * l.scale >= 48f)
+            for (rear in listOf(false, true)) {
+                assertTrue(what, (l.x(rear) + StockHomeClimate.KEY / 2) * l.scale < w / 2)
+                if (!rear || l.rear) assertTrue(what, l.y(rear) - StockHomeClimate.KEY / 2 >= 0f && l.y(rear) + StockHomeClimate.KEY / 2 <= l.seats)
+            }
         }
+        // too low for all four: the front seats, larger
+        assertFalse(StockHomeClimate.of(300f, 330f).rear); assertTrue(StockHomeClimate.of(262f, 540f).rear)
     }
 
     // ---- header and footer ----

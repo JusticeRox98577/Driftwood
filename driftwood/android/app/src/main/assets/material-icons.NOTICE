@@ -1,5 +1,5 @@
-Material Icons, "airline_seat_recline_normal" (https://github.com/google/material-design-icons), without its waves of warm air,
-which are Driftwood's own: the seat in ui/CarIcons.kt, SEATED.
+Material Icons (https://github.com/google/material-design-icons), in ui/CarIcons.kt: "airline_seat_recline_normal" without its
+waves of warm air, which are Driftwood's own (SEATED), and "thermostat" (THERMOMETER).
 
 Copyright Google LLC
 

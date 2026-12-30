@@ -58,34 +58,13 @@ object StripIcons {
     }
 
     /** A thermometer (the strip's "Climate" place: opens the climate screen). */
-    fun thermometer(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) {
-        val r = s * .14f; val bulbY = cy + s * .28f; val w = s * .07f; val top = cy - s * .42f
-        path.reset()
-        path.moveTo(cx - w, bulbY - r * .8f); path.lineTo(cx - w, top + w)
-        path.quadTo(cx - w, top, cx, top); path.quadTo(cx + w, top, cx + w, top + w)
-        path.lineTo(cx + w, bulbY - r * .8f)
-        c.drawPath(path, p.stroke())
-        rect.set(cx - r, bulbY - r, cx + r, bulbY + r)
-        c.drawArc(rect, -60f, 300f, false, p)
-        for (k in 0..2) c.drawLine(cx + w + s * .06f, top + s * .14f + k * s * .12f, cx + w + s * .14f, top + s * .14f + k * s * .12f, p)
-    }
+    fun thermometer(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) = shape(c, p, thermometer, cx, cy, s)
 
-    /** Front (windshield) defrost: a curved screen with three rising waves. */
-    fun frontDefrost(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) {
-        val w = s * .45f; val top = cy - s * .05f; val bottom = cy + s * .38f
-        path.reset()
-        path.moveTo(cx - w, bottom); path.quadTo(cx - w * .9f, top, cx, top); path.quadTo(cx + w * .9f, top, cx + w, bottom)
-        path.quadTo(cx, bottom - s * .1f, cx - w, bottom)
-        c.drawPath(path, p.stroke())
-        for (k in -1..1) wave(c, p, cx + k * s * .2f, cy - s * .42f, cy + s * .2f, s * .06f)
-    }
+    /** Front defrost: the windshield with warm air rising. */
+    fun frontDefrost(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) = shape(c, p, front, cx, cy, s)
 
-    /** Rear defrost: a rounded rectangle with three wavy lines. */
-    fun rearDefrost(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) {
-        rect.set(cx - s * .42f, cy - s * .2f, cx + s * .42f, cy + s * .36f)
-        c.drawRoundRect(rect, s * .08f, s * .08f, p.stroke())
-        for (k in -1..1) wave(c, p, cx + k * s * .2f, cy - s * .46f, cy + s * .14f, s * .06f)
-    }
+    /** Rear defrost: the rear window with warm air rising. */
+    fun rearDefrost(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) = shape(c, p, rear, cx, cy, s)
 
     /** A filled shape on 24 units (ui/CarIcons.kt), made once and kept at the sizes it was drawn in. */
     private class Shape(private val d: String) {
@@ -95,7 +74,14 @@ object StripIcons {
         fun at(k: Float, kx: Float): Path = sized.get(kx) ?: Path().also { own.transform(Matrix().apply { setTranslate(-12f, -12f); postScale(kx, k) }, it); sized.put(kx, it) }
     }
     private val fan = Shape(CarIcons.FAN)
-    private val wheel = Shape(CarIcons.WHEEL_LOW)
+    private val front = Shape(CarIcons.FRONT_DEFROST)
+    private val rear = Shape(CarIcons.REAR_DEFROST)
+    private val recirc = Shape(CarIcons.RECIRC)
+    private val thermometer = Shape(CarIcons.THERMOMETER)
+    private val toFace = Shape(CarIcons.AIR_FACE)
+    private val toFeet = Shape(CarIcons.AIR_FEET)
+    private val toScreen = Shape(CarIcons.AIR_SCREEN)
+    private val wheel = Shape(CarIcons.WHEEL)
     private val seated = Shape(CarIcons.SEATED)
 
     /** [shape], 21 of its 24 units [s] wide, filled. */
@@ -154,12 +140,8 @@ object StripIcons {
         p.style = Paint.Style.STROKE
     }
 
-    /** The Ocean's steering wheel with warm air above. */
-    fun wheelHeat(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) {
-        val k = s / 21f
-        shape(c, p, wheel, cx, cy, s)
-        for (x in -1..1) wave(c, p, cx + x * 4f * k, cy - 9.7f * k, cy - 6.5f * k, 1f * k)
-    }
+    /** The heated steering wheel: the Ocean's own, as large as there is room; its colour says that it is warm. */
+    fun wheelHeat(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) = shape(c, p, wheel, cx, cy, s)
 
     /** A snowflake. */
     fun snowflake(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) {
@@ -178,42 +160,26 @@ object StripIcons {
         }
     }
 
-    /** Recirculation: a car's outline with a circular arrow inside. */
-    fun recirc(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) {
-        val w = s * .48f; val base = cy + s * .22f
-        path.reset()
-        path.moveTo(cx - w, base); path.lineTo(cx - w, base - s * .16f); path.lineTo(cx - w * .55f, base - s * .2f)
-        path.lineTo(cx - w * .3f, cy - s * .32f); path.lineTo(cx + w * .35f, cy - s * .32f); path.lineTo(cx + w * .65f, base - s * .2f)
-        path.lineTo(cx + w, base - s * .14f); path.lineTo(cx + w, base)
-        c.drawPath(path, p.stroke())
-        c.drawCircle(cx - w * .55f, base + s * .04f, s * .07f, p)
-        c.drawCircle(cx + w * .55f, base + s * .04f, s * .07f, p)
-        val r = s * .13f; val ay = cy - s * .06f
-        rect.set(cx - r, ay - r, cx + r, ay + r)
-        c.drawArc(rect, 200f, 290f, false, p)
-        val end = Math.toRadians(130.0)
-        arrowHead(c, p, cx + (cos(end) * r).toFloat(), ay + (sin(end) * r).toFloat(), end + Math.PI / 2, s * .07f)
+    /** Recirculation: a loop of two arrows, in a [line] as strong as the filled icons' own, or the one it is given. */
+    fun recirc(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, line: Float = s / 21f * 1.75f) {
+        val k = s / 21f; val style = p.style; val was = p.strokeWidth
+        p.strokeWidth = line
+        val n = c.save(); c.translate(cx, cy); c.drawPath(recirc.at(k, k), p.stroke()); c.restoreToCount(n)
+        p.strokeWidth = was; p.style = style
     }
 
     /**
-     * Airflow mode: a seated person with the arrows of [mode] (1 face, 2 face + feet, 3 feet, 4 feet + windshield,
-     * 5 windshield; anything else: the person alone). [mirror]: facing the other way (the passenger's side).
+     * Airflow mode: somebody in the seat with the arrows of [mode] (1 face, 2 face + feet, 3 feet, 4 feet + windshield,
+     * 5 windshield; anything else: air, but not where to). [mirror]: facing the other way (the passenger's side).
      */
     fun airflow(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, mode: Int?, mirror: Boolean) {
-        val m = if (mirror) -1f else 1f
-        val px = cx + m * s * .12f
-        c.drawCircle(px, cy - s * .32f, s * .08f, p.stroke())                       // head
-        path.reset()
-        path.moveTo(px, cy - s * .2f); path.lineTo(px + m * s * .04f, cy + s * .08f)  // back
-        path.lineTo(px - m * s * .2f, cy + s * .1f)                                 // thigh
-        path.lineTo(px - m * s * .22f, cy + s * .38f)                               // shin
-        c.drawPath(path, p)
-        val head = s * .08f
-        val face = mode == 1 || mode == 2
-        val feet = mode == 2 || mode == 3 || mode == 4
-        val screen = mode == 4 || mode == 5
-        if (face) arrow(c, p, px - m * s * .48f, cy - s * .3f, px - m * s * .16f, cy - s * .3f, head)
-        if (feet) arrow(c, p, px - m * s * .5f, cy + s * .16f, px - m * s * .3f, cy + s * .34f, head)
-        if (screen) arrow(c, p, px - m * s * .38f, cy - s * .08f, px - m * s * .5f, cy - s * .44f, head)
+        shape(c, p, seated, cx, cy, s, mirror)
+        if (mode == 1 || mode == 2) shape(c, p, toFace, cx, cy, s, mirror)
+        if (mode == 2 || mode == 3 || mode == 4) shape(c, p, toFeet, cx, cy, s, mirror)
+        if (mode == 4 || mode == 5) shape(c, p, toScreen, cx, cy, s, mirror)
+        if (mode !in 1..5) {
+            val k = s / 21f; val m = if (mirror) -k else k
+            for (x in listOf(3.7f, 7.4f)) wave(c, p, cx + m * x, cy - 9.5f * k, cy - 4f * k, 1.3f * k)
+        }
     }
 }

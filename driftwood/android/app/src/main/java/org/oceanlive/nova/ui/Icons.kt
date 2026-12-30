@@ -68,8 +68,8 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     TUNE("M3 6h11M18 6h3M3 12h3M10 12h11M3 18h13M20 18h1M16 3.5v5M8 9.5v5M18 15.5v5"),
     /** The dock strip (ui/DockStrip.kt): climate AUTO (an "A" over a small fan arc). */
     AUTO("M6 18 12 5l6 13M8.4 13h7.2M5 21h14"),
-    /** The dock strip: defrost (a windscreen with three rising wavy lines). */
-    DEFROST("M3.5 9Q12 4.5 20.5 9L19 13.5H5zM8 20.5q-1.2-1.5 0-3t0-3M12 20.5q-1.2-1.5 0-3t0-3M16 20.5q-1.2-1.5 0-3t0-3"),
+    /** The dock strip: defrost. */
+    DEFROST(CarIcons.FRONT_DEFROST, filled = true),
     /** The dock strip: FiPilot's speed warning (a gauge). */
     GAUGE("M4 17a8 8 0 1 1 16 0M12 17l3.5-4.5M7.5 12.5l-1-.8M12 9V8M16.5 12.5l1-.8"),
     /** The dock strip: the dashcam (a camera). */

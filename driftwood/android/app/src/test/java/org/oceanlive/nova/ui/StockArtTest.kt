@@ -465,7 +465,7 @@ class StockArtTest {
 
     /** The soft glows, and the grounds that are stretched or that something stands on, may be small. */
     @Test fun glowsAndGroundsMayBeSmall() {
-        val soft = setOf(StockPic.MENU_KEY, StockPic.SEATS, StockPic.DASH, StockPic.GLOW_WINDOW, StockPic.GLOW_LEFT, StockPic.GLOW_RIGHT, StockPic.HOME_GLOW_LEFT, StockPic.HOME_GLOW_RIGHT)
+        val soft = setOf(StockPic.HOME_SEATS, StockPic.MENU_KEY, StockPic.SEATS, StockPic.DASH, StockPic.GLOW_WINDOW, StockPic.GLOW_LEFT, StockPic.GLOW_RIGHT, StockPic.HOME_GLOW_LEFT, StockPic.HOME_GLOW_RIGHT)
         assertEquals(soft, StockPic.entries.filterNot { stockPlace(it).sharp }.toSet())
         launcher { bitmap(40) }
         for (p in StockPic.entries) if (p.night.isNotEmpty()) assertEquals(p.name, p !in soft, ours(p, 300))

@@ -758,11 +758,13 @@ object ClimateOverlay {
             val grey = l.tone == ClimatePages.Tone.UNAVAILABLE
             stroke.color = if (grey) Color.rgb(170, 175, 190) else Color.WHITE
             stroke.alpha = a; text.alpha = a; text.color = stroke.color; text.alpha = a
+            // a seat or the wheel that is warm
+            if (l.tone == ClimatePages.Tone.ACTIVE && (s is ClimatePages.Slot.Seat || s is ClimatePages.Slot.Toggle && s.control == ClimateControl.Control.WHEEL_HEAT)) stroke.color = ClimatePages.Sizes.WARM
             stroke.strokeWidth = if (l.tone == ClimatePages.Tone.ACTIVE) 3.2f else 2.6f
             val sz = ClimatePages.Sizes.ICON_PX
             if (l.tone == ClimatePages.Tone.ACTIVE) {
-                glowPaint.shader = RadialGradient(cx, cy, sz * 1.1f, lit and 0xFFFFFF or (ClimateColours.GLOW_ALPHA shl 24), lit and 0xFFFFFF, Shader.TileMode.CLAMP)
-                cv.drawCircle(cx, cy, sz * 1.1f, glowPaint)
+                glowPaint.shader = RadialGradient(cx, cy, sz * .95f, lit and 0xFFFFFF or (ClimateColours.GLOW_ALPHA shl 24), lit and 0xFFFFFF, Shader.TileMode.CLAMP)
+                cv.drawCircle(cx, cy, sz * .95f, glowPaint)
             }
             val mirror = DriveSide.rhd
             when (s) {
@@ -771,11 +773,11 @@ object ClimateOverlay {
                     steps(cv, cx, cy, w)
                 }
                 ClimatePages.Slot.OpenClimate -> {
-                    said(cv, l.text ?: "Climate", cx, cy, 14f, z.NAME_PX) { StripIcons.thermometer(cv, stroke, it, cy, sz * .9f) }
+                    said(cv, l.text ?: "Climate", cx, cy, 14f, z.NAME_PX) { StripIcons.thermometer(cv, stroke, it, cy, sz * .77f) }
                 }
-                ClimatePages.Slot.Fan -> { said(cv, l.text ?: "", cx, cy, 27f, z.VALUE_PX) { StripIcons.fan(cv, stroke, it, cy, sz * .8f) }; steps(cv, cx, cy, w) }
+                ClimatePages.Slot.Fan -> { said(cv, l.text ?: "", cx, cy, 27f, z.VALUE_PX) { StripIcons.fan(cv, stroke, it, cy, sz * .68f) }; steps(cv, cx, cy, w) }
                 ClimatePages.Slot.Volume -> {
-                    said(cv, l.text ?: "", cx, cy, 24f, z.VALUE_PX) { StripIcons.speaker(cv, stroke, it + 3f, cy, sz * .8f, muted = rd.muted) }
+                    said(cv, l.text ?: "", cx, cy, 24f, z.VALUE_PX) { StripIcons.speaker(cv, stroke, it + 3f, cy, sz * .68f, muted = rd.muted) }
                     steps(cv, cx, cy, w)
                 }
                 is ClimatePages.Slot.Toggle -> when (s.control) {
@@ -783,12 +785,12 @@ object ClimateOverlay {
                     ClimateControl.Control.REAR_DEFROST -> StripIcons.rearDefrost(cv, stroke, cx, cy, sz)
                     ClimateControl.Control.WHEEL_HEAT -> StripIcons.wheelHeat(cv, stroke, cx, cy, sz)
                     ClimateControl.Control.RECIRC -> StripIcons.recirc(cv, stroke, cx, cy, sz)
-                    ClimateControl.Control.AC -> said(cv, "A/C", cx, cy, 27f, z.WORD_PX) { StripIcons.snowflake(cv, stroke, it, cy, sz * .8f) }
+                    ClimateControl.Control.AC -> said(cv, "A/C", cx, cy, 27f, z.WORD_PX) { StripIcons.snowflake(cv, stroke, it, cy, sz * .68f) }
                     else -> said(cv, l.text ?: s.control.label, cx, cy, 0f, z.WORD_PX) {}
                 }
-                is ClimatePages.Slot.Seat -> StripIcons.seatHeat(cv, stroke, cx, cy - 3f, sz, l.dots ?: 0, mirror = !s.driver xor mirror)
+                is ClimatePages.Slot.Seat -> StripIcons.seatHeat(cv, stroke, cx, cy - 2f, sz * .92f, l.dots ?: 0, mirror = !s.driver xor mirror)
                 is ClimatePages.Slot.SeatCool -> StripIcons.seatCool(cv, stroke, cx, cy, sz, mirror = !s.driver xor mirror)
-                ClimatePages.Slot.MaxAc -> said(cv, "MAX", cx, cy, 27f, z.WORD_PX) { StripIcons.snowflake(cv, stroke, it, cy, sz * .8f) }
+                ClimatePages.Slot.MaxAc -> said(cv, "MAX", cx, cy, 27f, z.WORD_PX) { StripIcons.snowflake(cv, stroke, it, cy, sz * .68f) }
                 is ClimatePages.Slot.Airflow -> StripIcons.airflow(cv, stroke, cx, cy, sz, rd.airflow, mirror = !s.driver xor mirror)
             }
         }

@@ -128,6 +128,9 @@ enum class StockPic(
     STRIP_SOUND(l("ic_volume_offmute"), nightOn = l("ic_volume_on")), STRIP_LINK(l("ic_sync")),
 
     CAR_TOP(emptyList()),
+    /** Home's climate card: the cabin from above. */
+    HOME_SEATS(l("seats_climate_dark"), l("seats_climate_light")),
+    /** Behind Home's temperatures once; no page asks for them now, a build's own drawings may still name them. */
     HOME_GLOW_LEFT(l("hvac_home_left_glow")), HOME_GLOW_RIGHT(l("hvac_home_right_glow")),
     PREV(emptyList()), PLAY(emptyList()), PAUSE(emptyList()), NEXT(emptyList()),
     ART_EMPTY(l("default_album_image"));
@@ -231,6 +234,7 @@ internal fun stockPlace(pic: StockPic): StockPlace {
         StockPic.STRIP_FAN, StockPic.STRIP_FRONT, StockPic.STRIP_REAR, StockPic.STRIP_SOUND -> StockPlace(68f, 68f, StockFit.WHOLE, seen = true)
         StockPic.STRIP_LINK -> StockPlace(48f, 68f, StockFit.WHOLE, seen = true)
         StockPic.CAR_TOP -> StockPlace(137.5f, 307.5f, StockFit.WHOLE)
+        StockPic.HOME_SEATS -> StockPlace(StockHomeClimate.SEATS_W, StockHomeClimate.SEATS_H, StockFit.WHOLE, sharp = false)
         StockPic.HOME_GLOW_LEFT, StockPic.HOME_GLOW_RIGHT -> StockPlace(240f, 260f, StockFit.FILL)
         StockPic.PREV, StockPic.NEXT -> StockPlace(48f, 48f, inkW = 22.5f, inkH = 35f)
         StockPic.PLAY -> StockPlace(48f, 48f, inkW = 34f, inkH = 45f)

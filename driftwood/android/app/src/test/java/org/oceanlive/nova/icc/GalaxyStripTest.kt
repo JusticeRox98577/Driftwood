@@ -36,7 +36,7 @@ class GalaxyStripTest {
         try {
             Themes.setForPreview(NovaLooks.Driftwood, night = false)
             for (p in 0 until ClimatePages.PAGES) {
-                ClimateOverlay.setForPreview(ClimatePages.Readings(driverT = 21.5, passengerT = 20.0, fan = 7, volume = 100, volumeMax = 100, toggles = on, seats = mapOf(true to 2)))
+                ClimateOverlay.setForPreview(ClimatePages.Readings(driverT = 21.5, passengerT = 20.0, fan = 7, volume = 100, volumeMax = 100, toggles = on, seats = mapOf(true to 2), airflow = 2))
                 val v = ClimateOverlay.previewStrip(paparazzi.context)
                 v.javaClass.getDeclaredField("page").apply { isAccessible = true }.setInt(v, p)
                 paparazzi.snapshot(v, "strip-large-$p")

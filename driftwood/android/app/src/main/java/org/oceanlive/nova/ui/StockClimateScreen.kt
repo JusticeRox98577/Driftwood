@@ -341,7 +341,7 @@ private fun Cabin(r: StockClimate.Readings, rhd: Boolean, stage: Float, note: (S
 
 /** A seat's key with the level [read] from the car, or for a moment the one just sent ([StockSeatHold]); [send] hears the next one. */
 @Composable
-private fun SeatHeat(left: Boolean, who: String, read: Int?, modifier: Modifier, note: (String) -> Unit, next: (Int?) -> Int?,
+internal fun SeatHeat(left: Boolean, who: String, read: Int?, modifier: Modifier, note: (String) -> Unit, next: (Int?) -> Int?,
                      send: (Int, (VhalBridge.Result) -> Unit) -> Unit) {
     val hold = remember { StockSeatHold() }
     LaunchedEffect(read) { hold.follow(read) }

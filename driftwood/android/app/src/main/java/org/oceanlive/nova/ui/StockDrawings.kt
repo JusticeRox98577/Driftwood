@@ -128,7 +128,7 @@ fun DrawScope.stockFallback(pic: StockPic, on: Boolean, c: StockColours, tint: C
             drawArc(i, -52f, 284f, false, Offset(24.5f, 26f), Size(31f, 31f), style = line(3.2f))
             drawLine(i, Offset(40f, 21f), Offset(40f, 39f), 3.2f, StrokeCap.Round)
         }
-        StockPic.RECIRC -> dp(44f, 30f) { stripIcon(c.ink) { a, p -> recirc(a, p, 22f, 14.7f, 40f) } }
+        StockPic.RECIRC -> dp(44f, 30f) { stripIcon(c.ink) { a, p -> recirc(a, p, 22f, 15f, 38f, LINE) } }
         StockPic.WHEEL_HEAT -> dp(141f, 70f) {
             drawRoundRect(c.control, size = Size(141f, 70f), cornerRadius = CornerRadius(35f))
             stripIcon(if (on) c.heat else c.ink) { a, p -> wheelHeat(a, p, 70.5f, 36.5f, 50f) }
@@ -141,6 +141,7 @@ fun DrawScope.stockFallback(pic: StockPic, on: Boolean, c: StockColours, tint: C
         StockPic.DEFROST -> icon(NovaIcon.DEFROST, 60f, 48f, 60f, 48f, ink)
         // no icon is a dashboard or a seat: the page's own ground
         StockPic.DASH, StockPic.SEATS -> {}
+        StockPic.HOME_SEATS -> homeSeats(day)
         StockPic.GLOW_WINDOW -> tint?.let { t -> for ((x, r) in listOf(.24f to .2f, .5f to .22f, .76f to .2f)) glow(t, x, .55f, r, .48f) }
         StockPic.GLOW_LEFT, StockPic.GLOW_RIGHT -> tint?.let { glow(it, .5f, .5f, .48f, .42f) }
 
@@ -159,12 +160,12 @@ fun DrawScope.stockFallback(pic: StockPic, on: Boolean, c: StockColours, tint: C
         StockPic.REAR_LOCK, StockPic.REAR_UNLOCK -> lock(open = pic == StockPic.REAR_UNLOCK, ink)
 
         StockPic.STRIP_FAN -> dp(68f, 68f) {
-            stripIcon(ink, 2.8f) { a, p -> fan(a, p, 34f, 34f, 50f) }
+            stripIcon(ink, 2.8f) { a, p -> fan(a, p, 34f, 34f, 44f) }
             // off: struck through
             if (!on) drawLine(ink, Offset(17f, 51f), Offset(51f, 17f), 2.7f, StrokeCap.Round)
         }
-        StockPic.STRIP_FRONT -> dp(68f, 68f) { stripIcon(ink, 2.8f) { a, p -> frontDefrost(a, p, 34f, 35f, 48f) } }
-        StockPic.STRIP_REAR -> dp(68f, 68f) { stripIcon(ink, 2.8f) { a, p -> rearDefrost(a, p, 34f, 36f, 48f) } }
+        StockPic.STRIP_FRONT -> dp(68f, 68f) { stripIcon(ink, 2.8f) { a, p -> frontDefrost(a, p, 34f, 33f, 42f) } }
+        StockPic.STRIP_REAR -> dp(68f, 68f) { stripIcon(ink, 2.8f) { a, p -> rearDefrost(a, p, 34f, 33f, 42f) } }
         StockPic.STRIP_SOUND -> dp(68f, 68f) { stripIcon(ink, 2.8f) { a, p -> speaker(a, p, 36f, 34f, 56f, muted = !on) } }
         StockPic.STRIP_LINK -> icon(NovaIcon.ROTATE, 48f, 68f, 36f, 36f, ink, 2.8f)
 
@@ -221,7 +222,7 @@ private fun DrawScope.mark(ink: Color) = scale(50f / 96f, 50f / 96f, Offset.Zero
 private val MARK_SWELL = Lines("M12 57.5C24 49.5 36 65.5 48 57.5S74 49.5 84 57.5M17 73C29 66 40 80 52 73S72 66 80 73")
 
 /** Where the air goes, by the car's own number of it: a figure with an arrow to each part of it that air comes to. */
-private fun DrawScope.air(mode: Int?, ink: Color) = dp(40f, 33f) { stripIcon(ink) { a, p -> airflow(a, p, 23.4f, 16.7f, 38f, mode, mirror = false) } }
+private fun DrawScope.air(mode: Int?, ink: Color) = dp(40f, 33f) { stripIcon(ink) { a, p -> airflow(a, p, 18.2f, 17.4f, 33f, mode, mirror = false) } }
 
 /** A heated seat's key: the seat, warm air, and as many warm dots as its [level]. */
 private fun DrawScope.seat(level: Int, right: Boolean, c: StockColours) = dp(100f, 100f) {
@@ -229,6 +230,24 @@ private fun DrawScope.seat(level: Int, right: Boolean, c: StockColours) = dp(100
     stripIcon(c.ink) { a, p -> seatHeat(a, p, 50f, 45f, 60f, level = null, mirror = right) }
     // where the car's own picture has them, so that StockSeatKey's hollow ones fit both
     for (k in 0..2) drawCircle(if (k < level) c.heat else c.dotOff, 5f, Offset(35f + 15f * k, 80f))
+}
+
+/** The cabin from above, 532 x 577: two seats, and the bench behind them. The middles of the backs are where [StockHomeClimate] puts the keys. */
+private fun DrawScope.homeSeats(day: Boolean) = dp(532f, 577f) {
+    val back = if (day) Color(0xFFD2D6DE) else Color(0xFF2A3238); val cushion = if (day) Color(0xFFBFC4CD) else Color(0xFF3A434A)
+    val rim = if (day) Color(0xFFA3AEBB) else Color(0xFF66747F)
+    fun part(x: Float, y: Float, w: Float, h: Float, r: Float, fill: Color) {
+        drawRoundRect(fill, Offset(x - w / 2, y), Size(w, h), CornerRadius(r)); drawRoundRect(rim, Offset(x - w / 2, y), Size(w, h), CornerRadius(r), style = Stroke(4f))
+    }
+    for (x in listOf(141.5f, 390.5f)) {
+        part(x, 132f, 164f, 128f, 44f, cushion); part(x, 4f, 156f, 158f, 38f, back)
+        drawRoundRect(rim, Offset(x - 32f, 202f), Size(64f, 36f), CornerRadius(10f))
+    }
+    for (x in listOf(266f, 147f, 385f)) {
+        val w = if (x == 266f) 92f else 134f
+        part(x, 440f, w, 100f, 24f, cushion); part(x, 312f, w + 6f, 150f, 22f, back)
+        drawRoundRect(rim, Offset(x - 36f, 516f), Size(72f, 38f), CornerRadius(10f))
+    }
 }
 
 /** Driftwood's lock in 30 x 30, or its [open] one. */
@@ -287,7 +306,7 @@ private fun DrawScope.carTop() = dp(137.5f, 307.5f) {
 internal fun DrawScope.stripDrawing(pic: StripPic) {
     if (pic.own && BackupDrawings.own?.run { strip(pic) } == true) return
     when (pic) {
-        StripPic.WHEEL -> dp(40f, 42f) { stripIcon(Color.White) { a, p -> wheelHeat(a, p, 20f, 22f, 38f) } }
+        StripPic.WHEEL -> dp(40f, 42f) { stripIcon(Color.White) { a, p -> wheelHeat(a, p, 20f, 21f, 36f) } }
         StripPic.AIR_NONE -> air(null, Color.White)
         // the strip is black by day too
         else -> stockFallback(pic.car!!, pic.on, Stock.Night)
