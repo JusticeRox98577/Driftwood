@@ -377,6 +377,9 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                     restorePanel -> rememberHomeProjection(true, true, true, { restorePanel = it })
                     else -> null
                 }
+                if (!stock && host != null && region != null && (panel != null || shown == Tab.HOME)) {
+                    BindPanelShortcut(host, expanded = false) { expanded = true }
+                }
                 val requestPanel = if (!stock && region != null && shown == Tab.HOME)
                     rememberPanelRequest { restorePanel = true } else null
                 val pages: @Composable (Modifier) -> Unit = { m -> Box(m) {

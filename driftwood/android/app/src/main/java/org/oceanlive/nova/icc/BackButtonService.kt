@@ -1,5 +1,6 @@
 package org.oceanlive.nova.icc
 
+import org.oceanlive.nova.ui.PanelShortcut
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.content.res.Configuration
@@ -195,7 +196,11 @@ class BackButtonService : AccessibilityService() {
             long = { openFisker() })
         // Home: tap opens Nova, long press the car's own home screen.
         addButton("home", "⌂", 28f, "Home",
-            tap = { QuickStrip.close(); LiveCamera.leave(); openNova("Nova button") },
+            tap = {
+                QuickStrip.close()
+                LiveCamera.leave()
+                if (!panelTap(returnOnly = true)) openNova("Nova button")
+            },
             long = { openFisker() })
         // Swap: Nova <-> CoastPlay, also while driving (CoastPlaySwap.kt). Only while CoastPlay is installed.
         refreshSwapButton()
@@ -541,8 +546,14 @@ class BackButtonService : AccessibilityService() {
     private fun gearNow() = org.oceanlive.nova.Hub.state.value.vehicle?.gear ?: "none"
 
     /** The swap button: CoastPlay if Nova (or Fisker's screen) is in front, else Nova. */
+    // In the freeform layout the activity owns both sizes. A second launch would
+    // just focus its current task and leave the size and return controls unchanged.
+    private fun panelTap(returnOnly: Boolean): Boolean =
+        !onlyWindowsShow() && !DriveOverlay.showing && PanelShortcut.current.tap(returnOnly)
+
     private fun swap() {
         LiveCamera.leave()                                      // the car's picture would lie over CoastPlay
+        if (panelTap(returnOnly = false)) return
         if (CoastPlaySwap.target(front) == CoastPlaySwap.Front.NOVA) novaFromCoast() else openCoastPlay()
     }
 
@@ -888,7 +899,8 @@ class BackButtonService : AccessibilityService() {
     private fun swapLabel() {
         val b = buttons.firstOrNull { it.tag == "swap_" } as? TextView ?: return
         if (swapSaysPark) return
-        val toDriftwood = coastChosen
+        val panel = if (onlyWindowsShow() || DriveOverlay.showing) null else PanelShortcut.current.expanded()
+        val toDriftwood = panel ?: coastChosen
         b.contentDescription = if (toDriftwood) "Open Driftwood" else "Open CoastPlay"
         val coast = coastPackage()?.let { it to swapIcons.get(it, size) }     // both, so the other one is there at the next swap
         val own = packageName to swapIcons.get(packageName, size)
@@ -1811,6 +1823,12 @@ class BackButtonService : AccessibilityService() {
         @Volatile private var coastSeenAt = 0L
         /** Whether one did after [since]; without the service, which sees it: null. */
         fun coastCame(since: Long): Boolean? = if (isRunning()) coastSeenAt > since else null
+
+        internal fun panelChanged() {
+            running?.get()?.let { service ->
+                service.main.post { if (!service.destroyed) service.swapLabel() }
+            }
+        }
 
         /** CoastPlay was turned off or on (CoastPlayOff): its swap button goes or comes at once. */
         fun coastPlayChanged() { running?.get()?.let { s -> s.main.post { if (!s.destroyed) { s.coastCache = null; s.canDriveCache.clear(); s.genuineCache.clear(); s.refreshSwapButton() } } } }

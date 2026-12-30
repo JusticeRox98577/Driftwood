@@ -273,7 +273,7 @@ internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float
     Box(Modifier.fillMaxSize()) {
         if (home != null) ProjectionSlot(Modifier.absoluteOffset(home.x.dp, home.y.dp).size(home.w.dp, home.h.dp), destination) {}
         Box(Modifier.fillMaxWidth().height(header.dp), contentAlignment = Alignment.Center) {
-            PanelReturnButton(if (returning) "Returning…" else "Return to Driftwood") {
+            val returnToPage: () -> Unit = {
                 when {
                     returning -> Unit
                     !HomeProjection.localPanel() -> {
@@ -306,6 +306,8 @@ internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float
                     }
                 }
             }
+            BindPanelShortcut(host, expanded = true, onTap = returnToPage)
+            PanelReturnButton(if (returning) "Returning…" else "Return to Driftwood", onClick = returnToPage)
         }
         ProjectionSlot(Modifier.fillMaxSize().padding(top = header.dp, bottom = bottom), full) {}
     }

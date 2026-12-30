@@ -20,7 +20,8 @@ import java.lang.reflect.Proxy
 
 /** Only used in the API 27 freeform test. Keep the Home card transparent to both paint and input
  * when a tap elsewhere brings the launcher above CoastPlay in the freeform stack. */
-internal class PanelWindow(val homeId: Int) {
+internal class PanelWindow(val activity: Activity) {
+    val homeId = activity.taskId
     // One-shot handoff to Home after verifying the existing player was resized.
     var returned: Rect? = null
     var observed: Rect? = null
@@ -58,7 +59,7 @@ internal val LocalPanelWindow = staticCompositionLocalOf<PanelWindow?> { null }
 @Composable
 internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
     if (!HomeProjection.freeform(activity)) { content(); return }
-    val panel = remember(activity) { PanelWindow(activity.taskId) }
+    val panel = remember(activity) { PanelWindow(activity) }
     // This effect belongs to the activity, outside the Home/Map branch which is
     // removed in compact mode. Never resize a user-selected window on another display.
     if (HomeProjection.localPanel()) {

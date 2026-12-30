@@ -247,3 +247,22 @@ internal fun portraitPanel(width: Float, height: Float): FrameBox? {
     if (width >= height || width < 700f || height - top - h < 800f) return null
     return FrameBox(0f, top, width, h)
 }
+
+/** Pages that show Driftwood navigation while the player is hidden. */
+internal fun Tab.panelMap(more: Boolean) = when (this) {
+    Tab.HOME -> !more
+    Tab.MEDIA, Tab.APPS, Tab.CLIMATE -> true
+    else -> false
+}
+
+internal fun StockSizes.panelLayout(target: StockSizes?, tab: Tab, more: Boolean, docked: Boolean, playing: Boolean): StockSizes {
+    if (docked) return withDockedOverview()
+    if (target == null) return this
+    if (playing || tab.panelMap(more)) return target
+    // Energy, Settings and Car have no map when the player is hidden. Let the
+    // page use the overview's space, keeping the bottom strip in its usual place.
+    if (tab == Tab.HOME || !tab.supportsPanel()) return this
+    val top = status.bottom + StockSizes.GAP
+    return copy(car = null, map = null, road = null, page = page.copy(y = top, h = page.bottom - top),
+        menu = menu.copy(y = top, h = menu.bottom - top))
+}

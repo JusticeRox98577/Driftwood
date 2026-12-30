@@ -1,0 +1,50 @@
+package org.oceanlive.nova.ui
+
+import android.view.View
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalView
+import org.oceanlive.nova.icc.BackButtonService
+import org.oceanlive.nova.icc.CoastPlaySwap
+
+/** Main-thread registration for the currently composed Activity, never the driving overlay. */
+internal class PanelShortcut {
+    class Action(val expanded: Boolean, val available: () -> Boolean, val click: () -> Unit)
+    private var active: Action? = null
+    fun attach(action: Action) { active = action }
+    fun detach(action: Action) { if (active === action) active = null }
+    fun expanded(): Boolean? = active?.takeIf { it.available() }?.expanded
+
+    fun tap(returnOnly: Boolean): Boolean {
+        val action = active ?: return false
+        if ((returnOnly && !action.expanded) || !action.available()) return false
+        action.click()
+        return true
+    }
+
+    companion object { val current = PanelShortcut() }
+}
+
+@Composable
+internal fun BindPanelShortcut(host: PanelWindow, expanded: Boolean, onTap: () -> Unit) {
+    val view = LocalView.current
+    val activity = host.activity
+    val click by rememberUpdatedState(onTap)
+    val hasSlot = host.exposedSlot != null
+    DisposableEffect(host, expanded, view, hasSlot) {
+        val action = PanelShortcut.Action(expanded, {
+            val inPlayer = host.exposedSlot != null && BackButtonService.frontPackage in CoastPlaySwap.PACKAGES
+            activity.taskId == host.homeId && !activity.isFinishing && !activity.isDestroyed &&
+                view.isShown && view.windowVisibility == View.VISIBLE && !host.sheetVisible &&
+                (view.hasWindowFocus() || inPlayer) && OreoPanel.parked()
+        }) { click() }
+        PanelShortcut.current.attach(action)
+        BackButtonService.panelChanged()
+        onDispose {
+            PanelShortcut.current.detach(action)
+            BackButtonService.panelChanged()
+        }
+    }
+}

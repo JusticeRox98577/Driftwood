@@ -103,7 +103,7 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
             ExpandedCoastPlay(host, homeSlot, base.status.bottom) { restore ->
                 if (restore == true) {
                     frame.homeMore = false
-                    if (shown != Tab.HOME) onPick(Tab.HOME)
+                    if (!shown.supportsPanel()) onPick(Tab.HOME)
                 }
                 if (restore != null) onRestore(restore)
                 expanded = false
@@ -112,8 +112,8 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
         }
         // Anchor the player to Home even when the selected page normally has no map.
         // Keeping active=true across these pages avoids restarting the projection effect.
-        val target = remember(base, shown, frame.homeMore, rhd, liftDp, keys.size, divider, restorePanel, context) {
-            if (!HomeProjection.available(context) || (shown != Tab.HOME && !restorePanel)) null
+        val target = remember(base, shown, frame.homeMore, rhd, liftDp, keys.size, divider, context) {
+            if (!shown.supportsPanel() || !HomeProjection.available(context)) null
             else StockSizes.of(maxWidth.value, maxHeight.value, keys.size, StockSizes.Slot.HOME,
                 liftDp.toFloat(), rhd, divider = divider).withProjection(keys.size, divider)
                 ?.let { base.projectedPage(shown, it, frame.homeMore) }
@@ -122,29 +122,34 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
         val docked = android.os.Build.VERSION.SDK_INT == 27 && HomeProjection.available(context) &&
             base.small && base.map != null && slot == StockSizes.Slot.HOME &&
             (context as? android.app.Activity)?.isInMultiWindowMode == true
-        val z = when {
-            docked -> base.withDockedOverview()
-            panel != null && target != null -> target
-            else -> base
+        // The shared map and the player occupy exactly the same rectangle.
+        val mapInPanel = target != null && shown.panelMap(frame.homeMore) && !docked
+        if (host != null && target != null) {
+            BindPanelShortcut(host, expanded = false) { expanded = true }
         }
+        val z = base.panelLayout(target, shown, frame.homeMore, docked, panel != null)
         frame.carPicture = z.car != null
-        val swipeOverview = (panel != null || docked) && Tab.ROAD in tabs
+        val compactOverview = panel != null || mapInPanel || docked
         z.car?.let { car ->
-            if (swipeOverview) {
+            if (compactOverview && Tab.ROAD in tabs) {
                 ProjectionOverview(Modifier.at(car), overviewPage, { overviewPage = it }, panel)
-            } else StockCarArea(Modifier.at(car))
+            } else if (compactOverview) CompactCarOverview(Modifier.at(car))
+            else StockCarArea(Modifier.at(car))
         }
+        val openPlayer: (() -> Unit)? = if (target == null) null else ({
+            if (panel == null && !handleDrivingTap()) {
+                if (HomeProjection.localPanel() && host == null) HomeProjection.requestHost(projectionToast)
+                else onRestore(true)
+            }
+        })
         // one node on Home and over the other pages: the live map only changes its height
         z.map?.let { region ->
             if (panel == null) {
                 StockMapCard(Modifier.at(region))
-                if (target != null) Box(Modifier.at(region), contentAlignment = Alignment.BottomEnd) {
-                    Box(Modifier.padding(20.dp)) { BigButton("Open CoastPlay here", true) {
-                        if (handleDrivingTap()) return@BigButton
-                        if (HomeProjection.localPanel() && host == null)
-                            HomeProjection.requestHost(projectionToast)
-                        else onRestore(true)
-                    } }
+                if (openPlayer != null) Box(Modifier.at(region), contentAlignment = Alignment.BottomEnd) {
+                    Box(Modifier.padding(end = 20.dp, bottom = 64.dp)) {
+                        BigButton("Open CoastPlay here", true, onClick = openPlayer)
+                    }
                 }
             } else ProjectionSlot(Modifier.at(region), panel) {
                 androidx.compose.foundation.layout.Row(Modifier.align(Alignment.Center), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp)) {
@@ -155,8 +160,8 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
         }
         z.road?.let { RoadCard(Modifier.at(it)) }
         // Home's own notes stand over the car's foot, as wide as the cards
-        if (!swipeOverview && shown == Tab.HOME && !frame.homeMore) z.car?.let { car ->
-            val cards = if (panel != null) z.page else z.map ?: z.page
+        if (!compactOverview && shown == Tab.HOME && !frame.homeMore) z.car?.let { car ->
+            val cards = z.map ?: z.page
             Box(Modifier.at(car.copy(x = cards.x, w = cards.w)), contentAlignment = Alignment.BottomCenter) { StockNotes(Modifier.fillMaxWidth().padding(bottom = 16.dp), aside = (car.x + car.w / 2 - cards.x - cards.w / 2).dp) }
         }
         // no map over Settings, so a trip's next turn stands over the car's foot
