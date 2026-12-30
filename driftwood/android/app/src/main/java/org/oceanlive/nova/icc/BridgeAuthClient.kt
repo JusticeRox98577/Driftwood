@@ -57,13 +57,14 @@ object BridgeAuthClient {
         return out
     }
 
-    @JvmStatic
-    fun handshake(inp: BufferedReader, out: OutputStream): Boolean {
+    const val GREETING = "CHALLENGE "
+
+    /** Answers the bridge's [greeting] (its first line, [GREETING] and the challenge). True: this key is approved. */
+    fun handshake(greeting: String, inp: BufferedReader, out: OutputStream): Boolean {
         val pk = privateKey ?: return false
         val pub = rawPub ?: return false
-        val challengeLine = inp.readLine() ?: return false
-        if (!challengeLine.startsWith("CHALLENGE ")) return false
-        val challengeHex = challengeLine.substring(10).trim()
+        if (!greeting.startsWith(GREETING)) return false
+        val challengeHex = greeting.substring(GREETING.length).trim()
         val challenge = fromHex(challengeHex)
         val sig = Ecdsa.sign(pk, challenge)
         val authLine = "AUTH ${toHex(pub)} ${toHex(sig)}\n"
