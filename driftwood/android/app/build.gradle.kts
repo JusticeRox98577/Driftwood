@@ -311,16 +311,17 @@ if (switchCerts.isNotEmpty()) {
     }
 }
 
-// The two add-ons that make Android's own Settings dark (android/darksettings) go into every build as assets
+// The add-ons that make Android's own Settings dark and its installer a popup (android/darksettings) go into every build as assets
 // (icc/DarkSettings.kt installs them, on the Ocean's own screen only).
 abstract class BundleDarkSettings : DefaultTask() {
     @get:InputFiles abstract val apks: ConfigurableFileCollection
+    @get:Input abstract val flavors: ListProperty<String>
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @TaskAction fun copy() {
         val out = outputDir.get().asFile
         out.deleteRecursively()
-        for (flavor in listOf("settings", "carsettings")) {
+        for (flavor in flavors.get()) {
             val found = apks.files.filter { it.name == flavor }.flatMap { File(it, "release").listFiles()?.filter { f -> f.name.endsWith(".apk") }.orEmpty() }
             if (found.size != 1) throw GradleException("Dark Settings: expected one $flavor APK from :darksettings, found ${found.map { it.name }}")
             found[0].copyTo(File(out, "darksettings/$flavor.apk"))
@@ -332,7 +333,8 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         val bundle = tasks.register<BundleDarkSettings>("bundleDarkSettings" + variant.name.replaceFirstChar { it.uppercase() }) {
             dependsOn(":darksettings:assembleRelease")
-            apks.from(listOf("settings", "carsettings").map { project(":darksettings").layout.buildDirectory.dir("outputs/apk/$it") })
+            flavors.set(listOf("settings", "carsettings", "installerdark", "installerlight"))
+            apks.from(flavors.get().map { project(":darksettings").layout.buildDirectory.dir("outputs/apk/$it") })
         }
         variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleDarkSettings::outputDir)
     }

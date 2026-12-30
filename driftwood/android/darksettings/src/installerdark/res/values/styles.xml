@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 8.1's own installer: a popup in the middle of the screen in place of a full page, so that its keys are not on
+     the lowest edge, and larger words and keys. The names are the installer's; LeanbackPreference is one of its styles for
+     televisions, used here for the keys. What a style here names has to have the installer's own number (installer-ids.txt). -->
+<resources>
+  <style name="DialogWhenLarge" parent="@android:style/Theme.Material.DialogWhenLarge.NoActionBar">
+    <item name="android:colorPrimary">#ff303134</item>
+    <item name="android:colorAccent">#ff8f9bff</item>
+    <item name="android:colorBackground">#ff232426</item>
+    <item name="android:textAppearanceMedium">@style/MediumText</item>
+    <item name="android:textAppearanceSmall">@style/SmallText</item>
+    <item name="android:titleTextStyle">@style/TitleText</item>
+    <item name="android:buttonBarButtonStyle">@style/LeanbackPreference</item>
+  </style>
+  <style name="AlertDialogActivity" parent="@android:style/Theme.Material.Panel">
+    <item name="android:colorPrimary">#ff303134</item>
+    <item name="android:colorAccent">#ff8f9bff</item>
+    <item name="android:buttonBarButtonStyle">@style/LeanbackPreference</item>
+    <item name="android:backgroundDimEnabled">true</item>
+  </style>
+  <style name="GrantPermissions" parent="@android:style/Theme.Material.Dialog.NoActionBar">
+    <item name="android:colorPrimary">#ff303134</item>
+    <item name="android:colorAccent">#ff8f9bff</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:buttonBarButtonStyle">@style/LeanbackPreference</item>
+  </style>
+  <style name="Settings" parent="@android:style/Theme.Material">
+    <item name="android:colorPrimary">#ff303134</item>
+    <item name="android:colorAccent">#ff8f9bff</item>
+    <item name="android:colorPrimaryDark">#ff000000</item>
+    <item name="android:colorBackground">#ff000000</item>
+    <item name="android:windowBackground">@android:color/black</item>
+    <item name="android:navigationBarColor">#ff000000</item>
+    <item name="android:statusBarColor">#ff000000</item>
+  </style>
+  <style name="MediumText" parent="@android:style/TextAppearance.Medium">
+    <item name="android:textColor">?android:attr/textColorPrimary</item>
+    <item name="android:textSize">26sp</item>
+  </style>
+  <style name="SmallText" parent="@android:style/TextAppearance.Small">
+    <item name="android:textColor">?android:attr/textColorPrimary</item>
+    <item name="android:textSize">22sp</item>
+  </style>
+  <style name="TitleText" parent="@android:style/TextAppearance.Large">
+    <item name="android:textColor">?android:attr/textColorPrimary</item>
+    <item name="android:textSize">30sp</item>
+  </style>
+  <style name="LeanbackPreference" parent="@android:style/Widget.Material.Button">
+    <item name="android:minHeight">96dp</item>
+    <item name="android:minWidth">220dp</item>
+    <item name="android:textSize">28sp</item>
+    <item name="android:textAllCaps">false</item>
+  </style>
+</resources>

@@ -1,5 +1,5 @@
-// Dark Android Settings: two resource overlays (colours and styles, no code), one for Android's Settings and one for the
-// car's own first page of it. Driftwood carries both (:app, assets/darksettings) and installs and switches them by its
+// Dark Android Settings: resource overlays (colours and styles, no code), one for Android's Settings, one for the car's own
+// first page of it, and two for Android's installer (dark and light). Driftwood carries them all (:app, assets/darksettings) and installs and switches them by its
 // look (icc/DarkSettings.kt). See README.md.
 plugins {
     id("com.android.application")
@@ -25,6 +25,14 @@ android {
             applicationId = "org.oceanlive.nova.darkcarsettings"
             manifestPlaceholders += mapOf("colours" to "com.android.car.settings", "label" to "Driftwood dark Car Settings")
         }
+        create("installerdark") {
+            applicationId = "org.oceanlive.nova.installerdark"
+            manifestPlaceholders += mapOf("colours" to "com.android.packageinstaller", "label" to "Driftwood dark install popup")
+        }
+        create("installerlight") {
+            applicationId = "org.oceanlive.nova.installerlight"
+            manifestPlaceholders += mapOf("colours" to "com.android.packageinstaller", "label" to "Driftwood light install popup")
+        }
     }
     signingConfigs {
         // Ocean Live's release key, the same one as public Driftwood (tools/icc-release; never in git).
@@ -46,4 +54,15 @@ android {
         }
     }
     lint { checkReleaseBuilds = false; abortOnError = false }
+}
+
+// What one style of an overlay says of another is looked up by its number in the app it colours: the installer's own numbers.
+androidComponents {
+    onVariants(selector().all()) { v ->
+        if (v.flavorName?.startsWith("installer") != true) return@onVariants
+        val ids = layout.buildDirectory.file("installer-ids/${v.name}.txt").get().asFile
+        ids.parentFile.mkdirs()
+        ids.writeText(file("installer-ids.txt").readLines().filter { it.isNotBlank() }.joinToString("\n") { l -> val (name, id) = l.split(" "); "${v.applicationId.get()}:style/$name = $id" })
+        v.androidResources.aaptAdditionalParameters.addAll("--stable-ids", ids.path)
+    }
 }

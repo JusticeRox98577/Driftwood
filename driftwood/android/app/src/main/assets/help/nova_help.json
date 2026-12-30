@@ -1846,7 +1846,7 @@
      "lines": [
       "Look: OV Oops (default; laid out like the screen you know from the car), Driftwood (light by day, deep sea at night), Ocean, Midnight, Aurora, Ember, Forest, Graphite, Synthwave, Terminal, Arcade, Night Sky, Blossom, Carbon and Deep Sea (14 more). Applies at once. Default: OV Oops.",
       "Galaxy theme: A deep-space look for one day a year. Choose Off, On or Only on May 4. Default: Only on May 4.",
-      "Android Settings match the theme: On the car, Android's own Settings are dark when your theme is dark and as usual when it's light. The first time it starts after the screen's next restart. Default: On."
+      "Android Settings match the theme: On the car, Android's own Settings are dark when your theme is dark and as usual when it's light. Its questions about installing, removing and allowing apps follow too, as a popup with large buttons. The first time it starts after the screen's next restart. Default: On."
      ],
      "actions": [
       {
