@@ -259,8 +259,8 @@ object SettingsIndex {
         section("Profiles", "Each driver's look and dock, floating buttons, map day/night, units, places, route planner settings and media source.", "users accounts family rename link delete who is driving picture initials",
             line = "Each driver's look, places and settings") {
             row("Add a driver", words = "new user person")
-            row("Don't ask at start", "Driftwood carries on with the last driver when it starts or the car wakes.", "who's driving question",
-                line = "Carries on with the last driver", first = StockFirst.ASK)
+            row("Ask who's driving at start", "Off: Driftwood carries on with the last driver when it starts or the car wakes.", "don't ask question",
+                line = "Off carries on with the last driver", first = StockFirst.ASK)
             row("Knows you by your phone", words = "phone key fob recognise recognize bluetooth automatic driver", line = "Picks you by itself when you get in, by your phone or your key")
             row("My climate", words = "temperature driver saved own hvac", only = { !oops && Tab.CLIMATE in pages })
             row("What each driver keeps", words = "profile own theme units apps shown first", line = "As it is for the one who drives now", only = { oops })

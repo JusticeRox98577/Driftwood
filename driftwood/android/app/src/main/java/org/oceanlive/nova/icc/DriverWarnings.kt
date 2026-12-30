@@ -2,10 +2,7 @@ package org.oceanlive.nova.icc
 
 import android.content.Context
 import android.util.Log
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import org.oceanlive.nova.ui.Text
 import androidx.compose.runtime.Composable
@@ -25,8 +22,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.link.Vehicle
 import org.oceanlive.nova.ui.NovaColors
+import org.oceanlive.nova.ui.SettingChoices
 import org.oceanlive.nova.ui.SettingSwitch
-import org.oceanlive.nova.ui.kit.Button
 import org.oceanlive.nova.ui.kit.OutlinedButton
 
 /**
@@ -260,30 +257,23 @@ fun DriverWarningsSettings() {
         color = NovaColors.Warn, fontSize = 16.sp, modifier = Modifier.padding(bottom = 12.dp),
     )
     Text(
-        "Turns off warnings that only beep, light up or show a message. Emergency braking, lane keeping, cruise and cross-traffic " +
+        "Switch off the warnings you don't want. On leaves a warning as the car has it. Emergency braking, lane keeping, cruise and cross-traffic " +
             "are never touched. A switch works in Park.",
         color = NovaColors.Muted, fontSize = 15.sp,
     )
 
     // Region: re-enable each drive (EU) vs keep off permanently.
     Text("When the car restarts", fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        val options = listOf(
-            DriverWarnings.Region.EU to "Let them turn back on (EU)",
-            DriverWarnings.Region.PERMANENT to "Keep them off",
-        )
-        options.forEach { (r, label) ->
-            val on = mode == r
-            if (on) Button(onClick = {}, Modifier.weight(1f).height(52.dp)) { Text(label, fontSize = 15.sp) }
-            else OutlinedButton(onClick = { mode = r; DriverWarnings.setMode(context, r) }, Modifier.weight(1f).height(52.dp)) { Text(label, fontSize = 15.sp) }
-        }
+    val regions = listOf(DriverWarnings.Region.EU to "All back on (EU)", DriverWarnings.Region.PERMANENT to "Keep mine off")
+    SettingChoices(regions.map { it.second }, regions.indexOfFirst { it.first == mode }, Modifier.fillMaxWidth().padding(top = 8.dp), buttons = true) {
+        mode = regions[it].first; DriverWarnings.setMode(context, mode)
     }
     Text(
         if (mode == DriverWarnings.Region.EU)
             "The EU's speed-assist and driver-attention rules want these warnings back on every drive. Driftwood doesn't turn " +
-                "them off again at a start."
+                "them off again at a start, whatever the switches say, until you tap Send again."
         else
-            "Driftwood turns your choices off again at every start, while the car is still in Park. You're responsible for " +
+            "Driftwood switches off the same warnings again at every start, while the car is still in Park. You're responsible for " +
                 "what's allowed where you drive.",
         color = NovaColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp),
     )
@@ -291,8 +281,8 @@ fun DriverWarningsSettings() {
     tick.let {
         DriverWarnings.Warn.entries.forEach { w ->
             val off = DriverWarnings.isOff(context, w)
-            // the switch turns the warning off, so its name says so
-            SettingSwitch("Turn off: ${w.label}", w.detail, off, { DriverWarnings.setOff(context, w, it); tick++; DriverWarnings.applyNowAsync(context) },
+            // on = the warning works, as its name says
+            SettingSwitch(w.label, w.detail, !off, { DriverWarnings.setOff(context, w, !it); tick++; DriverWarnings.applyNowAsync(context) },
                 Modifier.padding(top = 14.dp), line = w.detail)
         }
     }

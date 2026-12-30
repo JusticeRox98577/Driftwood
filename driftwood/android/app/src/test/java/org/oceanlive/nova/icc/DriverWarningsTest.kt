@@ -24,7 +24,8 @@ class DriverWarningsTest {
     @Test fun zeroIsOffAndTheSwitchSendsAtOnce() {
         assertEquals(0, DriverWarnings.OFF); assertEquals(1, DriverWarnings.ON)
         val src = java.io.File("src/main/java/org/oceanlive/nova/icc/DriverWarnings.kt").readText()
-        assertTrue("DriverWarnings.setOff(context, w, it); tick++; DriverWarnings.applyNowAsync(context)" in src)
+        // on = the warning works: switched off, it is the one to turn off in the car
+        assertTrue("SettingSwitch(w.label, w.detail, !off, { DriverWarnings.setOff(context, w, !it); tick++; DriverWarnings.applyNowAsync(context)" in src)
     }
 
     /** A switch flipped while another is being sent still goes out. */

@@ -1642,8 +1642,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         rlg.setOnCheckedChangeListener { _, id -> prefs().edit().putString("roadLines", when (id) { rlFade.id -> "fade"; rlHide.id -> "hide"; else -> "show" }).apply() }
         box.add(rlg, 4)
         box.add(CheckBox(this).apply {
-            text = org.oceanlive.nova.ui.Lang.t("Hide the traffic light"); isChecked = prefs().getBoolean("hideLight", false)
-            setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideLight", on).apply() }
+            text = org.oceanlive.nova.ui.Lang.t("Show the traffic light"); isChecked = !prefs().getBoolean("hideLight", false)
+            setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideLight", !on).apply() }
         }, 4)
         box.add(CheckBox(this).apply {
             text = org.oceanlive.nova.ui.Lang.t("3D car: use the app's own brake light glow (wider centre light, soft glow). Untick to use the model's own glow"); isChecked = prefs().getBoolean("brakeGlowApp", true)
@@ -1662,8 +1662,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("overSpeedRed", on).apply() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = org.oceanlive.nova.ui.Lang.t("Hide the speed limit sign"); isChecked = prefs().getBoolean("hideSign", false)
-            setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideSign", on).apply() }
+            text = org.oceanlive.nova.ui.Lang.t("Show the speed limit sign"); isChecked = !prefs().getBoolean("hideSign", false)
+            setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideSign", !on).apply() }
         }, 4)
         box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Speed limit sign style"); textSize = 14f; setTextColor(Color.parseColor("#B8C2D0")) }, 20)
         val curSign = prefs().getString("signStyle", "us")
@@ -1698,12 +1698,12 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = org.oceanlive.nova.ui.Lang.t("Hide the \"Brake light on\" message"); isChecked = prefs().getBoolean("hideBrakeNote1", false)
-            setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideBrakeNote1", on).apply() }
+            text = org.oceanlive.nova.ui.Lang.t("Show the \"Brake light on\" message"); isChecked = !prefs().getBoolean("hideBrakeNote1", false)
+            setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideBrakeNote1", !on).apply() }
         }, 4)
         box.add(CheckBox(this).apply {
-            text = org.oceanlive.nova.ui.Lang.t("Hide the trip information"); isChecked = prefs().getBoolean("hideTrip", false)
-            setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideTrip", on).apply(); relayout() }
+            text = org.oceanlive.nova.ui.Lang.t("Show the trip information"); isChecked = !prefs().getBoolean("hideTrip", false)
+            setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideTrip", !on).apply(); relayout() }
         }, 4)
         box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("LAYOUT 2 OPTIONS"); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
         box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Used only while Layout 2 is selected."); textSize = 12f; setTextColor(Color.parseColor("#B8C2D0")) }, 2)
@@ -1743,8 +1743,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
         }, 8)
         box.add(CheckBox(this).apply {
-            text = org.oceanlive.nova.ui.Lang.t("Hide the \"Brake light on\" message"); isChecked = prefs().getBoolean("hideBrakeNote", false)
-            setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideBrakeNote", on).apply() }
+            text = org.oceanlive.nova.ui.Lang.t("Show the \"Brake light on\" message"); isChecked = !prefs().getBoolean("hideBrakeNote", false)
+            setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("hideBrakeNote", !on).apply() }
         }, 4)
         box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("LAYOUT 3 OPTIONS"); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
         box.add(TextView(this).apply { text = org.oceanlive.nova.ui.Lang.t("Used only while Layout 3 is selected. Layout 3 has one combined gauge, so the gauge arcs, speed-side and battery-bar options in Dashboard do not apply to it."); textSize = 12f; setTextColor(Color.parseColor("#B8C2D0")) }, 2)

@@ -5,11 +5,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 
-/** Settings, Language: English or Ukrainian for Driftwood's screens. */
+/** Settings, Language: English or Ukrainian for Driftwood's screens, each with its flag. */
 @Composable
 fun LanguageSettings() {
     val context = LocalContext.current
-    val options = listOf("Car's language", "English", "Українська")
+    val options = listOf("Car's language", "🇺🇸 English", "🇺🇦 Українська")
     val choice by Lang.choice.collectAsState()
     val selected = when (choice) {
         Lang.EN -> 1

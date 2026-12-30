@@ -102,7 +102,7 @@
     {"title": "Who's driving?", "lines": [
      "With more than one driver, Driftwood asks \"Who's driving?\" when it starts or the car wakes (never while the car is driving). Tap your name.",
      "If nobody answers, Driftwood carries on as the last driver after 15 seconds (\"Continue as …\").",
-     "The driver button in the top bar switches driver at any time. \"Don't ask at start\" in Settings → Profiles stops the question."],
+     "The driver button in the top bar switches driver at any time. Switch off \"Ask who's driving at start\" in Settings → Profiles to stop the question."],
      "actions": ["do:whos_driving", "settings:Profiles"]},
     {"title": "Adding drivers and linking an account", "lines": [
      "In Park, open Settings → Profiles: Add a driver, Rename, or Manage drivers.",

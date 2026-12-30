@@ -166,7 +166,7 @@ private fun PickerTile(p: Profile, current: Boolean, onPick: () -> Unit) {
 
 /**
  * Settings, Profiles: the drivers on this car; add, rename, delete; link to an Ocean Live account (email code, typed in
- * Park only) or unlink; and "Don't ask at start".
+ * Park only) or unlink; and "Ask who's driving at start".
  */
 @Composable
 fun ProfileSettings() {
@@ -189,8 +189,8 @@ fun ProfileSettings() {
                 Button(onClick = { Profiles.add(name); name = ""; adding = false }, modifier = Modifier.padding(start = 10.dp)) { Text("Add") }
             }
         } else SettingStatus("Add, rename or link drivers while parked.", Modifier.padding(top = 10.dp), NovaColors.Warn, NovaType.Body)
-        OnFirst(StockFirst.ASK) { SettingSwitch("Don't ask at start", "Driftwood carries on with the last driver when it starts or the car wakes. The driver button at the top still switches.",
-            !s.askAtStart, { Profiles.setAskAtStart(!it) }, Modifier.padding(top = 14.dp), line = "Carries on with the last driver", size = NovaType.Lead, end = 12.dp) }
+        OnFirst(StockFirst.ASK) { SettingSwitch("Ask who's driving at start", "Off: Driftwood carries on with the last driver when it starts or the car wakes. The driver button at the top still switches.",
+            s.askAtStart, { Profiles.setAskAtStart(it) }, Modifier.padding(top = 14.dp), line = "Off carries on with the last driver", size = NovaType.Lead, end = 12.dp) }
         KnowsYou(s.profiles, parked)
         // on Stock its first view has it
         if (!Stock.on && Tab.CLIMATE in LocalTabs.current) {

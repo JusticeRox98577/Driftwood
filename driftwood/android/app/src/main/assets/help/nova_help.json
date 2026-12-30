@@ -331,7 +331,7 @@
      "lines": [
       "With more than one driver, Driftwood asks \"Who's driving?\" when it starts or the car wakes (never while the car is driving). Tap your name.",
       "If nobody answers, Driftwood carries on as the last driver after 15 seconds (\"Continue as …\").",
-      "The driver button in the top bar switches driver at any time. \"Don't ask at start\" in Settings → Profiles stops the question."
+      "The driver button in the top bar switches driver at any time. Switch off \"Ask who's driving at start\" in Settings → Profiles to stop the question."
      ],
      "actions": [
       {
@@ -1745,7 +1745,7 @@
      "id": "driver-warnings",
      "title": "Driver warnings",
      "lines": [
-      "Speed-limit warning, traffic light, blind spot, door exit, driver attention: Turns off warnings that only beep, light up or show a message. A switch works in Park, right away. Keep them off turns your choices off again at every start; Let them turn back on leaves them to the car, as the EU wants. Emergency braking, lane keeping, cruise and cross-traffic are never touched. You are responsible for what is allowed where you drive. Default: Left as they are."
+      "Speed-limit warning, traffic light, blind spot, door exit, driver attention: Switch off the ones you don't want: they only beep, light up or show a message. A switch works in Park, right away. Keep mine off switches the same ones off again at every start; All back on leaves them to the car, as the EU wants. Emergency braking, lane keeping, cruise and cross-traffic are never touched. You are responsible for what is allowed where you drive. Default: On, as the car has them."
      ],
      "actions": []
     },
@@ -1817,7 +1817,7 @@
      "title": "Profiles",
      "lines": [
       "Drivers: See Drivers and profiles.",
-      "Don't ask at start: Skips Who's driving? and carries on with the last driver. Default: Off.",
+      "Ask who's driving at start: Off skips Who's driving? and carries on with the last driver. Default: On.",
       "Knows you by your phone, My climate: Picks the driver by phone or key, and brings their climate back. See Drivers and profiles."
      ],
      "actions": [
