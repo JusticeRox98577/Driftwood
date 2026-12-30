@@ -25,9 +25,12 @@ import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.icc.OpenParts.Part
 import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.link.Vehicle
+import org.oceanlive.nova.ui.CarPaint
+import org.oceanlive.nova.ui.CarTop
 import org.oceanlive.nova.ui.NovaColors
 import org.oceanlive.nova.ui.OpenShapes
 import org.oceanlive.nova.ui.Stock
+import org.oceanlive.nova.ui.StockArt
 import org.oceanlive.nova.ui.Themes
 
 /**
@@ -132,11 +135,13 @@ object OpenCard {
 
     /** The car from above, in a plain view. */
     private class CarView(c: Context, private val parts: List<Part>, private val rhd: Boolean, private val amount: Map<Part, Float>) : View(c) {
-        private val car = c.getDrawable(R.drawable.car_top)
+        private val key = CarTop.Key(CarPaint.colour(c).value, CarTop.open(parts, rhd), OpenShapes.lit(Stock.on && Themes.current.palette.light))
+        private var car = CarTop.ready(c, key)
+        init { if (car == null) StockArt.later { val b = CarTop.picture(c, key); post { car = b; invalidate() } } }
         override fun onDraw(canvas: Canvas) {
             val h = height * .94f; val w = h * OpenShapes.WIDE
             val x = (width - w) / 2
-            car?.setBounds(x.toInt(), 0, (x + w).toInt(), h.toInt()); car?.draw(canvas)
+            car?.let { CarTop.draw(canvas, it, x, 0f, w, h, key.open != 0) }
             OpenShapes.draw(canvas, x, 0f, w, h, parts, emptyList(), rhd, Stock.on && Themes.current.palette.light, amount)
         }
     }

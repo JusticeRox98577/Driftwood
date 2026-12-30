@@ -68,7 +68,7 @@ class StockScreensTest {
     @After fun back() {
         cached.set(null, was)
         side(false); hidden(emptySet()); road(false)
-        coastPlaySeen = null
+        coastPlaySeen = null; CarPaint.resetForTest()
         OpenTab.flow.value = null
         StockClimate.setForPreview(null); ParkSensors.setForPreview(null)
         Themes.setForPreview(NovaLooks.Ocean, night = false)
@@ -225,6 +225,15 @@ class StockScreensTest {
         }
         ParkSensors.setForPreview(near)
         shot("sensors-cameras") { Car(cameras = true) }
+    }
+
+    /** The car in its paint, the lightest and the darkest too, by night and by day. */
+    @Test fun painted() {
+        paparazzi.unsafeUpdateConfig(screen(1080, 512))
+        for ((name, colour) in listOf("blue" to 0xFF115399, "white" to 0xFFF5F6F5, "black" to 0xFF171717)) {
+            CarPaint.resetForTest(colour.toInt())
+            for (night in listOf(true, false)) shot("painted-$name", night) { Car(cameras = true) }
+        }
     }
 
     @Composable
