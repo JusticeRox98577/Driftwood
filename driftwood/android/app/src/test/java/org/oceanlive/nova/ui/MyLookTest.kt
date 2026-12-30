@@ -116,4 +116,31 @@ class MyLookTest {
     @Test fun everyLooksPartsHaveAName() {
         for (b in bases) { assertNotNull(b.name, MyArt.of(b.background)); assertNotNull(b.name, MyText.of(b.type)); assertTrue(b.name, MyFont.of(b.body)?.forText == true) }
     }
+
+    /** Several themes can be told apart, copies too. */
+    @Test fun everyNewOneHasANameOfItsOwn() {
+        var all = emptyList<MyLook>()
+        repeat(MyLooks.MAX) { all = all + mine().copy(id = "n$it", title = MyLooks.newTitle(all)) }
+        assertEquals(MyLooks.MAX, all.distinctBy { it.title }.size); assertEquals(listOf("My theme", "My theme 2", "My theme 3"), all.take(3).map { it.title })
+        assertEquals("My theme 2", MyLooks.newTitle(all.take(1) + all.drop(2)))
+        assertEquals("Night red 2", MyLooks.newTitle(listOf(mine().copy(title = "Night red")), "Night red"))
+        assertEquals("Night red 3", MyLooks.newTitle(listOf("Night red", "Night red 2").map { mine().copy(title = it) }, "Night red 2"))
+        var long = listOf(mine().copy(title = "x".repeat(MyLook.MAX_TITLE)))
+        repeat(MyLooks.MAX - 1) { long = long + mine().copy(title = MyLooks.newTitle(long, long.first().title)) }
+        assertEquals(MyLooks.MAX, long.distinctBy { it.title }.size); for (l in long) assertEquals(l.title, MyLook.title(l.title))
+    }
+
+    /** What the search opens is where the page has it, and nothing is in two places. */
+    @Test fun everySettingHasItsPlace() {
+        val rows = ThemeFold.entries.flatMap { it.rows }
+        assertEquals(rows.size, rows.distinct().size)
+        for (r in rows) assertEquals(r, SettingsIndex.entries.single { it.section == "Theme" && it.row == r }.row)
+        for (f in ThemeFold.entries) for (r in f.rows) assertEquals(f, ThemeFold.of(r))
+        for (r in listOf(null, "Theme name", "Font", "Galaxy theme")) assertNull("$r", ThemeFold.of(r))
+        for (p in ThemePart.entries) assertTrue(p.title, ThemeFold.entries.any { it.part == p })
+        ThemePage.show(ThemeFold.of("Rim of light")!!); assertEquals(ThemePart.CLIMATE to ThemeFold.BAR_SHAPE, ThemePage.part to ThemePage.open)
+        ThemePage.show(ThemePart.MAIN); assertEquals(ThemeFold.COLORS, ThemePage.open)
+        ThemePage.open = null; ThemePage.show(ThemePart.MAIN); assertNull("a tap on the part that is on leaves the page as it is", ThemePage.open)
+        ThemePage.show(ThemeFold.COLORS)
+    }
 }

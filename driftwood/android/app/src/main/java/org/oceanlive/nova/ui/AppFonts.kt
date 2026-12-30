@@ -35,7 +35,8 @@ enum class AppFont(val title: String, val saved: String) {
 }
 
 /**
- * One font for every look, headings and text alike, or each look's own ([AppFont.THEME]). In Compose state: a choice shows
+ * One font for OV Oops, headings and text alike, or its own ([AppFont.THEME]). Every other look keeps the fonts it is made with: a
+ * ready-made one is as it is, and a theme of the driver's own has fonts to choose from on its page (ui/MyLookEditor.kt). In Compose state: a choice shows
  * at once. Saved in prefs "nova", "font". Fonts of equal width stay (Terminal's headings, code), and so does the driver
  * display ([LookDisplay], [LookBody]).
  */
@@ -51,18 +52,18 @@ object AppFonts {
     /** The car's own only where it is there; else each look's own. */
     val shown: AppFont get() = choice.takeIf { it != AppFont.FISKER || car != null } ?: AppFont.THEME
 
-    /** The one font for everything; null: each look has its own. */
+    /** The one font for everything in OV Oops; null: its own. */
     val family: FontFamily? get() = when (shown) {
         AppFont.FISKER -> car?.family
         AppFont.INTER -> Inter
         AppFont.NUNITO -> NunitoSans
         AppFont.THEME -> null
     }
-    fun heading(look: NovaLook): FontFamily = family?.takeIf { look.heading != FontFamily.Monospace } ?: look.ownHeading
-    fun body(look: NovaLook): FontFamily = family ?: look.ownBody
+    fun heading(look: NovaLook): FontFamily = family?.takeIf { look.stock } ?: look.ownHeading
+    fun body(look: NovaLook): FontFamily = family?.takeIf { look.stock } ?: look.ownBody
 
     /** The chosen font for a plain view, at [weight] (400, 500 or 700); null: the view keeps its own. */
-    fun face(context: Context, weight: Int): Typeface? = when (shown) {
+    fun face(context: Context, weight: Int): Typeface? = when (if (Themes.current.stock) shown else AppFont.THEME) {
         AppFont.FISKER -> car?.run { if (weight >= 600) bold else if (weight >= 500) medium ?: regular else regular }
         AppFont.INTER -> font(context, R.font.inter)?.let { inter(it, weight) }
         AppFont.NUNITO -> font(context, if (weight >= 600) R.font.nunito_sans_bold else if (weight >= 500) R.font.nunito_sans_semibold else R.font.nunito_sans_regular)
@@ -120,6 +121,6 @@ internal fun FontSetting(page: Boolean = false) {
     val fonts = offered.map { when (it) { AppFont.FISKER -> AppFonts.car!!.family; AppFont.INTER -> Inter; AppFont.NUNITO -> NunitoSans; AppFont.THEME -> look.ownBody } }
     val at = offered.indexOf(AppFonts.shown)
     val pick = { i: Int -> AppFonts.set(context, offered[i]) }
-    if (Stock.on) StockSettingAs("Font", "Font", line = "For every theme, or each theme's own", page = page) { StockChoices(offered.map { it.title }, setOf(at), fonts = fonts, onPick = pick) }
+    if (Stock.on) StockSettingAs("Font", "Font", line = "The letters of OV Oops", page = page) { StockChoices(offered.map { it.title }, setOf(at), fonts = fonts, onPick = pick) }
     else Beside(Modifier.padding(top = 18.dp), alone = true, { SettingTitle("Font") }) { SettingChoices(offered.map { it.title }, at, lay = ChoiceRow.FLOW, fonts = fonts, onPick = pick) }
 }

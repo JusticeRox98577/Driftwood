@@ -52,15 +52,22 @@ object MyLooks {
         prefs(context).edit().putString(KEY, write(looks)).apply()
     }
 
-    /** A new one from the look that is on (a copy, when that is one of these), put on at once. Null: there are [MAX] already. */
-    fun make(context: Context): MyLook? {
+    /** Pure: a name that none of [looks] has: "My theme", "My theme 2" and on, or [of] with a number. */
+    fun newTitle(looks: List<MyLook>, of: String = "My theme"): String {
+        val taken = looks.map { it.title }.toSet()
+        val stem = of.replace(Regex(" \\d+$"), "").ifBlank { "My theme" }
+        return (listOf(stem) + (2..MAX + 1).map { "${stem.take(MyLook.MAX_TITLE - 3)} $it" }).first { it !in taken }
+    }
+
+    /** A new one from the ready-made look that is on, or that the one that is on started from; [copy]: the one that is on as it is. Put on at once. Null: there are [MAX] already. */
+    fun make(context: Context, copy: Boolean = false): MyLook? {
         load(context)
         if (all.size >= MAX) return null
         val id = java.lang.Long.toString(System.currentTimeMillis(), 36)
         val from = find(Themes.chosenMine)
         // a copy shares no picture's file with the first one: either can be deleted by itself
-        val new = from?.copy(id = id, title = MyLook.title("${from.title} 2"), art = from.art.takeIf { it != MyArt.PICTURE }, picture = null)
-            ?: MyLook(id, "My theme" + if (all.isEmpty()) "" else " ${all.size + 1}", NovaLooks.byName(Themes.chosenName).let { if (it.stock) NovaLooks.Driftwood else it }.name)
+        val new = from?.takeIf { copy }?.copy(id = id, title = newTitle(all, from.title), art = from.art.takeIf { it != MyArt.PICTURE }, picture = null)
+            ?: MyLook(id, newTitle(all), (from?.start() ?: NovaLooks.byName(Themes.chosenName)).let { if (it.stock) NovaLooks.Driftwood else it }.name)
         save(context, all + new)
         Themes.set(context, new.look())
         return new

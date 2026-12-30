@@ -267,7 +267,7 @@ object SettingsIndex {
             row("Places and the trip planner's choices", words = "favorites home work saved", line = "Saved for each driver too", only = { oops })
         }
         section("Theme", "The whole look: background, cards, corners, dock, fonts and colours.", "colors appearance style skin dark light night wallpaper look how your screen looks") {
-            row("Font", "For every theme, or each theme's own", "letters type typeface fisker inter nunito sans text", within = StockFirst.THEME)
+            row("Font", "The letters of OV Oops", "letters type typeface fisker inter nunito sans text", within = StockFirst.THEME, only = { oops })
             row("Android Settings match the theme", "Dark when your theme is dark, light when it's light", "dark light night black white system", within = StockFirst.THEME, only = { icc })
             row("Galaxy theme", "Deep space, drifting stars and glowing energy accents.", "may 4 stars space", line = "Deep space and drifting stars, for May 4 or any day", within = StockFirst.THEME)
             row("Make your own theme", "Start from the theme that is on, then change its colors, background, cards, corners and fonts.", "custom personal personalize design create", within = StockFirst.THEME)
@@ -290,12 +290,12 @@ object SettingsIndex {
             row("Heading font", words = "typeface letters custom", only = { !oops })
             row("Text font", words = "typeface letters custom", only = { !oops })
             row("Text size", words = "larger bigger letters custom", only = { !oops })
-            row("Climate bar fill", words = "small screen lower strip gradient black custom", only = { !oops })
-            row("Climate bar color", words = "small screen lower strip colour custom", only = { !oops })
-            row("Climate bar highlight", words = "small screen lower strip colour custom", only = { !oops })
-            row("Climate bar words and icons", words = "small screen lower strip colour text custom", only = { !oops })
-            row("Climate bar corners", words = "small screen lower strip round square custom", only = { !oops })
-            row("Light around the climate bar", "A thin glowing line in the highlight's color.", "small screen lower strip rim neon custom", only = { !oops })
+            row("Bar fill", words = "climate bar small screen lower strip gradient black custom", only = { !oops })
+            row("Bar color", words = "climate bar small screen lower strip colour custom", only = { !oops })
+            row("Highlight", words = "climate bar small screen lower strip colour custom", only = { !oops })
+            row("Words and icons", words = "climate bar small screen lower strip colour text custom", only = { !oops })
+            row("Bar corners", words = "climate bar small screen lower strip round square custom", only = { !oops })
+            row("Rim of light", "A thin glowing line in the highlight's color.", "climate bar small screen lower strip rim neon custom", only = { !oops })
         }
         section("Language", "Ukrainian for Driftwood's screens", "ukrainian ukraine мова")
         section("Appearance", words = "day or night dark mode light bright theme sun automatic auto colors", line = "Follows the sun, or stays how you like it", only = { oops })

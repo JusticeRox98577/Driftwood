@@ -547,7 +547,7 @@ internal fun StockThemePicker(page: Boolean = false) {
         }
     }
     if (more) Column(Modifier.padding(bottom = if (page) 64.dp else 0.dp)) {
-        Column(Modifier.padding(start = 10.dp, top = if (page) 0.dp else 20.dp)) { LookRows() }
+        Column(Modifier.padding(start = 10.dp, top = if (page) 0.dp else 20.dp)) { LookRows(); MyThemes() }
         GalaxySettings()
     }
 }

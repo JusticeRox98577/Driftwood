@@ -1,13 +1,17 @@
 # Your own themes
 
-Settings, Theme, **Make your own theme** copies the look that is on and opens its page below the picker: colors by day and at
-night, background artwork or a picture of your own, cards, corners, dock, light line, fonts and text size, and the climate bar
-on the small screen under the big one (its fill, color, highlight, words, corners and a rim of light). Every change is saved as
-you make it. Up to 12 themes are kept in the car; each driver has their own choice. OV Oops keeps the car's own climate bar.
+Settings, Theme has the ready-made themes, which stay as they are, and under them **Make your own theme**: only your own themes,
+up to 12, and the page of the one that is on. **New theme** starts from the ready-made theme that is on (or that yours started
+from), **Duplicate this theme** copies yours. Every change is saved as you make it. Each driver has their own choice.
+
+The page first asks which screen you want to change:
+
+* **Main display**: colors by day and at night, background artwork or a picture of your own, cards, corners, buttons, dock and light
+  line, fonts and text size.
+* **Climate bar**: its fill, color, highlight, words and icons, corners and a rim of light. OV Oops keeps the car's own climate bar.
 
 Any color can be picked. Text is adjusted until it reads at 4.5:1 or better on whatever is behind it (`MyLookTest`), and the
-theme's page is closed while the car is driving. While Settings, Theme, Font is anything but "Theme", that font is used in place
-of the theme's own.
+theme's page is closed while the car is driving. Fonts belong to a theme: Settings, Theme, Font is there in OV Oops only.
 
 | What | Where |
 | --- | --- |

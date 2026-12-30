@@ -241,7 +241,8 @@ object ClimateOverlay {
     fun restyle() = main.post {
         val s = strip ?: return@post
         s.invalidate()
-        if (stockNow() != stockRead) { main.removeCallbacks(poll); main.post(poll) }
+        // OV Oops may have another font than the rest (ui/AppFonts.kt)
+        if (stockNow() != stockRead) { (s as? StripView)?.refont(); main.removeCallbacks(poll); main.post(poll) }
     }
 
     /** Another font (ui/AppFonts.kt): the strip is drawn with it from now on. */

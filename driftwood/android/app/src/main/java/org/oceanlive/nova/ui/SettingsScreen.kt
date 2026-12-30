@@ -268,11 +268,13 @@ fun SettingsScreen() {
         }
 
         Group("Theme") {
+            // the ready-made themes, and with them the seasonal space look (ui/Galaxy.kt); on Stock behind the picker's "More"
             ThemePicker()
-            FontSetting()
+            // then the driver's own, the only ones that can be changed (ui/MyLookEditor.kt)
+            if (!Stock.on) { GalaxySettings(); MyThemes() }
+            // every other look has the fonts it is made with
+            if (Stock.on) FontSetting()
             AndroidSettingsRow()
-            // the seasonal space look over the owner's own (ui/Galaxy.kt); on Stock behind the picker's "More"
-            if (!Stock.on) GalaxySettings()
         }
         Group("Language") { LanguageSettings() }
         // Stock has it beside the theme, as the car's own page does; it is the same choice as Map's colours
@@ -686,40 +688,19 @@ fun NovaLinkPanel() {
 @Composable
 fun ThemePicker() {
     if (Stock.on) { StockThemePicker(); return }
+    Text("Ready-made themes", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead, color = NovaColors.Ink, modifier = Modifier.padding(bottom = 6.dp))
     Text("The whole look: background, cards, corners, dock, fonts and colours. Driftwood is light by day and turns to the " +
         "deep sea at night, and OV Oops is light and dark with it, as the map is (Settings, Map: Auto, Day or Night); the others are dark at every hour. " +
         "Midnight is the calmest for night driving.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
     LookRows()
-    MyLookEditor()
 }
 
-/** Every look as a miniature, in the two rows, and over them the driver's own. */
+/** Every ready-made look as a miniature, in the two rows. */
 @Composable
 internal fun LookRows() {
     val context = LocalContext.current
     // read so the rows redraw on a change (chosenName is plain, and changes only together with Themes.current)
     Themes.current
-    val mine = MyLooks.all
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(Modifier.weight(1f)) {
-            RowTitle("Make your own theme", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink)
-            Text("Start from the theme that is on, then change its colors, background, cards, corners and fonts.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-        }
-        val toast = LocalToast.current
-        OutlinedButton(onClick = {
-            val stock = Stock.on
-            if (MyLooks.make(context) == null) toast("That's ${MyLooks.MAX} themes. Delete one to make another.")
-            // OV Oops has a Settings page of its own, which closes with it: the theme's opens instead
-            else if (stock) SettingsFocus.request("Theme")
-        }) { Text(if (Themes.chosenMine != null) "Copy this one" else "Make one") }
-    }
-    if (mine.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        for (m in mine) androidx.compose.runtime.key(m.id) {
-            val whole = remember(m) { m.look() }
-            LookTile(whole.at(Themes.hour).after(Themes.night), m.id == Themes.chosenMine) { Themes.set(context, whole) }
-        }
-    }
     for ((group, title) in listOf(LookGroup.CLASSIC to "Classic", LookGroup.FUN to "Fun")) {
         Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink,
             modifier = Modifier.padding(top = 14.dp))
@@ -738,7 +719,7 @@ internal fun LookRows() {
 
 /** One look of the picker: its miniature, its name and a line about it. */
 @Composable
-private fun LookTile(look: NovaLook, on: Boolean, onPick: () -> Unit) {
+internal fun LookTile(look: NovaLook, on: Boolean, onPick: () -> Unit) {
     Column(Modifier.width(196.dp).press(role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onPick)
         .semantics { contentDescription = "Theme ${look.title}"; selected = on }) {
         // the ring in the miniature's own frame, so ring and picture agree (Arcade's steps, Terminal's square)
