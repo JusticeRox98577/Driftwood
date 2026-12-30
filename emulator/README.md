@@ -311,3 +311,11 @@ built-in Kotlin, and no libraries besides Kotlin's standard library (JUnit and o
 - Never add data about a particular car: no VIN, no ids, no keys, no personal details.
 - Add a unit test for any protocol or behaviour change; `./gradlew testDebugUnitTest` must pass.
 - Shell scripts: keep them POSIX-friendly bash and check them with `bash -n`.
+
+### Driver position simulation
+
+The sim app's JVM tests include a virtual seat, mirrors and steering column. Run
+`cd sim-app && ./gradlew testDebugUnitTest --tests '*PositionLabTest' --tests '*SimulatedPickupTest'`
+from this directory. The tests model explicit driver selection, an opt-in countdown after climate,
+manual interruption and losing Park or connectivity. They use synthetic counts and never connect
+to an emulator, a bridge or a vehicle. No automatic adjustment is added to the production app.
