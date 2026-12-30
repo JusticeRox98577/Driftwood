@@ -1,0 +1,208 @@
+diff --git a/driftwood/android/app/src/main/java/org/oceanlive/nova/icc/ClimateOverlay.kt b/driftwood/android/app/src/main/java/org/oceanlive/nova/icc/ClimateOverlay.kt
+index efa4eb0..0e0a0a4 100644
+--- a/driftwood/android/app/src/main/java/org/oceanlive/nova/icc/ClimateOverlay.kt
++++ b/driftwood/android/app/src/main/java/org/oceanlive/nova/icc/ClimateOverlay.kt
+@@ -152,6 +152,7 @@ object ClimateOverlay {
+
+     /** Main thread: Driftwood's strip up or taken away, as [decision] says (nothing while the strip is off). */
+     private fun apply(c: Context) {
++        if (HeadUnit.simulator()) return
+         appContext = appContext ?: c
+         if (!enabled(c)) return
+         main.removeCallbacks(bridgeWatch)
+@@ -268,6 +269,28 @@ object ClimateOverlay {
+     }
+     private var stockFace = ownStockFace
+
++    /** Attach the live strip inside the main activity only on the lab AVD. */
++    internal fun labStrip(context: Context): View {
++        check(HeadUnit.simulator())
++        return StripView(context).apply {
++            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
++                override fun onViewAttachedToWindow(v: View) {
++                    appContext = context.applicationContext
++                    strip = v as StripView
++                    shownState.value = true
++                    main.removeCallbacks(poll)
++                    main.post(poll)
++                }
++                override fun onViewDetachedFromWindow(v: View) {
++                    if (strip !== v) return
++                    main.removeCallbacks(poll)
++                    strip = null
++                    shownState.value = false
++                }
++            })
++        }
++    }
++
+     /** For the screenshot tests: the strip view itself, not added to any window. */
+     internal fun previewStrip(c: Context): View = StripView(c)
+
+@@ -686,6 +709,8 @@ object ClimateOverlay {
+         }
+
+         override fun onDraw(cv: Canvas) {
++            // When embedded, drawColor must never clear the rest of the Compose surface.
++            cv.clipRect(0, 0, width, height)
+             val whole = cv.save()
+             val drawn = onStock { it.draw(cv, noteText) }
+             cv.restoreToCount(whole)
+diff --git a/driftwood/android/app/src/main/java/org/oceanlive/nova/icc/HeadUnit.kt b/driftwood/android/app/src/main/java/org/oceanlive/nova/icc/HeadUnit.kt
+index 927bfee..278cacf 100644
+--- a/driftwood/android/app/src/main/java/org/oceanlive/nova/icc/HeadUnit.kt
++++ b/driftwood/android/app/src/main/java/org/oceanlive/nova/icc/HeadUnit.kt
+@@ -515,7 +515,10 @@ object HeadUnit {
+     private val pollHandler by lazy { Handler(android.os.HandlerThread("headunit-poll").apply { isDaemon = true; start() }.looper) }
+
+     /** Whether this Android has the Car API at all. */
+-    fun available(): Boolean = runCatching { Class.forName("android.car.Car") }.isSuccess
++    internal fun simulator() = org.oceanlive.nova.BuildConfig.DEBUG &&
++            android.os.Build.HARDWARE in setOf("goldfish", "ranchu") &&
++            android.os.Build.VERSION.SDK_INT >= 27
++    fun available(): Boolean = simulator() || runCatching { Class.forName("android.car.Car") }.isSuccess
+
+     /**
+      * Pure: the Car API's gear value (sensor 7) as Nova's gear.
+@@ -813,6 +816,55 @@ object HeadUnit {
+         prefs = app.getSharedPreferences("nova", Context.MODE_PRIVATE).also { p ->
+             p.getFloat("rangeKmPerKwh", 0f).toDouble().takeIf { it in RangeCheck.MIN_KM_PER_KWH..RangeCheck.MAX_KM_PER_KWH }?.let { kmPerKwh = it }
+         }
++        // Local AVD only. It has the simulator bridge but no Android Automotive Car service.
++        if (simulator()) {
++            BridgeGear.start()
++            BackgroundCar.start(app)
++            val fields = mapOf(
++                LiveCatalog.SOC_SHOWN to CarKeys.SOC, LiveCatalog.RANGE to CarKeys.RANGE_KM,
++                LiveCatalog.CHARGE_STATE to CarKeys.CHARGING, LiveCatalog.OUTSIDE to CarKeys.OUTSIDE_C,
++                "FISKER_BUS1_BMS_BATTAVRGT" to CarKeys.HV_TEMP,
++                LiveCatalog.CHARGE_ADDED to CarKeys.CHARGER_KWH,
++                "FISKER_BUS2_BCM_TOTMILG_ODO" to CarKeys.ODOMETER_KM,
++                "FISKER_BUS1_BMS_BAT_MEASURE_POWER" to CarKeys.POWER_KW,
++                "FISKER_BUS1_AMP_INTVOLT" to "labVolts")
++            val props = fields.keys.mapNotNull { VhalProps.byName[it] }
++            poll?.let { pollHandler.removeCallbacks(it) }
++            val sim = object : Runnable {
++                private var lastTrips: Any? = null
++                private var lastEnd: Long? = null
++                override fun run() {
++                    if (poll !== this) return
++                    val reading = BridgeGear.fresh()
++                    val g = bridgeGear(reading)
++                    val speed = reading?.speedKmh?.takeIf { reading.speedValid == 1 }?.div(3.6)?.toFloat()
++                    if (confirmedGear != g) android.util.Log.i("ICCEmulator", "Simulator gear: $g")
++                    confirmedGear = g
++                    val signals = toSignals(speed, null, null, bridgeGear = g).toMutableMap()
++                    props.zip(VhalBridge.readBatch(props)).forEach { (p, result) ->
++                        val v = (result as? VhalBridge.Result.Ok)?.value?.toDoubleOrNull()
++                        if (v != null && v.isFinite()) signals[fields.getValue(p.name)] = v
++                    }
++                    val volts = signals.remove("labVolts")?.takeIf { it in 5.0..20.0 }
++                    signals[CarKeys.CHARGING]?.let { signals[CarKeys.CHARGING] = if (it in 2.0..3.0) 1.0 else 0.0 }
++                    if (CarKeys.POWER_KW in signals) signals[CarKeys.POWER_IS_PACK] = 1.0
++                    org.oceanlive.nova.CarFeed.headUnit(toState(speed, null, null, volts, bridgeGear = g), signals)
++                    val trips = org.oceanlive.nova.car.TripLog.trips.value
++                    val end = org.oceanlive.nova.car.TripLog.charges.value.maxOfOrNull { it.end }
++                    if (trips !== lastTrips || end != lastEnd) {
++                        lastTrips = trips
++                        lastEnd = end
++                        android.util.Log.i("LabTrips", "start " + (end ?: 0))
++                        trips.forEach { t -> android.util.Log.i("LabTrips", "${t.start} ${t.end} ${t.distanceKm} ${t.fromOdometer}") }
++                        android.util.Log.i("LabTrips", "done")
++                    }
++                    if (poll === this) pollHandler.postDelayed(this, 500)
++                }
++            }
++            poll = sim
++            pollHandler.post(sim)
++            return
++        }
+         runCatching {
+             val cls = Class.forName("android.car.Car")
+             val conn = object : ServiceConnection {
+diff --git a/driftwood/android/app/src/main/java/org/oceanlive/nova/nav/NavGuidance.kt b/driftwood/android/app/src/main/java/org/oceanlive/nova/nav/NavGuidance.kt
+index 4575702..1522a08 100644
+--- a/driftwood/android/app/src/main/java/org/oceanlive/nova/nav/NavGuidance.kt
++++ b/driftwood/android/app/src/main/java/org/oceanlive/nova/nav/NavGuidance.kt
+@@ -53,13 +53,14 @@ object NavNotifications : NavGuidanceSource {
+
+     // CoastPlay publishes route totals, not a maneuver. Keep them out of the cluster turn parser.
+     private var coastKey: String? = null
+-    @Volatile internal var coastRoute: CoastRoute? = null
+-        private set
++    private val labRoute = MutableStateFlow<CoastRoute?>(null)
++    internal val labRoutes = labRoute.asStateFlow()
++    internal val coastRoute: CoastRoute? get() = labRoute.value
+
+     internal fun coastPosted(key: String, route: CoastRoute?) {
+         if (route == null && key != coastKey) return
+         coastKey = if (route == null) null else key
+-        coastRoute = route
++        labRoute.value = route
+     }
+
+     private var fromKey: String? = null
+@@ -100,7 +101,7 @@ object NavNotifications : NavGuidanceSource {
+     internal fun connected() { _access.value = NavAccess.GRANTED }
+     internal fun disconnected() {
+         coastKey = null
+-        coastRoute = null
++        labRoute.value = null
+         external = null
+         fromKey = null
+         publish()
+diff --git a/driftwood/android/app/src/main/java/org/oceanlive/nova/ui/ClusterScreen.kt b/driftwood/android/app/src/main/java/org/oceanlive/nova/ui/ClusterScreen.kt
+index dfc3fd4..17776c3 100644
+--- a/driftwood/android/app/src/main/java/org/oceanlive/nova/ui/ClusterScreen.kt
++++ b/driftwood/android/app/src/main/java/org/oceanlive/nova/ui/ClusterScreen.kt
+@@ -96,7 +96,7 @@ const val CLUSTER_DESIGN_HEIGHT = 480f
+
+ /** The live driver display: car data from Hub (or the Demo drive), turn-by-turn, settings, heartbeat. */
+ @Composable
+-fun ClusterApp(preview: Boolean = false, onClose: () -> Unit = {}) {
++fun ClusterApp(preview: Boolean = false, lab: Boolean = false, oceanOptions: Int? = null, onClose: () -> Unit = {}) {
+     val context = LocalContext.current
+     LaunchedEffect(Unit) { ClusterConfig.load(context); NavNotifications.checkAccess(context) }
+     val demoOn by Demo.on.collectAsState()
+@@ -105,7 +105,7 @@ fun ClusterApp(preview: Boolean = false, onClose: () -> Unit = {}) {
+     val nav by NavNotifications.maneuver.collectAsState()
+     val settings by ClusterConfig.settings.collectAsState()
+     // The demo drives (cluster/ClusterDemo.kt); so does the preview when no car is connected.
+-    val useDemo = demoOn || (preview && !live.linkUp)
++    val useDemo = demoOn || (preview && !lab && !live.linkUp)
+     var demo by remember { mutableStateOf<ClusterDemo.Frame?>(null) }
+     LaunchedEffect(useDemo) {
+         if (!useDemo) { demo = null; return@LaunchedEffect }
+@@ -146,6 +146,10 @@ fun ClusterApp(preview: Boolean = false, onClose: () -> Unit = {}) {
+         }
+     }
+     val view = ClusterModel.view(state, sig, maneuver, settings, trip, speedSent = useDemo || speedSent(source))
++    if (lab && preview && oceanOptions != null) {
++        OceanCluster(view, oceanOptions, state.linkUp)
++        return
++    }
+     // Fail-safe heartbeat: proves this UI still draws frames. NovaService passes it to the supervisor, which
+     // drops the driver display back to the stock cluster when it stops (docs/nova-app.md, "Driver display").
+     // It is also what gives the road to the car's own display while Driftwood can't read every light (cluster/RoadUse.kt).
+@@ -183,7 +187,7 @@ fun ClusterApp(preview: Boolean = false, onClose: () -> Unit = {}) {
+             if (dog.active && !preview) DogClusterCard(dog)
+             else ClusterScreen(view, camera, demo = useDemo, x = ClusterExtras(layout, way, song ?: ClusterDemoSong.takeIf { useDemo }, rhd == true, drawnMap = useDemo, charge = charge, back = back, check = check, preview = preview))
+         }
+-        if (preview) {
++        if (preview && !lab) {
+             Text("Preview · tap to close", fontFamily = Body, fontSize = 13.sp, color = NovaColors.Ink,
+                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp).glass(PillShape, NovaColors.GlassDark)
+                     .press(onClick = onClose).padding(horizontal = 16.dp, vertical = 8.dp))
+diff --git a/driftwood/android/app/src/main/java/org/oceanlive/nova/ui/MainActivity.kt b/driftwood/android/app/src/main/java/org/oceanlive/nova/ui/MainActivity.kt
+index 2ad095c..da76a03 100644
+--- a/driftwood/android/app/src/main/java/org/oceanlive/nova/ui/MainActivity.kt
++++ b/driftwood/android/app/src/main/java/org/oceanlive/nova/ui/MainActivity.kt
+@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
+         }
+         setContent { NovaTheme {
+             if (!freeform) WindowFollowsLook(window)
+-            UnlessCovered { PanelHost(this@MainActivity) { NovaApp() } }
++            UnlessCovered { PanelHost(this@MainActivity) { LabCockpit { NovaApp() } } }
+         } }
+         org.oceanlive.nova.icc.KeyFocus.watch(window.decorView)
+         if (platform == org.oceanlive.nova.Platform.ICC) page?.let { org.oceanlive.nova.icc.QuietKeyboard.hold(it) }

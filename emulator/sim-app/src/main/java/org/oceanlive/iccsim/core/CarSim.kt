@@ -191,6 +191,32 @@ class CarSim(private val store: VehicleStore, private val clock: () -> Long) {
         }
     }
 
+    // Lab controls are confined to this simulated car. Positive power charges the pack.
+    private var chargeRate = sim.chargePowerKw
+    private var packOverride: Double? = null
+    private var solarWh = 0.0
+    private var chargerKwh = 0.0
+    private val counters = DoubleArray(12)
+    private var oceanWindows = false
+    fun oceanWindows(enabled: Boolean) = synchronized(lock) { oceanWindows = enabled; publishWindows() }
+    fun labReset() = synchronized(lock) {
+        chargeRate = sim.chargePowerKw
+        packOverride = null
+        solarWh = 0.0
+        chargerKwh = 0.0
+        counters.fill(0.0)
+        reset()
+    }
+    fun labSpeed(kmh: Double) = synchronized(lock) {
+        setSpeed(kmh)
+        speedKmh = if (gear == Gear.D || gear == Gear.R) targetSpeedKmh else 0.0
+        publishDrive()
+    }
+    fun labOdo(km: Double) = synchronized(lock) { odometerKm = km; publishDrive() }
+    fun labSolar(wh: Double) = synchronized(lock) { solarWh = wh }
+    fun labRate(kw: Double) = synchronized(lock) { chargeRate = kw.coerceIn(0.0, 250.0) }
+    fun labPack(kw: Double?) = synchronized(lock) { packOverride = kw?.coerceIn(-500.0, 300.0) }
+
     // ---- time ----
 
     /** Advances the simulation by [dtMs] (the app calls it every 200 ms). */
@@ -203,15 +229,32 @@ class CarSim(private val store: VehicleStore, private val clock: () -> Long) {
         odometerKm += speedKmh * dt / 3600.0
 
         // battery
-        var powerKw = 0.0
-        if (charging && plugged && gear == Gear.P && soc < chargeLimit()) {
-            powerKw = sim.chargePowerKw
-            soc = min(chargeLimit(), soc + powerKw * dt / 3600.0 / sim.batteryCapacityKwh * 100.0)
-        } else if (speedKmh > 0) {
-            powerKw = -sim.drivingKwhPer100Km * speedKmh / 100.0
-            soc = max(0.0, soc + powerKw * dt / 3600.0 / sim.batteryCapacityKwh * 100.0)
-        }
         if (charging && soc >= chargeLimit()) charging = false
+        val active = charging && plugged && gear == Gear.P
+        val hours = dt / 3600.0
+        val roof = store.number("FISKER_BUS1_BMS_PVIU_ACTPOWER") ?: 0.0
+        solarWh += roof * hours
+        store.setNumber("FISKER_BUS1_BMS_PVIU_ENERGYOVERALL", solarWh)
+        val traction = sim.drivingKwhPer100Km * speedKmh / 100.0
+        val climate = if (roleNumber("climate.on") == 1.0) (roleNumber("climate.fan") ?: 0.0) * 0.18 else 0.0
+        val conditioning = if ((store.number("FISKER_BUS1_BMS_BATTAVRGT") ?: 22.0) !in 5.0..40.0 && (active || speedKmh > 0)) 1.2 else 0.0
+        val aux = if (speedKmh > 0 || active) 0.3 else 0.0
+        val powerKw = if (active) chargeRate else if (plugged && gear == Gear.P) 0.0 else packOverride ?: (roof / 1000 - traction - climate - conditioning - aux)
+        soc = (soc + powerKw * hours / sim.batteryCapacityKwh * 100).coerceIn(0.0, if (active) chargeLimit() else 100.0)
+        if (charging && soc >= chargeLimit()) charging = false
+        fun count(i: Int, kw: Double) {
+            counters[i] += kw * hours
+            cat.byId[559940000+i]?.let { store.setNumber(it.name, counters[i]) }
+        }
+        if (active) {
+            val loss = chargeRate * 0.08
+            count(7,climate); count(8,chargeRate); count(9,conditioning); count(10,aux); count(11,loss)
+            chargerKwh += (chargeRate + loss + climate + conditioning + aux) * hours
+            store.setNumber("FISKER_BUS1_VCU_CHRGMODVEHTOTCHRGEGY", chargerKwh)
+        } else if (speedKmh > 0) {
+            count(1,climate); count(2,max(0.0,-powerKw-climate-conditioning-aux))
+            count(3,conditioning); count(5,aux); count(6,max(0.0,-powerKw))
+        }
 
         // outside temperature
         val drift = sim.outsideDriftCPerMinute * dt / 60.0
@@ -257,9 +300,10 @@ class CarSim(private val store: VehicleStore, private val clock: () -> Long) {
         val volts = roleNumber("battery.packVolts")?.takeIf { it > 0 } ?: 380.0
         setRole("battery.packAmps", powerKw * 1000.0 / volts)
         setRole("charge.plugged", if (plugged) 2.0 else 1.0)     // the car's codes: 2 = cable in, 1 = not
-        // charge state codes are not known: 0 = not charging, 1 = charging (simulator's own)
-        setRole("charge.state", if (charging) 1.0 else 0.0)
+        // Driftwood ChargeCodes. The lab uses power above 22 kW to model DC.
+        setRole("charge.state", if (charging) (if (chargeRate > 22) 3.0 else 2.0) else if (plugged) 1.0 else 0.0)
         setRole("charge.powerKw", if (charging) powerKw else 0.0)
+        store.setNumber("FISKER_BUS2_VCU_VEHCHRGDCHGMOD", if (!plugged) 0.0 else if (chargeRate > 22) 1.0 else 4.0)
     }
 
     private fun publishOutside() {
@@ -270,7 +314,7 @@ class CarSim(private val store: VehicleStore, private val clock: () -> Long) {
     private fun publishWindows() {
         for (w in Window.entries) {
             val f = windowPos[w] ?: 0.0
-            setRole("window.${w.key}.pos", fractionToRaw(w, f))
+            setRole("window.${w.key}.pos", if (oceanWindows && w.scale == "quarter") 92.5 * f else fractionToRaw(w, f))
             val code = if (f <= 0.0001) sim.windowStatusCodes["closed"] else sim.windowStatusCodes["open"]
             code?.let { setRole("window.${w.key}.sts", it.toDouble()) }
         }
