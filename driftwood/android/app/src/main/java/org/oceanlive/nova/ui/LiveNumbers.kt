@@ -13,18 +13,29 @@ import androidx.compose.ui.text.withStyle
  */
 val LiveNumberStyle = SpanStyle(fontFamily = FontFamily.Monospace)
 
-/** The same in OV Oops, which keeps its own type: that font's figures of equal width (its headings' stand-in has none, so it is the one its words are in). */
-internal val OopsNumberStyle: SpanStyle get() = SpanStyle(fontFamily = Body, fontFeatureSettings = "tnum")
+/**
+ * The same where the words keep one font: with a font of the driver's choice (ui/AppFonts.kt), and in OV Oops. That font's
+ * own figures of equal width, or Inter's where it has none.
+ */
+internal val OwnNumberStyle: SpanStyle get() = SpanStyle(fontFamily = if (evenFigures()) Body else Inter, fontFeatureSettings = "tnum")
+/** Inter has them behind "tnum", Nunito Sans has no others; the car's font is measured. */
+private fun evenFigures(): Boolean = when (AppFonts.shown) {
+    AppFont.FISKER -> AppFonts.car?.even == true
+    AppFont.THEME -> StockArt.evenFigures
+    else -> true
+}
+/** Whether an updater's status line counts a download just now. */
+internal fun isDownload(status: String): Boolean = status.startsWith("Downloading")
 
 /**
- * [text] with its digits in [LiveNumberStyle], or as OV Oops has them. Points and colons keep the text's font: they don't move the line, and
+ * [text] with its digits in [LiveNumberStyle] or [OwnNumberStyle]. Points and colons keep the text's font: they don't move the line, and
  * monospace ones are wide. Not [live]: the text as it is.
  */
 fun liveNumbers(text: String, live: Boolean = true): AnnotatedString {
     val text = Lang.t(text)
     if (!live) return AnnotatedString(text)
     return buildAnnotatedString {
-    val style = if (Stock.on && StockArt.evenFigures) OopsNumberStyle else LiveNumberStyle
+    val style = if (Themes.current.heading != FontFamily.Monospace && (Stock.on || AppFonts.family != null)) OwnNumberStyle else LiveNumberStyle
     var at = 0
     for (m in DIGITS.findAll(text)) {
         append(text.substring(at, m.range.first))

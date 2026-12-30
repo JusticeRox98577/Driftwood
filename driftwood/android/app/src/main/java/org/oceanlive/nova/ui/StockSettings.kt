@@ -461,7 +461,7 @@ internal fun StockSetting(title: String, line: String?, control: (@Composable ()
  * opens under both, for all of the row's width.
  */
 @Composable
-internal fun StockSettingAs(found: String, title: String, line: String?, page: Boolean = false, under: (@Composable () -> Unit)? = null, control: (@Composable () -> Unit)?) {
+internal fun StockSettingAs(found: String, title: String, line: String?, page: Boolean = false, under: (@Composable () -> Unit)? = null, live: Boolean = false, control: (@Composable () -> Unit)?) {
     val section = LocalStockGroup.current
     val own = section.equals(title, ignoreCase = true)
     val compact = LocalStockCompact.current
@@ -475,7 +475,7 @@ internal fun StockSettingAs(found: String, title: String, line: String?, page: B
                 if (heads) StockHeading(section!!, Modifier.semantics { heading() })
                 else if (!own && compact) Text(title, color = Stock.colours.ink, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = StockType.Body, lineHeight = 28.sp)
                 else if (!own) StockHeading(title, page = page)
-                if (!line.isNullOrBlank()) StockLine(line, Modifier.padding(top = if (compact || own) 0.dp else 8.dp), if (compact) NovaColors.Muted else Stock.colours.ink, small = compact)
+                if (!line.isNullOrBlank()) StockLine(liveNumbers(line, live), Modifier.padding(top = if (compact || own) 0.dp else 8.dp), if (compact) NovaColors.Muted else Stock.colours.ink, small = compact)
             }
         }, control)
         under?.invoke()

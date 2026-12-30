@@ -185,7 +185,7 @@ fun RouteScreen(modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PingDot()
-                    Note((s.destination?.let { "To ${RoutePlanner.label(it)}: " } ?: "") + s.step)
+                    Note((s.destination?.let { "To ${RoutePlanner.label(it)}: " } ?: "") + s.step, live = true)
                 }
             }
             is PlannerState.Failed -> {
@@ -369,8 +369,8 @@ private fun RouteButton(text: String, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Note(text: String, warn: Boolean = false) =
-    Text(text, color = if (warn) NovaColors.Warn else NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
+private fun Note(text: String, warn: Boolean = false, live: Boolean = false) =
+    Text(liveNumbers(text, live), color = if (warn) NovaColors.Warn else NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
 
 /**
  * Opens [lat],[lon] in the installed maps app with a geo: link, only an app the driving allow-list lets open while

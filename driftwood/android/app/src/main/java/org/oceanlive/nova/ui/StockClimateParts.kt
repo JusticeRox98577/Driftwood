@@ -88,7 +88,7 @@ internal fun StockHeadKey(key: Head, on: Boolean?, modifier: Modifier, onClick: 
             // the line under it says that it is on: the picture stands on the page itself, black by day
             Head.RECIRC -> StockPicture(StockPic.RECIRC, 44.dp, 30.dp, Modifier.known(on))
             // Sora's A leans out on its left: with it the word has to stand a little further right to look as if it began where the others do
-            else -> Text(key.label, Modifier.absoluteOffset(x = if (key == Head.AUTO && StockArt.heading == null) 2.5.dp else 0.dp).known(on), color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold,
+            else -> Text(key.label, Modifier.absoluteOffset(x = if (key == Head.AUTO && Display === Sora) 2.5.dp else 0.dp).known(on), color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold,
                 fontSize = stockHeading(StockType.Title), maxLines = 1, softWrap = false)
         }
         // the power key shows it by its colour

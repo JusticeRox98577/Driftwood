@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -194,7 +195,7 @@ object StockType {
  * A heading's size: as it is in the car's own font, a tenth smaller in Sora (our stand-in runs that much wider, so the
  * words take the same room on both).
  */
-fun stockHeading(size: TextUnit): TextUnit = if (StockArt.heading != null) size else size * .9f
+fun stockHeading(size: TextUnit): TextUnit = if (AppFonts.heading(NovaLooks.Stock) !== Sora) size else size * .9f
 
 private val PILL_INSET = 5.dp
 
@@ -205,8 +206,8 @@ internal fun Modifier.stockTap(enabled: Boolean = true, role: Role = Role.Button
 
 /** A bubble's words. */
 @Composable
-internal fun StockWord(text: String, color: Color, size: TextUnit = StockType.Body, modifier: Modifier = Modifier, lines: Int = 1) {
-    Text(text, modifier, color = color, fontFamily = Body, fontSize = size, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center,
+internal fun StockWord(text: String, color: Color, size: TextUnit = StockType.Body, modifier: Modifier = Modifier, lines: Int = 1, font: FontFamily = Body) {
+    Text(text, modifier, color = color, fontFamily = font, fontSize = size, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center,
         maxLines = lines, softWrap = lines > 1, overflow = if (lines > 1) TextOverflow.Ellipsis else TextOverflow.Clip)
 }
 
@@ -251,7 +252,7 @@ internal fun StockTabs(
 
 /** One choice in a black pill: the whole tab takes the tap, the bubble sits 5 dp inside it. */
 @Composable
-internal fun StockBubble(text: String, on: Boolean, modifier: Modifier, role: Role, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun StockBubble(text: String, on: Boolean, modifier: Modifier, role: Role, enabled: Boolean = true, font: FontFamily = Body, onClick: () -> Unit) {
     val c = Stock.colours
     Box(modifier.stockTap(enabled, role, onClick = onClick).semantics { selected = on }
         .drawBehind {
@@ -261,18 +262,19 @@ internal fun StockBubble(text: String, on: Boolean, modifier: Modifier, role: Ro
                 drawRoundRect(c.on, Offset(g, g), Size(size.width - 2 * g, h), CornerRadius(h / 2))
             }
         }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-        StockWord(text, if (on) c.onKey else c.ink.copy(alpha = if (enabled) 1f else .45f))
+        StockWord(text, if (on) c.onKey else c.ink.copy(alpha = if (enabled) 1f else .45f), font = font)
     }
 }
 
 /**
  * A choice in Settings: one black pill while its words fit ([StockTabs]), else the same bubbles in two rows (or as
  * many as it takes) in one black box. [selected] is empty when nothing is chosen, and may hold several.
- * [fills]: as wide as its place, where something under or over it ends on the same line.
+ * [fills]: as wide as its place, where something under or over it ends on the same line. [fonts]: each word in its own.
  */
 @Composable
 fun StockChoices(
-    items: List<String>, selected: Set<Int>, modifier: Modifier = Modifier, enabled: Boolean = true, many: Boolean = false, fills: Boolean = false, onPick: (Int) -> Unit,
+    items: List<String>, selected: Set<Int>, modifier: Modifier = Modifier, enabled: Boolean = true, many: Boolean = false, fills: Boolean = false,
+    fonts: List<FontFamily>? = null, onPick: (Int) -> Unit,
 ) {
     val c = Stock.colours
     val role = if (many) Role.Checkbox else Role.RadioButton
@@ -291,7 +293,7 @@ fun StockChoices(
                 Row(Modifier.height(height)) {
                     row.forEachIndexed { i, text ->
                         val k = first + i
-                        StockBubble(text, k in selected, Modifier.width(tab).fillMaxHeight(), role, enabled) { onPick(k) }
+                        StockBubble(text, k in selected, Modifier.width(tab).fillMaxHeight(), role, enabled, fonts?.get(k) ?: Body) { onPick(k) }
                     }
                 }
                 at += row.size

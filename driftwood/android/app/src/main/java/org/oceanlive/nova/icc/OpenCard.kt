@@ -97,7 +97,7 @@ object OpenCard {
         val stock = Stock.on
         val s = Stock.colours
         val palette = Themes.current.palette
-        fun font(id: Int) = runCatching { c.resources.getFont(id) }.getOrDefault(Typeface.DEFAULT)
+        fun font(id: Int) = org.oceanlive.nova.ui.AppFonts.face(c, if (id == R.font.sora_bold) 700 else 400) ?: runCatching { c.resources.getFont(id) }.getOrDefault(Typeface.DEFAULT)
         val says = TextView(c).apply {
             text = org.oceanlive.nova.ui.Lang.t(OpenParts.stillOpen(parts, amount)); textSize = 28f; maxWidth = px(520)
             typeface = font(R.font.sora_bold); setTextColor((if (stock) s.ink else NovaColors.Ink).toArgb())

@@ -213,7 +213,7 @@ internal fun StockFirstView(options: List<StockFirst>, more: (String) -> Unit, p
 
 /** A name, a line, a control: one option of the settings page. */
 @Composable
-private fun Option(o: StockFirst, line: String?, title: String = o.title, control: @Composable () -> Unit) = StockSettingAs(o.title, title, line, page = true, control = control)
+private fun Option(o: StockFirst, line: String?, title: String = o.title, live: Boolean = false, control: @Composable () -> Unit) = StockSettingAs(o.title, title, line, page = true, live = live, control = control)
 
 @Composable
 private fun Switch(o: StockFirst, line: String, on: Boolean, set: (Boolean) -> Unit) =
@@ -413,7 +413,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             var moved by remember { mutableStateOf(CoastPlayInstall.hadBeta(context)) }
             // what it answered to "Update now" stands here, beside the button
             val line = if (power.off) "Off: it neither shows nor starts" else if (moved) COASTPLAY_BETA_MOVED else StockVersion.coastPlay(status) ?: if (there == null) "CarPlay and Android Auto, not installed yet" else "CarPlay and Android Auto"
-            Option(o, line) {
+            Option(o, line, live = isDownload(status)) {
                 StockPills {
                     if (power.off) { StockButton("Turn on", enabled = !power.busy) { power.set(false) }; return@StockPills }
                     if (there != null) StockButton("Open") { CoastPlayKey.tap(context, there, here) }
@@ -434,7 +434,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         StockFirst.SEND -> Opens(o, "Sends a file from your phone to this screen", "Open") { SendToCarActivity.open(context) }
 
         // ---- Display
-        StockFirst.THEME -> StockThemePicker(page = true)
+        StockFirst.THEME -> { StockThemePicker(page = true); FontSetting(page = true) }
         StockFirst.DAY_NIGHT -> StockDayNight(page = true)
         StockFirst.BRIGHTNESS -> {
             val s by org.oceanlive.nova.icc.ScreenLightRunner.shown.collectAsState()
@@ -559,7 +559,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         }
         StockFirst.BRIDGE -> {
             val b = rememberBridge()
-            Option(o, b.line) { StockPills {
+            Option(o, b.line, live = b.busy) { StockPills {
                 StockButton(b.button, filled = b.look?.installed == 0L, enabled = !b.busy) { b.update() }
                 if (b.canStart) StockButton("Start", enabled = !b.busy) { b.start() }
             } }
@@ -677,7 +677,7 @@ private fun StockVersionOption(o: StockFirst, more: () -> Unit) {
     // the screen's own software, so that nobody mixes the two up
     val screen = remember { listOfNotNull(android.os.Build.VERSION.RELEASE?.let { "Android $it" }, android.os.Build.DISPLAY?.takeIf { it.isNotBlank() && it.length <= 40 }).joinToString(", ") }
     val notes = rememberWhatsNew()
-    StockSettingAs(o.title, StockVersion.title(version), listOfNotNull(StockVersion.state(job, status), build).joinToString("  ·  "), page = true,
+    StockSettingAs(o.title, StockVersion.title(version), listOfNotNull(StockVersion.state(job, status), build).joinToString("  ·  "), page = true, live = isDownload(status),
         under = { if (screen.isNotEmpty()) SettingStatus("The screen's own software: $screen") }) {
         StockPills {
             StockButton(does.label, filled = does != StockVersion.Does.NOTHING) {

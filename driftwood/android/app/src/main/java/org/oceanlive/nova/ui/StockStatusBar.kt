@@ -308,5 +308,5 @@ private fun installedVersion(c: Context): String =
 @Composable
 private fun ClockText(text: String, ink: Color, k: Float, modifier: Modifier = Modifier) =
     // Inter's digits run wider than the car's own: a little smaller and closer, they take the same room
-    Text(text, modifier, color = ink, fontFamily = Body, fontWeight = FontWeight.Normal, fontSize = (StockType.Page.value * k * if (StockArt.body != null) 1f else .94f).sp,
-        letterSpacing = if (StockArt.body != null) androidx.compose.ui.unit.TextUnit.Unspecified else (-1.2f * k).sp, maxLines = 1, softWrap = false)
+    Text(text, modifier, color = ink, fontFamily = Body, fontWeight = FontWeight.Normal, fontSize = (StockType.Page.value * k * if (Body !== Inter) 1f else .94f).sp,
+        letterSpacing = if (Body !== Inter) androidx.compose.ui.unit.TextUnit.Unspecified else (-1.2f * k).sp, maxLines = 1, softWrap = false)

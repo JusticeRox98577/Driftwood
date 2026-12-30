@@ -229,7 +229,7 @@ private fun CheckRow(check: Check) {
                 modifier = Modifier.padding(top = 14.dp).height(56.dp)) { Text(check.fixLabel, fontSize = 18.sp) }
             if (state == false && offline && !s.busy) Text("The car isn't online yet. Tap Back to connect it to Wi-Fi.", color = NovaColors.Warn,
                 fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
-            if (state != true) s.said?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp)) }
+            if (state != true) s.said?.let { Text(liveNumbers(it, s.busy), color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp)) }
         } else if (state == false) Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             check.fix?.let { fix ->
                 Button(enabled = !busy, onClick = {
@@ -248,6 +248,6 @@ private fun CheckRow(check: Check) {
                 SecondButton(onClick = { m(context) }, modifier = Modifier.height(56.dp)) { Text(check.manualLabel, fontSize = 18.sp) }
             }
         }
-        note?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp)) }
+        note?.let { Text(liveNumbers(it, busy), color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp)) }
     }
 }

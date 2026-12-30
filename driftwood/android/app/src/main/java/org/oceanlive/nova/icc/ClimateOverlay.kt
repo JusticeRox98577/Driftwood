@@ -244,6 +244,9 @@ object ClimateOverlay {
         if (stockNow() != stockRead) { main.removeCallbacks(poll); main.post(poll) }
     }
 
+    /** Another font (ui/AppFonts.kt): the strip is drawn with it from now on. */
+    fun refont() = main.post { (strip as? StripView)?.refont() }
+
     // ---- the Stock look's own strip ----
 
     /** Why the Stock look's strip isn't used any more in this run of Driftwood; null: it works. */
@@ -657,6 +660,15 @@ object ClimateOverlay {
             face?.let { f -> face = null; downHit = null; runCatching { f.gone() } }
             return null
         }
+
+        /** Both strips' words in the font as it is now; the Stock look's one is made anew. */
+        fun refont() {
+            val f = org.oceanlive.nova.ui.AppFonts.face(context, 700)
+            text.typeface = f ?: Typeface.create(Typeface.DEFAULT, Typeface.BOLD); small.typeface = f ?: Typeface.DEFAULT_BOLD
+            face?.let { old -> face = null; downHit = null; runCatching { old.gone() } }
+            invalidate()
+        }
+        init { refont() }
 
         override fun onDetachedFromWindow() { super.onDetachedFromWindow(); face?.let { f -> face = null; runCatching { f.gone() } } }
 

@@ -125,7 +125,7 @@ internal fun ClusterMap(place: Area, quiet: Area?, drawn: Boolean, route: Boolea
         if (drawn) MapDrawing(place, (left + place.w - right) / 2, low, route) else LiveClusterMap(left, right, low, most, ink, lost, still, there)
         if (drawn && lost) Box(Modifier.fillMaxSize().background(ink.ground.copy(alpha = FADED)))
         // [MapAndSong] writes it over its soft edge
-        if (quiet != null) Text(credit(drawn), color = ink.quiet, fontFamily = Body, fontSize = 18.sp, maxLines = 1,
+        if (quiet != null) Text(credit(drawn), color = ink.quiet, fontFamily = LookBody, fontSize = 18.sp, maxLines = 1,
             modifier = Modifier.align(if (right > 0) Alignment.TopStart else Alignment.TopEnd).padding(horizontal = 14.dp, vertical = 8.dp))
     }
 }

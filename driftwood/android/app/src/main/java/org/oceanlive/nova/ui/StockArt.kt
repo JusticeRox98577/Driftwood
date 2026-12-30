@@ -312,16 +312,19 @@ object StockArt {
     private const val CACHE_BYTES = 12 * 1024 * 1024
 
     /** The launcher's own font, in regular and bold; null: the look's stand-ins are used. */
-    private var family by mutableStateOf<FontFamily?>(null)
-    val heading: FontFamily? get() = family
-    val body: FontFamily? get() = family
-    /** The weight between the two, for the climate strip, which is no Compose; null like [family], or when that one isn't there. */
-    @Volatile internal var medium: Typeface? = null
-        private set
+    private var font by mutableStateOf<CarFonts?>(null)
+    val heading: FontFamily? get() = font?.family
+    val body: FontFamily? get() = font?.family
+    /** The weight between the two, for the climate strip, which is no Compose; null like [heading], or when that one isn't there. */
+    internal val medium: Typeface? get() = font?.medium
 
     /** Whether the font of this look has figures that are all equally wide (the stand-in has; ui/LiveNumbers.kt). */
-    var evenFigures by mutableStateOf(true)
-        private set
+    val evenFigures: Boolean get() = font?.even ?: true
+    /** The car's font: regular and bold at least. [even]: all its figures are equally wide, in both. */
+    internal class CarFonts(val regular: Typeface, val medium: Typeface?, val bold: Typeface) {
+        val family = FontFamily(CarFont(regular, FontWeight.Normal), CarFont(bold, FontWeight.Bold))
+        val even: Boolean = runCatching { even(regular) && even(bold) }.getOrDefault(false)
+    }
     private fun even(face: Typeface): Boolean {
         val p = android.graphics.Paint().apply { typeface = face; textSize = 200f; fontFeatureSettings = "tnum" }
         return ('0'..'9').map { p.measureText(it.toString()) }.let { w -> w.max() - w.min() < 1f }
@@ -392,7 +395,7 @@ object StockArt {
             cache.evictAll(); inks.clear()
             source = null; opened = false
         }
-        family = null; medium = null; evenFigures = true
+        font = null
     }
 
     /** Whether no picture has to be read first, because this isn't the car (or the pictures are a test's): [ready] answers for each. */
@@ -476,9 +479,7 @@ object StockArt {
         if (s != null) {
             say(s)
             val f = runCatching { fonts(s) }.getOrNull()
-            val m = if (f == null) null else FONT_MEDIUM.firstNotNullOfOrNull { n -> runCatching { s.font(n) }.getOrNull() }
-            val same = f == null || runCatching { FONT_REGULAR.firstNotNullOfOrNull { n -> s.font(n) }?.let { even(it) } == true }.getOrDefault(false)
-            if (mine == turn) { family = f; medium = m; evenFigures = same }
+            if (mine == turn) font = f
         }
         return s
     }
@@ -496,11 +497,12 @@ object StockArt {
         runCatching { android.util.Log.i("StockArt", "stock art: too few pixels in some of the car's own, drawn by Driftwood instead") }
     }
 
-    private fun fonts(s: Source): FontFamily? {
-        val regular = FONT_REGULAR.firstNotNullOfOrNull { n -> runCatching { s.font(n) }.getOrNull() } ?: return null
-        val bold = FONT_BOLD.firstNotNullOfOrNull { n -> runCatching { s.font(n) }.getOrNull() } ?: return null
-        return FontFamily(CarFont(regular, FontWeight.Normal), CarFont(bold, FontWeight.Bold))
+    private fun fonts(s: Source): CarFonts? {
+        fun one(names: List<String>) = names.firstNotNullOfOrNull { n -> runCatching { s.font(n) }.getOrNull() }
+        return CarFonts(one(FONT_REGULAR) ?: return null, one(FONT_MEDIUM), one(FONT_BOLD) ?: return null)
     }
+    /** The car's font for any look (ui/AppFonts.kt), read off the main thread; it stays when the pictures go ([drop]). */
+    internal fun carFonts(context: Context): CarFonts? = runCatching { (given ?: if (onCar) openLauncher(context) else null)?.let { fonts(it) } }.getOrNull()
     internal val FONT_REGULAR = l("fiskerplateexpanded_regular", "fpe_regular")
     internal val FONT_MEDIUM = l("fiskerplateexpanded_medium", "fpe_medium")
     internal val FONT_BOLD = l("fiskerplateexpanded_bold", "fpe_bold")

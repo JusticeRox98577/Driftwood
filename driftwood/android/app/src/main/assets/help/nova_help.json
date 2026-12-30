@@ -225,7 +225,7 @@
       "• Driftwood's climate bar on the lower screen looks like the car's own with OV Oops. Slide it sideways for two more views, and the thin line under it shows where you are: first seat and wheel heat, A/C, AUTO, SYNC, recirculation and air direction, then minus and plus for the temperatures, the fan and the volume, with MAX A/C and Climate. Front and rear defrost and the speaker switch with a tap. On the first view a tap on a temperature switches SYNC, and a tap on the fan switches the climate off or on; for minus and plus slide to the third view. In a car that doesn't report SYNC or climate power, that tap slides there by itself. After 20 seconds without a touch it goes back to the first view, where the defrosts are.",
       "• OV Oops is kept in this car only. With a profile on your Ocean Live account, the account keeps the look you had before it, so your other cars don't change.",
       "• If OV Oops can't start a few times in a row, Driftwood comes back in the Driftwood look and says so.",
-      "For another look: Settings → Display → Theme."
+      "For another look: Settings → Display → Theme. Font, under it, gives every look the same letters: Fisker (the car's own, where Driftwood can read it), Inter or Nunito Sans. Theme leaves each look its own. The driver display keeps its letters."
      ],
      "actions": [
       {

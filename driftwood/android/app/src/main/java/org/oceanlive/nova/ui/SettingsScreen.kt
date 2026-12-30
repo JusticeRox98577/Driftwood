@@ -263,6 +263,7 @@ fun SettingsScreen() {
 
         Group("Theme") {
             ThemePicker()
+            FontSetting()
             // the seasonal space look over the owner's own (ui/Galaxy.kt); on Stock behind the picker's "More"
             if (!Stock.on) GalaxySettings()
         }
@@ -437,7 +438,7 @@ fun SettingsScreen() {
         // line stays for everything else ("Up to date", CoastPlay's answer, a Store install's jobs aside); it's
         // left out only while one of the updater's own jobs says the same thing with a bar.
         val installJobs by org.oceanlive.nova.update.InstallCenter.jobs.collectAsState()
-        if (installJobs.none { org.oceanlive.nova.update.isUpdaterJob(it.id) && !it.phase.finished }) OnFirst(StockFirst.VERSION) { Fact("Status", updateStatus, live = updateStatus.startsWith("Downloading")) }
+        if (installJobs.none { org.oceanlive.nova.update.isUpdaterJob(it.id) && !it.phase.finished }) OnFirst(StockFirst.VERSION) { Fact("Status", updateStatus, live = isDownload(updateStatus)) }
         if (installJobs.isNotEmpty()) InstallJobsPanel(Modifier.padding(top = 12.dp))
         if (!hardware) OnFirst(StockFirst.VERSION) { OutlinedButton(onClick = { org.oceanlive.nova.icc.AppUpdates.checkNow(context) }, modifier = Modifier.padding(top = 8.dp)) {
             RowTitle("Check for updates now")
@@ -699,7 +700,7 @@ internal fun LookRows() {
                     ThemeMiniature(look, Modifier.fillMaxWidth().height(116.dp)
                         .edge(if (on) 3.dp else 1.dp, if (on) NovaColors.Cyan else NovaColors.Edge, frame).padding(if (on) 3.dp else 1.dp))
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(look.title, fontFamily = look.heading, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead,
+                        Text(look.title, fontFamily = AppFonts.heading(look), fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead,
                             color = if (on) NovaColors.Ink else NovaColors.Muted, modifier = Modifier.weight(1f), maxLines = 1)
                         if (on) Text("✓ In use", color = NovaColors.Cyan, fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold)
                     }
@@ -766,7 +767,7 @@ fun ThemeMiniature(look: NovaLook, modifier: Modifier = Modifier) {
         // a card with a heading, a line of text and a lit control
         Column(Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 22.dp).width(118.dp)
             .glass(look, miniShape(look, 30.dp * small * 1.6f)).padding(horizontal = 9.dp, vertical = 7.dp)) {
-            Text("Aa 72%", fontFamily = look.heading, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = p.ink, maxLines = 1)
+            Text("Aa 72%", fontFamily = AppFonts.heading(look), fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = p.ink, maxLines = 1)
             Box(Modifier.padding(top = 4.dp).width(70.dp).height(3.dp).background(p.muted.copy(alpha = .7f), RoundedCornerShape(2.dp)))
             Box(Modifier.padding(top = 6.dp).width(40.dp).height(12.dp)
                 .background(p.accent, if (look.roundPills) CircleShape else miniShape(look, 30.dp * small)))
