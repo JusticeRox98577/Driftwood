@@ -4,6 +4,9 @@ import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import org.junit.Rule
 import org.junit.Test
+import org.oceanlive.nova.ui.BarText
+import org.oceanlive.nova.ui.MyFont
+import org.oceanlive.nova.ui.MyLook
 import org.oceanlive.nova.ui.NovaLooks
 import org.oceanlive.nova.ui.Themes
 
@@ -27,7 +30,17 @@ class GalaxyStripTest {
             }
             Themes.setGalaxyForPreview(true)
             paparazzi.snapshot(ClimateOverlay.previewStrip(paparazzi.context), "strip-galaxy")
-        } finally { Themes.setForPreview(NovaLooks.Ocean, night = false) }
+            // the designs a theme of the driver's own can have, each on all three pages
+            ClimateOverlay.setForPreview(ClimatePages.Readings(driverT = 21.0, passengerT = 21.5, fan = 3, volume = 12, volumeMax = 30, seats = mapOf(true to 2, false to 0), airflow = 1,
+                toggles = mapOf(ClimateControl.Control.FRONT_DEFROST to true, ClimateControl.Control.AC to true, ClimateControl.Control.AUTO to true, ClimateControl.Control.WHEEL_HEAT to true)))
+            val page = ClimateOverlay.previewStrip(paparazzi.context).javaClass.getDeclaredField("page").apply { isAccessible = true }
+            for (d in StripDesign.entries) {
+                Themes.setForPreview(MyLook("a", "A", "Ocean").withStrip(d).copy(stripSize = BarText.LARGEST, stripText = 0xF2C14E, stripFont = MyFont.HEAVY).look(), hour = 20f)
+                paparazzi.snapshot(ClimateOverlay.previewStrip(paparazzi.context), "strip-design-${d.name.lowercase()}-large")
+                Themes.setForPreview(MyLook("a", "A", "Ocean").withStrip(d).look(), hour = 20f)
+                for (p in 0 until ClimatePages.PAGES) paparazzi.snapshot(ClimateOverlay.previewStrip(paparazzi.context).also { page.setInt(it, p) }, "strip-design-${d.name.lowercase()}-$p")
+            }
+        } finally { Themes.setForPreview(NovaLooks.Ocean, night = false); ClimateOverlay.setForPreview() }
     }
 
     /** All three pages with the widest numbers there are, drawn as large as the low display lets them. */

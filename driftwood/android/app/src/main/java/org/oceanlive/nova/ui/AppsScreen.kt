@@ -245,7 +245,7 @@ private fun SettingsColumn(modifier: Modifier) {
             modifier = Modifier.padding(top = 6.dp).semantics { heading() })
         val rows = listOf(
             SettingsRow("Help", "Every space and voice command", "help"),
-            SettingsRow("Look", look.name, "Theme"),
+            SettingsRow("Look", look.title, "Theme"),
             SettingsRow("Driving", "Driftwood while driving", "Driftwood while driving"),
             SettingsRow("Driver display", if (icc) "Driftwood's directions" else "Directions and gauges", "Driver display"),
             SettingsRow("Profiles", "Who's driving", "Profiles"),

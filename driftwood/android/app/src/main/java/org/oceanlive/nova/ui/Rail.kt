@@ -81,7 +81,7 @@ private fun dockColours(): DockColours {
 fun SpaceRail(space: Space, spaces: List<Space>, modifier: Modifier = Modifier, onPick: (Space) -> Unit) {
     val c = dockColours()
     val look = LocalNovaLook.current
-    BoxWithConstraints(modifier.background(c.ground, if (look.scenery) androidx.compose.ui.graphics.RectangleShape else rounded(30.dp))) {
+    BoxWithConstraints(modifier.dockGround(c, if (look.scenery) androidx.compose.ui.graphics.RectangleShape else rounded(30.dp))) {
         val stripOn = rememberDockStripOn()
         val z = RailSizes.of(maxHeight.value, spaces.size, strip = stripOn)
         Column(Modifier.fillMaxHeight().fillMaxWidth().padding(vertical = if (z.logo) 18.dp else 8.dp, horizontal = 8.dp),
@@ -107,7 +107,7 @@ fun SpaceRail(space: Space, spaces: List<Space>, modifier: Modifier = Modifier, 
 fun SpaceBar(space: Space, spaces: List<Space>, rhd: Boolean, modifier: Modifier = Modifier, onPick: (Space) -> Unit) {
     val c = dockColours()
     val keys = if (rhd) spaces.reversed() else spaces
-    BoxWithConstraints(modifier.background(c.ground, rounded(30.dp)).padding(10.dp)) {
+    BoxWithConstraints(modifier.dockGround(c, rounded(30.dp)).padding(10.dp)) {
         val stripOn = rememberDockStripOn()
         val z = BarSizes.of(maxWidth.value, spaces.size, strip = stripOn)
         Row(Modifier.fillMaxWidth().height(72.dp), horizontalArrangement = Arrangement.spacedBy(BarSizes.KEY_GAP.dp),
@@ -120,11 +120,34 @@ fun SpaceBar(space: Space, spaces: List<Space>, rhd: Boolean, modifier: Modifier
     }
 }
 
+/**
+ * What the keys stand on: [usual] in every look, or the style a theme of the driver's own has ([NovaLook.ownDock]): a pill made
+ * like the cards, a solid bar with a line round it, or a pill that floats on a glow of the accent.
+ */
+@Composable
+private fun Modifier.dockGround(c: DockColours, usual: androidx.compose.ui.graphics.Shape): Modifier {
+    val look = LocalNovaLook.current
+    return when (look.ownDock) {
+        null -> background(c.ground, usual)
+        DockStyle.GLASS_PILL -> glass(look, CircleShape, c.ground)
+        DockStyle.SOLID_BAR -> rounded(12.dp).let { background(c.ground.copy(alpha = 1f), it).edge(2.dp, NovaColors.EdgeHi, it) }
+        DockStyle.FLOATING -> look.palette.accent.let { a -> edge(10.dp, a.copy(alpha = .22f), CircleShape).padding(5.dp).background(c.ground.copy(alpha = 1f), CircleShape).edge(2.dp, a.copy(alpha = .75f), CircleShape) }
+    }
+}
+
+/** The lit key's shape in that style. */
+@Composable
+private fun dockKeyShape(): androidx.compose.ui.graphics.Shape = when (LocalNovaLook.current.ownDock) {
+    null -> rounded(24.dp)
+    DockStyle.SOLID_BAR -> rounded(8.dp)
+    else -> CircleShape
+}
+
 @Composable
 private fun SpaceKey(s: Space, on: Boolean, c: DockColours, modifier: Modifier, icon: Dp, labels: Boolean, onClick: () -> Unit) {
     Box(
         modifier.press(role = Role.Tab, onClick = onClick)
-            .background(if (on) c.key else Color.Transparent, rounded(24.dp))
+            .background(if (on) c.key else Color.Transparent, dockKeyShape())
             .semantics { contentDescription = s.label; selected = on },
         contentAlignment = Alignment.Center,
     ) {

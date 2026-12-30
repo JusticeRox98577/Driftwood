@@ -306,7 +306,7 @@ object Profiles {
         val k = kv ?: return
         val oldSource = k.get("nova", "mediaSource", KvType.STRING)
         ProfileCodec.apply(data, k)
-        if (other != null) { ProfileCodec.applyStock(other.stock, k); ProfileCodec.applyApps(other.apps, k) }
+        if (other != null) { ProfileCodec.applyStock(other.stock, k); ProfileCodec.applyMine(other.mine, k); ProfileCodec.applyApps(other.apps, k) }
         // the car's sound puts it in place itself: a change of the driver before may still be going out
         if (other != null) runCatching { org.oceanlive.nova.media.CarSound.driver(c) { ProfileCodec.applySound(other.sound, k) } }
         withContext(Dispatchers.Main) {
@@ -347,13 +347,14 @@ object Profiles {
         val stock = ProfileCodec.stock(k)
         val apps = ProfileCodec.apps(k)
         val sound = ProfileCodec.sound(k)
+        val mine = ProfileCodec.mine(k)
         val data = ProfileCodec.capture(p.data, k, now)
         if (data == null) {
-            // only that Stock is on or off, the order of the apps or the car's sound: nothing for the account
-            if (stock != p.stock || apps != p.apps || sound != p.sound) put(p.copy(stock = stock, apps = apps, sound = sound))
+            // only that Stock is on or off, a theme made here, the order of the apps or the car's sound: nothing for the account
+            if (stock != p.stock || apps != p.apps || sound != p.sound || mine != p.mine) put(p.copy(stock = stock, apps = apps, sound = sound, mine = mine))
             return
         }
-        val q = p.copy(data = data, updated = now, dirty = p.linked || p.dirty, stock = stock, apps = apps, sound = sound)
+        val q = p.copy(data = data, updated = now, dirty = p.linked || p.dirty, stock = stock, apps = apps, sound = sound, mine = mine)
         put(q)
         if (q.syncing) schedulePush()
     }
@@ -369,7 +370,7 @@ object Profiles {
             val clean = Profile.cleanName(name) ?: ProfileMigration.nextName(s.profiles.map { it.name })
             val base = s.current?.data ?: kv?.let { ProfileCodec.read(it) } ?: ProfileData()
             val p = ProfileMigration.newDriver(id, clean, ProfileColours.next(s.profiles.map { it.colour }), base, System.currentTimeMillis())
-                .copy(stock = s.current?.stock ?: kv?.let { ProfileCodec.stock(it) } ?: true, apps = s.current?.apps ?: org.oceanlive.nova.ui.AppOrder.Arranged(), sound = s.current?.sound)
+                .copy(stock = s.current?.stock ?: kv?.let { ProfileCodec.stock(it) } ?: true, apps = s.current?.apps ?: org.oceanlive.nova.ui.AppOrder.Arranged(), sound = s.current?.sound, mine = s.current?.mine)
             runCatching { store?.save(p) }
             _state.update { it.copy(profiles = it.profiles + p) }
             saveIndex()

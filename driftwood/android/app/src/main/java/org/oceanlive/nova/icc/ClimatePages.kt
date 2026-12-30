@@ -43,6 +43,9 @@ object ClimatePages {
     /** From the middle of a "−" or "+" to where the words between them may begin. */
     const val STEP_CLEAR_PX = 16f
 
+    /** Pure: how far the middle of the "−" and "+" of a theme of the driver's own is from the ends of a place [w] wide: inside the hit areas, and leaving room between them. */
+    fun stepAt(w: Float): Float = minOf(22f, w / 8f)
+
     fun title(page: Int): String = when (page) {
         HEAT -> "Heat"
         AIR -> "Air"

@@ -684,6 +684,16 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBackdrop(look: NovaLook
             }
         }
         BackgroundStyle.PLAIN -> Unit       // Stock: the ground, drawn above
+        BackgroundStyle.PICTURE -> {
+            // the driver's own picture, filling the screen (cut at the sides or at top and bottom), and the ground over it
+            Wallpaper.of(look.picture)?.let { img ->
+                val k = maxOf(w / img.width, h / img.height)
+                val cut = androidx.compose.ui.unit.IntSize((w / k).toInt().coerceIn(1, img.width), (h / k).toInt().coerceIn(1, img.height))
+                drawImage(img, srcOffset = androidx.compose.ui.unit.IntOffset((img.width - cut.width) / 2, (img.height - cut.height) / 2), srcSize = cut,
+                    dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.ceil(w).toInt(), kotlin.math.ceil(h).toInt()))
+                drawRect(p.deep.copy(alpha = look.dim))
+            }
+        }
         else -> drawFunStill(look, unit)
     }
     if (moving && look.background.loops) drawMoving(look, .3f, unit, false)
