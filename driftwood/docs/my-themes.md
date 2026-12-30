@@ -8,7 +8,7 @@ The page first asks which screen you want to change:
 
 * **Main display**: colors by day and at night, background artwork or a picture of your own, cards, corners, buttons and the dock,
   fonts and text size.
-* **Climate bar**: its fill, color, highlight, words and icons, corners and a rim of light. OV Oops keeps the car's own climate bar.
+* **Climate bar**: its design (Standard, Eclipse, Ridge, Index, Journey, Slate, Nocturne or Beam), fill, color, highlight, words and icons, corners and a rim of light. OV Oops keeps the car's own climate bar.
 
 Any color can be picked. Text is adjusted until it reads at 4.5:1 or better on whatever is behind it (`MyLookTest`), and the
 theme's page is closed while the car is driving. Fonts belong to a theme: Settings, Theme, Font is there in OV Oops only.
@@ -18,6 +18,7 @@ theme's page is closed while the car is driving. Fonts belong to a theme: Settin
 | What a theme is, and its colors worked out | `android/app/src/main/java/org/oceanlive/nova/ui/MyLook.kt` |
 | Where themes and the picture are kept | `.../ui/MyLooks.kt` |
 | The page | `.../ui/MyLookEditor.kt` |
+| The climate bar's designs | `.../icc/StripDesigns.kt` |
 | The climate bar's colors | `.../icc/ClimateColours.kt` |
 
 To add another font, background or option to choose from, add it to `MyFont`, `MyArt` or `MyLook` in `MyLook.kt`.

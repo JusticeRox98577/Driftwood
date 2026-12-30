@@ -28,12 +28,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -42,6 +45,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.Driving
+import org.oceanlive.nova.icc.ClimateColours
+import org.oceanlive.nova.icc.ClimateControl
+import org.oceanlive.nova.icc.ClimatePages
+import org.oceanlive.nova.icc.StripDesign
+import org.oceanlive.nova.icc.StripPainter
 import org.oceanlive.nova.ui.kit.OutlinedButton
 import org.oceanlive.nova.ui.kit.Slider
 
@@ -63,6 +71,7 @@ internal enum class ThemeFold(val part: ThemePart, val title: String, val line: 
     SHAPES(ThemePart.MAIN, "Cards and buttons", "Style, glow, corners and the dock",
         listOf("Cards", "Glow around cards", "Round corners", "Pixel corners", "Round buttons", "Dock style")),
     WORDS(ThemePart.MAIN, "Text", "Fonts and size", listOf("Heading font", "Text font", "Text size")),
+    BAR_DESIGN(ThemePart.CLIMATE, "Design", "How the bar is drawn, and how it shows what is on", listOf("Bar design")),
     BAR_COLORS(ThemePart.CLIMATE, "Colors", "The bar, what is on, and its words and icons", listOf("Bar fill", "Bar color", "Highlight", "Words and icons")),
     BAR_SHAPE(ThemePart.CLIMATE, "Shape", "Corners and a rim of light", listOf("Bar corners", "Rim of light"));
 
@@ -210,6 +219,13 @@ private fun MyLookEditor(saved: MyLook) {
     // ---- the climate bar under it (icc/ClimateOverlay.kt); the bar itself follows as soon as a slider is let go
     if (ThemePage.part == ThemePart.CLIMATE)
         SettingNote("For Driftwood's bar, not Fisker's. It stays dark enough for its words and icons to be read, and the climate page has its colors too.", Modifier.padding(top = 14.dp))
+    ThemeFolded(ThemeFold.BAR_DESIGN) {
+        SettingTitle("Bar design", Modifier.padding(top = 4.dp))
+        SettingNote("Another design comes in its own colors and shape, in place of those you picked. You can change them below.", Modifier.padding(top = 4.dp))
+        for (two in StripDesign.entries.chunked(2)) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (d in two) DesignTile(d, draft, Modifier.weight(1f)) { change(draft.withStrip(d)) }
+        }
+    }
     ThemeFolded(ThemeFold.BAR_COLORS) {
         val c = remember(look) { org.oceanlive.nova.icc.ClimateColours.of(look) }
         SettingPick("Bar fill", StripFill.entries.map { it.label }, draft.stripFill.ordinal, Modifier.padding(top = 4.dp), lay = ChoiceRow.FLOW) { change(draft.copy(stripFill = StripFill.entries[it])) }
@@ -218,11 +234,11 @@ private fun MyLookEditor(saved: MyLook) {
             ColorEdit(draft.strip ?: c.mid.rgb(), BARS, { draft = draft.copy(strip = it) }) { change(draft.copy(strip = it)) }
         }
         SettingTitle("Highlight", Modifier.padding(top = 16.dp))
-        ColorEdit(draft.stripLit ?: look.palette.accent.rgb(), ACCENTS, { draft = draft.copy(stripLit = it) }) { change(draft.copy(stripLit = it)) }
+        ColorEdit(draft.stripLit ?: draft.stripDesign.lit ?: look.palette.accent.rgb(), ACCENTS, { draft = draft.copy(stripLit = it) }) { change(draft.copy(stripLit = it)) }
         SettingTitle("Words and icons", Modifier.padding(top = 16.dp))
-        ColorEdit(draft.stripInk ?: 0xFFFFFF, listOf(0xFFFFFF) + ACCENTS.dropLast(1), { draft = draft.copy(stripInk = it) }) { change(draft.copy(stripInk = it)) }
+        ColorEdit(draft.stripInk ?: draft.stripDesign.ink ?: 0xFFFFFF, listOf(0xFFFFFF) + ACCENTS.dropLast(1), { draft = draft.copy(stripInk = it) }) { change(draft.copy(stripInk = it)) }
         if (draft.strip != null || draft.stripLit != null || draft.stripInk != null) OutlinedButton(
-            onClick = { change(draft.copy(strip = null, stripLit = null, stripInk = null)) }, modifier = Modifier.padding(top = 10.dp)) { Text("Colors from the theme") }
+            onClick = { change(draft.copy(strip = null, stripLit = null, stripInk = null)) }, modifier = Modifier.padding(top = 10.dp)) { Text(if (draft.stripDesign == StripDesign.STANDARD) "Colors from the theme" else "${draft.stripDesign.title}'s own colors") }
     }
     ThemeFolded(ThemeFold.BAR_SHAPE) {
         SettingTitle("Bar corners", Modifier.padding(top = 4.dp))
@@ -276,6 +292,7 @@ private fun ThemeFolded(fold: ThemeFold, content: @Composable () -> Unit) {
 /** The climate bar in this theme: two temperatures, something that is on, and something that is off. */
 @Composable
 private fun ClimateBarPicture(draft: MyLook, look: NovaLook) {
+    if (draft.stripDesign != StripDesign.STANDARD) return DesignPicture(draft.stripDesign, look, draft.stripCorners, draft.stripRim)
     val c = remember(look) { org.oceanlive.nova.icc.ClimateColours.of(look) }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape((28 * draft.stripCorners).dp)
     Row(Modifier.fillMaxWidth().height(56.dp)
@@ -287,6 +304,46 @@ private fun ClimateBarPicture(draft: MyLook, look: NovaLook) {
                 .padding(horizontal = 10.dp, vertical = 8.dp)) { Text(word, color = c.ink, fontWeight = FontWeight.Bold, fontSize = NovaType.Lead, maxLines = 1) }
     }
 }
+
+/** One of the climate bar's designs, as it comes, or for the one that is on as the driver has made it. */
+@Composable
+private fun DesignTile(d: StripDesign, draft: MyLook, modifier: Modifier, onPick: () -> Unit) {
+    val on = d == draft.stripDesign
+    val shape = rounded(18.dp)
+    val shown = remember(d, draft) { draft.withStrip(d) }
+    val look = remember(shown) { shown.look() }.after(Themes.night)
+    Column(modifier.press(role = Role.RadioButton, onClick = onPick).background(if (on) NovaColors.CyanSoft else NovaColors.haze(0x0F), shape)
+        .edge(if (on) 3.dp else 1.dp, if (on) NovaColors.Cyan else NovaColors.Edge, shape).semantics { selected = on }.padding(14.dp)) {
+        ClimateBarPicture(shown, look)
+        Text(d.title, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink, modifier = Modifier.padding(top = 10.dp))
+        Text(d.line, color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    }
+}
+
+/** Part of the bar in one of its designs, drawn by what draws the bar itself: a temperature, the fan, the A/C on, a seat at 2 of 3. */
+@Composable
+private fun DesignPicture(d: StripDesign, look: NovaLook, corners: Float, rim: Boolean) {
+    val context = LocalContext.current
+    val painter = remember(d, look) { StripPainter(context).apply { wear(d, ClimateColours.of(look)) } }
+    val c = remember(look) { ClimateColours.of(look) }
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape((28 * corners).dp)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(56.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to c.end, .5f to c.mid, 1f to c.end), shape)
+        .edge(if (rim) 3.dp else 1.dp, if (rim) c.onFill else NovaColors.Edge, shape).clip(shape)) {
+        // the bar's own height fills the picture; as many of the places as there is room for
+        val k = size.height / ClimatePages.Sizes.STRIP_H
+        val w = size.width / k / SAMPLE.size
+        drawIntoCanvas { canvas ->
+            val cv = canvas.nativeCanvas
+            cv.save(); cv.scale(k, k)
+            val bar = android.graphics.RectF(0f, 0f, size.width / k, ClimatePages.Sizes.STRIP_H.toFloat())
+            painter.ground(cv, bar)
+            for ((i, s) in SAMPLE.withIndex()) painter.place(cv, bar, s, ClimatePages.look(s, SAMPLED, false), SAMPLED, w * (i + .5f), w, rhd = false)
+            cv.restore()
+        }
+    }
+}
+private val SAMPLE = listOf(ClimatePages.Slot.Fan, ClimatePages.Slot.Toggle(ClimateControl.Control.AC), ClimatePages.Slot.Seat(true))
+private val SAMPLED = ClimatePages.Readings(fan = 3, toggles = mapOf(ClimateControl.Control.AC to true), seats = mapOf(true to 2))
 
 /** The driver's own picture behind everything, and how much of the background color lies over it. */
 @Composable

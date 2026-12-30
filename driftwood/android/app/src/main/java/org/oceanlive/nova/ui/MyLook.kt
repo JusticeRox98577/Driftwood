@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontFamily
 import org.json.JSONObject
+import org.oceanlive.nova.icc.StripDesign
 
 /*
  * Themes the driver makes (Settings, Theme, "Make your own theme"): one of Driftwood's looks to start from and what is
@@ -79,7 +80,14 @@ data class MyLook(
     val stripFill: StripFill = StripFill.FADE,
     val stripCorners: Float = 1f,
     val stripRim: Boolean = false,
+    /** How the climate bar is drawn. */
+    val stripDesign: StripDesign = StripDesign.STANDARD,
 ) {
+    /** With another climate bar, as it is meant to be: its own colours and shape in place of those picked before. The same one stays as it is. */
+    fun withStrip(d: StripDesign): MyLook = if (d == stripDesign) this else (d == StripDesign.STANDARD).let { usual ->
+        copy(stripDesign = d, strip = null, stripLit = null, stripInk = null, stripFill = if (usual) StripFill.FADE else StripFill.SOLID, stripCorners = if (usual) 1f else 0f, stripRim = false)
+    }
+
     /** The look it starts from. OV Oops is a screen of its own and not a theme to change: Driftwood stands in for it. */
     fun start(): NovaLook = NovaLooks.byName(base).let { if (it.stock) NovaLooks.Driftwood else it }
 
@@ -102,7 +110,7 @@ data class MyLook(
             // the group decides how lit things are filled: the fun looks' way is worked out from the colours, whatever they are
             group = LookGroup.FUN,
             background = asked,
-            strip = StripStyle(strip?.let(::rgb), stripLit?.let(::rgb), stripInk?.let(::rgb), stripFill, stripCorners, stripRim),
+            strip = StripStyle(strip?.let(::rgb), stripLit?.let(::rgb), stripInk?.let(::rgb), stripFill, stripCorners, stripRim, stripDesign),
             picture = picture.takeIf { withPicture }, dim = 0f,
             surfaces = b.surfaces.copy(style = style, glow = glow ?: b.surfaces.glow),
             cornerScale = corners ?: b.cornerScale,
@@ -144,7 +152,7 @@ data class MyLook(
         dock?.let { put("dock", it.name) }
         heading?.let { put("heading", it.name) }; body?.let { put("body", it.name) }; text?.let { put("text", it.name) }
         strip?.let { put("strip", hex(it)) }; stripLit?.let { put("stripLit", hex(it)) }; stripInk?.let { put("stripInk", hex(it)) }
-        put("stripFill", stripFill.name); put("stripCorners", stripCorners.toDouble()); put("stripRim", stripRim)
+        put("stripFill", stripFill.name); put("stripCorners", stripCorners.toDouble()); put("stripRim", stripRim); put("stripDesign", stripDesign.name)
     }
 
     companion object {
@@ -175,7 +183,7 @@ data class MyLook(
                 o.one<MyArt>("art"), o.optString("picture").takeIf(::validPicture), o.share("dim", 1f) ?: DIM,
                 o.one<SurfaceStyle>("cards"), o.share("glow", MAX_GLOW), o.share("corners", MAX_CORNERS), o.yes("pixel"), o.yes("pills"),
                 o.one<DockStyle>("dock"), o.one<MyFont>("heading"), o.one<MyFont>("body"), o.one<MyText>("text"),
-                o.colour("strip"), o.colour("stripLit"), o.colour("stripInk"), o.one<StripFill>("stripFill") ?: StripFill.FADE, o.share("stripCorners", 1f) ?: 1f, o.optBoolean("stripRim"),
+                o.colour("strip"), o.colour("stripLit"), o.colour("stripInk"), o.one<StripFill>("stripFill") ?: StripFill.FADE, o.share("stripCorners", 1f) ?: 1f, o.optBoolean("stripRim"), o.one<StripDesign>("stripDesign") ?: StripDesign.STANDARD,
             )
         }
     }

@@ -680,6 +680,11 @@ object ClimateOverlay {
         /** The words and icons. */
         private var ink = Color.WHITE
         private var radius = ClimatePages.Sizes.RADIUS
+        /** Another design of the driver's own theme (icc/StripDesigns.kt); null: this one. */
+        private var design: StripPainter? = null
+        private val painter by lazy { StripPainter(context) }
+        /** What is painted: the bar, or with a design without round corners the strip from edge to edge. */
+        private val ground = RectF()
 
         /** The bar's paints in the current look's colours, made again only when it (or the bar's size) changed. */
         private fun colours() {
@@ -693,6 +698,9 @@ object ClimateOverlay {
             lit = c.onFill.toArgb()
             ink = c.ink.toArgb()
             radius = ClimatePages.Sizes.RADIUS * (look.strip?.corners ?: 1f)
+            design = look.strip?.design?.takeIf { it != StripDesign.STANDARD }?.let { d -> painter.also { it.wear(d, c) } }
+            ground.set(bar)
+            if (design != null && radius < 1f) ground.inset(-z.INSET.toFloat(), -z.INSET.toFloat())
         }
 
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -711,8 +719,8 @@ object ClimateOverlay {
             colours()
             cv.drawColor(Color.BLACK)
             val r = radius
-            cv.drawRoundRect(bar, r, r, fill)
-            cv.drawRoundRect(bar, r, r, glow)                       // the slight vertical sheen
+            cv.drawRoundRect(ground, r, r, fill)
+            if (design == null) cv.drawRoundRect(bar, r, r, glow)   // the slight vertical sheen
             if (shownLook?.strip?.rim == true) {
                 // a theme of the driver's own: the same rim in its highlight's colour
                 rim.color = lit
@@ -726,14 +734,15 @@ object ClimateOverlay {
                 rim.alpha = 235; rim.strokeWidth = 2f; cv.drawRoundRect(bar, r, r, rim)
             }
             cv.save()
-            cv.clipRect(bar)
+            cv.clipRect(ground)
+            design?.ground(cv, ground)
             drawPage(cv, page, offset)
             from?.let { drawPage(cv, it, offset + (if (offset > 0) -bar.width() else bar.width())) }
             cv.restore()
             // the page dots, tiny, at the bar's foot
             for (i in 0 until ClimatePages.PAGES) {
                 small.color = ink; small.alpha = if (i == page) 255 else 90
-                cv.drawCircle(bar.centerX() + (i - 1) * 12f, bar.bottom - 5f, 2.6f, small)
+                cv.drawCircle(bar.centerX() + (i - 1) * 12f, design?.dotsAt(ground) ?: (bar.bottom - 5f), 2.6f, small)
             }
             small.alpha = 255
             noteText?.let { t ->
@@ -761,7 +770,8 @@ object ClimateOverlay {
             for ((i, s) in slots.withIndex()) {
                 val cx = bar.left + w * (i + .5f) + dx
                 if (cx < bar.left - w || cx > bar.right + w) continue
-                draw(cv, s, ClimatePages.look(s, rd, f), cx, bar.centerY() - 2f, rd, w)
+                val l = ClimatePages.look(s, rd, f)
+                design?.place(cv, ground, s, l, rd, cx, w, DriveSide.rhd) ?: draw(cv, s, l, cx, bar.centerY() - 2f, rd, w)
             }
         }
 

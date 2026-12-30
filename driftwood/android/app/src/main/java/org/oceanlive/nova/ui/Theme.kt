@@ -165,9 +165,11 @@ enum class StripFill { FADE, SOLID, BLACK }
 
 /**
  * The climate bar under the screen in a theme of the driver's own (icc/ClimateColours.kt makes it readable). A colour that is
- * null follows the look. [corners]: 0 square, 1 round as ever; [rim]: a line of light round it in the highlight's colour.
+ * null follows the look, or the [design] if that has one. [corners]: 0 square, 1 round as ever; [rim]: a line of light round it in the
+ * highlight's colour.
  */
-data class StripStyle(val bar: Color? = null, val lit: Color? = null, val ink: Color? = null, val fill: StripFill = StripFill.FADE, val corners: Float = 1f, val rim: Boolean = false)
+data class StripStyle(val bar: Color? = null, val lit: Color? = null, val ink: Color? = null, val fill: StripFill = StripFill.FADE, val corners: Float = 1f, val rim: Boolean = false,
+    val design: org.oceanlive.nova.icc.StripDesign = org.oceanlive.nova.icc.StripDesign.STANDARD)
 
 /** A whole look: what Settings, Theme switches between. */
 data class NovaLook(

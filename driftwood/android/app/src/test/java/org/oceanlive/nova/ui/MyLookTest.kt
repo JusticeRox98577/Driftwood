@@ -91,9 +91,19 @@ class MyLookTest {
     @Test fun whatWasSavedComesBack() {
         val m = MyLook("k3x", "Night red", "Carbon", 0xFF4343, 0x0A0B0C, true, 0x5CE1E6, 0x000000, MyArt.PICTURE, "k3x-9z.jpg", .75f, SurfaceStyle.OUTLINED, .25f, 1.25f, true, false,
             DockStyle.FLOATING, MyFont.MONO, MyFont.INTER, MyText.LARGE,
-            0x7A1414, 0xF2C14E, 0x5CE1E6, StripFill.SOLID, .5f, true)
+            0x7A1414, 0xF2C14E, 0x5CE1E6, StripFill.SOLID, .5f, true, org.oceanlive.nova.icc.StripDesign.RIDGE)
         assertEquals(m, MyLook.fromJson(JSONObject(m.toJson().toString()))); assertEquals(mine(), MyLook.fromJson(JSONObject(mine().toJson().toString())))
         assertEquals(listOf(m, mine()), MyLooks.read(MyLooks.write(listOf(m, mine()))))
+    }
+
+    /** Another climate bar comes as it is meant to be; tapped again, it keeps what was changed in it. */
+    @Test fun aBarDesignBringsItsOwn() {
+        val changed = mine().copy(strip = 0x7A1414, stripLit = 0xF2C14E, stripInk = 0x5CE1E6, stripRim = true)
+        val beam = changed.withStrip(org.oceanlive.nova.icc.StripDesign.BEAM)
+        assertEquals(StripStyle(fill = StripFill.SOLID, corners = 0f, design = org.oceanlive.nova.icc.StripDesign.BEAM), beam.look().strip)
+        val own = beam.copy(stripLit = 0xF2C14E, stripCorners = 1f)
+        assertEquals(own, own.withStrip(org.oceanlive.nova.icc.StripDesign.BEAM))
+        assertEquals(mine(), own.withStrip(org.oceanlive.nova.icc.StripDesign.STANDARD))
     }
 
     /** What can't be read never keeps Driftwood from starting. */

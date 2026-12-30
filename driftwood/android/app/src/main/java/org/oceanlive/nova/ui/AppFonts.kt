@@ -69,8 +69,16 @@ object AppFonts {
         AppFont.NUNITO -> font(context, if (weight >= 600) R.font.nunito_sans_bold else if (weight >= 500) R.font.nunito_sans_semibold else R.font.nunito_sans_regular)
         AppFont.THEME -> null
     }
+    /** The font of one of the climate bar's designs (icc/StripDesigns.kt), a step bolder than running text; null: Android's own. */
+    internal fun strip(context: Context, f: org.oceanlive.nova.icc.StripDesign.Font): Typeface? = when (f) {
+        org.oceanlive.nova.icc.StripDesign.Font.USUAL -> null
+        org.oceanlive.nova.icc.StripDesign.Font.INTER -> font(context, R.font.inter)?.let { inter(it, 600) }
+        org.oceanlive.nova.icc.StripDesign.Font.NUNITO -> font(context, R.font.nunito_sans_semibold)
+        org.oceanlive.nova.icc.StripDesign.Font.GROTESK -> font(context, R.font.space_grotesk)?.let { inter(it, 600) }
+        org.oceanlive.nova.icc.StripDesign.Font.SORA -> font(context, R.font.sora_semibold)
+    }
     private fun font(context: Context, id: Int): Typeface? = runCatching { context.resources.getFont(id) }.getOrNull()
-    /** Inter comes in one file: a paint makes the font in the weight that is asked of it. */
+    /** Inter (and Space Grotesk) comes in one file: a paint makes the font in the weight that is asked of it. */
     internal fun inter(inter: Typeface, weight: Int): Typeface? = Paint().apply { typeface = inter; fontVariationSettings = "'wght' $weight" }.typeface
 
     private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)

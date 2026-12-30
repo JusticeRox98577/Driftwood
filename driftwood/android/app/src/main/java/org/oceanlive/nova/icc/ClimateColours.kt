@@ -31,6 +31,9 @@ class ClimateColours(
     val note: Color,
     /** The strip's words and icons: white, but in a theme of the driver's own. */
     val ink: Color = Color.White,
+    /** In a design of its own (icc/StripDesigns.kt): the icons of what is off (null: [ink], fainter), and the light on the ground behind what is on. */
+    val quiet: Color? = null,
+    val light: Color = onFill,
 ) {
     companion object {
         private val WHITE = Color.White
@@ -63,22 +66,31 @@ class ClimateColours(
             val p = look.palette
             val s = look.strip ?: StripStyle()
             val ground = if (p.light) Color.Black else p.deep
-            val asked = if (s.fill == StripFill.BLACK) Color.Black else s.bar ?: mix(p.accent, ground, .45f)
-            val picked = s.lit ?: p.accent
+            val d = s.design
+            val asked = if (s.fill == StripFill.BLACK) Color.Black else s.bar ?: d.bar?.let(::solid) ?: mix(p.accent, ground, .45f)
+            val picked = s.lit ?: d.lit?.let(::solid) ?: p.accent
+            // where the words themselves are lit, they have to be read in that colour
+            val apart = if (d == StripDesign.INDEX || d == StripDesign.NOCTURNE) 4.5 else LIT_APART
             var mid = asked; var end = asked; var lit = picked
             for (k in 0..20) {
                 mid = mix(asked, Color.Black, k / 20f)
                 end = if (s.fill == StripFill.FADE) mix(mid, Color.Black, .45f) else mid
-                lit = (0..20).map { mix(picked, Color.White, it / 20f) }.first { contrast(it, mid) >= LIT_APART || it == Color.White }
+                lit = (0..20).map { mix(picked, Color.White, it / 20f) }.first { contrast(it, mid) >= apart || it == Color.White }
                 val glow = lit.copy(alpha = GLOW_ALPHA / 255f).over(mid)
                 if (contrast(WHITE, mid) >= MIN_WHITE && contrast(WHITE, glow) >= WHITE_ON_GLOW) break
             }
             val glow = lit.copy(alpha = GLOW_ALPHA / 255f).over(mid)
-            val ink = s.ink?.let { c -> (0..20).map { mix(c, Color.White, it / 20f) }.first { (contrast(it, mid) >= 4.5 && contrast(it, glow) >= 3.0) || it == Color.White } } ?: WHITE
-            return ClimateColours(end, mid, lit, if (contrast(Color.Black, lit) >= contrast(WHITE, lit)) Color.Black else WHITE, mix(mid, Color.Black, .7f), ink)
+            val ink = (s.ink ?: d.ink?.let(::solid))?.let { c -> (0..20).map { mix(c, Color.White, it / 20f) }.first { (contrast(it, mid) >= 4.5 && contrast(it, glow) >= 3.0) || it == Color.White } } ?: WHITE
+            return ClimateColours(end, mid, lit, if (contrast(Color.Black, lit) >= contrast(WHITE, lit)) Color.Black else WHITE, mix(mid, Color.Black, .7f), ink,
+                // what is off: the design's own grey, or the driver's words fainter; and light no brighter than white can stand on
+                quiet = if (d == StripDesign.STANDARD) null else (if (s.ink == null) solid(d.quiet!!) else mix(ink, mid, .35f)).let { c -> (0..20).map { mix(c, Color.White, it / 20f) }.first { contrast(it, mid) >= 4.5 || it == Color.White } },
+                light = (0..20).map { mix(lit, Color.Black, it / 20f) }.first { contrast(WHITE, it.copy(alpha = LIGHT_ALPHA).over(mid)) >= WHITE_ON_GLOW || it == Color.Black })
         }
 
         private fun mix(a: Color, b: Color, t: Float) = MyPalette.mix(a, b, t)
+        private fun solid(rgb: Int) = Color(0xFF000000 or rgb.toLong())
+        /** How much of [light] is left where the icons are. */
+        const val LIGHT_ALPHA = .75f
         private const val LIT_APART = 2.2
         private const val WHITE_ON_GLOW = 4.0
 

@@ -289,6 +289,7 @@ object SettingsIndex {
             row("Heading font", words = "typeface letters custom", only = { !oops })
             row("Text font", words = "typeface letters custom", only = { !oops })
             row("Text size", words = "larger bigger letters custom", only = { !oops })
+            row("Bar design", words = "climate bar small screen lower strip style eclipse ridge index journey slate nocturne beam custom", only = { !oops })
             row("Bar fill", words = "climate bar small screen lower strip gradient black custom", only = { !oops })
             row("Bar color", words = "climate bar small screen lower strip colour custom", only = { !oops })
             row("Highlight", words = "climate bar small screen lower strip colour custom", only = { !oops })
