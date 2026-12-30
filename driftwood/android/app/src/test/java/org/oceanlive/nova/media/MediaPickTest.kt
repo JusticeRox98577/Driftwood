@@ -16,6 +16,33 @@ class MediaPickTest {
         assertEquals(null, Media.best(emptyList()))
     }
 
+    /** The ICC's sessions on 2026-12-29: Bluetooth's is always there, with no state and no song. */
+    @Test fun bluetoothsEmptySessionIsNeverShown() {
+        val bluetooth = Candidate(playing = false, hasTitle = false, idle = Media.idle(null))
+        val radioOff = Candidate(playing = false, hasTitle = false, idle = Media.idle(1))
+        val error = Candidate(playing = false, hasTitle = false, idle = Media.idle(7))
+        val noTitleYet = Candidate(playing = true, hasTitle = false, idle = Media.idle(3))
+        val all = listOf(noTitleYet, bluetooth, radioOff, error)
+        assertEquals(0, Media.best(all))
+        assertEquals(0, Media.choose(all, 0))
+        assertEquals("nothing plays", null, Media.best(all.drop(1)))
+        val paused = Candidate(playing = false, hasTitle = false, idle = Media.idle(2))
+        assertEquals("paused, its song not known", 1, Media.best(listOf(bluetooth, paused)))
+        assertEquals("stopped, its song still there", 1, Media.best(listOf(bluetooth, Candidate(false, true, Media.idle(1)))))
+    }
+
+    @Test fun aSilentBluetoothChoiceShowsWhatPlays() {
+        val nothing = Candidate(playing = false, hasTitle = false, idle = true)
+        val coast = Candidate(playing = true, hasTitle = true); val paused = Candidate(playing = false, hasTitle = true)
+        assertEquals("CoastPlay plays", 1, Media.insteadOf(nothing, listOf(nothing, coast), null))
+        assertEquals("and stays when paused", 1, Media.insteadOf(nothing, listOf(nothing, paused), 1))
+        assertEquals("nothing has a song: the choice", null, Media.insteadOf(nothing, listOf(nothing, Candidate(true, false)), null))
+        assertEquals("alone", null, Media.insteadOf(nothing, emptyList(), null))
+        // Bluetooth has a song, or plays or is paused without one: the driver's choice, whatever else plays
+        assertEquals(null, Media.insteadOf(paused, listOf(coast), null))
+        assertEquals(null, Media.insteadOf(Candidate(playing = false, hasTitle = false, idle = false), listOf(coast), 0))
+    }
+
     @Test fun staysOnTheSessionShownUntilAnotherReallyPlays() {
         val paused = Candidate(playing = false, hasTitle = true)
         val playing = Candidate(playing = true, hasTitle = true)

@@ -255,7 +255,17 @@ private fun SourceTab(pkg: String, modifier: Modifier) {
         }
     }
     val i = icon ?: return
-    Box(modifier.size(47.dp, 52.dp).background(Stock.colours.body, RoundedCornerShape(topEnd = 20.dp, bottomStart = 10.dp)), contentAlignment = Alignment.Center) {
+    val here = rememberHere()
+    val toast = LocalToast.current
+    // a tap opens that app: CoastPlay the way its key in the menu does, any other as its tile in Apps does
+    val name = remember(pkg) { runCatching { context.packageManager.run { getApplicationLabel(getApplicationInfo(pkg, 0)).toString() } }.getOrDefault("") }
+    val opens = remember(pkg) { pkg in org.oceanlive.nova.icc.CoastPlaySwap.PACKAGES || pkg != context.packageName && context.packageManager.getLaunchIntentForPackage(pkg) != null }
+    val open = {
+        if (pkg in org.oceanlive.nova.icc.CoastPlaySwap.PACKAGES) CoastPlayKey.tap(context, pkg, here)
+        else OpenApp.launch(context, pkg, name)?.let(toast)
+        Unit
+    }
+    Box(modifier.then(if (opens) Modifier.stockTap(label = "Open $name", onClick = open) else Modifier).size(47.dp, 52.dp).background(Stock.colours.body, RoundedCornerShape(topEnd = 20.dp, bottomStart = 10.dp)), contentAlignment = Alignment.Center) {
         Image(i, contentDescription = null, Modifier.size(32.dp))
     }
 }

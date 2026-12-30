@@ -27,10 +27,14 @@ object AppMargin {
     /** Pure: the dock's gap in dp as screen pixels. */
     fun marginPx(dockLiftDp: Int, density: Float): Int = Math.round(dockLiftDp * density)
 
-    /** Pure: whether an app keeps clear of the bottom strip by itself (Nova, Fisker's, the system's). */
+    /**
+     * Pure: whether an app keeps clear of the bottom strip by itself (Nova, Fisker's, the system's, CoastPlay). With a
+     * margin for CoastPlay, Nova was laid out twice each time the driver came back from it: the page jumped.
+     */
     fun ownLayout(pkg: String, nova: String): Boolean =
         pkg == nova || pkg.startsWith("com.tomtom.") || pkg.startsWith("com.harman.") || pkg.startsWith("com.fisker.") ||
-            pkg == "android" || (pkg.startsWith("com.android.") && pkg != "com.android.chrome") || pkg == "cn.manstep.phonemirrorBox"
+            pkg == "android" || (pkg.startsWith("com.android.") && pkg != "com.android.chrome") || pkg == "cn.manstep.phonemirrorBox" ||
+            pkg == "com.coastplay"
 
     /** Pure: the bottom margin for [pkg]: none for apps with their own layout, and none in landscape (the strip is only
      * in the way in portrait; in landscape the margin only left an empty bar). */

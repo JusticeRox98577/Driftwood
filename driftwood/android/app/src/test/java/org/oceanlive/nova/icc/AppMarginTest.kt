@@ -10,6 +10,7 @@ class AppMarginTest {
         assertTrue(AppMargin.ownLayout(nova, nova))
         assertTrue(AppMargin.ownLayout("com.tomtom.ivi.fisker.product.fiskerapp", nova))
         assertTrue(AppMargin.ownLayout("com.android.settings", nova))
+        assertTrue("no jump between CoastPlay and Driftwood", AppMargin.ownLayout("com.coastplay", nova))
         assertFalse(AppMargin.ownLayout("app.organicmaps", nova))
         assertFalse(AppMargin.ownLayout("com.iternio.abrpapp", nova))
         assertFalse(AppMargin.ownLayout("org.mozilla.firefox", nova))
