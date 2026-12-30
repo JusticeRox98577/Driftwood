@@ -170,7 +170,7 @@ object SettingsIndex {
         section("Driver warnings", words = "isa speed limit adas blind spot traffic light door exit driver attention drowsiness warning chime tsr turn off",
             line = "Turn off the ISA chime and the other alert-only driver warnings")
         section("Regenerative braking", words = "regen recuperation one pedal braking level coast off low normal high",
-            line = "The level the car starts with") {
+            line = "Set again at every start, in Park") {
             row("Level at start", "Driftwood sets your level again at every start, in Park. If you drive off at once, it waits for the next time you park.", "regen recuperation braking",
                 line = "The car goes back to High at every start")
         }
