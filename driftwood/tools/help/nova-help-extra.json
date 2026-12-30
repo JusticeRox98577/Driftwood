@@ -132,6 +132,9 @@
  ],
 
  "addLines": [
+  {"section": "settings", "entry": "Theme", "lines": [
+    "Android Settings match the theme: On the car, Android's own Settings are dark when your theme is dark and as usual when it's light. The first time it starts after the screen's next restart. Default: On."],
+   "actions": ["settings:Theme"]},
   {"section": "spaces", "entry": "Quick settings", "lines": [
     "Drag it back up, tap outside it, or press Back to close it. Look for the small pill at the top middle.",
     "On the car, Climate bar swaps the climate display between Driftwood's bar and Fisker's own climate strip; hold it for both choices. Fisker's is there only while Fisker's launcher isn't hidden; otherwise Driftwood's stays.",

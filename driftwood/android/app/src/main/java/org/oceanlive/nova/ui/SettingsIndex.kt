@@ -268,6 +268,7 @@ object SettingsIndex {
         }
         section("Theme", "The whole look: background, cards, corners, dock, fonts and colours.", "colors appearance style skin dark light night wallpaper look how your screen looks") {
             row("Font", "For every theme, or each theme's own", "letters type typeface fisker inter nunito sans text", within = StockFirst.THEME)
+            row("Android Settings match the theme", "Dark when your theme is dark, light when it's light", "dark light night black white system", within = StockFirst.THEME, only = { icc })
             row("Galaxy theme", "Deep space, drifting stars and glowing energy accents.", "may 4 stars space", line = "Deep space and drifting stars, for May 4 or any day", within = StockFirst.THEME)
         }
         section("Language", "Ukrainian for Driftwood's screens", "ukrainian ukraine мова")

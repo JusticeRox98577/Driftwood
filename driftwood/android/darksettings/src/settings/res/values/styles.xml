@@ -1,0 +1,15 @@
+<resources>
+  <style name="Theme.SettingsBase" parent="@android:style/Theme.Material">
+    <item name="android:colorPrimary">#ff232426</item>
+    <item name="android:colorPrimaryDark">#ff000000</item>
+    <item name="android:colorAccent">#ff8f9bff</item>
+    <item name="android:colorBackground">#ff000000</item>
+    <item name="android:windowBackground">@android:color/black</item>
+    <item name="android:navigationBarColor">#ff000000</item>
+    <item name="android:statusBarColor">#ff000000</item>
+  </style>
+  <style name="Theme.AlertDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#ff8f9bff</item>
+  </style>
+  <style name="ThemeOverlay.AlertDialog" parent="@android:style/ThemeOverlay.Material.Dialog.Alert"/>
+</resources>

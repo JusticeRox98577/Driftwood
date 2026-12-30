@@ -1,0 +1,117 @@
+package org.oceanlive.nova.icc
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.oceanlive.nova.icc.DarkSettings.Part
+import org.oceanlive.nova.icc.DarkSettings.Step
+
+class DarkSettingsTest {
+    private val settings = Part.SETTINGS.pkg
+    private val car = Part.CAR.pkg
+
+    /** As Android 8.1 prints it. */
+    private fun list(settings: String?, car: String?) = listOfNotNull(
+        "com.android.car.settings", car?.let { "$it ${Part.CAR.pkg}" }, "",
+        "com.android.settings", settings?.let { "$it ${Part.SETTINGS.pkg}" }, "",
+        "com.android.systemui", "[ ] com.android.systemui.theme.dark", "").joinToString("\r\n")
+
+    @Test fun followsTheLook() {
+        assertTrue("a dark look", DarkSettings.wanted(match = true, light = false))
+        assertFalse("a light look", DarkSettings.wanted(match = true, light = true))
+        assertFalse("switched off, with a dark look", DarkSettings.wanted(match = false, light = false))
+        assertFalse(DarkSettings.wanted(match = false, light = true))
+    }
+
+    @Test fun readsAndroidsList() {
+        assertEquals(mapOf(car to true, settings to false, "com.android.systemui.theme.dark" to false), DarkSettings.listed(list("[ ]", "[x]")))
+        assertEquals("one Android can't use isn't known", setOf(car, "com.android.systemui.theme.dark"), DarkSettings.listed(list("---", "[ ]")).keys)
+        for (none in listOf("", "cmd: Can't find service: overlay", "Error: java.lang.SecurityException")) assertEquals(emptyMap<String, Boolean>(), DarkSettings.listed(none))
+    }
+
+    @Test fun switchesOnlyWhatDiffers() {
+        fun changes(s: String?, c: String?, on: Boolean) = DarkSettings.changes(DarkSettings.listed(list(s, c)), on)
+        assertEquals(listOf(Part.SETTINGS, Part.CAR), changes("[ ]", "[ ]", true))
+        assertEquals(listOf(Part.CAR), changes("[x]", "[ ]", true))
+        assertEquals("as it should be: no command", emptyList<Part>(), changes("[x]", "[x]", true))
+        assertEquals(emptyList<Part>(), changes("[ ]", "[ ]", false))
+        assertEquals(listOf(Part.SETTINGS, Part.CAR), changes("[x]", "[x]", false))
+        assertEquals("not known yet: nothing to switch", emptyList<Part>(), changes(null, null, true))
+        assertEquals("the car has only one of them", listOf(Part.SETTINGS), changes("[ ]", null, true))
+    }
+
+    /** Android 8.1 keeps an updated add-on's old file: on in its list, none of its colours on the screen. */
+    @Test fun anUpdatedOneIsSwitchedOffAndOn() {
+        val on = DarkSettings.listed(list("[x]", "[x]"))
+        assertEquals(listOf(Part.CAR), DarkSettings.changes(on, true, renewed = setOf(Part.CAR)))
+        assertEquals(listOf(DarkSettings.switch(Part.CAR, false), DarkSettings.switch(Part.CAR, true)), DarkSettings.commands(Part.CAR, on = true, wanted = true))
+        assertEquals(listOf(DarkSettings.switch(Part.CAR, true)), DarkSettings.commands(Part.CAR, on = false, wanted = true))
+        assertEquals(listOf(DarkSettings.switch(Part.CAR, false)), DarkSettings.commands(Part.CAR, on = true, wanted = false))
+        assertEquals("off and to stay off", emptyList<Part>(), DarkSettings.changes(DarkSettings.listed(list("[ ]", "[ ]")), false, renewed = setOf(Part.CAR)))
+        assertEquals("not known yet", emptyList<Part>(), DarkSettings.changes(DarkSettings.listed(list(null, null)), true, renewed = Part.entries.toSet()))
+    }
+
+    @Test fun waitsWhileSettingsIsInFront() {
+        val both = Part.entries.toList()
+        assertEquals(Step.SWITCH, DarkSettings.step(both, front = false))
+        assertEquals(Step.WAIT, DarkSettings.step(both, front = true))
+        assertEquals("not told: it may be in front", Step.WAIT, DarkSettings.step(both, front = null))
+        assertEquals(Step.DONE, DarkSettings.step(emptyList(), front = true))
+    }
+
+    @Test fun knowsWhenSettingsIsInFront() {
+        fun front(app: String) = DarkSettings.settingsInFront("    mResumedActivity: ActivityRecord{574a3cc u0 $app t40}\n  ResumedActivity: ActivityRecord{574a3cc u0 $app t40}\n")
+        assertTrue(front("com.android.settings/.Settings")); assertTrue(front("com.android.settings/.SubSettings"))
+        assertTrue(front("com.android.car.settings/.common.CarSettingActivity"))
+        assertFalse(front("org.oceanlive.nova/.ui.MainActivity")); assertFalse(front("com.android.settings.intelligence/.Search"))
+        assertFalse("behind something else", DarkSettings.settingsInFront("  * Hist #0: ActivityRecord{1 u0 com.android.settings/.Settings t4}"))
+        assertFalse(DarkSettings.settingsInFront(""))
+    }
+
+    @Test fun installsOnceInParkOnly() {
+        assertTrue(DarkSettings.mayInstall(match = true, tried = false, parked = true))
+        assertFalse("not in Park", DarkSettings.mayInstall(match = true, tried = false, parked = false))
+        assertFalse("one attempt per start", DarkSettings.mayInstall(match = true, tried = true, parked = true))
+        assertFalse("switched off", DarkSettings.mayInstall(match = false, tried = false, parked = true))
+    }
+
+    @Test fun installsWhatIsMissingOrOlder() {
+        assertTrue("missing", DarkSettings.needed(true, null, 1)); assertTrue("older", DarkSettings.needed(true, 1, 2))
+        assertFalse("the same", DarkSettings.needed(true, 2, 2)); assertFalse("newer", DarkSettings.needed(true, 3, 2))
+        assertFalse("the car doesn't have that app", DarkSettings.needed(false, null, 1))
+    }
+
+    @Test fun startsWithTheNextRestart() {
+        val both = Part.entries.toSet()
+        assertTrue(DarkSettings.waiting(both, DarkSettings.listed(list(null, null)))); assertTrue(DarkSettings.waiting(both, DarkSettings.listed(list("[ ]", null))))
+        assertFalse(DarkSettings.waiting(both, DarkSettings.listed(list("[ ]", "[x]"))))
+        assertFalse("only the installed ones", DarkSettings.waiting(setOf(Part.SETTINGS), DarkSettings.listed(list("[x]", null))))
+        assertFalse(DarkSettings.waiting(emptySet(), emptyMap()))
+    }
+
+    @Test fun readsTheInstallersAnswer() {
+        assertTrue(DarkSettings.installed("Success\n")); assertFalse(DarkSettings.installed("Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]"))
+        assertTrue(DarkSettings.otherKey("Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package org.oceanlive.nova.darksettings signatures do not match]"))
+        assertFalse(DarkSettings.otherKey("Success"))
+    }
+
+    /** Without this "cmd" ends the connection to the car's ADB, which every other command shares. */
+    @Test fun everyCommandKeepsAwayFromTheConnection() {
+        val all = listOf(DarkSettings.list(), DarkSettings.install("/data/local/tmp/a.apk")) + Part.entries.flatMap { listOf(DarkSettings.switch(it, true), DarkSettings.switch(it, false), DarkSettings.uninstall(it)) }
+        for (c in all) assertTrue(c, c.endsWith(" </dev/null 2>&1 | cat"))
+        assertEquals("cmd overlay enable --user 0 org.oceanlive.nova.darksettings </dev/null 2>&1 | cat", DarkSettings.switch(Part.SETTINGS, true))
+        assertEquals("cmd overlay disable --user 0 org.oceanlive.nova.darkcarsettings </dev/null 2>&1 | cat", DarkSettings.switch(Part.CAR, false))
+    }
+
+    /** The add-ons are built with the names Driftwood looks for. */
+    @Test fun theAddOnsHaveTheseNames() {
+        val dir = java.io.File("../darksettings")
+        val build = java.io.File(dir, "build.gradle.kts").readText()
+        for ((p, flavor) in listOf(Part.SETTINGS to "settings", Part.CAR to "carsettings")) {
+            val own = build.substringAfter("create(\"$flavor\") {").substringBefore("\n        }")
+            assertTrue(p.name, "applicationId = \"${p.pkg}\"" in own); assertTrue(p.name, "\"colours\" to \"${p.target}\"" in own)
+            assertEquals("darksettings/$flavor.apk", p.asset)
+        }
+    }
+}

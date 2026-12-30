@@ -304,6 +304,33 @@ if (switchCerts.isNotEmpty()) {
     }
 }
 
+// The two add-ons that make Android's own Settings dark (android/darksettings) go into every build as assets
+// (icc/DarkSettings.kt installs them, on the Ocean's own screen only).
+abstract class BundleDarkSettings : DefaultTask() {
+    @get:InputFiles abstract val apks: ConfigurableFileCollection
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction fun copy() {
+        val out = outputDir.get().asFile
+        out.deleteRecursively()
+        for (flavor in listOf("settings", "carsettings")) {
+            val found = apks.files.filter { it.name == flavor }.flatMap { File(it, "release").listFiles()?.filter { f -> f.name.endsWith(".apk") }.orEmpty() }
+            if (found.size != 1) throw GradleException("Dark Settings: expected one $flavor APK from :darksettings, found ${found.map { it.name }}")
+            found[0].copyTo(File(out, "darksettings/$flavor.apk"))
+        }
+    }
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        val bundle = tasks.register<BundleDarkSettings>("bundleDarkSettings" + variant.name.replaceFirstChar { it.uppercase() }) {
+            dependsOn(":darksettings:assembleRelease")
+            apks.from(listOf("settings", "carsettings").map { project(":darksettings").layout.buildDirectory.dir("outputs/apk/$it") })
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleDarkSettings::outputDir)
+    }
+}
+
 // Only the publish path stops: a published test build must carry a signed Nova Switch. Unit tests and local builds don't.
 gradle.taskGraph.whenReady {
     val packing = allTasks.any { it.project == project && (it.name == "assembleIccFast" || it.name == "packageIccFast" || it.name == "bundleIccFast") }

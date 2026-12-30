@@ -130,6 +130,10 @@ class NovaService : Service() {
         // which did it before; on by default. ICC only; never Demo.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.ScreenLightRunner.start(this) }
+        // "Android Settings match the theme" (icc/DarkSettings.kt): Android's own Settings dark with a dark look, by two add-ons
+        // installed in Park; on by default. Not in a safe start; ICC only.
+        if (!SafeStart.paused && org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.DarkSettingsRunner.start(this) }
         // Settings, "Camping mode" (icc/CampingMode.kt): nothing starts here; what a run cut off by a restart had changed is
         // put back, and the owner is asked about a Workshop Mode that is still on. ICC only.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
@@ -180,6 +184,7 @@ class NovaService : Service() {
         runCatching { org.oceanlive.nova.icc.ButtonLightsRunner.stop() }
         runCatching { org.oceanlive.nova.icc.AmbientLightRunner.stop() }
         runCatching { org.oceanlive.nova.icc.ScreenLightRunner.stop() }
+        runCatching { org.oceanlive.nova.icc.DarkSettingsRunner.stop() }
         runCatching { org.oceanlive.nova.icc.CameraCrossRunner.stop() }
         runCatching { org.oceanlive.nova.icc.VentsAtStartRunner.stop() }
         runCatching { org.oceanlive.nova.icc.ScreenAtStartRunner.stop() }

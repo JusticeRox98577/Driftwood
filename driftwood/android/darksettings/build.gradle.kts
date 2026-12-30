@@ -1,0 +1,49 @@
+// Dark Android Settings: two resource overlays (colours and styles, no code), one for Android's Settings and one for the
+// car's own first page of it. Driftwood carries both (:app, assets/darksettings) and installs and switches them by its
+// look (icc/DarkSettings.kt). See README.md.
+plugins {
+    id("com.android.application")
+}
+
+android {
+    namespace = "org.oceanlive.nova.darksettings"
+    compileSdk = 35
+    defaultConfig {
+        minSdk = 26
+        targetSdk = 27      // the Ocean's ICC runs Android 8.1
+        // Raise it with every change of the colours: a car only takes a higher one.
+        versionCode = 1
+        versionName = "1"
+    }
+    flavorDimensions += "target"
+    productFlavors {
+        create("settings") {
+            applicationId = "org.oceanlive.nova.darksettings"
+            manifestPlaceholders += mapOf("colours" to "com.android.settings", "label" to "Driftwood dark Settings")
+        }
+        create("carsettings") {
+            applicationId = "org.oceanlive.nova.darkcarsettings"
+            manifestPlaceholders += mapOf("colours" to "com.android.car.settings", "label" to "Driftwood dark Car Settings")
+        }
+    }
+    signingConfigs {
+        // Ocean Live's release key, the same one as public Driftwood (tools/icc-release; never in git).
+        System.getenv("NOVA_ICC_STORE_FILE")?.let { f ->
+            create("iccRelease") {
+                storeFile = file(f)
+                storePassword = System.getenv("NOVA_ICC_STORE_PASSWORD")
+                keyAlias = System.getenv("NOVA_ICC_KEY_ALIAS")
+                keyPassword = System.getenv("NOVA_ICC_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        // Without the release key, this computer's debug key: Android takes an overlay with any signature, and Driftwood puts
+        // one signed with another key in place by removing the old one first (it keeps no data).
+        release {
+            signingConfig = signingConfigs.findByName("iccRelease") ?: signingConfigs.getByName("debug")
+            isMinifyEnabled = true      // the generated R class goes: no code is left (the colours keep their names)
+        }
+    }
+    lint { checkReleaseBuilds = false; abortOnError = false }
+}

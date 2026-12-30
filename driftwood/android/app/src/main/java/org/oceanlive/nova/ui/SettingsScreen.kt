@@ -264,6 +264,7 @@ fun SettingsScreen() {
         Group("Theme") {
             ThemePicker()
             FontSetting()
+            AndroidSettingsRow()
             // the seasonal space look over the owner's own (ui/Galaxy.kt); on Stock behind the picker's "More"
             if (!Stock.on) GalaxySettings()
         }
