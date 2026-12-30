@@ -90,7 +90,7 @@ class MyLookTest {
 
     @Test fun whatWasSavedComesBack() {
         val m = MyLook("k3x", "Night red", "Carbon", 0xFF4343, 0x0A0B0C, true, 0x5CE1E6, 0x000000, MyArt.PICTURE, "k3x-9z.jpg", .75f, SurfaceStyle.OUTLINED, .25f, 1.25f, true, false,
-            LightBarStyle.WAVE, DockStyle.FLOATING, MyFont.MONO, MyFont.INTER, MyText.LARGE,
+            DockStyle.FLOATING, MyFont.MONO, MyFont.INTER, MyText.LARGE,
             0x7A1414, 0xF2C14E, 0x5CE1E6, StripFill.SOLID, .5f, true)
         assertEquals(m, MyLook.fromJson(JSONObject(m.toJson().toString()))); assertEquals(mine(), MyLook.fromJson(JSONObject(mine().toJson().toString())))
         assertEquals(listOf(m, mine()), MyLooks.read(MyLooks.write(listOf(m, mine()))))
@@ -142,5 +142,14 @@ class MyLookTest {
         ThemePage.show(ThemePart.MAIN); assertEquals(ThemeFold.COLORS, ThemePage.open)
         ThemePage.open = null; ThemePage.show(ThemePart.MAIN); assertNull("a tap on the part that is on leaves the page as it is", ThemePage.open)
         ThemePage.show(ThemeFold.COLORS)
+    }
+
+    /** The menu bar takes the style that is picked, and no other look's is changed by it. */
+    @Test fun theDockIsTheOneThatWasPicked() {
+        for (b in NovaLooks.all) assertNull(b.name, b.ownDock)
+        assertNull(mine().look().ownDock)
+        for (d in DockStyle.entries) { assertEquals(d, mine().copy(dock = d).look().ownDock); assertEquals(d, mine().copy(dock = d, accent = 0xFF4343, night = true).look().ownDock) }
+        // one saved with a light line, which a theme had for a day
+        assertEquals(mine().copy(id = "a", title = "T"), MyLooks.read("""[{"id":"a","title":"T","base":"${mine().base}","bar":"WAVE"}]""").single())
     }
 }

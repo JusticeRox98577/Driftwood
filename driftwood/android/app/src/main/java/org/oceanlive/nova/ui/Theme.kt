@@ -222,6 +222,8 @@ data class NovaLook(
     val picture: String? = null,
     val dim: Float = 0f,
     val strip: StripStyle? = null,
+    /** How the menu bar is drawn in a theme of the driver's own (ui/Rail.kt); null: as in every other look. */
+    val ownDock: DockStyle? = null,
 ) {
     fun corner(dp: Dp): Dp = dp * cornerScale
 

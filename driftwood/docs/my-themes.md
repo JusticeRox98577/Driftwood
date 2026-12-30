@@ -6,8 +6,8 @@ from), **Duplicate this theme** copies yours. Every change is saved as you make 
 
 The page first asks which screen you want to change:
 
-* **Main display**: colors by day and at night, background artwork or a picture of your own, cards, corners, buttons, dock and light
-  line, fonts and text size.
+* **Main display**: colors by day and at night, background artwork or a picture of your own, cards, corners, buttons and the dock,
+  fonts and text size.
 * **Climate bar**: its fill, color, highlight, words and icons, corners and a rim of light. OV Oops keeps the car's own climate bar.
 
 Any color can be picked. Text is adjusted until it reads at 4.5:1 or better on whatever is behind it (`MyLookTest`), and the

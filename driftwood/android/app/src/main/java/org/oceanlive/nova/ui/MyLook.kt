@@ -44,10 +44,6 @@ enum class MyText(val label: String, val scale: TypeScale) {
 /** The names the page has for what the looks are made of. */
 val SurfaceStyle.label: String get() = when (this) { SurfaceStyle.FROSTED -> "Frosted"; SurfaceStyle.SOLID -> "Solid"; SurfaceStyle.OUTLINED -> "Outlined" }
 val DockStyle.label: String get() = when (this) { DockStyle.GLASS_PILL -> "Pill"; DockStyle.SOLID_BAR -> "Bar"; DockStyle.FLOATING -> "Floating" }
-val LightBarStyle.label: String get() = when (this) {
-    LightBarStyle.BAR -> "Bar"; LightBarStyle.UNDERLINE -> "Thin"; LightBarStyle.NONE -> "None"; LightBarStyle.NEON -> "Neon"; LightBarStyle.DASHED -> "Dashes"
-    LightBarStyle.PIXEL -> "Pixels"; LightBarStyle.CHECKER -> "Checkered"; LightBarStyle.WAVE -> "Wave"; LightBarStyle.BLADE -> "Glowing"
-}
 
 val StripFill.label: String get() = when (this) { StripFill.FADE -> "Bright middle"; StripFill.SOLID -> "One color"; StripFill.BLACK -> "Black" }
 
@@ -72,7 +68,6 @@ data class MyLook(
     val corners: Float? = null,
     val pixel: Boolean? = null,
     val pills: Boolean? = null,
-    val bar: LightBarStyle? = null,
     val dock: DockStyle? = null,
     val heading: MyFont? = null,
     val body: MyFont? = null,
@@ -113,7 +108,7 @@ data class MyLook(
             cornerScale = corners ?: b.cornerScale,
             corners = pixel?.let { if (it) CornerStyle.PIXEL else CornerStyle.ROUND } ?: b.corners,
             roundPills = pills ?: b.roundPills,
-            lightBar = bar ?: b.lightBar, dock = dock ?: b.dock,
+            dock = dock ?: b.dock, ownDock = dock,
             heading = heading?.family ?: b.heading, body = body?.family ?: b.body, type = text?.scale ?: b.type,
             // the beach is painted in Driftwood's own colours, and Night Sky's accent goes with the hour: only as long as those are kept
             scenery = b.scenery && !repaint, timeOfDay = b.timeOfDay && !repaint,
@@ -146,7 +141,7 @@ data class MyLook(
         art?.let { put("art", it.name) }; picture?.let { put("picture", it) }; put("dim", dim.toDouble())
         cards?.let { put("cards", it.name) }; glow?.let { put("glow", it.toDouble()) }
         corners?.let { put("corners", it.toDouble()) }; pixel?.let { put("pixel", it) }; pills?.let { put("pills", it) }
-        bar?.let { put("bar", it.name) }; dock?.let { put("dock", it.name) }
+        dock?.let { put("dock", it.name) }
         heading?.let { put("heading", it.name) }; body?.let { put("body", it.name) }; text?.let { put("text", it.name) }
         strip?.let { put("strip", hex(it)) }; stripLit?.let { put("stripLit", hex(it)) }; stripInk?.let { put("stripInk", hex(it)) }
         put("stripFill", stripFill.name); put("stripCorners", stripCorners.toDouble()); put("stripRim", stripRim)
@@ -179,7 +174,7 @@ data class MyLook(
                 o.colour("accent"), o.colour("ground"), o.optBoolean("night"), o.colour("nightAccent"), o.colour("nightGround"),
                 o.one<MyArt>("art"), o.optString("picture").takeIf(::validPicture), o.share("dim", 1f) ?: DIM,
                 o.one<SurfaceStyle>("cards"), o.share("glow", MAX_GLOW), o.share("corners", MAX_CORNERS), o.yes("pixel"), o.yes("pills"),
-                o.one<LightBarStyle>("bar"), o.one<DockStyle>("dock"), o.one<MyFont>("heading"), o.one<MyFont>("body"), o.one<MyText>("text"),
+                o.one<DockStyle>("dock"), o.one<MyFont>("heading"), o.one<MyFont>("body"), o.one<MyText>("text"),
                 o.colour("strip"), o.colour("stripLit"), o.colour("stripInk"), o.one<StripFill>("stripFill") ?: StripFill.FADE, o.share("stripCorners", 1f) ?: 1f, o.optBoolean("stripRim"),
             )
         }

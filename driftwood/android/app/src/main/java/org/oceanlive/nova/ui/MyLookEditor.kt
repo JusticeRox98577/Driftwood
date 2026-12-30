@@ -60,8 +60,8 @@ internal enum class ThemeFold(val part: ThemePart, val title: String, val line: 
     COLORS(ThemePart.MAIN, "Colors", "Accent and background, by day and at night",
         listOf("Accent color", "Background color", "Other colors at night", "Accent color at night", "Background color at night")),
     BACKGROUND(ThemePart.MAIN, "Background", "Artwork, or a picture of your own", listOf("Background artwork", "Background picture")),
-    SHAPES(ThemePart.MAIN, "Cards and buttons", "Style, glow, corners, dock and light line",
-        listOf("Cards", "Glow around cards", "Round corners", "Pixel corners", "Round buttons", "Dock style", "Light line")),
+    SHAPES(ThemePart.MAIN, "Cards and buttons", "Style, glow, corners and the dock",
+        listOf("Cards", "Glow around cards", "Round corners", "Pixel corners", "Round buttons", "Dock style")),
     WORDS(ThemePart.MAIN, "Text", "Fonts and size", listOf("Heading font", "Text font", "Text size")),
     BAR_COLORS(ThemePart.CLIMATE, "Colors", "The bar, what is on, and its words and icons", listOf("Bar fill", "Bar color", "Highlight", "Words and icons")),
     BAR_SHAPE(ThemePart.CLIMATE, "Shape", "Corners and a rim of light", listOf("Bar corners", "Rim of light"));
@@ -195,8 +195,9 @@ private fun MyLookEditor(saved: MyLook) {
         Slide(look.cornerScale, 0f..MyLook.MAX_CORNERS, { draft = draft.copy(corners = it) }) { change(draft) }
         SettingSwitch("Pixel corners", "Corners in steps, as on an 8-bit screen.", look.corners == CornerStyle.PIXEL, { change(draft.copy(pixel = it)) }, Modifier.padding(top = 14.dp))
         SettingSwitch("Round buttons", "Off: buttons and switches get the corners of the cards.", look.roundPills, { change(draft.copy(pills = it)) }, Modifier.padding(top = 14.dp))
-        SettingPick("Dock style", DockStyle.entries.map { it.label }, look.dock.ordinal, Modifier.padding(top = 20.dp), lay = ChoiceRow.FLOW) { change(draft.copy(dock = DockStyle.entries[it])) }
-        SettingPick("Light line", LightBarStyle.entries.map { it.label }, look.lightBar.ordinal, Modifier.padding(top = 20.dp), lay = ChoiceRow.FLOW) { change(draft.copy(bar = LightBarStyle.entries[it])) }
+        SettingPick("Dock style", listOf("Standard") + DockStyle.entries.map { it.label }, (draft.dock?.ordinal ?: -1) + 1, Modifier.padding(top = 20.dp), lay = ChoiceRow.FLOW) {
+            change(draft.copy(dock = DockStyle.entries.getOrNull(it - 1)))
+        }
     }
     ThemeFolded(ThemeFold.WORDS) {
         SettingPick("Heading font", MyFont.entries.map { it.label }, MyFont.of(look.heading)?.ordinal, Modifier.padding(top = 4.dp), lay = ChoiceRow.FLOW) { change(draft.copy(heading = MyFont.entries[it])) }
