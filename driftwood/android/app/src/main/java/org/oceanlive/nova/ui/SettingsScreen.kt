@@ -690,14 +690,36 @@ fun ThemePicker() {
         "deep sea at night, and OV Oops is light and dark with it, as the map is (Settings, Map: Auto, Day or Night); the others are dark at every hour. " +
         "Midnight is the calmest for night driving.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
     LookRows()
+    MyLookEditor()
 }
 
-/** Every look as a miniature, in the two rows. */
+/** Every look as a miniature, in the two rows, and over them the driver's own. */
 @Composable
 internal fun LookRows() {
     val context = LocalContext.current
     // read so the rows redraw on a change (chosenName is plain, and changes only together with Themes.current)
     Themes.current
+    val mine = MyLooks.all
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f)) {
+            RowTitle("Make your own theme", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink)
+            Text("Start from the theme that is on, then change its colors, background, cards, corners and fonts.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        }
+        val toast = LocalToast.current
+        OutlinedButton(onClick = {
+            val stock = Stock.on
+            if (MyLooks.make(context) == null) toast("That's ${MyLooks.MAX} themes. Delete one to make another.")
+            // OV Oops has a Settings page of its own, which closes with it: the theme's opens instead
+            else if (stock) SettingsFocus.request("Theme")
+        }) { Text(if (Themes.chosenMine != null) "Copy this one" else "Make one") }
+    }
+    if (mine.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        for (m in mine) androidx.compose.runtime.key(m.id) {
+            val whole = remember(m) { m.look() }
+            LookTile(whole.at(Themes.hour).after(Themes.night), m.id == Themes.chosenMine) { Themes.set(context, whole) }
+        }
+    }
     for ((group, title) in listOf(LookGroup.CLASSIC to "Classic", LookGroup.FUN to "Fun")) {
         Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink,
             modifier = Modifier.padding(top = 14.dp))
@@ -708,22 +730,27 @@ internal fun LookRows() {
                 // Themes.hour is Compose state: Night Sky's miniature follows the clock with the app
                 val look = base.at(Themes.hour)
                 // the owner's own look stays marked while Galaxy shows over it (it is what comes back)
-                val on = base.name == Themes.chosenName
-                Column(Modifier.width(196.dp).press(role = androidx.compose.ui.semantics.Role.RadioButton) { Themes.set(context, base) }
-                    .semantics { contentDescription = "Theme ${look.title}"; selected = on }) {
-                    // the ring in the miniature's own frame, so ring and picture agree (Arcade's steps, Terminal's square)
-                    val frame = miniFrame(look)
-                    ThemeMiniature(look, Modifier.fillMaxWidth().height(116.dp)
-                        .edge(if (on) 3.dp else 1.dp, if (on) NovaColors.Cyan else NovaColors.Edge, frame).padding(if (on) 3.dp else 1.dp))
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(look.title, fontFamily = AppFonts.heading(look), fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead,
-                            color = if (on) NovaColors.Ink else NovaColors.Muted, modifier = Modifier.weight(1f), maxLines = 1)
-                        if (on) Text("✓ In use", color = NovaColors.Cyan, fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold)
-                    }
-                    Text(look.description, color = NovaColors.Dim, fontSize = NovaType.Secondary, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
-                }
+                LookTile(look, base.name == Themes.chosenName) { Themes.set(context, base) }
             }
         }
+    }
+}
+
+/** One look of the picker: its miniature, its name and a line about it. */
+@Composable
+private fun LookTile(look: NovaLook, on: Boolean, onPick: () -> Unit) {
+    Column(Modifier.width(196.dp).press(role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onPick)
+        .semantics { contentDescription = "Theme ${look.title}"; selected = on }) {
+        // the ring in the miniature's own frame, so ring and picture agree (Arcade's steps, Terminal's square)
+        val frame = miniFrame(look)
+        ThemeMiniature(look, Modifier.fillMaxWidth().height(116.dp)
+            .edge(if (on) 3.dp else 1.dp, if (on) NovaColors.Cyan else NovaColors.Edge, frame).padding(if (on) 3.dp else 1.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(look.title, fontFamily = AppFonts.heading(look), fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead,
+                color = if (on) NovaColors.Ink else NovaColors.Muted, modifier = Modifier.weight(1f), maxLines = 1)
+            if (on) Text("✓ In use", color = NovaColors.Cyan, fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold)
+        }
+        Text(look.description, color = NovaColors.Dim, fontSize = NovaType.Secondary, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

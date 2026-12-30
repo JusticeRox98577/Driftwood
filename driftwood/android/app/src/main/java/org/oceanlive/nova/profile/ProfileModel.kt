@@ -71,6 +71,8 @@ object ProfileKeys {
 
     /** Whether the driver uses Stock in this car (Themes.STOCK_KEY): beside the profile's settings, never among them ([Profile.stock]). */
     val STOCK = Tracked(ProfileSections.LOOK, "nova", org.oceanlive.nova.ui.Themes.STOCK_KEY, KvType.BOOL)
+    /** Which of the themes made in this car is on (Themes.MINE_KEY), beside them as well: another car hasn't got it ([Profile.mine]). */
+    val MINE = Tracked(ProfileSections.LOOK, "nova", org.oceanlive.nova.ui.Themes.MINE_KEY, KvType.STRING)
     /** The driver's own order of the apps (ui/AppOrder.kt), beside them too: another car has other apps on it ([Profile.apps]). */
     val APPS_FIRST = Tracked(ProfileSections.LOOK, AppsArranged.FILE, AppsArranged.FIRST, KvType.STRING)
     val APPS_HIDDEN = Tracked(ProfileSections.LOOK, AppsArranged.FILE, AppsArranged.HIDDEN, KvType.STRING_SET)
@@ -79,7 +81,7 @@ object ProfileKeys {
     /** There while that one is the sound of the driver before, and the driver now has set none yet. */
     val SOUND_BEFORE = Tracked(ProfileSections.LOOK, "nova", org.oceanlive.nova.media.CarSound.KEY_BEFORE, KvType.BOOL)
     /** What a driver has in this car only. */
-    fun here(file: String, key: String?): Boolean = listOf(STOCK, APPS_FIRST, APPS_HIDDEN, SOUND, SOUND_BEFORE).any { it.file == file && it.key == key }
+    fun here(file: String, key: String?): Boolean = listOf(STOCK, MINE, APPS_FIRST, APPS_HIDDEN, SOUND, SOUND_BEFORE).any { it.file == file && it.key == key }
 }
 
 /** The settings of one profile: a JSON object per section (fields as [ProfileKeys], plus `_updated`). */
@@ -160,6 +162,8 @@ data class Profile(
     val climate: String? = null,
     /** The driver's own sound, as media/SoundRules.kt writes it; in this car only. Null: none yet, they hear what plays there until they set something. */
     val sound: String? = null,
+    /** The theme made in this car that the driver uses (ui/MyLook.kt, its id); in this car only. Null: one of Driftwood's own. */
+    val mine: String? = null,
 ) {
     val linked: Boolean get() = email != null
     val syncing: Boolean get() = token != null
@@ -168,7 +172,7 @@ data class Profile(
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("colour", colour).put("version", version)
         .put("updated", updated).put("dirty", dirty).put("needsSignIn", needsSignIn).put("data", data.toJson())
         .apply { email?.let { put("email", it) }; token?.let { put("token", it) }; put("stock", stock); if (picture.isNotEmpty()) put("picture", picture)
-             phone?.let { put("phone", it) }; phoneName?.let { put("phoneName", it) }; climate?.let { put("climate", it) }; sound?.let { put("sound", it) }
+             phone?.let { put("phone", it) }; phoneName?.let { put("phoneName", it) }; climate?.let { put("climate", it) }; sound?.let { put("sound", it) }; mine?.let { put("mine", it) }
              if (apps.first.isNotEmpty()) put("appsFirst", apps.first.joinToString(",")); if (apps.hidden.isNotEmpty()) put("appsHidden", JSONArray(apps.hidden.sorted())) }
 
     companion object {
@@ -192,6 +196,7 @@ data class Profile(
                 phoneName = o.optString("phoneName").takeIf { it.isNotEmpty() },
                 climate = o.optString("climate").takeIf { it.isNotEmpty() },
                 sound = o.optString("sound").takeIf { it.isNotEmpty() },
+                mine = o.optString("mine").takeIf { it.isNotEmpty() },
                 apps = AppOrder.Arranged(AppsArranged.first(o.optString("appsFirst")), Places.strings(o.optJSONArray("appsHidden")).toSet()),
             )
         }.getOrNull()
@@ -273,6 +278,10 @@ object ProfileCodec {
     /** Whether Stock is the look in this car now, and putting a driver's own answer in place ([Profile.stock]). */
     fun stock(kv: Kv): Boolean = ProfileKeys.STOCK.let { kv.get(it.file, it.key, it.type) } == true
     fun applyStock(on: Boolean, kv: Kv) = kv.put(listOf(ProfileKeys.STOCK to if (on) true else null))
+
+    /** The theme made in this car that is on now, and putting a driver's own in place ([Profile.mine]). */
+    fun mine(kv: Kv): String? = kept(kv, ProfileKeys.MINE) as? String
+    fun applyMine(id: String?, kv: Kv) = kv.put(listOf(ProfileKeys.MINE to id))
 
     /** The order of the apps in this car now, and putting a driver's own in place ([Profile.apps]). */
     fun apps(kv: Kv): AppOrder.Arranged = AppOrder.Arranged(AppsArranged.first(ProfileKeys.APPS_FIRST.let { kv.get(it.file, it.key, it.type) } as? String),

@@ -539,7 +539,7 @@ internal fun StockThemePicker(page: Boolean = false) {
     val context = LocalContext.current
     var more by remember { mutableStateOf(false) }
     // the search found Galaxy, which is only there with "More" open; this page may have stood under the open search
-    LaunchedEffect(SettingsFound.target) { if (SettingsFound.waits("Theme", "Galaxy theme")) more = true }
+    LaunchedEffect(SettingsFound.target) { if (SettingsFound.waits("Theme", "Galaxy theme") || SettingsFound.waits("Theme", "Make your own theme")) more = true }
     val usual = listOf(NovaLooks.Stock, NovaLooks.Driftwood, NovaLooks.Ocean)
     StockOptionOr(page, "Theme", null) {
         StockChoices(usual.map { it.title } + "More", setOf(if (more) usual.size else usual.indexOf(NovaLooks.Stock))) { i ->

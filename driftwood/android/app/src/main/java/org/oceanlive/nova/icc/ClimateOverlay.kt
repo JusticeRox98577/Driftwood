@@ -676,6 +676,9 @@ object ClimateOverlay {
         private var shownLook: org.oceanlive.nova.ui.NovaLook? = null
         /** The glow behind an icon that is on. */
         private var lit = Color.WHITE
+        /** The words and icons. */
+        private var ink = Color.WHITE
+        private var radius = ClimatePages.Sizes.RADIUS
 
         /** The bar's paints in the current look's colours, made again only when it (or the bar's size) changed. */
         private fun colours() {
@@ -687,6 +690,8 @@ object ClimateOverlay {
             fill.shader = LinearGradient(bar.left, 0f, bar.right, 0f, intArrayOf(end, mid, end), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
             notePaint.color = c.note.copy(alpha = .94f).toArgb()
             lit = c.onFill.toArgb()
+            ink = c.ink.toArgb()
+            radius = ClimatePages.Sizes.RADIUS * (look.strip?.corners ?: 1f)
         }
 
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -704,9 +709,15 @@ object ClimateOverlay {
             if (drawn != null) return
             colours()
             cv.drawColor(Color.BLACK)
-            val r = ClimatePages.Sizes.RADIUS
+            val r = radius
             cv.drawRoundRect(bar, r, r, fill)
             cv.drawRoundRect(bar, r, r, glow)                       // the slight vertical sheen
+            if (shownLook?.strip?.rim == true) {
+                // a theme of the driver's own: the same rim in its highlight's colour
+                rim.color = lit
+                rim.alpha = 70; rim.strokeWidth = 7f; cv.drawRoundRect(bar, r, r, rim)
+                rim.alpha = 235; rim.strokeWidth = 2f; cv.drawRoundRect(bar, r, r, rim)
+            }
             org.oceanlive.nova.ui.Themes.current.stripAccent?.let { a ->
                 // the look's accent (Galaxy): a soft glow and a thin bright rim round the bar, two strokes, no allocation
                 rim.color = android.graphics.Color.argb(255, (a.red * 255).toInt(), (a.green * 255).toInt(), (a.blue * 255).toInt())
@@ -720,7 +731,7 @@ object ClimateOverlay {
             cv.restore()
             // the page dots, tiny, at the bar's foot
             for (i in 0 until ClimatePages.PAGES) {
-                small.alpha = if (i == page) 255 else 90
+                small.color = ink; small.alpha = if (i == page) 255 else 90
                 cv.drawCircle(bar.centerX() + (i - 1) * 12f, bar.bottom - 5f, 2.6f, small)
             }
             small.alpha = 255
@@ -756,7 +767,7 @@ object ClimateOverlay {
         private fun draw(cv: Canvas, s: ClimatePages.Slot, l: ClimatePages.Look, cx: Float, cy: Float, rd: ClimatePages.Readings, w: Float) {
             val a = (l.tone.alpha * 255).toInt()
             val grey = l.tone == ClimatePages.Tone.UNAVAILABLE
-            stroke.color = if (grey) Color.rgb(170, 175, 190) else Color.WHITE
+            stroke.color = if (grey) Color.rgb(170, 175, 190) else ink
             stroke.alpha = a; text.alpha = a; text.color = stroke.color; text.alpha = a
             stroke.strokeWidth = if (l.tone == ClimatePages.Tone.ACTIVE) 3.2f else 2.6f
             val sz = ClimatePages.Sizes.ICON_PX

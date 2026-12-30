@@ -7,15 +7,33 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.oceanlive.nova.ui.DEEP_SEA
+import org.oceanlive.nova.ui.MyLook
 import org.oceanlive.nova.ui.NovaLook
 import org.oceanlive.nova.ui.NovaLooks
 import org.oceanlive.nova.ui.SEA_FOAM
+import org.oceanlive.nova.ui.StripFill
 import org.oceanlive.nova.ui.contrast
 import org.oceanlive.nova.ui.over
 
 /** The climate strip's and panel's colours: Driftwood's teal, each other look's own, and white readable on all of them. */
 class ClimateColoursTest {
     private val looks: List<NovaLook> = NovaLooks.all + NovaLooks.Galaxy + NovaLooks.Driftwood.after(true) + NovaLooks.Stock.after(true)
+
+    /** A theme of the driver's own: any bar, highlight and words, on a dark theme and on a light one. */
+    @Test fun anyBarOfOnesOwnReads() {
+        val some = listOf(null, 0x000000, 0xFFFFFF, 0x808080, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0x00FFFF, 0xFF00FF, 0x0B4F6C, 0x7A1414)
+        for (ground in listOf(null, 0xFFFFFF, 0x000000)) for (accent in listOf(null, 0x1D6F86, 0xFFFF00, 0x000000)) for (bar in some) for (lit in some) for (ink in listOf(null, 0x000000, 0xFF0000, 0x5CE1E6)) for (fill in StripFill.entries) {
+            val c = ClimateColours.of(MyLook("a", "A", "Ocean", accent = accent, ground = ground, strip = bar, stripLit = lit, stripInk = ink, stripFill = fill).look())
+            val what = listOf(ground, accent, bar, lit, ink).joinToString { it?.let { x -> "%06X".format(x) } ?: "-" } + " $fill"
+            for (b in listOf(c.end, c.mid)) {
+                assertTrue("$what: white ${contrast(Color.White, b)}", contrast(Color.White, b) >= 5.4); assertTrue("$what: words ${contrast(c.ink, b)}", contrast(c.ink, b) >= 4.5)
+            }
+            val glow = c.onFill.copy(alpha = ClimateColours.GLOW_ALPHA / 255f).over(c.mid)
+            assertTrue("$what: white on the glow", contrast(Color.White, glow) >= 3.8); assertTrue("$what: words on the glow", contrast(c.ink, glow) >= 3.0)
+            assertTrue("$what: words on a lit tile", contrast(c.onText, c.onFill) >= 4.5); assertTrue("$what: lit stands out ${contrast(c.onFill, c.mid)}", contrast(c.onFill, c.mid) >= 2.0)
+            assertTrue("$what: white on a note", contrast(Color.White, c.note) >= 7.0)
+        }
+    }
 
     /** Stock's strip is the car's own greys with its pale periwinkle, and dark by day too, as the car's strip is. */
     @Test fun stockIsTheCarsGreys() {

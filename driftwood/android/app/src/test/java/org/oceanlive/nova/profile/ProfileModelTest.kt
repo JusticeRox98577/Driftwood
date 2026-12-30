@@ -24,6 +24,16 @@ private fun place(name: String, lat: Double, lon: Double) = JSONObject().put("na
 private fun places(vararg p: JSONObject) = JSONArray(p.toList()).toString()
 
 class ProfileCodecTest {
+    /** A theme made in this car is the driver's own choice here, and never goes to the account: that has the look it was made from. */
+    @Test fun aThemeOfOnesOwnStaysInThisCar() {
+        val kv = carSettings().apply { set("nova", "themeMine", "k3x"); set("nova", "myLooks", "[]") }
+        assertEquals("k3x", ProfileCodec.mine(kv)); assertTrue(ProfileKeys.here("nova", "themeMine")); assertNull(ProfileKeys.of("nova", "themeMine"))
+        assertEquals("Aurora", ProfileCodec.read(kv).section("look").getString("theme")); assertFalse(ProfileCodec.read(kv).toJson().toString().contains("k3x"))
+        val p = Profile("a", "Ana", mine = "k3x")
+        assertEquals("k3x", Profile.fromJson(JSONObject(p.toJson().toString()))!!.mine); assertNull(Profile.fromJson(JSONObject(p.copy(mine = null).toJson().toString()))!!.mine)
+        ProfileCodec.applyMine(null, kv); assertNull(ProfileCodec.mine(kv)); ProfileCodec.applyMine("b7", kv); assertEquals("b7", ProfileCodec.mine(kv))
+    }
+
     private fun carSettings() = MapKv().apply {
         set("nova", "theme", "Aurora")
         set("nova", "dockHidden", setOf("WATCH", "STORE"))
