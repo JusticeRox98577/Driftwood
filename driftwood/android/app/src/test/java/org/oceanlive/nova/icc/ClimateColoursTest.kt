@@ -23,7 +23,7 @@ class ClimateColoursTest {
     @Test fun anyBarOfOnesOwnReads() {
         val some = listOf(null, 0x000000, 0xFFFFFF, 0x808080, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0x00FFFF, 0xFF00FF, 0x0B4F6C, 0x7A1414)
         for (ground in listOf(null, 0xFFFFFF, 0x000000)) for (accent in listOf(null, 0x1D6F86, 0xFFFF00, 0x000000)) for (bar in some) for (lit in some) for (ink in listOf(null, 0x000000, 0xFF0000, 0x5CE1E6)) for (fill in StripFill.entries) {
-            val c = ClimateColours.of(MyLook("a", "A", "Ocean", accent = accent, ground = ground, strip = bar, stripLit = lit, stripInk = ink, stripFill = fill).look())
+            val c = ClimateColours.of(MyLook("a", "A", "Ocean", accent = accent, ground = ground, strip = bar, stripLit = lit, stripInk = ink, stripText = ink, stripFill = fill).look())
             val what = listOf(ground, accent, bar, lit, ink).joinToString { it?.let { x -> "%06X".format(x) } ?: "-" } + " $fill"
             for (b in listOf(c.end, c.mid)) {
                 assertTrue("$what: white ${contrast(Color.White, b)}", contrast(Color.White, b) >= 5.4); assertTrue("$what: words ${contrast(c.ink, b)}", contrast(c.ink, b) >= 4.5)
@@ -39,11 +39,12 @@ class ClimateColoursTest {
     @Test fun everyDesignReads() {
         val some = listOf(null, 0x000000, 0xFFFFFF, 0x808080, 0xFF0000, 0x0000FF, 0xFFFF00, 0x7A1414)
         for (d in StripDesign.entries.drop(1)) for (bar in some) for (lit in some) for (ink in some) for (fill in StripFill.entries) {
-            val c = ClimateColours.of(MyLook("a", "A", "Ocean", strip = bar, stripLit = lit, stripInk = ink, stripFill = fill, stripDesign = d).look())
+            val c = ClimateColours.of(MyLook("a", "A", "Ocean", strip = bar, stripLit = lit, stripInk = ink, stripText = ink?.xor(0xFFFFFF), stripFill = fill, stripDesign = d).look())
             val what = "$d " + listOf(bar, lit, ink).joinToString { it?.let { x -> "%06X".format(x) } ?: "-" } + " $fill"
-            for (b in listOf(c.end, c.mid)) { assertTrue("$what: numbers", contrast(c.ink, b) >= 4.5); assertTrue("$what: what is off", contrast(c.quiet!!, b) >= 4.5) }
+            for (b in listOf(c.end, c.mid)) { assertTrue("$what: numbers", contrast(c.ink, b) >= 4.5); assertTrue("$what: icons", contrast(c.icon, b) >= 4.5); assertTrue("$what: what is off", contrast(c.quiet!!, b) >= 4.5) }
             assertTrue("$what: on a lit tile", contrast(c.onText, c.onFill) >= 4.5)
             assertTrue("$what: white on the light", contrast(Color.White, c.light.copy(alpha = ClimateColours.LIGHT_ALPHA).over(c.mid)) >= 3.9)
+            for (x in listOf(c.ink, c.icon)) assertTrue("$what: on the light", contrast(x, c.light.copy(alpha = ClimateColours.LIGHT_ALPHA).over(c.mid)) >= 3.0)
             if (d == StripDesign.INDEX || d == StripDesign.NOCTURNE) assertTrue("$what: lit words", contrast(c.onFill, c.mid) >= 4.5)
         }
         // as it comes, a design is in its own colours, whatever the theme's are

@@ -8,7 +8,7 @@ The page first asks which screen you want to change:
 
 * **Main display**: colors by day and at night, background artwork or a picture of your own, cards, corners, buttons and the dock,
   fonts and text size.
-* **Climate bar**: its design (Standard, Eclipse, Ridge, Index, Journey, Slate, Nocturne or Beam), fill, color, highlight, words and icons, corners and a rim of light. OV Oops keeps the car's own climate bar.
+* **Climate bar**: its design (Standard, Eclipse, Ridge, Index, Journey, Slate, Nocturne or Beam), fill, color, highlight, icons, font, text color and size, corners and a rim of light. OV Oops keeps the car's own climate bar.
 
 Any color can be picked. Text is adjusted until it reads at 4.5:1 or better on whatever is behind it (`MyLookTest`), and the
 theme's page is closed while the car is driving. Fonts belong to a theme: Settings, Theme, Font is there in OV Oops only.

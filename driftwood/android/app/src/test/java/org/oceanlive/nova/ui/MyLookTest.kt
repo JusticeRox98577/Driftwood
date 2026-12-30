@@ -91,7 +91,7 @@ class MyLookTest {
     @Test fun whatWasSavedComesBack() {
         val m = MyLook("k3x", "Night red", "Carbon", 0xFF4343, 0x0A0B0C, true, 0x5CE1E6, 0x000000, MyArt.PICTURE, "k3x-9z.jpg", .75f, SurfaceStyle.OUTLINED, .25f, 1.25f, true, false,
             DockStyle.FLOATING, MyFont.MONO, MyFont.INTER, MyText.LARGE,
-            0x7A1414, 0xF2C14E, 0x5CE1E6, StripFill.SOLID, .5f, true, org.oceanlive.nova.icc.StripDesign.RIDGE)
+            0x7A1414, 0xF2C14E, 0x5CE1E6, StripFill.SOLID, .5f, true, org.oceanlive.nova.icc.StripDesign.RIDGE, 0xFFFFFF, MyFont.SERIF, BarText.LARGE)
         assertEquals(m, MyLook.fromJson(JSONObject(m.toJson().toString()))); assertEquals(mine(), MyLook.fromJson(JSONObject(mine().toJson().toString())))
         assertEquals(listOf(m, mine()), MyLooks.read(MyLooks.write(listOf(m, mine()))))
     }
@@ -104,6 +104,15 @@ class MyLookTest {
         val own = beam.copy(stripLit = 0xF2C14E, stripCorners = 1f)
         assertEquals(own, own.withStrip(org.oceanlive.nova.icc.StripDesign.BEAM))
         assertEquals(mine(), own.withStrip(org.oceanlive.nova.icc.StripDesign.STANDARD))
+    }
+
+    /** Saved before the words had a color of their own: they keep the one they had with the icons. The usual bar is drawn as ever until its words are changed. */
+    @Test fun theBarsWords() {
+        val old = MyLooks.read("""[{"id":"a","title":"T","base":"Ocean","stripInk":"#FF9A52"}]""").single()
+        assertEquals(0xFF9A52, old.stripInk); assertEquals(0xFF9A52, old.stripText); assertFalse(old.look().strip!!.drawn)
+        val white = old.copy(stripText = null); assertEquals(white, MyLook.fromJson(JSONObject(white.toJson().toString()))); assertTrue(white.look().strip!!.drawn)
+        assertFalse(mine().look().strip!!.drawn); assertTrue(mine().copy(stripFont = MyFont.SERIF).look().strip!!.drawn); assertTrue(mine().copy(stripSize = BarText.LARGE).look().strip!!.drawn)
+        assertNull(MyLooks.read("""[{"id":"a","title":"T","base":"Ocean","stripFont":"RACE"}]""").single().stripFont)
     }
 
     /** What can't be read never keeps Driftwood from starting. */

@@ -69,13 +69,17 @@ object AppFonts {
         AppFont.NUNITO -> font(context, if (weight >= 600) R.font.nunito_sans_bold else if (weight >= 500) R.font.nunito_sans_semibold else R.font.nunito_sans_regular)
         AppFont.THEME -> null
     }
-    /** The font of one of the climate bar's designs (icc/StripDesigns.kt), a step bolder than running text; null: Android's own. */
-    internal fun strip(context: Context, f: org.oceanlive.nova.icc.StripDesign.Font): Typeface? = when (f) {
-        org.oceanlive.nova.icc.StripDesign.Font.USUAL -> null
-        org.oceanlive.nova.icc.StripDesign.Font.INTER -> font(context, R.font.inter)?.let { inter(it, 600) }
-        org.oceanlive.nova.icc.StripDesign.Font.NUNITO -> font(context, R.font.nunito_sans_semibold)
-        org.oceanlive.nova.icc.StripDesign.Font.GROTESK -> font(context, R.font.space_grotesk)?.let { inter(it, 600) }
-        org.oceanlive.nova.icc.StripDesign.Font.SORA -> font(context, R.font.sora_semibold)
+    /** A theme's font for the climate bar's words (icc/StripDesigns.kt), a step bolder than running text: that is a small screen, read at a glance. */
+    internal fun strip(context: Context, f: MyFont): Typeface? = when (f) {
+        MyFont.INTER -> font(context, R.font.inter)?.let { inter(it, 600) }
+        MyFont.NUNITO -> font(context, R.font.nunito_sans_semibold)
+        MyFont.GROTESK -> font(context, R.font.space_grotesk)?.let { inter(it, 600) }
+        MyFont.SORA -> font(context, R.font.sora_semibold)
+        MyFont.SERIF -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        MyFont.MONO -> Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        MyFont.CONDENSED, MyFont.RACE -> Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        MyFont.HEAVY -> Typeface.create("sans-serif-black", Typeface.NORMAL)
+        MyFont.CAPS -> Typeface.create("sans-serif-smallcaps", Typeface.BOLD)
     }
     private fun font(context: Context, id: Int): Typeface? = runCatching { context.resources.getFont(id) }.getOrNull()
     /** Inter (and Space Grotesk) comes in one file: a paint makes the font in the weight that is asked of it. */

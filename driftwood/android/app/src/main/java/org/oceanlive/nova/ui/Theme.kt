@@ -166,10 +166,14 @@ enum class StripFill { FADE, SOLID, BLACK }
 /**
  * The climate bar under the screen in a theme of the driver's own (icc/ClimateColours.kt makes it readable). A colour that is
  * null follows the look, or the [design] if that has one. [corners]: 0 square, 1 round as ever; [rim]: a line of light round it in the
- * highlight's colour.
+ * highlight's colour. [ink] is the icons' and [text] the words'; [font] null: the design's, or Android's own; [size]: 1 as ever.
  */
 data class StripStyle(val bar: Color? = null, val lit: Color? = null, val ink: Color? = null, val fill: StripFill = StripFill.FADE, val corners: Float = 1f, val rim: Boolean = false,
-    val design: org.oceanlive.nova.icc.StripDesign = org.oceanlive.nova.icc.StripDesign.STANDARD)
+    val design: org.oceanlive.nova.icc.StripDesign = org.oceanlive.nova.icc.StripDesign.STANDARD,
+    val text: Color? = null, val font: MyFont? = null, val size: Float = 1f) {
+    /** Whether icc/StripDesigns.kt draws it: the usual bar has one colour, Android's font and one size. */
+    val drawn: Boolean get() = design != org.oceanlive.nova.icc.StripDesign.STANDARD || font != null || size != 1f || text != ink
+}
 
 /** A whole look: what Settings, Theme switches between. */
 data class NovaLook(

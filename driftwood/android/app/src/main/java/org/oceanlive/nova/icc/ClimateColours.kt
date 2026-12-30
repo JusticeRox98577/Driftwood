@@ -34,6 +34,8 @@ class ClimateColours(
     /** In a design of its own (icc/StripDesigns.kt): the icons of what is off (null: [ink], fainter), and the light on the ground behind what is on. */
     val quiet: Color? = null,
     val light: Color = onFill,
+    /** The icons, where they have a colour of their own. */
+    val icon: Color = ink,
 ) {
     companion object {
         private val WHITE = Color.White
@@ -80,11 +82,18 @@ class ClimateColours(
                 if (contrast(WHITE, mid) >= MIN_WHITE && contrast(WHITE, glow) >= WHITE_ON_GLOW) break
             }
             val glow = lit.copy(alpha = GLOW_ALPHA / 255f).over(mid)
-            val ink = (s.ink ?: d.ink?.let(::solid))?.let { c -> (0..20).map { mix(c, Color.White, it / 20f) }.first { (contrast(it, mid) >= 4.5 && contrast(it, glow) >= 3.0) || it == Color.White } } ?: WHITE
+            // light behind what is on, no brighter than white can stand on
+            val light = (0..20).map { mix(lit, Color.Black, it / 20f) }.first { contrast(WHITE, it.copy(alpha = LIGHT_ALPHA).over(mid)) >= WHITE_ON_GLOW || it == Color.Black }
+            val shine = light.copy(alpha = LIGHT_ALPHA).over(mid)
+            fun read(c: Color?) = (c ?: d.ink?.let(::solid))?.let { from ->
+                (0..20).map { mix(from, Color.White, it / 20f) }.first { (contrast(it, mid) >= 4.5 && contrast(it, glow) >= 3.0 && (d == StripDesign.STANDARD || contrast(it, shine) >= 3.0)) || it == Color.White }
+            } ?: WHITE
+            val ink = read(s.text); val icon = read(s.ink)
+            // what is off: the design's own grey, or the driver's color fainter. Where there are only words, that is theirs
+            val own = if (d == StripDesign.INDEX) s.text else s.ink
             return ClimateColours(end, mid, lit, if (contrast(Color.Black, lit) >= contrast(WHITE, lit)) Color.Black else WHITE, mix(mid, Color.Black, .7f), ink,
-                // what is off: the design's own grey, or the driver's words fainter; and light no brighter than white can stand on
-                quiet = if (d == StripDesign.STANDARD) null else (if (s.ink == null) solid(d.quiet!!) else mix(ink, mid, .35f)).let { c -> (0..20).map { mix(c, Color.White, it / 20f) }.first { contrast(it, mid) >= 4.5 || it == Color.White } },
-                light = (0..20).map { mix(lit, Color.Black, it / 20f) }.first { contrast(WHITE, it.copy(alpha = LIGHT_ALPHA).over(mid)) >= WHITE_ON_GLOW || it == Color.Black })
+                quiet = if (d == StripDesign.STANDARD) null else (if (own == null) solid(d.quiet!!) else mix(read(own), mid, .35f)).let { c -> (0..20).map { mix(c, Color.White, it / 20f) }.first { contrast(it, mid) >= 4.5 || it == Color.White } },
+                light = light, icon = icon)
         }
 
         private fun mix(a: Color, b: Color, t: Float) = MyPalette.mix(a, b, t)

@@ -41,6 +41,9 @@ object ClimatePages {
     /** The width of the "−" and "+" hit areas at each end of an adjustable place (about 11 mm at 128 dpi). */
     const val STEP_HIT_PX = 56f
 
+    /** Pure: how far the middle of the "−" and "+" of a theme of the driver's own is from the ends of a place [w] wide: inside the hit areas, and leaving room between them. */
+    fun stepAt(w: Float): Float = minOf(22f, w / 8f)
+
     fun title(page: Int): String = when (page) {
         HEAT -> "Heat"
         AIR -> "Air"

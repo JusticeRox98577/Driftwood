@@ -293,7 +293,10 @@ object SettingsIndex {
             row("Bar fill", words = "climate bar small screen lower strip gradient black custom", only = { !oops })
             row("Bar color", words = "climate bar small screen lower strip colour custom", only = { !oops })
             row("Highlight", words = "climate bar small screen lower strip colour custom", only = { !oops })
-            row("Words and icons", words = "climate bar small screen lower strip colour text custom", only = { !oops })
+            row("Icon color", words = "climate bar small screen lower strip colour icons custom", only = { !oops })
+            row("Bar font", words = "climate bar small screen lower strip typeface letters custom", only = { !oops })
+            row("Bar text color", words = "climate bar small screen lower strip colour words numbers letters custom", only = { !oops })
+            row("Bar text size", words = "climate bar small screen lower strip larger bigger words numbers letters custom", only = { !oops })
             row("Bar corners", words = "climate bar small screen lower strip round square custom", only = { !oops })
             row("Rim of light", "A thin glowing line in the highlight's color.", "climate bar small screen lower strip rim neon custom", only = { !oops })
         }

@@ -33,6 +33,9 @@ enum class MyFont(val label: String, val family: FontFamily, val forText: Boolea
     SERIF("Serif", FontFamily.Serif), MONO("Monospace", FontFamily.Monospace), CONDENSED("Condensed", Condensed),
     RACE("Race number", CondensedBold, false), HEAVY("Heavy", SansBlack, false), CAPS("Small capitals", SmallCaps, false);
 
+    /** On the climate bar all are bold, so the race number is the condensed one again. */
+    val forBar: Boolean get() = this != RACE
+
     companion object { fun of(f: FontFamily): MyFont? = entries.firstOrNull { it.family === f } }
 }
 
@@ -41,6 +44,9 @@ enum class MyText(val label: String, val scale: TypeScale) {
 
     companion object { fun of(t: TypeScale): MyText? = entries.firstOrNull { it.scale == t } }
 }
+
+/** How large the climate bar's words and numbers are. They get smaller by themselves where a place has no room for them. */
+enum class BarText(val label: String, val scale: Float) { SMALL("Small", .85f), REGULAR("Regular", 1f), LARGE("Large", 1.15f), LARGEST("Largest", 1.3f) }
 
 /** The names the page has for what the looks are made of. */
 val SurfaceStyle.label: String get() = when (this) { SurfaceStyle.FROSTED -> "Frosted"; SurfaceStyle.SOLID -> "Solid"; SurfaceStyle.OUTLINED -> "Outlined" }
@@ -73,7 +79,7 @@ data class MyLook(
     val heading: MyFont? = null,
     val body: MyFont? = null,
     val text: MyText? = null,
-    /** The climate bar under the screen: its color, that of what is on, and that of the words and icons. Null: as the theme has them. */
+    /** The climate bar under the screen: its color, that of what is on, and that of the icons. Null: as the theme has them. */
     val strip: Int? = null,
     val stripLit: Int? = null,
     val stripInk: Int? = null,
@@ -82,10 +88,14 @@ data class MyLook(
     val stripRim: Boolean = false,
     /** How the climate bar is drawn. */
     val stripDesign: StripDesign = StripDesign.STANDARD,
+    /** Its words and numbers: their color, their font (null: as the design has them) and how large they are. */
+    val stripText: Int? = null,
+    val stripFont: MyFont? = null,
+    val stripSize: BarText = BarText.REGULAR,
 ) {
     /** With another climate bar, as it is meant to be: its own colours and shape in place of those picked before. The same one stays as it is. */
     fun withStrip(d: StripDesign): MyLook = if (d == stripDesign) this else (d == StripDesign.STANDARD).let { usual ->
-        copy(stripDesign = d, strip = null, stripLit = null, stripInk = null, stripFill = if (usual) StripFill.FADE else StripFill.SOLID, stripCorners = if (usual) 1f else 0f, stripRim = false)
+        copy(stripDesign = d, strip = null, stripLit = null, stripInk = null, stripText = null, stripFont = null, stripFill = if (usual) StripFill.FADE else StripFill.SOLID, stripCorners = if (usual) 1f else 0f, stripRim = false)
     }
 
     /** The look it starts from. OV Oops is a screen of its own and not a theme to change: Driftwood stands in for it. */
@@ -110,7 +120,7 @@ data class MyLook(
             // the group decides how lit things are filled: the fun looks' way is worked out from the colours, whatever they are
             group = LookGroup.FUN,
             background = asked,
-            strip = StripStyle(strip?.let(::rgb), stripLit?.let(::rgb), stripInk?.let(::rgb), stripFill, stripCorners, stripRim, stripDesign),
+            strip = StripStyle(strip?.let(::rgb), stripLit?.let(::rgb), stripInk?.let(::rgb), stripFill, stripCorners, stripRim, stripDesign, stripText?.let(::rgb), stripFont, stripSize.scale),
             picture = picture.takeIf { withPicture }, dim = 0f,
             surfaces = b.surfaces.copy(style = style, glow = glow ?: b.surfaces.glow),
             cornerScale = corners ?: b.cornerScale,
@@ -153,6 +163,7 @@ data class MyLook(
         heading?.let { put("heading", it.name) }; body?.let { put("body", it.name) }; text?.let { put("text", it.name) }
         strip?.let { put("strip", hex(it)) }; stripLit?.let { put("stripLit", hex(it)) }; stripInk?.let { put("stripInk", hex(it)) }
         put("stripFill", stripFill.name); put("stripCorners", stripCorners.toDouble()); put("stripRim", stripRim); put("stripDesign", stripDesign.name)
+        put("stripText", stripText?.let { hex(it) } ?: ""); stripFont?.let { put("stripFont", it.name) }; put("stripSize", stripSize.name)
     }
 
     companion object {
@@ -184,6 +195,8 @@ data class MyLook(
                 o.one<SurfaceStyle>("cards"), o.share("glow", MAX_GLOW), o.share("corners", MAX_CORNERS), o.yes("pixel"), o.yes("pills"),
                 o.one<DockStyle>("dock"), o.one<MyFont>("heading"), o.one<MyFont>("body"), o.one<MyText>("text"),
                 o.colour("strip"), o.colour("stripLit"), o.colour("stripInk"), o.one<StripFill>("stripFill") ?: StripFill.FADE, o.share("stripCorners", 1f) ?: 1f, o.optBoolean("stripRim"), o.one<StripDesign>("stripDesign") ?: StripDesign.STANDARD,
+                // a theme from before the words had a color of their own: that of the icons was for both
+                o.colour(if (o.has("stripText")) "stripText" else "stripInk"), o.one<MyFont>("stripFont")?.takeIf { it.forBar }, o.one<BarText>("stripSize") ?: BarText.REGULAR,
             )
         }
     }

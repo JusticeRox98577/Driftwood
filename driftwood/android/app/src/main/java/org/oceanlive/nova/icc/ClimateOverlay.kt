@@ -680,7 +680,7 @@ object ClimateOverlay {
         /** The words and icons. */
         private var ink = Color.WHITE
         private var radius = ClimatePages.Sizes.RADIUS
-        /** Another design of the driver's own theme (icc/StripDesigns.kt); null: this one. */
+        /** The bar of a theme of the driver's own with a design or words of its own (icc/StripDesigns.kt); null: this one. */
         private var design: StripPainter? = null
         private val painter by lazy { StripPainter(context) }
         /** What is painted: the bar, or with a design without round corners the strip from edge to edge. */
@@ -698,9 +698,9 @@ object ClimateOverlay {
             lit = c.onFill.toArgb()
             ink = c.ink.toArgb()
             radius = ClimatePages.Sizes.RADIUS * (look.strip?.corners ?: 1f)
-            design = look.strip?.design?.takeIf { it != StripDesign.STANDARD }?.let { d -> painter.also { it.wear(d, c) } }
+            design = look.strip?.takeIf { it.drawn }?.let { s -> painter.also { it.wear(s, c) } }
             ground.set(bar)
-            if (design != null && radius < 1f) ground.inset(-z.INSET.toFloat(), -z.INSET.toFloat())
+            if (design?.flat == true && radius < 1f) ground.inset(-z.INSET.toFloat(), -z.INSET.toFloat())
         }
 
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -720,7 +720,7 @@ object ClimateOverlay {
             cv.drawColor(Color.BLACK)
             val r = radius
             cv.drawRoundRect(ground, r, r, fill)
-            if (design == null) cv.drawRoundRect(bar, r, r, glow)   // the slight vertical sheen
+            if (design?.flat != true) cv.drawRoundRect(bar, r, r, glow)   // the slight vertical sheen
             if (shownLook?.strip?.rim == true) {
                 // a theme of the driver's own: the same rim in its highlight's colour
                 rim.color = lit

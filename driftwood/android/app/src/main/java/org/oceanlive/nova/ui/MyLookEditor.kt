@@ -72,7 +72,8 @@ internal enum class ThemeFold(val part: ThemePart, val title: String, val line: 
         listOf("Cards", "Glow around cards", "Round corners", "Pixel corners", "Round buttons", "Dock style")),
     WORDS(ThemePart.MAIN, "Text", "Fonts and size", listOf("Heading font", "Text font", "Text size")),
     BAR_DESIGN(ThemePart.CLIMATE, "Design", "How the bar is drawn, and how it shows what is on", listOf("Bar design")),
-    BAR_COLORS(ThemePart.CLIMATE, "Colors", "The bar, what is on, and its words and icons", listOf("Bar fill", "Bar color", "Highlight", "Words and icons")),
+    BAR_COLORS(ThemePart.CLIMATE, "Colors", "The bar, what is on, and its icons", listOf("Bar fill", "Bar color", "Highlight", "Icon color")),
+    BAR_TEXT(ThemePart.CLIMATE, "Text", "Font, color and size", listOf("Bar font", "Bar text color", "Bar text size")),
     BAR_SHAPE(ThemePart.CLIMATE, "Shape", "Corners and a rim of light", listOf("Bar corners", "Rim of light"));
 
     companion object { fun of(row: String?): ThemeFold? = entries.firstOrNull { row in it.rows } }
@@ -235,10 +236,22 @@ private fun MyLookEditor(saved: MyLook) {
         }
         SettingTitle("Highlight", Modifier.padding(top = 16.dp))
         ColorEdit(draft.stripLit ?: draft.stripDesign.lit ?: look.palette.accent.rgb(), ACCENTS, { draft = draft.copy(stripLit = it) }) { change(draft.copy(stripLit = it)) }
-        SettingTitle("Words and icons", Modifier.padding(top = 16.dp))
+        SettingTitle("Icon color", Modifier.padding(top = 16.dp))
         ColorEdit(draft.stripInk ?: draft.stripDesign.ink ?: 0xFFFFFF, listOf(0xFFFFFF) + ACCENTS.dropLast(1), { draft = draft.copy(stripInk = it) }) { change(draft.copy(stripInk = it)) }
         if (draft.strip != null || draft.stripLit != null || draft.stripInk != null) OutlinedButton(
             onClick = { change(draft.copy(strip = null, stripLit = null, stripInk = null)) }, modifier = Modifier.padding(top = 10.dp)) { Text(if (draft.stripDesign == StripDesign.STANDARD) "Colors from the theme" else "${draft.stripDesign.title}'s own colors") }
+    }
+    ThemeFolded(ThemeFold.BAR_TEXT) {
+        val own = draft.stripDesign.title
+        val fonts = MyFont.entries.filter { it.forBar }
+        SettingTitle("Bar font", Modifier.padding(top = 4.dp))
+        SettingChoices(listOf("$own's own") + fonts.map { it.label }, fonts.indexOf(draft.stripFont) + 1, lay = ChoiceRow.FLOW,
+            fonts = listOf(draft.stripDesign.font?.family ?: androidx.compose.ui.text.font.FontFamily.Default) + fonts.map { it.family }) { change(draft.copy(stripFont = fonts.getOrNull(it - 1))) }
+        SettingTitle("Bar text color", Modifier.padding(top = 20.dp))
+        ColorEdit(draft.stripText ?: draft.stripDesign.ink ?: 0xFFFFFF, listOf(0xFFFFFF) + ACCENTS.dropLast(1), { draft = draft.copy(stripText = it) }) { change(draft.copy(stripText = it)) }
+        if (draft.stripText != null) OutlinedButton(onClick = { change(draft.copy(stripText = null)) }, modifier = Modifier.padding(top = 10.dp)) { Text("$own's own color") }
+        SettingPick("Bar text size", BarText.entries.map { it.label }, draft.stripSize.ordinal, Modifier.padding(top = 20.dp), lay = ChoiceRow.FLOW) { change(draft.copy(stripSize = BarText.entries[it])) }
+        SettingNote("Text gets smaller by itself where there is no room for it between the − and the +.", Modifier.padding(top = 6.dp))
     }
     ThemeFolded(ThemeFold.BAR_SHAPE) {
         SettingTitle("Bar corners", Modifier.padding(top = 4.dp))
@@ -289,22 +302,6 @@ private fun ThemeFolded(fold: ThemeFold, content: @Composable () -> Unit) {
     }
 }
 
-/** The climate bar in this theme: two temperatures, something that is on, and something that is off. */
-@Composable
-private fun ClimateBarPicture(draft: MyLook, look: NovaLook) {
-    if (draft.stripDesign != StripDesign.STANDARD) return DesignPicture(draft.stripDesign, look, draft.stripCorners, draft.stripRim)
-    val c = remember(look) { org.oceanlive.nova.icc.ClimateColours.of(look) }
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape((28 * draft.stripCorners).dp)
-    Row(Modifier.fillMaxWidth().height(56.dp)
-        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to c.end, .5f to c.mid, 1f to c.end), shape)
-        .edge(if (draft.stripRim) 3.dp else 1.dp, if (draft.stripRim) c.onFill else NovaColors.Edge, shape),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-        for ((word, on) in listOf("21°" to false, "A/C" to true, "3" to false, "AUTO" to true, "21°" to false))
-            Box(Modifier.background(if (on) c.onFill.copy(alpha = org.oceanlive.nova.icc.ClimateColours.GLOW_ALPHA / 255f) else androidx.compose.ui.graphics.Color.Transparent, CircleShape)
-                .padding(horizontal = 10.dp, vertical = 8.dp)) { Text(word, color = c.ink, fontWeight = FontWeight.Bold, fontSize = NovaType.Lead, maxLines = 1) }
-    }
-}
-
 /** One of the climate bar's designs, as it comes, or for the one that is on as the driver has made it. */
 @Composable
 private fun DesignTile(d: StripDesign, draft: MyLook, modifier: Modifier, onPick: () -> Unit) {
@@ -320,30 +317,34 @@ private fun DesignTile(d: StripDesign, draft: MyLook, modifier: Modifier, onPick
     }
 }
 
-/** Part of the bar in one of its designs, drawn by what draws the bar itself: a temperature, the fan, the A/C on, a seat at 2 of 3. */
+/** Part of the bar as the theme makes it, drawn by what draws the bar itself: the fan, the A/C on, a seat at 2 of 3, a temperature. */
 @Composable
-private fun DesignPicture(d: StripDesign, look: NovaLook, corners: Float, rim: Boolean) {
+private fun ClimateBarPicture(draft: MyLook, look: NovaLook) {
+    val corners = draft.stripCorners; val rim = draft.stripRim
     val context = LocalContext.current
-    val painter = remember(d, look) { StripPainter(context).apply { wear(d, ClimateColours.of(look)) } }
+    val painter = remember(look) { StripPainter(context).apply { wear(look.strip ?: StripStyle(), ClimateColours.of(look)) } }
     val c = remember(look) { ClimateColours.of(look) }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape((28 * corners).dp)
     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(56.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to c.end, .5f to c.mid, 1f to c.end), shape)
         .edge(if (rim) 3.dp else 1.dp, if (rim) c.onFill else NovaColors.Edge, shape).clip(shape)) {
         // the bar's own height fills the picture; as many of the places as there is room for
         val k = size.height / ClimatePages.Sizes.STRIP_H
-        val w = size.width / k / SAMPLE.size
+        val shown = SAMPLE.take((size.width / k / PLACE).toInt().coerceIn(1, SAMPLE.size))
+        val w = size.width / k / shown.size
         drawIntoCanvas { canvas ->
             val cv = canvas.nativeCanvas
             cv.save(); cv.scale(k, k)
             val bar = android.graphics.RectF(0f, 0f, size.width / k, ClimatePages.Sizes.STRIP_H.toFloat())
             painter.ground(cv, bar)
-            for ((i, s) in SAMPLE.withIndex()) painter.place(cv, bar, s, ClimatePages.look(s, SAMPLED, false), SAMPLED, w * (i + .5f), w, rhd = false)
+            for ((i, s) in shown.withIndex()) painter.place(cv, bar, s, ClimatePages.look(s, SAMPLED, false), SAMPLED, w * (i + .5f), w, rhd = false)
             cv.restore()
         }
     }
 }
-private val SAMPLE = listOf(ClimatePages.Slot.Fan, ClimatePages.Slot.Toggle(ClimateControl.Control.AC), ClimatePages.Slot.Seat(true))
-private val SAMPLED = ClimatePages.Readings(fan = 3, toggles = mapOf(ClimateControl.Control.AC to true), seats = mapOf(true to 2))
+private val SAMPLE = listOf(ClimatePages.Slot.Fan, ClimatePages.Slot.Toggle(ClimateControl.Control.AC), ClimatePages.Slot.Seat(true), ClimatePages.Slot.Temp(true))
+/** A place is at least this wide in the picture, in the bar's own pixels: nearly as wide as on the bar. */
+private const val PLACE = 140f
+private val SAMPLED = ClimatePages.Readings(driverT = 21.0, fan = 3, toggles = mapOf(ClimateControl.Control.AC to true), seats = mapOf(true to 2))
 
 /** The driver's own picture behind everything, and how much of the background color lies over it. */
 @Composable
