@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -97,9 +100,11 @@ internal object StockStatus {
  * What the radios say: [wifi] 1..4 connected, 0 on without a network, null off; [bluetooth] whether a phone is connected,
  * null off; [bars] 0..4 of the car's own mobile signal and its [network], null not read (they need the vehicle-data bridge).
  */
-internal data class StockRadios(val wifi: Int?, val bluetooth: Boolean?, val bars: Int? = null, val network: String? = null)
+internal data class StockRadios(val wifi: Int?, val bluetooth: Boolean?, val bars: Int? = null, val network: String? = null, val wifiOff: Boolean = false, val bluetoothOff: Boolean = false)
 /** Tests and previews: Driftwood's version beside the clock, where no package is installed. */
 internal val LocalOsVersion = staticCompositionLocalOf<String?> { null }
+/** A sign whose radio is off. */
+private const val FAINT = .4f
 /** Tests and previews: the radios as they should look. */
 internal val LocalStockRadios = staticCompositionLocalOf<StockRadios?> { null }
 
@@ -115,17 +120,17 @@ private fun readMobile(): Pair<String?, String?>? {
 /** Blocks (both ask Android's services). */
 @Suppress("DEPRECATION", "MissingPermission")
 private fun readRadios(c: Context): StockRadios {
+    val m = runCatching { c.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager }.getOrNull()
+    val a = runCatching { BluetoothAdapter.getDefaultAdapter() }.getOrNull()
     val wifi = runCatching {
-        val m = c.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         if (m?.isWifiEnabled != true) null else m.connectionInfo?.takeIf { it.networkId != -1 }?.let { WifiManager.calculateSignalLevel(it.rssi, 5).coerceAtLeast(1) } ?: 0
     }.getOrNull()
     val bluetooth = runCatching {
-        val a = BluetoothAdapter.getDefaultAdapter()
         if (a?.isEnabled != true) null
         // the head unit is the phone's loudspeaker and hands-free set (media/BtDevices.kt)
         else listOf(BtDevices.A2DP_SINK, BtDevices.HEADSET_CLIENT).any { a.getProfileConnectionState(it) == BluetoothProfile.STATE_CONNECTED }
     }.getOrNull()
-    return StockRadios(wifi, bluetooth)
+    return StockRadios(wifi, bluetooth, wifiOff = m != null && wifi == null, bluetoothOff = a != null && bluetooth == null)
 }
 
 @Composable
@@ -155,25 +160,30 @@ private fun rememberRadios(): StockRadios {
  * of the middle, the passenger airbag mark, Wi-Fi and Bluetooth on the other side. What isn't known is left out.
  */
 @Composable
-internal fun StockStatusBar(small: Boolean, rhd: Boolean, modifier: Modifier = Modifier, showClock: Boolean = true) {
+internal fun StockStatusBar(small: Boolean, rhd: Boolean, modifier: Modifier = Modifier, showClock: Boolean = true, bar: StockBar = remember { StockBar() }) {
     val k = if (small) .7f else 1f
     val end = (if (small) 14 else 36).dp
     Box(modifier) {
-        if (showClock) StockClock(k, Modifier.align(Alignment.Center), rhd)
-        val driver = Modifier.align(if (rhd) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = (if (small) 12 else 34).dp)
+        if (showClock) StockClock(k, Modifier.align(Alignment.Center).absoluteOffset(x = 1.dp), rhd)
+        val driver = Modifier.align(if (rhd) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = (if (small) 12 else 35).dp)
         val icons = Modifier.align(if (rhd) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = end)
         Row(driver, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (rhd) DriverSide(k, reversed = true) else DriverSide(k, reversed = false)
         }
-        Row(icons, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((if (small) 6 else 20).dp)) { Radios(k, reversed = rhd) }
+        Row(icons, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((if (small) 6 else 20).dp)) { Radios(k, reversed = rhd, bar) }
     }
 }
 
-/** A 60 dp field round a status picture (48 on small screens). */
+/**
+ * A 60 dp field round a status picture (48 on small screens). A finger has more: the bar's whole height, and halfway to the
+ * next sign on both sides.
+ */
 @Composable
 private fun StatusKey(label: String, small: Boolean, enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Box(Modifier.size(if (small) 48.dp else 60.dp).then(if (enabled) Modifier.stockTap(onClick = onClick) else Modifier)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) { content() }
+    Box(Modifier.size(if (small) 48.dp else 60.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.requiredSize(if (small) 54.dp else 80.dp, if (small) 48.dp else 80.dp).then(if (enabled) Modifier.stockTap(onClick = onClick) else Modifier)
+            .semantics { contentDescription = label }, contentAlignment = Alignment.Center) { content() }
+    }
 }
 
 @Composable
@@ -205,13 +215,10 @@ private fun DriverSide(k: Float, reversed: Boolean) {
 }
 
 @Composable
-private fun Radios(k: Float, reversed: Boolean) {
+private fun Radios(k: Float, reversed: Boolean, bar: StockBar) {
     val radios = rememberRadios()
+    SideEffect { bar.radios = radios }
     val airbag = rememberAirbag()
-    val openTab = LocalOpenTab.current
-    val tabs = LocalTabs.current
-    // Wi-Fi's settings are there on the Ocean's own head unit only
-    val wifiPage = LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current
     val parts = listOf<@Composable () -> Unit>(
         {
             // nobody has compared it with the car's own mark yet: it says so where it stands
@@ -222,21 +229,24 @@ private fun Radios(k: Float, reversed: Boolean) {
             }
         },
         {
-            StockStatus.net(radios.wifi, radios.bars)?.let { pic ->
-                val wifi = StockStatus.wifi(radios.wifi) == pic
+            // switched off, a sign stays there faint: its tap is the way to switch it on again
+            val off = radios.wifiOff && radios.bars == null
+            (StockStatus.net(radios.wifi, radios.bars) ?: StockPic.WIFI_0.takeIf { off })?.let { pic ->
+                val wifi = off || StockStatus.wifi(radios.wifi) == pic
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!wifi) radios.network?.takeIf { (radios.bars ?: 0) > 0 }?.let { StockWord(it, Stock.colours.ink, if (k < 1f) NovaType.Label else StockType.Small) }
-                    StatusKey(if (wifi) StockStatus.wifiWords(radios.wifi ?: 0) else StockStatus.mobileWords(radios.bars ?: 0, radios.network), k < 1f, wifiPage,
-                        { SettingsFocus.request("Wi-Fi"); openTab(Tab.SETTINGS) }) {
-                        if (wifi) StockPicture(pic, (50 * k).dp, (40 * k).dp) else StockPicture(pic, (44 * k).dp, (34 * k).dp)
+                    StatusKey(if (off) "Wi-Fi is off" else if (wifi) StockStatus.wifiWords(radios.wifi ?: 0) else StockStatus.mobileWords(radios.bars ?: 0, radios.network), k < 1f, true,
+                        { bar.toggle(StockDrop.CONNECTION) }) {
+                        if (wifi) StockPicture(pic, (50 * k).dp, (40 * k).dp, if (off) Modifier.alpha(FAINT) else Modifier) else StockPicture(pic, (44 * k).dp, (34 * k).dp, Modifier.absoluteOffset(y = k.dp))
                     }
                 }
             }
         },
         {
-            radios.bluetooth?.let { on ->
-                StatusKey(if (on) "Bluetooth, a phone is connected" else "Bluetooth on", k < 1f, Tab.MEDIA in tabs, { openTab(Tab.MEDIA) }) {
-                    StockPicture(if (on) StockPic.BLUETOOTH_ON else StockPic.BLUETOOTH, (24 * k).dp, (38 * k).dp)
+            val on = radios.bluetooth
+            if (on != null || radios.bluetoothOff) {
+                StatusKey(when (on) { true -> "Bluetooth, a phone is connected"; false -> "Bluetooth on"; null -> "Bluetooth is off" }, k < 1f, true, { bar.toggle(StockDrop.BLUETOOTH) }) {
+                    StockPicture(if (on == true) StockPic.BLUETOOTH_ON else StockPic.BLUETOOTH, (24 * k).dp, (38 * k).dp, if (on == null) Modifier.alpha(FAINT) else Modifier)
                 }
             }
         },
@@ -298,5 +308,5 @@ private fun installedVersion(c: Context): String =
 @Composable
 private fun ClockText(text: String, ink: Color, k: Float, modifier: Modifier = Modifier) =
     // Inter's digits run wider than the car's own: a little smaller and closer, they take the same room
-    Text(text, modifier, color = ink, fontFamily = Body, fontWeight = FontWeight.Normal, fontSize = (StockType.Page.value * k * if (StockArt.body != null) 1f else .94f).sp,
-        letterSpacing = if (StockArt.body != null) androidx.compose.ui.unit.TextUnit.Unspecified else (-1.2f * k).sp, maxLines = 1, softWrap = false)
+    Text(text, modifier, color = ink, fontFamily = Body, fontWeight = FontWeight.Normal, fontSize = (StockType.Page.value * k * if (Body !== Inter) 1f else .94f).sp,
+        letterSpacing = if (Body !== Inter) androidx.compose.ui.unit.TextUnit.Unspecified else (-1.2f * k).sp, maxLines = 1, softWrap = false)

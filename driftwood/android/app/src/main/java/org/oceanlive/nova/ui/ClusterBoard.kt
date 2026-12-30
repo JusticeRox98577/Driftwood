@@ -194,14 +194,14 @@ private fun BoxScope.Strip(view: ClusterView, x: ClusterExtras, p: ClusterPlaces
 }
 
 @Composable
-private fun Small(text: String, color: Color) = Text(text, color = color, fontFamily = Body, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun Small(text: String, color: Color) = Text(text, color = color, fontFamily = LookBody, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 @Composable
 private fun Clock(ink: BoardInk) {
     val fixed = LocalNow.current
     var now by remember { mutableStateOf(fixed ?: Date()) }
     if (fixed == null) LaunchedEffect(Unit) { while (true) { now = Date(); delay(5_000) } }
-    Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(now), color = ink.ink, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, maxLines = 1, softWrap = false)
+    Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(now), color = ink.ink, fontFamily = LookBody, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, maxLines = 1, softWrap = false)
 }
 
 /** "21 kW", with a real minus sign while power goes into the battery. */
@@ -209,11 +209,11 @@ private fun powerText(view: ClusterView): String = view.driveKw?.let { (if (it <
 
 /** The next turn, or plain words, on one line. */
 @Composable
-internal fun MatterLine(m: Matter, ink: BoardInk, words: Float = 22f, font: androidx.compose.ui.text.font.FontFamily = Body) {
+internal fun MatterLine(m: Matter, ink: BoardInk, words: Float = 22f, font: androidx.compose.ui.text.font.FontFamily = LookBody) {
     when (m) {
         is Matter.Turn -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!m.trip.lost) TurnArrow(m.trip.turn, ink.ink, 36.dp)
-            m.trip.distance?.let { Text(it, color = ink.ink, fontFamily = if (font == Body) Display else font, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp, maxLines = 1, softWrap = false) }
+            m.trip.distance?.let { Text(it, color = ink.ink, fontFamily = if (font == LookBody) LookDisplay else font, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp, maxLines = 1, softWrap = false) }
             Text(m.trip.where, Modifier.weight(1f, fill = false), color = ink.ink, fontFamily = font, fontSize = 26.sp, lineHeight = 34.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         is Matter.Words -> Text(m.text, color = ink.ink, fontFamily = font, fontSize = words.sp, lineHeight = (words * 1.3f).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -228,14 +228,14 @@ private fun BoxScope.Speed(view: ClusterView, p: ClusterPlaces, ink: BoardInk) {
     At(p.speed, Modifier.semantics { contentDescription = "Speed ${view.speed ?: "unknown"} ${view.units.speed}" }) {
         FitText(text, ink.ink, p.speedSize, p.speed.w)
     }
-    At(p.unit) { Text(view.units.speed, color = ink.ink, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = (p.unit.h * .86f).sp, lineHeight = p.unit.h.sp, maxLines = 1, softWrap = false) }
+    At(p.unit) { Text(view.units.speed, color = ink.ink, fontFamily = LookDisplay, fontWeight = FontWeight.SemiBold, fontSize = (p.unit.h * .86f).sp, lineHeight = p.unit.h.sp, maxLines = 1, softWrap = false) }
 }
 
 /** A number as big as [size], smaller only when a font runs so wide that it would leave [room] units. */
 @Composable
 private fun FitText(text: String, color: Color, size: Float, room: Float) {
     // Sora's lighter cut is bold enough at this size; the thin fonts of other looks aren't
-    val style = TextStyle(fontFamily = Display, fontWeight = if (Stock.on) FontWeight.Light else FontWeight.Medium, fontSize = size.sp, letterSpacing = (-size * .035f).sp, color = color, textAlign = TextAlign.Center)
+    val style = TextStyle(fontFamily = LookDisplay, fontWeight = if (Stock.on) FontWeight.Light else FontWeight.Medium, fontSize = size.sp, letterSpacing = (-size * .035f).sp, color = color, textAlign = TextAlign.Center)
     val measure = rememberTextMeasurer(4)
     val density = LocalDensity.current
     val k = remember(text, style, density) { (room * density.density / measure.measure(text, style, softWrap = false, maxLines = 1).size.width).coerceAtMost(1f) }
@@ -250,10 +250,10 @@ private fun Gears(gear: Gear?, ink: BoardInk, big: TextUnit) {
             val on = g == gear
             Text(g.letter, Modifier.drawBehind {
                 if (on) { val h = 5.dp.toPx(); drawRoundRect(ink.on, Offset(0f, size.height - h), Size(size.width, h), CornerRadius(h / 2)) }
-            }.padding(horizontal = 4.dp), color = if (on) ink.ink else ink.quiet, fontFamily = Display, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+            }.padding(horizontal = 4.dp), color = if (on) ink.ink else ink.quiet, fontFamily = LookDisplay, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                 fontSize = if (on) big else big * .62f, lineHeight = big * 1.14f, maxLines = 1, softWrap = false)
         }
-        if (gear == null) Text("–", color = ink.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = big, lineHeight = big * 1.14f)
+        if (gear == null) Text("–", color = ink.ink, fontFamily = LookDisplay, fontWeight = FontWeight.Bold, fontSize = big, lineHeight = big * 1.14f)
     }
 }
 
@@ -272,8 +272,8 @@ private fun ChargeBar(view: ClusterView, ink: BoardInk, height: Dp, modifier: Mo
 private fun BatteryRow(view: ClusterView, ink: BoardInk) {
     Column(Modifier.fillMaxSize().semantics { contentDescription = "Battery ${percent(view)} percent" }, verticalArrangement = Arrangement.Center) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${percent(view)} %", color = ink.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp, maxLines = 1, softWrap = false)
-            Text(range(view), color = ink.ink, fontFamily = Display, fontWeight = FontWeight.Normal, fontSize = 26.sp, lineHeight = 34.sp, maxLines = 1, softWrap = false)
+            Text("${percent(view)} %", color = ink.ink, fontFamily = LookDisplay, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp, maxLines = 1, softWrap = false)
+            Text(range(view), color = ink.ink, fontFamily = LookDisplay, fontWeight = FontWeight.Normal, fontSize = 26.sp, lineHeight = 34.sp, maxLines = 1, softWrap = false)
         }
         ChargeBar(view, ink, 9.dp, Modifier.fillMaxWidth())
     }
@@ -293,19 +293,19 @@ private fun BatteryCard(view: ClusterView, ink: BoardInk) {
 }
 
 @Composable
-private fun CardName(text: String, ink: BoardInk) = Text(text, color = ink.quiet, fontFamily = Body, fontSize = 22.sp, maxLines = 1)
+private fun CardName(text: String, ink: BoardInk) = Text(text, color = ink.quiet, fontFamily = LookBody, fontSize = 22.sp, maxLines = 1)
 
 /** A card's last line: a number and what it is. */
 @Composable
 private fun CardFoot(number: String, what: String, ink: BoardInk) = Row {
-    Text(number, Modifier.alignByBaseline(), color = ink.ink, fontFamily = Display, fontWeight = FontWeight.Normal, fontSize = 28.sp, maxLines = 1, softWrap = false)
-    Text(" $what", Modifier.alignByBaseline(), color = ink.quiet, fontFamily = Body, fontSize = 20.sp, maxLines = 1, softWrap = false)
+    Text(number, Modifier.alignByBaseline(), color = ink.ink, fontFamily = LookDisplay, fontWeight = FontWeight.Normal, fontSize = 28.sp, maxLines = 1, softWrap = false)
+    Text(" $what", Modifier.alignByBaseline(), color = ink.quiet, fontFamily = LookBody, fontSize = 20.sp, maxLines = 1, softWrap = false)
 }
 
 @Composable
 private fun BigNumber(number: String, unit: String, ink: BoardInk, unitColor: Color = ink.quiet) = Row(verticalAlignment = Alignment.Bottom) {
-    Text(number, Modifier.alignByBaseline(), color = ink.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 72.sp, lineHeight = 80.sp, letterSpacing = (-2).sp, maxLines = 1, softWrap = false)
-    Text(" $unit", Modifier.alignByBaseline(), color = unitColor, fontFamily = Display, fontWeight = FontWeight.Normal, fontSize = 30.sp, maxLines = 1, softWrap = false)
+    Text(number, Modifier.alignByBaseline(), color = ink.ink, fontFamily = LookDisplay, fontWeight = FontWeight.Bold, fontSize = 72.sp, lineHeight = 80.sp, letterSpacing = (-2).sp, maxLines = 1, softWrap = false)
+    Text(" $unit", Modifier.alignByBaseline(), color = unitColor, fontFamily = LookDisplay, fontWeight = FontWeight.Normal, fontSize = 30.sp, maxLines = 1, softWrap = false)
 }
 
 /** How far to the right the bar's zero lies, and what its ends mean. */
@@ -342,8 +342,8 @@ private fun PowerCard(view: ClusterView, ink: BoardInk) {
 internal fun BackCard(ink: BoardInk, flat: Boolean) {
     Column(Modifier.fillMaxSize().padding(if (flat) 30.dp else 22.dp), verticalArrangement = Arrangement.spacedBy(if (flat) 14.dp else 12.dp, Alignment.CenterVertically)) {
         if (flat) { Say(RoadUse.BACK_TITLE, ink.ink, 30f, FontWeight.Bold, line = 38f); Say(RoadUse.BACK_LINE, ink.ink, 24f, lines = 5, line = 31f); return@Column }
-        Text(RoadUse.BACK_TITLE, color = ink.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp)
-        Text(RoadUse.BACK_LINE, color = ink.ink, fontFamily = Body, fontSize = 22.sp, lineHeight = 28.sp)
+        Text(RoadUse.BACK_TITLE, color = ink.ink, fontFamily = LookDisplay, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp)
+        Text(RoadUse.BACK_LINE, color = ink.ink, fontFamily = LookBody, fontSize = 22.sp, lineHeight = 28.sp)
     }
 }
 
@@ -354,8 +354,8 @@ internal fun TurnCard(t: ClusterTrip, ink: BoardInk, fill: Color = ink.card, fla
         horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         if (!t.lost) TurnArrow(t.turn, ink.ink, 58.dp)
         Column(Modifier.weight(1f)) {
-            t.distance?.let { Text(it, color = ink.ink, fontFamily = if (flat) NunitoSans else Display, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 38.sp, maxLines = 1, softWrap = false) }
-            Text(t.where, color = ink.ink, fontFamily = if (flat) NunitoSans else Body, fontSize = if (flat) 24.sp else 22.sp, lineHeight = if (flat) 30.sp else 28.sp, maxLines = if (t.distance == null) 2 else 1, overflow = TextOverflow.Ellipsis)
+            t.distance?.let { Text(it, color = ink.ink, fontFamily = if (flat) NunitoSans else LookDisplay, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 38.sp, maxLines = 1, softWrap = false) }
+            Text(t.where, color = ink.ink, fontFamily = if (flat) NunitoSans else LookBody, fontSize = if (flat) 24.sp else 22.sp, lineHeight = if (flat) 30.sp else 28.sp, maxLines = if (t.distance == null) 2 else 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -363,8 +363,8 @@ internal fun TurnCard(t: ClusterTrip, ink: BoardInk, fill: Color = ink.card, fla
 @Composable
 private fun LimitCard(limit: String, ink: BoardInk, fill: Color) {
     Column(Modifier.fillMaxSize().background(fill, RoundedCornerShape(16.dp)).semantics { contentDescription = "Speed limit $limit" }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text(limit, color = ink.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = if (limit.length > 2) 28.sp else 34.sp, lineHeight = 38.sp, maxLines = 1, softWrap = false)
-        Text("limit", color = ink.ink, fontFamily = Body, fontSize = 18.sp, lineHeight = 22.sp, maxLines = 1)
+        Text(limit, color = ink.ink, fontFamily = LookDisplay, fontWeight = FontWeight.Bold, fontSize = if (limit.length > 2) 28.sp else 34.sp, lineHeight = 38.sp, maxLines = 1, softWrap = false)
+        Text("limit", color = ink.ink, fontFamily = LookBody, fontSize = 18.sp, lineHeight = 22.sp, maxLines = 1)
     }
 }
 
@@ -374,13 +374,13 @@ private fun ArrivalCard(t: ClusterTrip, ink: BoardInk, fill: Color) {
     val at = t.arrivalMs ?: return
     Row(Modifier.fillMaxSize().background(fill, RoundedCornerShape(ink.corner)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Column {
-            Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at)), color = ink.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp, maxLines = 1, softWrap = false)
-            Text(listOfNotNull(t.left, t.far).joinToString(" · "), color = ink.ink, fontFamily = Body, fontSize = 20.sp, lineHeight = 26.sp, maxLines = 1, softWrap = false)
+            Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at)), color = ink.ink, fontFamily = LookDisplay, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp, maxLines = 1, softWrap = false)
+            Text(listOfNotNull(t.left, t.far).joinToString(" · "), color = ink.ink, fontFamily = LookBody, fontSize = 20.sp, lineHeight = 26.sp, maxLines = 1, softWrap = false)
         }
         t.arrivalPct?.let {
             Column(horizontalAlignment = Alignment.End) {
-                Text("$it %", color = ink.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp, maxLines = 1, softWrap = false)
-                Text((if (t.low) "low " else "") + if (t.stop != null) "at the stop" else "on arrival", color = ink.ink, fontFamily = Body, fontSize = 20.sp, lineHeight = 26.sp, maxLines = 1, softWrap = false)
+                Text("$it %", color = ink.ink, fontFamily = LookDisplay, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp, maxLines = 1, softWrap = false)
+                Text((if (t.low) "low " else "") + if (t.stop != null) "at the stop" else "on arrival", color = ink.ink, fontFamily = LookBody, fontSize = 20.sp, lineHeight = 26.sp, maxLines = 1, softWrap = false)
             }
         }
     }

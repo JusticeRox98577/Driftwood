@@ -77,7 +77,7 @@ import org.oceanlive.nova.nav.map.MapTheme
  */
 enum class StockName(val label: String, val icon: NovaIcon, vararg val groups: String) {
     GENERAL("General", NovaIcon.TUNE, "Driving side", "Start with the car", "Quick settings", "Car buttons", "Close apps in the background", "Motion effects"),
-    DRIVING("Driving", NovaIcon.WHEEL, "Driver warnings", "Driftwood while driving", "Turn signal camera", "Map", "Route planner", "Road view", "Trips", "Chargers", "Charging", "Tires"),
+    DRIVING("Driving", NovaIcon.WHEEL, "Driver warnings", "Regenerative braking", "Driftwood while driving", "Turn signal camera", "Map", "Route planner", "Road view", "Trips", "Chargers", "Charging", "Tires"),
     AUDIO("Audio", NovaIcon.MUSIC, "Media", "Sound"),
     CONNECTIVITY("Connectivity", NovaIcon.WIFI, "Wi-Fi", "Car's internet", "Phone", "Copilot", "ABRP live data", "Driftwood link", "Show on the car's screen"),
     DISPLAY("Display", NovaIcon.LOOK, "Theme", "Language", "Appearance", "Screen", "Screen sleep time", "Driver display", "Dock tabs", "Dock shortcuts", "Dock position"),
@@ -264,7 +264,7 @@ internal fun StockSettingsFrame(search: SettingsSearchState = rememberSettingsSe
 @Composable
 internal fun StockNamesColumn(listed: List<StockName>, open: StockName, wide: Boolean, high: Float, more: (() -> Unit)? = null, onPick: (StockName) -> Unit) {
     val c = Stock.colours
-    val side = if (wide) 10.dp else 6.dp
+    val side = if (wide) 20.dp else 6.dp
     // a row: its picture and its name
     val pad = if (wide) 12.dp else 6.dp; val pic = if (wide) 30.dp else 22.dp; val gap = if (wide) 14.dp else 8.dp
     Column(Modifier.width(IntrinsicSize.Max).fillMaxHeight().background(c.body, RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))) {
@@ -278,10 +278,10 @@ internal fun StockNamesColumn(listed: List<StockName>, open: StockName, wide: Bo
             for (n in listed) {
                 val on = n == open
                 Row(Modifier.fillMaxWidth().stockTap(role = Role.Tab) { onPick(n) }.semantics { selected = on }
-                    .then(if (on) Modifier.background(c.on, RoundedCornerShape(10.dp)) else Modifier).then(if (wide) Modifier.heightIn(min = 60.dp).padding(horizontal = pad, vertical = 6.dp) else Modifier.height(StockNames.ROW.dp).padding(horizontal = pad)),
+                    .then(if (on) Modifier.background(c.card, RoundedCornerShape(10.dp)) else Modifier).then(if (wide) Modifier.heightIn(min = 60.dp).padding(horizontal = pad, vertical = 6.dp) else Modifier.height(StockNames.ROW.dp).padding(horizontal = pad)),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    Icon(n.icon, if (on) c.onKey else c.ink, pic)
-                    Text(n.label, color = if (on) c.onKey else c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    Icon(n.icon, c.ink, pic)
+                    Text(n.label, color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                         fontSize = stockHeading(if (wide) StockType.Body else StockType.Small))
                 }
             }
@@ -461,7 +461,7 @@ internal fun StockSetting(title: String, line: String?, control: (@Composable ()
  * opens under both, for all of the row's width.
  */
 @Composable
-internal fun StockSettingAs(found: String, title: String, line: String?, page: Boolean = false, under: (@Composable () -> Unit)? = null, control: (@Composable () -> Unit)?) {
+internal fun StockSettingAs(found: String, title: String, line: String?, page: Boolean = false, under: (@Composable () -> Unit)? = null, live: Boolean = false, control: (@Composable () -> Unit)?) {
     val section = LocalStockGroup.current
     val own = section.equals(title, ignoreCase = true)
     val compact = LocalStockCompact.current
@@ -475,7 +475,7 @@ internal fun StockSettingAs(found: String, title: String, line: String?, page: B
                 if (heads) StockHeading(section!!, Modifier.semantics { heading() })
                 else if (!own && compact) Text(title, color = Stock.colours.ink, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = StockType.Body, lineHeight = 28.sp)
                 else if (!own) StockHeading(title, page = page)
-                if (!line.isNullOrBlank()) StockLine(line, Modifier.padding(top = if (compact || own) 0.dp else 8.dp), if (compact) NovaColors.Muted else Stock.colours.ink, small = compact)
+                if (!line.isNullOrBlank()) StockLine(liveNumbers(line, live), Modifier.padding(top = if (compact || own) 0.dp else 8.dp), if (compact) NovaColors.Muted else Stock.colours.ink, small = compact)
             }
         }, control)
         under?.invoke()

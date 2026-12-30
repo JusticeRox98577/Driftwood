@@ -224,7 +224,7 @@ internal fun StockFoundList(query: String, hits: List<SettingsEntry>?, modifier:
 @Composable
 internal fun StockToolsPage(title: String, search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, onBack: () -> Unit, content: @Composable () -> Unit) {
     val c = Stock.colours
-    BoxWithConstraints(Modifier.fillMaxSize().background(c.body, RoundedCornerShape(20.dp))) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(c.card, RoundedCornerShape(20.dp))) {
         val tall = maxHeight >= 560.dp
         Column(Modifier.fillMaxSize()) {
             StockBackHeader(title, tall = tall, onBack = onBack)

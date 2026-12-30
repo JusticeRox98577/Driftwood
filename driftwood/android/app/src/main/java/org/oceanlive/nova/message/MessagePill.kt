@@ -50,7 +50,7 @@ internal class MessagePill(context: Context) : LinearLayout(context) {
         val c = MessageColours.of(look, m.icon)
         words.text = org.oceanlive.nova.ui.Lang.t(m.text).replace(UNIT, "$1\u00a0")
         words.setTextColor(c.ink.toArgb())
-        words.typeface = StockArt.medium?.takeIf { look.stock }
+        words.typeface = org.oceanlive.nova.ui.AppFonts.face(context, 500) ?: StockArt.medium?.takeIf { look.stock }
             ?: runCatching { resources.getFont(if (look.body === NunitoSans) R.font.nunito_sans_semibold else R.font.inter) }.getOrDefault(Typeface.DEFAULT)
         picture.setImageDrawable(IconDrawable(m.icon.icon, c.icon.toArgb()))
         val line = px(2).coerceAtLeast(1)

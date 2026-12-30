@@ -196,7 +196,7 @@ private fun BoxScope.Lamp(t: Telltale, on: Boolean, unread: Boolean, a: Area, si
     Row(Modifier.fillMaxSize().semantics { contentDescription = t.label }, verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (t == Telltale.ABS_FAULT) Arrangement.Center else Arrangement.SpaceBetween) {
         if (t != Telltale.ABS_FAULT) TelltaleIcon(t, size)
-        Text(word, color = c, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = text, lineHeight = text, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+        Text(word, color = c, fontFamily = LookDisplay, fontWeight = FontWeight.Bold, fontSize = text, lineHeight = text, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
     }
     if (t == Telltale.ABS_FAULT) Brackets(c)
 }
@@ -220,13 +220,13 @@ private fun Unread(t: Telltale, size: Dp, color: Color = LampQuiet) = Box(Modifi
 @Composable
 internal fun WarningLine(view: ClusterView, check: Boolean, small: Boolean = false) {
     val size = if (small) 18.sp else 24.sp
-    if (check) { Text("Checking the lights", color = LampInk, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = size, maxLines = 1); return }
+    if (check) { Text("Checking the lights", color = LampInk, fontFamily = LookBody, fontWeight = FontWeight.SemiBold, fontSize = size, maxLines = 1); return }
     val line = WarningWords.of(view.lights, view.unread)
     if (line.text.isNotEmpty()) Words(line, size, small)
 }
 
 @Composable
-private fun Words(line: WarningWords.Line, size: TextUnit, small: Boolean, font: FontFamily = Body, weight: FontWeight = FontWeight.SemiBold, quiet: Color = LampQuiet) {
+private fun Words(line: WarningWords.Line, size: TextUnit, small: Boolean, font: FontFamily = LookBody, weight: FontWeight = FontWeight.SemiBold, quiet: Color = LampQuiet) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 10.dp),
         modifier = Modifier.semantics { contentDescription = line.text }) {
         for ((i, w) in line.words.withIndex()) {

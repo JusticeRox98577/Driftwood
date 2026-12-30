@@ -81,6 +81,8 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
     var expanded by remember(shown) { mutableStateOf(false) }
     val frame = LocalStockFrame.current ?: remember(shown) { StockFrameState() }
     // goes up with a tap on the key that is lit: its page starts again at its first view
+    // what opens under the status bar; another page closes it
+    val bar = LocalStockBar.current ?: remember(shown) { StockBar() }
     var overviewPage by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     var again by remember { mutableIntStateOf(0) }
     val slot = when {
@@ -162,7 +164,7 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
             Box(Modifier.at(car), contentAlignment = Alignment.BottomCenter) { StockNextTurn(Modifier.padding(bottom = 16.dp)) }
         }
         CompositionLocalProvider(LocalStockFrame provides frame) {
-            Box(Modifier.at(z.page).then(if (shown != Tab.HOME || frame.homeMore) Modifier.background(c.body, RoundedCornerShape(20.dp)) else Modifier)) {
+            Box(Modifier.at(z.page).then(if (shown != Tab.HOME || frame.homeMore) Modifier.background(if (shown == Tab.CLIMATE) c.body else c.card, RoundedCornerShape(20.dp)) else Modifier)) {
                 key(shown, again) {
                     StockPage(shown, tabs, Modifier.fillMaxSize(), inset(shown, z.small).dp, onPick, pages)
                 }
@@ -178,12 +180,15 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
             } else if (k == StockKey.COASTPLAY) coastPlay?.let { CoastPlayKey.tap(context, it, here) }
             else StockMenu.entry(k, tabs)?.let { t -> if (t == shown) { frame.homeMore = false; again++ } else onPick(t) }
         }
-        StockStatusBar(z.small, rhd, Modifier.at(z.status), showClock = host == null || panel == null)
+        // under the bar, so that its other signs can be tapped at once
+        if (bar.open != null) Box(Modifier.fillMaxSize().stockTap(label = "Close") { bar.open = null })
+        StockStatusBar(z.small, rhd, Modifier.at(z.status), showClock = host == null || panel == null, bar = bar)
         if (host != null && panel != null) {
             ProjectionReturn(z.status, "Restore map") { host.dismiss(onRestore) }
         }
         // under the status bar, as wide as the cards
         coastPlayLine?.let { StockSaid(it, Modifier.absoluteOffset(z.page.x.dp, (z.status.bottom + 10f).dp).width(z.page.w.dp)) }
+        StockDropdown(bar, z.small, rhd, Modifier.fillMaxSize().padding(top = (z.status.bottom + if (z.small) 4f else 10f).dp))
     }
 }
 

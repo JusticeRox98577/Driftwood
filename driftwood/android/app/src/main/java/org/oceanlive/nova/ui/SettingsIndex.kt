@@ -169,6 +169,11 @@ object SettingsIndex {
         }
         section("Driver warnings", words = "isa speed limit adas blind spot traffic light door exit driver attention drowsiness warning chime tsr turn off",
             line = "Turn off the ISA chime and the other alert-only driver warnings")
+        section("Regenerative braking", words = "regen recuperation one pedal braking level coast off low normal high",
+            line = "Set again at every start, in Park") {
+            row("Level at start", "Driftwood sets your level again at every start, in Park. If you drive off at once, it waits for the next time you park.", "regen recuperation braking",
+                line = "The car goes back to High at every start")
+        }
         section("Turn signal camera", words = "cameras side camera blinker indicator blind spot left right parking view",
             line = "Signal below 14 km/h (9 mph) and that side's camera opens") {
             row("Open that side when I signal", "Signal left or right below 14 km/h (9 mph) and that side's camera opens over Driftwood.", "cameras blinker indicator blind spot",
@@ -262,6 +267,7 @@ object SettingsIndex {
             row("Places and the trip planner's choices", words = "favorites home work saved", line = "Saved for each driver too", only = { oops })
         }
         section("Theme", "The whole look: background, cards, corners, dock, fonts and colours.", "colors appearance style skin dark light night wallpaper look how your screen looks") {
+            row("Font", "For every theme, or each theme's own", "letters type typeface fisker inter nunito sans text", within = StockFirst.THEME)
             row("Galaxy theme", "Deep space, drifting stars and glowing energy accents.", "may 4 stars space", line = "Deep space and drifting stars, for May 4 or any day", within = StockFirst.THEME)
         }
         section("Language", "Ukrainian for Driftwood's screens", "ukrainian ukraine мова")

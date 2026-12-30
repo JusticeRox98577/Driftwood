@@ -50,7 +50,7 @@ class ClusterActivity : ComponentActivity() {
             val hw = org.oceanlive.nova.Demo.hardwarePresent(this)
             val motion by org.oceanlive.nova.ui.Motion.flow(this, default = hw).collectAsState()
             CompositionLocalProvider(org.oceanlive.nova.ui.LocalMotion provides motion) {
-                NovaTheme { org.oceanlive.nova.ui.WindowFollowsLook(window); ClusterApp(preview = preview, onClose = { finish() }) }
+                NovaTheme(ownFonts = true) { org.oceanlive.nova.ui.WindowFollowsLook(window); ClusterApp(preview = preview, onClose = { finish() }) }
             }
         }
     }

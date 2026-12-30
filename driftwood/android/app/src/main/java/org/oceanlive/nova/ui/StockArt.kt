@@ -76,8 +76,9 @@ private fun l(vararg names: String): List<String> = names.asList()
  * Every picture of the Stock look, with the names the car's own launcher has it under: at night, by day (none: the one
  * for both), and when it is on (none: the same one, asked for its "selected" state). Of several names the first one that
  * works counts. Whatever can't be had is drawn by us instead, that one picture alone (ui/StockDrawings.kt,
- * stockFallback). Three are always ours and have no name here: [HOME], the menu's Home key, is Driftwood's own mark, [PHONE] a
- * handset, and [CAR_TOP] a picture of our own (res/drawable-nodpi/car_top.webp).
+ * stockFallback). Some are always ours and have no name here: [HOME], the menu's Home key, is Driftwood's own mark, [PHONE] a
+ * handset, [CAR_TOP] a picture of our own (res/drawable-nodpi/car_top.webp), and the four keys of a song: the ones the
+ * launcher has by such names have sharp corners, those on its media bar round ones.
  *
  * Only names are here. The files stay on the car: nothing of the launcher's is in Driftwood, its tests or its logs.
  */
@@ -128,8 +129,7 @@ enum class StockPic(
 
     CAR_TOP(emptyList()),
     HOME_GLOW_LEFT(l("hvac_home_left_glow")), HOME_GLOW_RIGHT(l("hvac_home_right_glow")),
-    PREV(l("ttivi_media_mediacontrol_icon_previous")), PLAY(l("ttivi_media_mediacontrol_icon_play")),
-    PAUSE(l("ttivi_media_mediacontrol_icon_pause")), NEXT(l("ttivi_media_mediacontrol_icon_next")),
+    PREV(emptyList()), PLAY(emptyList()), PAUSE(emptyList()), NEXT(emptyList()),
     ART_EMPTY(l("default_album_image"));
 
     /** A menu icon: a selector for its two states, or the plain icon (white on the lit key, by day too). */
@@ -188,7 +188,6 @@ private val SETS: List<List<StockPic>> by lazy { listOf(
         StockPic.SEAT_RIGHT_0, StockPic.SEAT_RIGHT_1, StockPic.SEAT_RIGHT_2, StockPic.SEAT_RIGHT_3),
     listOf(StockPic.REAR_LOCK, StockPic.REAR_UNLOCK),
     listOf(StockPic.STRIP_FAN, StockPic.STRIP_FRONT, StockPic.STRIP_REAR, StockPic.STRIP_SOUND, StockPic.STRIP_LINK),
-    listOf(StockPic.PREV, StockPic.PLAY, StockPic.PAUSE, StockPic.NEXT),
 ) }
 /** Pure: the set of [pic], itself among them. */
 internal fun stockSet(pic: StockPic): List<StockPic> = SETS.firstOrNull { pic in it } ?: listOf(pic)
@@ -209,7 +208,7 @@ internal fun stockPlace(pic: StockPic): StockPlace {
         StockPic.SETTINGS -> key(49f, 49f)
         StockPic.PROFILE -> StockPlace(40f, 40f)
         StockPic.WIFI_0, StockPic.WIFI_1, StockPic.WIFI_2, StockPic.WIFI_3, StockPic.WIFI_FULL -> StockPlace(50f, 40f, like = "fisker_icon_wifi_full")
-        StockPic.SIGNAL_0, StockPic.SIGNAL_2, StockPic.SIGNAL_3, StockPic.SIGNAL_4 -> StockPlace(44f, 34f, like = "fisker_ic_signal_4")
+        StockPic.SIGNAL_0, StockPic.SIGNAL_2, StockPic.SIGNAL_3, StockPic.SIGNAL_4 -> StockPlace(44f, 34f, inkH = 32.5f, like = "fisker_ic_signal_4")
         StockPic.BLUETOOTH, StockPic.BLUETOOTH_ON -> StockPlace(24f, 38f, like = "fisker_icon_bluetooth")
         StockPic.AIRBAG_OFF, StockPic.AIRBAG_ON -> StockPlace(126f, 30f)
         StockPic.POWER -> StockPlace(80f, 80f)
@@ -233,8 +232,8 @@ internal fun stockPlace(pic: StockPic): StockPlace {
         StockPic.STRIP_LINK -> StockPlace(48f, 68f, StockFit.WHOLE, seen = true)
         StockPic.CAR_TOP -> StockPlace(137.5f, 307.5f, StockFit.WHOLE)
         StockPic.HOME_GLOW_LEFT, StockPic.HOME_GLOW_RIGHT -> StockPlace(240f, 260f, StockFit.FILL)
-        StockPic.PREV, StockPic.NEXT -> StockPlace(48f, 48f, inkW = 22f, inkH = 35f)
-        StockPic.PLAY -> StockPlace(48f, 48f, inkW = 38f, inkH = 45f)
+        StockPic.PREV, StockPic.NEXT -> StockPlace(48f, 48f, inkW = 22.5f, inkH = 35f)
+        StockPic.PLAY -> StockPlace(48f, 48f, inkW = 34f, inkH = 45f)
         StockPic.PAUSE -> StockPlace(48f, 48f, inkW = 25f, inkH = 45f)
         StockPic.ART_EMPTY -> StockPlace(88f, 88f, StockFit.FILL, sharp = true)
     }
@@ -313,16 +312,19 @@ object StockArt {
     private const val CACHE_BYTES = 12 * 1024 * 1024
 
     /** The launcher's own font, in regular and bold; null: the look's stand-ins are used. */
-    private var family by mutableStateOf<FontFamily?>(null)
-    val heading: FontFamily? get() = family
-    val body: FontFamily? get() = family
-    /** The weight between the two, for the climate strip, which is no Compose; null like [family], or when that one isn't there. */
-    @Volatile internal var medium: Typeface? = null
-        private set
+    private var font by mutableStateOf<CarFonts?>(null)
+    val heading: FontFamily? get() = font?.family
+    val body: FontFamily? get() = font?.family
+    /** The weight between the two, for the climate strip, which is no Compose; null like [heading], or when that one isn't there. */
+    internal val medium: Typeface? get() = font?.medium
 
     /** Whether the font of this look has figures that are all equally wide (the stand-in has; ui/LiveNumbers.kt). */
-    var evenFigures by mutableStateOf(true)
-        private set
+    val evenFigures: Boolean get() = font?.even ?: true
+    /** The car's font: regular and bold at least. [even]: all its figures are equally wide, in both. */
+    internal class CarFonts(val regular: Typeface, val medium: Typeface?, val bold: Typeface) {
+        val family = FontFamily(CarFont(regular, FontWeight.Normal), CarFont(bold, FontWeight.Bold))
+        val even: Boolean = runCatching { even(regular) && even(bold) }.getOrDefault(false)
+    }
     private fun even(face: Typeface): Boolean {
         val p = android.graphics.Paint().apply { typeface = face; textSize = 200f; fontFeatureSettings = "tnum" }
         return ('0'..'9').map { p.measureText(it.toString()) }.let { w -> w.max() - w.min() < 1f }
@@ -393,7 +395,7 @@ object StockArt {
             cache.evictAll(); inks.clear()
             source = null; opened = false
         }
-        family = null; medium = null; evenFigures = true
+        font = null
     }
 
     /** Whether no picture has to be read first, because this isn't the car (or the pictures are a test's): [ready] answers for each. */
@@ -477,9 +479,7 @@ object StockArt {
         if (s != null) {
             say(s)
             val f = runCatching { fonts(s) }.getOrNull()
-            val m = if (f == null) null else FONT_MEDIUM.firstNotNullOfOrNull { n -> runCatching { s.font(n) }.getOrNull() }
-            val same = f == null || runCatching { FONT_REGULAR.firstNotNullOfOrNull { n -> s.font(n) }?.let { even(it) } == true }.getOrDefault(false)
-            if (mine == turn) { family = f; medium = m; evenFigures = same }
+            if (mine == turn) font = f
         }
         return s
     }
@@ -497,11 +497,12 @@ object StockArt {
         runCatching { android.util.Log.i("StockArt", "stock art: too few pixels in some of the car's own, drawn by Driftwood instead") }
     }
 
-    private fun fonts(s: Source): FontFamily? {
-        val regular = FONT_REGULAR.firstNotNullOfOrNull { n -> runCatching { s.font(n) }.getOrNull() } ?: return null
-        val bold = FONT_BOLD.firstNotNullOfOrNull { n -> runCatching { s.font(n) }.getOrNull() } ?: return null
-        return FontFamily(CarFont(regular, FontWeight.Normal), CarFont(bold, FontWeight.Bold))
+    private fun fonts(s: Source): CarFonts? {
+        fun one(names: List<String>) = names.firstNotNullOfOrNull { n -> runCatching { s.font(n) }.getOrNull() }
+        return CarFonts(one(FONT_REGULAR) ?: return null, one(FONT_MEDIUM), one(FONT_BOLD) ?: return null)
     }
+    /** The car's font for any look (ui/AppFonts.kt), read off the main thread; it stays when the pictures go ([drop]). */
+    internal fun carFonts(context: Context): CarFonts? = runCatching { (given ?: if (onCar) openLauncher(context) else null)?.let { fonts(it) } }.getOrNull()
     internal val FONT_REGULAR = l("fiskerplateexpanded_regular", "fpe_regular")
     internal val FONT_MEDIUM = l("fiskerplateexpanded_medium", "fpe_medium")
     internal val FONT_BOLD = l("fiskerplateexpanded_bold", "fpe_bold")

@@ -156,7 +156,7 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
         }
         if (org.oceanlive.nova.ui.Stock.on && !signedIn && !guiding) {
             org.oceanlive.nova.ui.StockMapSignedOut({ m ->
-                if (!showMap) stockMap(m, org.oceanlive.nova.ui.Stock.colours.body)
+                if (!showMap) stockMap(m, org.oceanlive.nova.ui.Stock.colours.card)
                 else Box(m) { liveMap(Modifier.fillMaxSize()); MapCredit(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 4.dp)) }
             }) {
                 val gps = rememberGpsProblem()

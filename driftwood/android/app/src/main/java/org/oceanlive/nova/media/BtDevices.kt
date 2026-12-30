@@ -24,8 +24,10 @@ object BtDevices {
     const val HEADSET_CLIENT = 16         // BluetoothProfile.HEADSET_CLIENT (hidden)
     private const val CONTACTS_CLIENT = 17        // BluetoothProfile.PBAP_CLIENT (hidden)
 
-    /** [phone]: a phone or another player, not an adapter or a keyboard. [calls]: connected for phone calls. */
-    data class Device(val address: String, val name: String, val audio: Boolean, val paired: Boolean, val phone: Boolean = true, val calls: Boolean = false)
+    /** [phone]: a phone or another player, not an adapter or a keyboard. [calls]: connected for phone calls. [kind]: what Bluetooth itself tells of it ([BtKind.of]).
+     * [canPlay], [canCall]: it has music for the car, or calls; true too while its services aren't known. */
+    data class Device(val address: String, val name: String, val audio: Boolean, val paired: Boolean, val phone: Boolean = true, val calls: Boolean = false, val kind: BtKind = BtKind.PHONE,
+        val canPlay: Boolean = true, val canCall: Boolean = true)
 
     private val _paired = MutableStateFlow<List<Device>>(emptyList())
     val paired: StateFlow<List<Device>> = _paired.asStateFlow()
@@ -49,6 +51,9 @@ object BtDevices {
     private val asked = HashSet<Int>()
     /** All of this asks the Bluetooth service, one call per phone: one thread of its own, never the main one. */
     private val worker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "bt-devices").apply { isDaemon = true } } }
+
+    /** Tests and previews: these are paired. */
+    internal fun setForPreview(phones: List<Device>, status: String = "") { _paired.value = phones; _status.value = status }
 
     fun start(context: Context) {
         val c = context.applicationContext
@@ -141,9 +146,12 @@ object BtDevices {
         val a = adapter ?: return
         val bonded = runCatching { a.bondedDevices.orEmpty() }.getOrDefault(emptySet())
         _paired.value = bonded.map { d ->
+            val major = runCatching { d.bluetoothClass?.majorDeviceClass }.getOrNull()
+            val uuids = runCatching { d.uuids }.getOrNull().orEmpty().map { it.uuid.toString() }
             Device(d.address, d.name ?: d.address, sink?.let { runCatching { it.getConnectionState(d) }.getOrNull() } == BluetoothProfile.STATE_CONNECTED, true,
-                playsAudio(runCatching { d.bluetoothClass?.majorDeviceClass }.getOrNull(), runCatching { d.uuids }.getOrNull().orEmpty().map { it.uuid.toString() }),
-                calls = handsFree?.let { runCatching { it.getConnectionState(d) }.getOrNull() } == BluetoothProfile.STATE_CONNECTED)
+                playsAudio(major, uuids),
+                calls = handsFree?.let { runCatching { it.getConnectionState(d) }.getOrNull() } == BluetoothProfile.STATE_CONNECTED, kind = BtKind.of(d.name.orEmpty(), major, uuids),
+                canPlay = offers(uuids, MUSIC), canCall = offers(uuids, CALLS))
         }.sortedWith(compareByDescending<Device> { it.audio }.thenBy { it.name.lowercase() })
     }
 
@@ -292,8 +300,13 @@ object BtDevices {
         majorClass == 0x0200 /* BluetoothClass.Device.Major.PHONE */ ||
             uuids.any { u -> AUDIO_SOURCES.any { u.startsWith(it, ignoreCase = true) } }
 
-    /** Service ids: A2DP source, headset gateway, hands-free gateway. */
-    private val AUDIO_SOURCES = listOf("0000110a-", "00001112-", "0000111f-")
+    /** Service ids: A2DP source; headset gateway, hands-free gateway. */
+    internal val MUSIC = listOf("0000110a-")
+    internal val CALLS = listOf("00001112-", "0000111f-")
+    private val AUDIO_SOURCES = MUSIC + CALLS
+
+    /** Pure: whether a device with the services [uuids] has one of [these]; one whose services aren't known may have it. */
+    internal fun offers(uuids: List<String>, these: List<String>): Boolean = uuids.isEmpty() || uuids.any { u -> these.any { u.startsWith(it, ignoreCase = true) } }
 
     /** Lets phones find the car for 2 minutes (Android asks to confirm). */
     fun makeVisible(context: Context) {

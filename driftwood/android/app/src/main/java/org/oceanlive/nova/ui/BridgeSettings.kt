@@ -93,7 +93,7 @@ internal fun BridgeRow(modifier: Modifier = Modifier) {
     Column(modifier) {
         SettingTitle("Car data bridge", line = "Its version, and a button to update it")
         SettingNote("The small app that gives Driftwood the car's live data.")
-        SettingStatus(b.line)
+        SettingStatus(b.line, live = b.busy)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = { b.update() }, enabled = !b.busy) { Text(b.button) }
             if (b.canStart) OutlinedButton(onClick = { b.start() }, enabled = !b.busy) { Text("Start") }

@@ -176,7 +176,7 @@ fun StockBackHeader(title: String, modifier: Modifier = Modifier, tall: Boolean 
 @Composable
 fun StockMorePage(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, first: (@Composable () -> Unit)? = null, options: List<@Composable () -> Unit>) {
     val c = Stock.colours
-    BoxWithConstraints(modifier.fillMaxSize().background(c.body, RoundedCornerShape(20.dp))) {
+    BoxWithConstraints(modifier.fillMaxSize().background(c.card, RoundedCornerShape(20.dp))) {
         val wide = maxWidth >= 900.dp
         // five or fewer stand one under the other: two abreast they would leave the card half empty
         val two = wide && options.size > 5

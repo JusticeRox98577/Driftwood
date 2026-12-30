@@ -271,6 +271,23 @@ object VhalBridge {
             else -> null
         }
 
+        // ---- the regenerative braking level (icc/RegenLevel.kt) ----
+
+        /**
+         * Pure: null when the regenerative braking level may be set to [value] now, else why not. Fisker's launcher sends the
+         * same property. Park only: it changes how the car slows down when the pedal is let go. Written through
+         * [VhalBridge.writeRegen] alone; for every other path it stays read-only (VhalProps.READ_ONLY_IDS).
+         */
+        fun checkRegen(value: Int, gear: Gear?, demo: Boolean): String? = when {
+            demo -> "not in Demo"
+            value !in RegenLevel.LEVELS -> "value $value not allowed (${RegenLevel.LEVELS.first}..${RegenLevel.LEVELS.last})"
+            gear != Gear.P -> "only in Park (gear ${gear?.letter ?: "unknown"})"
+            else -> null
+        }
+
+        /** Pure: the set command for a regenerative braking level (a global INT: no area). */
+        fun regenCommand(value: Int): String = "SETI ${VhalProps.byName.getValue(RegenLevel.SET).id} $value"
+
         /** Pure: the set command for a driver-warning setting (a global INT: no area). */
         fun warningCommand(id: Int, value: Int): String = "SETI $id $value"
 
@@ -645,27 +662,56 @@ object VhalBridge {
     private inline fun <T> reading(read: () -> T): T =
         try { read() } catch (e: java.net.SocketTimeoutException) { throw NoReplyException() }
 
+    /** The bridge's port; tests have a bridge of their own. */
+    @Volatile internal var port = PORT
+    /** How long a bridge that signs its clients in gets to greet: it is on this screen and greets at once. */
+    private const val GREETING_MS = 300
+    /** A bridge that didn't greet is an older one, which takes the command as it is; it is believed this long. */
+    private const val PLAIN_MS = 60_000L
+    /** Until when the bridge is taken for one that doesn't greet (System.nanoTime); null: not known. */
+    @Volatile private var plainUntil: Long? = null
+    internal fun forgetGreeting() { plainUntil = null }
+
     private fun openBridge(s: Socket, timeoutMs: Int = TIMEOUT_MS): Pair<BufferedReader, java.io.OutputStream> {
-        s.connect(InetSocketAddress(HOST, PORT), timeoutMs)
-        s.soTimeout = timeoutMs
+        s.connect(InetSocketAddress(HOST, port), TIMEOUT_MS)
+        s.soTimeout = TIMEOUT_MS
         s.tcpNoDelay = true
         val out = s.getOutputStream()
         val r = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8), 256)
-        auth(r, out)
+        auth(s, r, out)
+        s.soTimeout = timeoutMs                            // pm can take a few seconds before it answers
         return r to out
     }
 
-    private fun auth(reader: BufferedReader, out: java.io.OutputStream) {
-        val ok = BridgeAuthClient.handshake(reader, out)
-        if (!ok) android.util.Log.w("VhalBridge", "bridge auth not approved, safe commands only")
+    /**
+     * Signs in where the bridge asks for it ([BridgeAuthClient]). The older bridge, still in cars, says nothing until it has its
+     * command: waiting for its greeting would run every request into the time-out, so after [GREETING_MS] it gets the command as
+     * before, and is not waited for again for [PLAIN_MS].
+     */
+    private fun auth(s: Socket, reader: BufferedReader, out: java.io.OutputStream) {
+        plainUntil?.let { if (System.nanoTime() - it < 0) return }
+        s.soTimeout = GREETING_MS
+        val greeting = try { reader.readLine() } catch (e: java.net.SocketTimeoutException) {
+            plainUntil = System.nanoTime() + PLAIN_MS * 1_000_000
+            return
+        } ?: throw java.io.IOException("closed before the greeting")
+        plainUntil = null
+        s.soTimeout = TIMEOUT_MS
+        if (!BridgeAuthClient.handshake(greeting, reader, out)) logOnce("auth", "bridge auth not approved, safe commands only")
     }
 
-    private val socketTransport = object : Transport {
+    /** A greeting where a reply belongs: the bridge was replaced by one that signs in. The next request does. */
+    private fun reply(line: String?): String? {
+        if (line?.startsWith(BridgeAuthClient.GREETING) == true) { plainUntil = null; throw java.io.IOException("the bridge asks to sign in") }
+        return line
+    }
+
+    internal val socketTransport = object : Transport {
         override fun exchange(line: String): String? = Socket().use { s ->
             val (r, out) = openBridge(s)
             out.write((line + "\n").toByteArray(Charsets.US_ASCII))
             out.flush()
-            reading { r.readLine() }
+            reply(reading { r.readLine() })
         }
 
         override fun exchangeAll(lines: List<String>): List<String?> = Socket().use { s ->
@@ -676,7 +722,7 @@ object VhalBridge {
             out.flush()
             val replies = ArrayList<String?>(lines.size)
             for (i in lines.indices) {
-                val l = reading { r.readLine() }
+                val l = reply(reading { r.readLine() })
                 replies.add(l)
                 if (l == null) break
             }
@@ -687,15 +733,17 @@ object VhalBridge {
             val (r, out) = openBridge(s, REPLY_TIMEOUT_MS)
             out.write((line + "\n").toByteArray(Charsets.US_ASCII))
             out.flush()
-            readReply { timeoutMs -> s.soTimeout = timeoutMs; r.readLine() }
+            readReply { timeoutMs -> s.soTimeout = timeoutMs; reply(r.readLine()) }
         }
 
-        override fun exchangeInto(batch: Batch, replies: Array<String?>) = Socket().use { s ->
+        override fun exchangeInto(batch: Batch, replies: Array<String?>): Unit = Socket().use { s ->
             replies.fill(null)
             val (_, out) = openBridge(s)
             out.write(batch.bytes)
             out.flush()
             reading { readLinesInto(s.getInputStream(), replies) }
+            reply(replies.firstOrNull())
+            Unit
         }
     }
 
@@ -834,7 +882,7 @@ object VhalBridge {
     /** One request that somebody waits for with a finger on the key: it counts toward the ~20 a second, but waits for nobody. */
     private fun urgent(line: String): Result { pacer.reserve(); return sendNow(line) }
     private fun pace() { val wait = pacer.reserve(); if (wait > 0) sleep(wait) }
-    internal fun sendNow(line: String): Result {
+    private fun sendNow(line: String): Result {
         return try {
             parse(transport.exchange(line)).also { replied() }
         } catch (e: Exception) {
@@ -1573,6 +1621,27 @@ object VhalBridge {
         why()?.let { return refused(it) }
         val r = send(WriteRules.warningCommand(id, value))
         log("driver warning $id=$value gear=${gear()?.letter} -> ${r.text()}")
+        r
+    }
+
+    /**
+     * Sets the regenerative braking level ([RegenLevel.LEVELS]): a single SETI, as Fisker's own settings send it. The only path
+     * that writes it. Park only (the head unit's own gear, at speed 0, never Demo; unknown is not Park), never on the main
+     * thread ([WriteRules.checkRegen]), checked again right before sending. Each one is logged. Sent by icc/RegenLevel.kt
+     * alone. "refused: ..." always means nothing went out.
+     */
+    fun writeRegen(value: Int): Result = synchronized(writeLock) {
+        fun why(): String? = WriteRules.checkRegen(value, gear(), demo())
+        fun refused(w: String): Result.Err {
+            logOnce("regen:$w", "regen level refused: $value: $w")
+            return Result.Err("refused: $w")
+        }
+        why()?.let { return refused(it) }
+        notNow("regen level")?.let { return it }
+        // asking the bridge may have taken seconds: the same check once more, with the gear as it is now
+        why()?.let { return refused(it) }
+        val r = send(WriteRules.regenCommand(value))
+        log("regen level=$value gear=${gear()?.letter} -> ${r.text()}")
         r
     }
 

@@ -874,18 +874,18 @@ enum class ChoiceRow { ROW, FLOW, SCROLL }
 
 /**
  * One of a few ([selected]: its place, or nothing): chips, or with [buttons] a filled button among outlined ones. On
- * Stock the black pill with one bubble per choice, in two rows when they don't fit one.
+ * Stock the black pill with one bubble per choice, in two rows when they don't fit one. [fonts]: each word in its own.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingChoices(
     options: List<String>, selected: Int?, modifier: Modifier = Modifier, enabled: Boolean = true, buttons: Boolean = false, lay: ChoiceRow = ChoiceRow.ROW,
-    gap: Dp = 8.dp, onPick: (Int) -> Unit,
+    gap: Dp = 8.dp, fonts: List<androidx.compose.ui.text.font.FontFamily>? = null, onPick: (Int) -> Unit,
 ) {
-    if (Stock.on) { StockChoices(options, setOfNotNull(selected), Modifier.padding(top = if (LocalStockCompact.current) 12.dp else 20.dp), enabled, onPick = onPick); return }
+    if (Stock.on) { StockChoices(options, setOfNotNull(selected), Modifier.padding(top = if (LocalStockCompact.current) 12.dp else 20.dp), enabled, fonts = fonts, onPick = onPick); return }
     val all: @Composable () -> Unit = {
         options.forEachIndexed { i, text ->
-            if (!buttons) androidx.compose.material3.FilterChip(selected = i == selected, onClick = { onPick(i) }, enabled = enabled, label = { Text(text) })
+            if (!buttons) androidx.compose.material3.FilterChip(selected = i == selected, onClick = { onPick(i) }, enabled = enabled, label = { Text(text, fontFamily = fonts?.get(i)) })
             else if (i == selected) androidx.compose.material3.Button(onClick = { onPick(i) }, enabled = enabled) { Text(text) }
             else androidx.compose.material3.OutlinedButton(onClick = { onPick(i) }, enabled = enabled) { Text(text) }
         }

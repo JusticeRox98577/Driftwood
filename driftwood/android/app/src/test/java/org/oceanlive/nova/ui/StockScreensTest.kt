@@ -22,9 +22,13 @@ import org.oceanlive.nova.icc.DriveSide
 import org.oceanlive.nova.icc.ParkSensors
 import org.oceanlive.nova.icc.ParkSensors.Sensor
 import org.oceanlive.nova.icc.StockClimate
+import org.oceanlive.nova.icc.Wifi
 import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.link.NovaState
 import org.oceanlive.nova.link.Vehicle
+import org.oceanlive.nova.media.BtDevices
+import org.oceanlive.nova.media.BtKind
+import org.oceanlive.nova.media.CoastPlayPhones
 import org.oceanlive.nova.media.Media
 import org.oceanlive.nova.media.NowPlaying
 
@@ -117,6 +121,41 @@ class StockScreensTest {
             for (night in listOf(true, false)) shot("signal-$name", night) {
                 CompositionLocalProvider(LocalStockRadios provides r, LocalOsVersion provides "2.5.2") { NovaApp(start = Tab.HOME, hardware = false) }
             }
+    }
+
+    /** What opens under the status bar's signs. */
+    private fun drop(name: String, open: StockDrop, night: Boolean = true, on: Boolean = true, ask: StockAsk? = null, flip: StockFlip = StockFlip(on),
+                     net: StockInternet = StockInternet(Wifi.Link("Harbor Guest", 5180, 433), StockInternet.Over.WIFI, through = true)) = shot(name, night) {
+        CompositionLocalProvider(LocalStockBar provides StockBar().apply { this.open = open; this.ask = ask }, LocalKnownPhones provides known, LocalStockInternet provides net, LocalStockFlip provides flip,
+            LocalStockRadios provides if (on) StockRadios(3, true, 3, "4G") else StockRadios(null, null, wifiOff = true, bluetoothOff = true)) { NovaApp(start = Tab.HOME, hardware = false) }
+    }
+    private val known = mapOf("1" to CoastPlayPhones.Known(BtKind.IPHONE, "iPhone 17 Pro · iOS 27.2"))
+    private val phones = listOf(BtDevices.Device("1", "Sam's phone with quite a long name of its own", audio = true, paired = true, calls = true), BtDevices.Device("2", "Pixel 9", false, true, calls = true, kind = BtKind.ANDROID),
+        BtDevices.Device("3", "Pulse 21", false, true, kind = BtKind.UNIT, canCall = false), BtDevices.Device("4", "Old phone", false, true))
+
+    @Test fun underTheStatusBar() {
+        BtDevices.setForPreview(phones)
+        try {
+            for (night in listOf(true, false)) { drop("drop-bluetooth", StockDrop.BLUETOOTH, night); drop("drop-wifi", StockDrop.CONNECTION, night) }
+            drop("drop-bluetooth-off", StockDrop.BLUETOOTH, on = false); drop("drop-wifi-off", StockDrop.CONNECTION, night = false, on = false)
+            drop("drop-bluetooth-ask", StockDrop.BLUETOOTH, ask = StockAsk.bluetoothOff(phones.take(2).map { it.name }, false)); drop("drop-wifi-ask", StockDrop.CONNECTION, on = false, ask = StockAsk.wifiOn(true))
+            drop("drop-bluetooth-refused", StockDrop.BLUETOOTH, flip = StockFlip(true, refused = true)); drop("drop-wifi-waiting", StockDrop.CONNECTION, flip = StockFlip(true, want = false))
+            drop("drop-wifi-poor", StockDrop.CONNECTION, net = StockInternet(Wifi.Link("A network with a very long name that ends somewhere", 2412, 39), StockInternet.Over.WIFI))
+            side(true); drop("drop-bluetooth-rhd", StockDrop.BLUETOOTH); side(false)
+            paparazzi.unsafeUpdateConfig(screen(1920, 964))
+            drop("drop-bluetooth-turned", StockDrop.BLUETOOTH); drop("drop-wifi-turned", StockDrop.CONNECTION, night = false)
+            paparazzi.unsafeUpdateConfig(screen(800, 480, 160))
+            drop("drop-bluetooth-800x480", StockDrop.BLUETOOTH); drop("drop-wifi-800x480", StockDrop.CONNECTION)
+            drop("drop-bluetooth-ask-800x480", StockDrop.BLUETOOTH, ask = StockAsk.bluetoothOff(phones.map { it.name }, false))
+            paparazzi.unsafeUpdateConfig(screen(600, 500))
+            for (park in listOf(true, false)) shot("bluetooth-panel${if (park) "-forget" else ""}") { CompositionLocalProvider(LocalKnownPhones provides known) { BluetoothPanel(Modifier.fillMaxSize(), forgetInPark = !park) } }
+        } finally { BtDevices.setForPreview(emptyList()) }
+    }
+
+    /** The media bar while nothing plays. */
+    @Test fun nothingPlays() {
+        Media.setForPreview(null)
+        for (night in listOf(true, false)) app("settings-quiet", Tab.SETTINGS, night)
     }
 
     /** What is behind "More": Home's own, and a page with its way back. */

@@ -120,10 +120,9 @@ internal open class StripArt(private val pics: Map<StripPic, Ready>, open val fa
         @Volatile private var inter: Typeface? = null
         private fun inter(context: Context): Typeface = inter ?: synchronized(this) {
             inter ?: (runCatching { context.resources.getFont(R.font.inter) }.getOrNull()
-                // a paint makes the font in the weight that is asked of it
-                ?.let { f -> Paint().apply { typeface = f; fontVariationSettings = "'wght' 500" }.typeface } ?: Typeface.create("sans-serif-medium", Typeface.NORMAL)).also { inter = it }
+                ?.let { f -> AppFonts.inter(f, 500) } ?: Typeface.create("sans-serif-medium", Typeface.NORMAL)).also { inter = it }
         }
 
-        private fun with(pics: Map<StripPic, Ready>, context: Context) = StripArt(pics, StockArt.medium ?: inter(context))
+        private fun with(pics: Map<StripPic, Ready>, context: Context) = StripArt(pics, AppFonts.face(context, 500) ?: StockArt.medium ?: inter(context))
     }
 }

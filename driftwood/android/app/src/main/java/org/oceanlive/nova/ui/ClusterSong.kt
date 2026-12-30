@@ -52,7 +52,7 @@ internal fun songLine(n: NowPlaying?): String? = n?.takeIf { it.playing && it.ti
 internal fun ClusterSong(n: NowPlaying?, w: Float, h: Float, ink: BoardInk, modifier: Modifier = Modifier) {
     val song = n?.takeIf { it.title.isNotBlank() }
     Box(modifier.fillMaxSize().background(ink.card, RoundedCornerShape(ink.corner))) {
-        if (song == null) { Text("No song now", Modifier.align(Alignment.Center), color = ink.quiet, fontFamily = Body, fontSize = 22.sp, maxLines = 1); return@Box }
+        if (song == null) { Text("No song now", Modifier.align(Alignment.Center), color = ink.quiet, fontFamily = LookBody, fontSize = 22.sp, maxLines = 1); return@Box }
         val pad = if (h < 130) 12f else 24f
         // low places keep the words and drop the times; narrow ones keep the words and drop the cover
         val cover = minOf(h - 2 * pad, w * .42f, 300f).let { if (w - it - 3 * pad < 190) 0f else it }
@@ -61,10 +61,10 @@ internal fun ClusterSong(n: NowPlaying?, w: Float, h: Float, ink: BoardInk, modi
             if (cover > 0f) SongCover(song, cover.dp, if (low) 8.dp else 14.dp)
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
                 val big = !low && w >= 420
-                androidx.compose.material3.Text(song.title, color = ink.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = if (h < 100) 22.sp else if (big) 38.sp else 26.sp,
+                androidx.compose.material3.Text(song.title, color = ink.ink, fontFamily = LookDisplay, fontWeight = FontWeight.Bold, fontSize = if (h < 100) 22.sp else if (big) 38.sp else 26.sp,
                     lineHeight = if (big) 46.sp else 32.sp, maxLines = if (h > 230 || !low && !big) 2 else 1, overflow = TextOverflow.Ellipsis)
                 val by = artist(song)
-                if (by.isNotBlank()) androidx.compose.material3.Text(by, color = ink.ink, fontFamily = Body, fontSize = if (h < 100) 18.sp else if (big) 26.sp else 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (by.isNotBlank()) androidx.compose.material3.Text(by, color = ink.ink, fontFamily = LookBody, fontSize = if (h < 100) 18.sp else if (big) 26.sp else 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (song.durationMs > 0) {
                     Spacer(Modifier.height(if (low) 8.dp else 22.dp))
                     SongProgress(song, ink)
@@ -133,7 +133,7 @@ private fun SongProgress(n: NowPlaying, ink: BoardInk, height: Dp = 6.dp) {
 private fun SongTimes(n: NowPlaying, ink: BoardInk, flat: Boolean = false) {
     val at = rememberPosition(n)
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        for (t in listOf(at, n.durationMs)) if (flat) Say(songTime(t), ink.quiet, 24f, line = 30f) else Text(songTime(t), color = ink.quiet, fontFamily = Body, fontSize = 20.sp)
+        for (t in listOf(at, n.durationMs)) if (flat) Say(songTime(t), ink.quiet, 24f, line = 30f) else Text(songTime(t), color = ink.quiet, fontFamily = LookBody, fontSize = 20.sp)
     }
 }
 

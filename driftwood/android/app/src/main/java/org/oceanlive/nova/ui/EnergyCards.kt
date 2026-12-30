@@ -27,7 +27,7 @@ internal val energyAccent @Composable get() = if (!Stock.on) NovaColors.Cyan els
     if (energyInk.luminance() > .5f) Color(0xffb6baf4) else Color(0xff535a99)
 internal val mint @Composable get() = if (energyInk.luminance() > .5f) Color(0xff69d9b1) else Color(0xff087654)
 internal val tile @Composable get() = Modifier.fillMaxWidth()
-    .background(if (Stock.on) Stock.colours.card else NovaColors.Glass, RoundedCornerShape(14.dp))
+    .background(if (Stock.on) Stock.colours.body else NovaColors.Glass, RoundedCornerShape(14.dp))
     .padding(24.dp)
 
 @Composable internal fun Heading(value: String) {

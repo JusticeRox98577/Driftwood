@@ -184,7 +184,7 @@ fun ClusterApp(preview: Boolean = false, onClose: () -> Unit = {}) {
             else ClusterScreen(view, camera, demo = useDemo, x = ClusterExtras(layout, way, song ?: ClusterDemoSong.takeIf { useDemo }, rhd == true, drawnMap = useDemo, charge = charge, back = back, check = check, preview = preview))
         }
         if (preview) {
-            Text("Preview · tap to close", fontFamily = Body, fontSize = 13.sp, color = NovaColors.Ink,
+            Text("Preview · tap to close", fontFamily = LookBody, fontSize = 13.sp, color = NovaColors.Ink,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp).glass(PillShape, NovaColors.GlassDark)
                     .press(onClick = onClose).padding(horizontal = 16.dp, vertical = 8.dp))
         }
@@ -339,10 +339,10 @@ private fun TopRow(view: ClusterView, check: Boolean) {
 @Composable
 private fun SpeedBlock(view: ClusterView) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(view.speed?.toString() ?: "–", fontFamily = Display, fontWeight = FontWeight.Light, fontSize = 150.sp,
+        Text(view.speed?.toString() ?: "–", fontFamily = LookDisplay, fontWeight = FontWeight.Light, fontSize = 150.sp,
             letterSpacing = (-6).sp, color = NovaColors.Ink, maxLines = 1,
             modifier = Modifier.semantics { contentDescription = "Speed ${view.speed ?: "unknown"} ${view.units.speed}" })
-        Text(view.units.speed, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 20.sp, letterSpacing = 2.sp,
+        Text(view.units.speed, fontFamily = LookDisplay, fontWeight = FontWeight.Medium, fontSize = 20.sp, letterSpacing = 2.sp,
             color = NovaColors.Muted, modifier = Modifier.offset(y = (-14).dp))
         LightBar(Modifier.width(300.dp).offset(y = (-14).dp))
         GearSelector(view.gear)
@@ -364,7 +364,7 @@ private fun CruiseLine(c: org.oceanlive.nova.cluster.CruiseView, units: org.ocea
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.semantics { contentDescription = text }) {
         Dot(color)
-        Text(text, fontFamily = Body, fontSize = 15.sp, color = color, maxLines = 1)
+        Text(text, fontFamily = LookBody, fontSize = 15.sp, color = color, maxLines = 1)
     }
 }
 
@@ -372,7 +372,7 @@ private fun CruiseLine(c: org.oceanlive.nova.cluster.CruiseView, units: org.ocea
 private fun ReadyLine(view: ClusterView) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Dot(if (view.charging) NovaColors.Good else if (view.ready) NovaColors.Good else NovaColors.Warn)
-        Text(view.stateText, fontFamily = Body, fontSize = 15.sp, color = NovaColors.Muted, maxLines = 1)
+        Text(view.stateText, fontFamily = LookBody, fontSize = 15.sp, color = NovaColors.Muted, maxLines = 1)
     }
 }
 
@@ -389,7 +389,7 @@ private fun ParkBlock(view: ClusterView) {
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             // small, but never missing
-            Text("${view.speed ?: "–"} ${view.units.speed}", fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 22.sp, color = NovaColors.Ink, maxLines = 1,
+            Text("${view.speed ?: "–"} ${view.units.speed}", fontFamily = LookDisplay, fontWeight = FontWeight.Medium, fontSize = 22.sp, color = NovaColors.Ink, maxLines = 1,
                 modifier = Modifier.semantics { contentDescription = "Speed ${view.speed ?: "unknown"} ${view.units.speed}" })
             ReadyLine(view)
         }
@@ -417,9 +417,9 @@ private fun PowerPanel(view: ClusterView, modifier: Modifier) {
             PowerGauge(kw, Modifier.fillMaxSize())
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = 10.dp)) {
                 Text(kw?.let { (if (it < 0) "−" else "") + abs(it).roundToInt() } ?: "–",
-                    fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 46.sp, letterSpacing = (-1).sp,
+                    fontFamily = LookDisplay, fontWeight = FontWeight.Medium, fontSize = 46.sp, letterSpacing = (-1).sp,
                     color = if (view.regen) NovaColors.Good else NovaColors.Ink)
-                Text(if (view.regen) "kW regen" else "kW", fontFamily = Body, fontSize = 13.sp,
+                Text(if (view.regen) "kW regen" else "kW", fontFamily = LookBody, fontSize = 13.sp,
                     color = if (view.regen) NovaColors.Good else NovaColors.Muted)
             }
         }
@@ -441,10 +441,10 @@ private fun EfficiencyRows(view: ClusterView) {
 @Composable
 private fun Stat(label: String, value: String, unit: String, color: Color = NovaColors.Ink) {
     Column {
-        Text(label.uppercase(), fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 1.5.sp, color = NovaColors.Dim)
+        Text(label.uppercase(), fontFamily = LookDisplay, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 1.5.sp, color = NovaColors.Dim)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 24.sp, color = color)
-            Text(" $unit", fontFamily = Body, fontSize = 13.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 4.dp))
+            Text(value, fontFamily = LookDisplay, fontWeight = FontWeight.Medium, fontSize = 24.sp, color = color)
+            Text(" $unit", fontFamily = LookBody, fontSize = 13.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 4.dp))
         }
     }
 }
@@ -489,19 +489,19 @@ private fun TripPanel(view: ClusterView, modifier: Modifier) {
         if (view.charging) {
             val kw = view.driveKw?.let { -it }?.takeIf { it > 0 }
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(kw?.roundToInt()?.toString() ?: "–", fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 64.sp,
+                Text(kw?.roundToInt()?.toString() ?: "–", fontFamily = LookDisplay, fontWeight = FontWeight.Medium, fontSize = 64.sp,
                     letterSpacing = (-2).sp, color = NovaColors.Good)
-                Text(" kW", fontFamily = Display, fontSize = 22.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 12.dp))
+                Text(" kW", fontFamily = LookDisplay, fontSize = 22.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 12.dp))
             }
-            Text("into the battery", fontFamily = Body, fontSize = 15.sp, color = NovaColors.Muted)
+            Text("into the battery", fontFamily = LookBody, fontSize = 15.sp, color = NovaColors.Muted)
         } else {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(Efficiency.format(view.trip.tripWhPerKm, u), fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 64.sp,
+                Text(Efficiency.format(view.trip.tripWhPerKm, u), fontFamily = LookDisplay, fontWeight = FontWeight.Medium, fontSize = 64.sp,
                     letterSpacing = (-2).sp, color = NovaColors.Ink)
-                Text(" ${u.efficiency}", fontFamily = Display, fontSize = 20.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 12.dp))
+                Text(" ${u.efficiency}", fontFamily = LookDisplay, fontSize = 20.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 12.dp))
             }
             Text(if (view.trip.tripKm > 0.05) "over %.1f %s".format(u.distance(view.trip.tripKm), u.distance) else "No drive yet",
-                fontFamily = Body, fontSize = 15.sp, color = NovaColors.Muted)
+                fontFamily = LookBody, fontSize = 15.sp, color = NovaColors.Muted)
         }
         Spacer(Modifier.weight(1f))
     }
@@ -524,16 +524,16 @@ private fun BatteryPanel(view: ClusterView, modifier: Modifier) {
         Label("Battery")
         Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(view.socPct?.roundToInt()?.toString() ?: "–", fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 72.sp,
+            Text(view.socPct?.roundToInt()?.toString() ?: "–", fontFamily = LookDisplay, fontWeight = FontWeight.Medium, fontSize = 72.sp,
                 letterSpacing = (-2).sp, color = NovaColors.Ink)
-            Text("%", fontFamily = Display, fontSize = 26.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 14.dp, start = 2.dp))
+            Text("%", fontFamily = LookDisplay, fontSize = 26.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 14.dp, start = 2.dp))
             Spacer(Modifier.weight(1f))
-            Text(rangeText(view), fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 28.sp, color = NovaColors.Ink,
+            Text(rangeText(view), fontFamily = LookDisplay, fontWeight = FontWeight.Medium, fontSize = 28.sp, color = NovaColors.Ink,
                 modifier = Modifier.padding(bottom = 12.dp))
         }
         SocBar(view.socPct, socColor(view.socPct, view.charging), Modifier.fillMaxWidth().height(14.dp))
         Spacer(Modifier.height(10.dp))
-        Text(if (view.charging) "Charging" else "Range", fontFamily = Body, fontSize = 14.sp, color = NovaColors.Muted)
+        Text(if (view.charging) "Charging" else "Range", fontFamily = LookBody, fontSize = 14.sp, color = NovaColors.Muted)
         Spacer(Modifier.weight(1f))
     }
 }
@@ -543,9 +543,9 @@ private fun BatteryPanel(view: ClusterView, modifier: Modifier) {
 private fun BatteryStrip(view: ClusterView, modifier: Modifier) {
     Row(modifier.glass(PanelShape).padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text((view.socPct?.roundToInt()?.toString() ?: "–") + "%", fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = NovaColors.Ink)
+        Text((view.socPct?.roundToInt()?.toString() ?: "–") + "%", fontFamily = LookDisplay, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = NovaColors.Ink)
         SocBar(view.socPct, socColor(view.socPct, view.charging), Modifier.weight(1f).height(10.dp))
-        Text(rangeText(view), fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 20.sp, color = NovaColors.Ink)
+        Text(rangeText(view), fontFamily = LookDisplay, fontWeight = FontWeight.Medium, fontSize = 20.sp, color = NovaColors.Ink)
     }
 }
 
@@ -577,14 +577,14 @@ private fun NavPanel(m: Maneuver, modifier: Modifier) {
                 TurnArrow(m.turn, NovaColors.OnCyan, 56.dp)
             }
             Column {
-                Text(m.distance ?: "", fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 40.sp, letterSpacing = (-1).sp,
+                Text(m.distance ?: "", fontFamily = LookDisplay, fontWeight = FontWeight.Medium, fontSize = 40.sp, letterSpacing = (-1).sp,
                     color = NovaColors.Ink, maxLines = 1)
-                androidx.compose.material3.Text(m.street, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = NovaColors.Ink,
+                androidx.compose.material3.Text(m.street, fontFamily = LookBody, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = NovaColors.Ink,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         Spacer(Modifier.weight(1f))
-        Text(m.app, fontFamily = Body, fontSize = 13.sp, color = NovaColors.Dim)
+        Text(m.app, fontFamily = LookBody, fontSize = 13.sp, color = NovaColors.Dim)
     }
 }
 
@@ -594,9 +594,9 @@ private fun ReverseSide(view: ClusterView, modifier: Modifier) {
     Column(modifier.glass(PanelShape).padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(view.speed?.toString() ?: "–", fontFamily = Display, fontWeight = FontWeight.Light, fontSize = 84.sp,
+            Text(view.speed?.toString() ?: "–", fontFamily = LookDisplay, fontWeight = FontWeight.Light, fontSize = 84.sp,
                 letterSpacing = (-3).sp, color = NovaColors.Ink)
-            Text(" ${view.units.speed}", fontFamily = Display, fontSize = 18.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 18.dp))
+            Text(" ${view.units.speed}", fontFamily = LookDisplay, fontSize = 18.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 18.dp))
         }
         GearSelector(view.gear)
         Spacer(Modifier.height(10.dp))
@@ -619,13 +619,13 @@ private fun CameraPanel(camera: ReverseCameraSource, demo: Boolean, modifier: Mo
         if (status == CameraStatus.LIVE) GuideLines(Modifier.fillMaxSize())
         else Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (status == CameraStatus.STARTING) "Starting the rear camera" else "Rear camera not available",
-                fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 24.sp, color = LampInk)      // its ground is black in light looks too
-            Text("Check your mirrors and surroundings", fontFamily = Body, fontSize = 15.sp, color = LampInk)
+                fontFamily = LookDisplay, fontWeight = FontWeight.Medium, fontSize = 24.sp, color = LampInk)      // its ground is black in light looks too
+            Text("Check your mirrors and surroundings", fontFamily = LookBody, fontSize = 15.sp, color = LampInk)
         }
         Row(Modifier.align(Alignment.TopStart).padding(14.dp).glass(PillShape, NovaColors.GlassDark).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Dot(if (status == CameraStatus.LIVE) NovaColors.Warn else NovaColors.Dim, 7.dp)
-            Text(if (demo) "Rear camera · demo picture" else "Rear camera", fontFamily = Body, fontWeight = FontWeight.SemiBold,
+            Text(if (demo) "Rear camera · demo picture" else "Rear camera", fontFamily = LookBody, fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp, color = NovaColors.Ink)
         }
         // a hairline glass edge, like the other panels
@@ -664,18 +664,18 @@ private fun Footer(view: ClusterView, demo: Boolean, check: Boolean) {
     var now by remember { mutableStateOf(fixed ?: Date()) }
     if (LocalMotion.current && fixed == null) LaunchedEffect(Unit) { while (true) { now = Date(); delay(1000) } }
     Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(now), fontFamily = Display, fontWeight = FontWeight.Medium,
+        Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(now), fontFamily = LookDisplay, fontWeight = FontWeight.Medium,
             fontSize = 16.sp, color = NovaColors.Muted)
         Spacer(Modifier.weight(1f))
         val mode = when (view.driveMode) { 0 -> "EARTH" to NovaColors.Good; 1 -> "FUN" to NovaColors.Cyan; 2 -> "HYPER" to NovaColors.Bad; else -> null }
         val says = check || org.oceanlive.nova.cluster.WarningWords.of(view.lights, view.unread).text.isNotEmpty()
         if (says) Box(Modifier.background(LampGround, PillShape).padding(horizontal = 14.dp)) { WarningLine(view, check, small = true) }
-        else if (mode != null) Text(mode.first, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, letterSpacing = 3.sp, color = mode.second)
+        else if (mode != null) Text(mode.first, fontFamily = LookDisplay, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, letterSpacing = 3.sp, color = mode.second)
         Spacer(Modifier.weight(1f))
         if (demo) {
-            Text("Demo car", fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = NovaColors.Cyan)
+            Text("Demo car", fontFamily = LookBody, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = NovaColors.Cyan)
             Spacer(Modifier.width(14.dp))
         }
-        Text("Ocean Live", fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = NovaColors.Dim)
+        Text("Ocean Live", fontFamily = LookDisplay, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = NovaColors.Dim)
     }
 }

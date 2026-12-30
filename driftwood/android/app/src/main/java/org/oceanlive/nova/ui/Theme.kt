@@ -142,7 +142,7 @@ data class TypeScale(
         /** Driftwood on the car: body 18 sp, supporting 16, labels 14, nothing under 13. */
         val Car = TypeScale(lead = 20.sp, body = 18.sp, secondary = 16.sp, label = 14.sp, caption = 13.sp)
         /** Stock: larger than the other looks ([StockType]), nothing under 18 sp. */
-        val Stock = TypeScale(lead = 22.sp, body = 22.sp, secondary = 18.sp, label = 18.sp, caption = 18.sp)
+        val Stock = TypeScale(lead = 22.5.sp, body = 22.5.sp, secondary = 18.sp, label = 18.sp, caption = 18.sp)
     }
 }
 
@@ -313,8 +313,16 @@ val InterThin = FontFamily(
     variable(R.font.inter, 300, 500), variable(R.font.inter, 350, 600),
 )
 
-/** Running text and labels in the current look: Nunito Sans on Driftwood, Inter on the others; on Stock the car's own font when it is there. */
-val Body: FontFamily get() = Themes.current.let { if (it.stock) StockArt.body ?: it.body else it.body }
+/** Running text and labels: the font chosen for every look (ui/AppFonts.kt), else the current look's own ([ownBody]). */
+val Body: FontFamily get() = AppFonts.body(Themes.current)
+
+/** Nunito Sans on Driftwood, Inter on the others; on Stock the car's own font when it is there. */
+internal val NovaLook.ownBody: FontFamily get() = if (stock) StockArt.body ?: body else body
+/** The look's heading font; on Stock the car's own when it is there. */
+internal val NovaLook.ownHeading: FontFamily get() = if (stock) StockArt.heading ?: heading else heading
+/** The current look's own fonts whatever is chosen: the driver display keeps them. */
+internal val LookBody: FontFamily get() = Themes.current.ownBody
+internal val LookDisplay: FontFamily @Composable get() = LocalNovaLook.current.ownHeading
 
 /**
  * Sora (Driftwood's headings, OFL, res/font): bundled as two static weights, 600 and 700. The brand's headings are
@@ -345,8 +353,8 @@ val CondensedBold = system("sans-serif-condensed", FontStyle.Normal, FontWeight.
 /** Deep Sea: narrow and airy (Roboto Condensed at the app's own weights; Carbon's is bold throughout). */
 val Condensed = system("sans-serif-condensed")
 
-/** Headings, numbers and labels: the current look's heading font; on Stock the car's own when it is there. */
-val Display: FontFamily @Composable get() = LocalNovaLook.current.let { if (it.stock) StockArt.heading ?: it.heading else it.heading }
+/** Headings, numbers and labels: the font chosen for every look (ui/AppFonts.kt), else the current look's own ([ownHeading]). */
+val Display: FontFamily @Composable get() = AppFonts.heading(LocalNovaLook.current)
 
 object NovaLooks {
     /**
@@ -433,10 +441,10 @@ object NovaLooks {
         "Stock",
         NovaPalette(
             deep = Color(0xFFFFFFFF), navy = Color(0xFFEAEAEE), panel = Color(0xFFD6D7DC),
-            glass = Color(0xFFEAEAEE), glassDark = Color(0xE6FFFFFF),
+            glass = Color(0xFFD6D7DC), glassDark = Color(0xE6FFFFFF),
             edge = Color(0xFFB5B6BD), edgeHi = Color(0xFF999B9E),
             accent = Color(0xFF464769), accentSoft = Color(0x1A8187BF), onAccent = Color(0xFFFFFFFF),
-            ink = Color(0xFF000000), muted = Color(0xFF2F3033), dim = Color(0xFF535658),
+            ink = Color(0xFF000000), muted = Color(0xFF2F3033), dim = Color(0xFF505356),
             good = Color(0xFF09592E), warn = Color(0xFF694811), bad = Color(0xFF912E25),
             dock = Color(0xFFFFFFFF), toast = Color(0xF2D6D7DC),
             glowA = Color(0x00000000), glowB = Color(0x00000000), line = Color(0xFF808285),
@@ -452,10 +460,10 @@ object NovaLooks {
         body = Inter, type = TypeScale.Stock, stock = true,
         nightPalette = NovaPalette(
             deep = Color(0xFF000000), navy = Color(0xFF232426), panel = Color(0xFF2F3033),
-            glass = Color(0xFF232426), glassDark = Color(0xE6000000),
+            glass = Color(0xFF2F3033), glassDark = Color(0xE6000000),
             edge = Color(0xFF434546), edgeHi = Color(0xFF535658),
             accent = Color(0xFFA4ABD6), accentSoft = Color(0x297174A7), onAccent = Color(0xFF000000),
-            ink = Color(0xFFFFFFFF), muted = Color(0xFFD6D7DC), dim = Color(0xFF999B9E),
+            ink = Color(0xFFFFFFFF), muted = Color(0xFFD6D7DC), dim = Color(0xFFABAFB3),
             good = Color(0xFF61E29D), warn = Color(0xFFF7B84F), bad = Color(0xFFF69B93),
             dock = Color(0xFF000000), toast = Color(0xF2434546),
             glowA = Color(0x00000000), glowB = Color(0x00000000), line = Color(0xFF808285),
@@ -946,6 +954,7 @@ object Themes {
     fun load(context: android.content.Context) {
         if (loaded) return
         loaded = true
+        AppFonts.load(context)
         if (!pinned) hour = clockHour()
         val p = prefs(context)
         everyoneOnce(context, p)
@@ -1117,8 +1126,9 @@ fun rounded(dp: Dp): Shape = LocalNovaLook.current.shape(dp)
 /** Pills, chips and toggles: round ends, or a rounded rectangle on looks with square corners. */
 val PillShape: Shape @Composable get() = LocalNovaLook.current.let { if (it.roundPills) CircleShape else it.shape(30.dp) }
 
+/** [ownFonts]: the look's own fonts whatever is chosen (the driver display). */
 @Composable
-fun NovaTheme(content: @Composable () -> Unit) {
+fun NovaTheme(ownFonts: Boolean = false, content: @Composable () -> Unit) {
     val look = Themes.current
     if (look.timeOfDay) androidx.compose.runtime.LaunchedEffect(look.name) {
         // the accent follows the sky: look at the clock once a minute (not an animation: a redraw every quarter hour)
@@ -1145,11 +1155,11 @@ fun NovaTheme(content: @Composable () -> Unit) {
     }
     val c = look.palette
     val base = Typography()
-    val bodyFont = Body
+    val bodyFont = if (ownFonts) LookBody else Body
     // Driftwood and Stock: the car's body text at 18 sp and nothing under 13 sp (docs/brand-driftwood.md)
     val big = look.scenery || look.stock
     fun TextStyle.body(size: Int) = copy(fontFamily = bodyFont).let { if (big) it.copy(fontSize = size.sp, lineHeight = (size * 1.35f).sp) else it }
-    val display = if (look.stock) StockArt.heading ?: look.heading else look.heading
+    val display = if (ownFonts) look.ownHeading else AppFonts.heading(look)
     CompositionLocalProvider(LocalNovaLook provides look) {
         MaterialTheme(
             colorScheme = materialColors(c),

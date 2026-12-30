@@ -69,6 +69,21 @@ object Wifi {
         wm(c)!!.connectionInfo?.networkId?.takeIf { it != -1 }?.let { "id:$it" }
     }.getOrNull()
 
+    /** The network it's on now: its name (null: hidden from us), its frequency in MHz and its speed in Mbps (null: not told). */
+    data class Link(val ssid: String?, val mhz: Int?, val mbps: Int?)
+    fun link(c: Context): Link? = runCatching {
+        wm(c)!!.connectionInfo?.takeIf { it.networkId != -1 }?.let { i -> Link(current(c), i.frequency.takeIf { it > 0 }, i.linkSpeed.takeIf { it > 0 }) }
+    }.getOrNull()
+
+    /** Pure: the band of a frequency in MHz. */
+    fun band(mhz: Int?): String? = when (mhz) { in 2400..2500 -> "2.4GHz"; in 4900..5899 -> "5GHz"; in 5925..7125 -> "6GHz"; else -> null }
+
+    /**
+     * Whether this screen is a hotspot itself now. Then Android lets no app switch Wi-Fi on, but the car's ADB, asked next by
+     * [setOn], may: that ends the hotspot. Hidden in Android 8.1's API; false where it can't be asked.
+     */
+    fun hotspotOn(c: Context): Boolean = runCatching { WifiManager::class.java.getMethod("isWifiApEnabled").invoke(wm(c)!!) as Boolean }.getOrDefault(false)
+
     /** The lock of the network it's on now, or null (not known). */
     fun currentSecurity(c: Context): Security? = runCatching {
         val id = wm(c)!!.connectionInfo.networkId
