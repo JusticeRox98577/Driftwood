@@ -144,6 +144,8 @@ object PlayedStore {
     /** From Media, whenever the song shown changed; [id]: what the app calls it. */
     fun heard(c: Context, n: NowPlaying?, id: String?) {
         load(c)
+        // a station of the car's radio is one entry, whatever it plays
+        val n = if (n?.packageName == CarRadio.PACKAGE) n.copy(artist = "") else n
         set(c, Played.heard(state.value, n, id, SystemClock.elapsedRealtime(), System.currentTimeMillis()))
     }
 
