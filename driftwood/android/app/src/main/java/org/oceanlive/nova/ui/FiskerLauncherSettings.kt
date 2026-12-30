@@ -120,17 +120,19 @@ fun FiskerLauncherSettings() {
         }
         if (pulseWhy != null) SettingStatus(pulseWhy)
     } else {
-        OutlinedButton(enabled = parked && !busy, onClick = {
+        // not only in a known Park: without the bridge, which this mode stops, the gear may not be told
+        val driving = org.oceanlive.nova.car.Driving.knownDriving(org.oceanlive.nova.Hub.state.collectAsState().value.vehicle)
+        OutlinedButton(enabled = !driving && !demo && !busy, onClick = {
             busy = true; msg = ""
             scope.launch {
-                withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                val why = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
                     org.oceanlive.nova.icc.PulseCompanion.disable(context)
                 }
                 pulseActive = org.oceanlive.nova.icc.PulseCompanion.active(context)
                 pulseStatus = org.oceanlive.nova.icc.PulseCompanion.statusText(context)
                 refresh()
                 busy = false
-                msg = "Driftwood is back"
+                msg = why ?: "Driftwood is back"
             }
         }, modifier = Modifier.padding(top = 6.dp)) {
             Text("Bring Driftwood back now")
