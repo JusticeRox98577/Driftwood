@@ -272,11 +272,11 @@ fun SettingsScreen() {
         // Stock has it beside the theme, as the car's own page does; it is the same choice as Map's colours
         if (Stock.on) Group("Appearance") { StockDayNight() }
 
-        // the roof of the car in our pictures of it (ui/CarPaint.kt)
+        // the roof of the car (ui/CarPaint.kt)
         Group("Roof") {
             val glass by CarPaint.glass(context).collectAsState()
-            if (!Stock.on) SettingNote("The roof your car has, for the pictures of it: plain dark glass or the solar roof.")
-            SettingPick("Roof", listOf("Glass", "Solar"), if (glass) 0 else 1, line = "The roof your car has, for the pictures of it", stockOnly = true) { CarPaint.setGlass(context, it == 0) }
+            if (!Stock.on) SettingNote("The roof your car has. BigSky is one pane of dark glass that doesn't open: its readings and the SolarSky page aren't shown.")
+            SettingPick("Roof", listOf("BigSky", "SolarSky"), if (glass) 0 else 1, line = "The roof your car has", stockOnly = true) { CarPaint.setGlass(context, it == 0) }
         }
 
         if (shows("Motion effects")) Group("Motion effects") {

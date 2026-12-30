@@ -409,9 +409,9 @@ object LiveCatalog {
         return out
     }
 
-    /** Pure: the readings of [group] that have a value, in catalog order (for the screens' lists). */
-    fun present(group: Group, live: Map<String, LiveCarData.Value>): List<Pair<Reading, LiveCarData.Value>> =
-        inGroup(group).mapNotNull { r -> live[r.prop]?.let { r to it } }
+    /** Pure: the readings of [group] that have a value, in catalog order (for the screens' lists); not the roof's where it can't open ([roof] false). */
+    fun present(group: Group, live: Map<String, LiveCarData.Value>, roof: Boolean = true): List<Pair<Reading, LiveCarData.Value>> =
+        inGroup(group).filter { roof || it.prop != OpenParts.Part.ROOF.prop }.mapNotNull { r -> live[r.prop]?.let { r to it } }
 }
 
 /**

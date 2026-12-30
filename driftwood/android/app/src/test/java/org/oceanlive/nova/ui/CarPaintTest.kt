@@ -133,12 +133,12 @@ class CarPaintTest {
 
     /** Nobody's picture changes by itself: the solar roof until glass was chosen here, or in CoastPlay and nothing here. */
     @Test fun theRoofIsSolarUntilSomebodySaysGlass() {
-        assertFalse(CarPaint.glass(null, null)); assertFalse(CarPaint.glass("tin", "")); assertFalse(CarPaint.glass("solar", "glass"))
-        assertTrue(CarPaint.glass("glass", "solar")); assertTrue(CarPaint.glass(null, "glass"))
+        assertFalse(CarPaint.glass(null, null)); assertFalse(CarPaint.glass("tin", "")); assertFalse(CarPaint.glass("solarsky", "bigsky"))
+        assertTrue(CarPaint.glass("bigsky", "solarsky")); assertTrue(CarPaint.glass(null, "bigsky"))
         val c = KeptSettings(paparazzi.context)
         fun now(): Boolean { CarPaint.look(c); return CarPaint.glass(c).value }
         assertFalse(now())
-        c.getSharedPreferences("car_paint", Context.MODE_PRIVATE).edit().putString("coastplay_roof", "glass").commit()
+        c.getSharedPreferences("car_paint", Context.MODE_PRIVATE).edit().putString("coastplay_roof", "bigsky").commit()
         assertTrue(now())
         CarPaint.setGlass(c, false); assertFalse(now())
         CarPaint.setGlass(c, true); assertTrue(now())
@@ -150,8 +150,8 @@ class CarPaintTest {
         fun said(columns: Array<String>, vararg row: String?) = CarPaint.said(android.database.MatrixCursor(columns).apply { if (row.isNotEmpty()) addRow(row) })
         val blue = 0xFF115399.toInt()
         assertEquals(CarPaint.Said(blue, null), said(old, "blue", "Blue", "#115399"))
-        assertEquals(CarPaint.Said(blue, "glass"), said(old + "roof", "blue", "Blue", "#115399", "glass"))
-        assertEquals(CarPaint.Said(blue, "solar"), said(old + "roof", "blue", "Blue", "#115399", "solar"))
+        assertEquals(CarPaint.Said(blue, "bigsky"), said(old + "roof", "blue", "Blue", "#115399", "bigsky"))
+        assertEquals(CarPaint.Said(blue, "solarsky"), said(old + "roof", "blue", "Blue", "#115399", "solarsky"))
         for (r in listOf(null, "", "tin")) assertEquals(CarPaint.Said(blue, null), said(old + "roof", "blue", "Blue", "#115399", r))
         assertEquals(CarPaint.Said(null, null), said(old + "roof"))
     }
@@ -164,5 +164,13 @@ class CarPaintTest {
         assertTrue(drawn(listOf(Part.ROOF), glass = false) > 10_000)
         assertEquals(0, drawn(listOf(Part.ROOF), glass = true))
         assertEquals(drawn(listOf(Part.FRONT_LEFT), glass = false), drawn(listOf(Part.FRONT_LEFT, Part.ROOF), glass = true))
+    }
+
+    /** A BigSky roof can't open: its reading isn't in the lists, the ones beside it are. */
+    @Test fun aGlassRoofHasNoReading() {
+        fun value(raw: String) = org.oceanlive.nova.icc.LiveCarData.Value(raw, raw.toDouble(), raw, 0)
+        val live = mapOf(Part.ROOF.prop to value("35"), Part.TRUNK.prop to value("0"))
+        fun shown(roof: Boolean) = org.oceanlive.nova.icc.LiveCatalog.present(org.oceanlive.nova.icc.LiveCatalog.Group.BODY, live, roof).map { it.first.label }
+        assertEquals(listOf("Trunk", "Roof"), shown(true)); assertEquals(listOf("Trunk"), shown(false))
     }
 }

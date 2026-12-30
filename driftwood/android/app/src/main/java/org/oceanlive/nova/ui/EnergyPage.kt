@@ -126,7 +126,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
 }
 
 @Composable internal fun EnergyContent(
-    page: String, select: (String) -> Unit, openDetail: (String) -> Unit, units: Units,
+    asked: String, select: (String) -> Unit, openDetail: (String) -> Unit, units: Units,
     live: EnergyData, draw: List<Pair<Double, Double>>, reading: EnergyReading?, forecast: Forecast?,
     phoneRoute: CoastRoute?, nativeArrival: Double?, stops: Boolean, trips: List<Trip>,
     charges: List<ChargeSession>, demo: Boolean, chartHeight: androidx.compose.ui.unit.Dp = 267.dp,
@@ -137,6 +137,9 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     tripDistance: Boolean = false, sampleRate: Double? = null, sampleDrive: LiveRecording? = null,
     initialHistory: String? = null, solar: SolarReport? = null, showExplanation: Boolean = false, chargingExample: ChargingExample? = null
 ) {
+    // a BigSky roof has no solar page
+    val glass = rememberGlassRoof()
+    val page = if (glass && asked == "SolarSky") "Now" else asked
     val ink = if (Stock.on) Stock.colours.ink else NovaColors.Ink
     val quiet = energyQuiet
     val green = mint
@@ -151,7 +154,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     val active = if (page != "Trips") null else sampleDrive ?: TripLog.live.collectAsState().value?.takeIf { it.trip && it.km.isFinite() && it.km > 0 }
     // With the ones worked out from the battery %: most of what goes in overnight, while the screen sleeps.
     val recorded = remember(charges) { charges.filter { it.addedKwh.isFinite() && it.addedKwh > 0 } }
-    val pages = listOf("Now", "Range", "Battery", "Trips", "Charging", "SolarSky")
+    val pages = listOfNotNull("Now", "Range", "Battery", "Trips", "Charging", "SolarSky".takeUnless { glass })
     val openTab = LocalOpenTab.current
     val tabs = LocalTabs.current
     val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC

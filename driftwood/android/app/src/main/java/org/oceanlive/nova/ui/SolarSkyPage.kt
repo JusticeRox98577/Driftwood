@@ -102,8 +102,7 @@ private fun distanceRate(trips: List<Trip>): Double? {
             report.peak?.let { "Peak %.0f W".format(it.second) } ?: "Peak —", tint=sun),
             Metric("Today",days[today]?.let(::solarEnergy) ?: "—","Recorded"),
             Metric("Range equivalent",distance(days[today]),"Today"),stable=true)
-        // (a plain glass roof has no lines for it to run along)
-        SolarRoof(generating == true && !rememberGlassRoof())
+        SolarRoof(generating == true)
     }
     val period = periods.first { it.first == selected }
     val summary = remember(days,today,period,trips,price,zone) { solarPeriod(days,today,period.second,trips,price,zone) }
@@ -155,8 +154,7 @@ private fun distanceRate(trips: List<Trip>): Double? {
     val context = androidx.compose.ui.platform.LocalContext.current
     val paint = rememberCarPaint()
     val plain = ImageBitmap.imageResource(R.drawable.car_top)
-    val glass = rememberGlassRoof()
-    val car = remember(paint, plain, glass) { if (paint != null || glass) CarTop.picture(context, CarTop.Key(paint, glass = glass)).asImageBitmap() else plain }
+    val car = remember(paint, plain) { paint?.let { CarTop.picture(context, CarTop.Key(it)).asImageBitmap() } ?: plain }
     val phase = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(producing) {
         while (producing) {

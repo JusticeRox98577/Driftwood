@@ -131,7 +131,7 @@ fun LiveRow(r: LiveCatalog.Reading, v: LiveCarData.Value?) {
 /** The readings of [group] the car has given (nothing when none). */
 @Composable
 fun LiveRows(group: Group, live: Map<String, LiveCarData.Value>) {
-    for ((r, v) in LiveCatalog.present(group, live)) LiveRow(r, v)
+    for ((r, v) in LiveCatalog.present(group, live, !rememberGlassRoof())) LiveRow(r, v)
 }
 
 /** A card with one group's readings, titled like the Battery screen's cards; nothing when the car gave none of them. */
@@ -156,7 +156,7 @@ fun ChargingNowCard(live: Map<String, LiveCarData.Value>, modifier: Modifier = M
 /** A card on the Car screen's side column with the car's windows (as % open) and doors; with [shown] the car from above and what is open on it. */
 @Composable
 internal fun WindowsDoorsCard(live: Map<String, LiveCarData.Value>, shown: OpenShown, modifier: Modifier = Modifier) {
-    val rows = LiveCatalog.present(Group.BODY, live)
+    val rows = LiveCatalog.present(Group.BODY, live, !rememberGlassRoof())
     if (rows.isEmpty() && !shown.parts.read && shown.wheels.isEmpty()) return
     Column(modifier.fillMaxWidth().glass(rounded(28.dp)).padding(horizontal = 22.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Windows and doors", fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Secondary, color = NovaColors.Muted,
@@ -193,8 +193,9 @@ fun LiveCarDataCard(live: Map<String, LiveCarData.Value>, modifier: Modifier = M
             Text(if (open) "Hide" else "Show all", fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Label, color = NovaColors.Cyan)
         }
         if (open) {
+            val roof = !rememberGlassRoof()
             for (g in Group.entries) {
-                val rows = LiveCatalog.present(g, live)
+                val rows = LiveCatalog.present(g, live, roof)
                 if (rows.isEmpty()) continue
                 Label(g.title, Modifier.padding(top = 14.dp, bottom = 4.dp))
                 for ((r, v) in rows) LiveRow(r, v)

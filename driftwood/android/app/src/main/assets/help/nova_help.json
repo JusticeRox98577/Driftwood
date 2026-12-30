@@ -898,7 +898,7 @@
       "• Battery shows pack and 12 V readings, energy used while parked when available, and links to details and BatteryBuddy.",
       "• Trips compares drives and longer periods. Edit the electricity rate here or on SolarSky to change both cost estimates.",
       "• Charging shows charging progress, settings and scheduling.",
-      "• SolarSky shows available roof generation readings. The roof animation runs while power is being generated.",
+      "• SolarSky shows available roof generation readings. The roof animation runs while power is being generated. With BigSky chosen as the roof in Settings there is no SolarSky page.",
       "Charging controls need the vehicle-data bridge and work in Park. Check Charging for the time left, charging power and whether the car is waiting for cheaper hours or has started anyway.",
       "• Charge limit: 50 to 100%, in steps of 5.",
       "• Charge rate: 8, 16 or 32 A.",

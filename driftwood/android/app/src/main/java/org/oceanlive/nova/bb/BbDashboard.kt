@@ -1649,7 +1649,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             text = org.oceanlive.nova.ui.Lang.t("3D car: use the app's own brake light glow (wider centre light, soft glow). Untick to use the model's own glow"); isChecked = prefs().getBoolean("brakeGlowApp", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("brakeGlowApp", on).apply() }
         }, 4)
-        box.add(CheckBox(this).apply {
+        if (!bigSky()) box.add(CheckBox(this).apply {
             text = org.oceanlive.nova.ui.Lang.t("Show a solar test slider on the dashboard (shows the chosen power on the 3D car's roof; not counted in any statistics)"); isChecked = prefs().getBoolean("simSolarSlider", false)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("simSolarSlider", on).apply(); if (!on) simSolar = -1f; updateSimBar() }
         }, 4)
@@ -1686,7 +1686,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             text = org.oceanlive.nova.ui.Lang.t("Turn the 3D car to match the curve of the road"); isChecked = prefs().getBoolean("l1CarFollow", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("l1CarFollow", on).apply() }
         }, 4)
-        box.add(Button(this).apply {
+        if (!bigSky()) box.add(Button(this).apply {
             fun label() = "Solar roof: full colour at ${prefs().getInt("solarMaxW", 250)} W"
             text = label(); isAllCaps = false
             setOnClickListener {
@@ -5085,6 +5085,9 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         else { dashLightDist.translationX = lx + dashLight.width * sc + dp(6); dashLightDist.translationY = ly + dashLight.height * sc / 2f - dashLightDist.height / 2f }
     }
 
+    /** The car has a BigSky roof: no solar one, so nothing of it is shown. */
+    private fun bigSky() = org.oceanlive.nova.ui.CarPaint.glass(this).value
+
     /** Today's lowest (while producing) and highest solar roof power, kept across restarts; a new day starts afresh. */
     private var solarSeenAt = 0L
     private var solarUpdate: ((CanSnapshot) -> Unit)? = null
@@ -5156,7 +5159,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     }
     private fun updateSimBar() {
         simBar?.visibility = if (prefs().getBoolean("simSlider", false)) View.VISIBLE else View.GONE; simBar?.bringToFront()
-        solBar?.visibility = if (prefs().getBoolean("simSolarSlider", false)) View.VISIBLE else View.GONE; solBar?.bringToFront()
+        solBar?.visibility = if (prefs().getBoolean("simSolarSlider", false) && !bigSky()) View.VISIBLE else View.GONE; solBar?.bringToFront()
     }
 
     private fun feed3d(v: Car3dView, s: CanSnapshot) {
@@ -5168,7 +5171,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         } else { v.fl = 0f; v.fr = 0f; v.rl = 0f; v.rr = 0f }
         v.tg = if (s.hatchOpen != null && now - s.hatchAt < 3000) (if ((s.hatchPos ?: 0) > 0) s.hatchPos!!.coerceAtMost(100) / 100f else if (s.hatchOpen == true) 0.04f else 0f) else 0f
         v.sr = -1f; v.hd = -1f          // no sunroof position or door-lock signal is decoded yet
-        v.solar = if (simSolar >= 0f) (simSolar / prefs().getInt("solarMaxW", 250).toFloat()).coerceIn(0f, 1f) else if (s.solarW != null && now - s.solarAt < 5000) (s.solarW.coerceAtLeast(0) / prefs().getInt("solarMaxW", 250).toFloat()).coerceIn(0f, 1f) else -1f
+        v.solar = if (bigSky()) -1f else if (simSolar >= 0f) (simSolar / prefs().getInt("solarMaxW", 250).toFloat()).coerceIn(0f, 1f) else if (s.solarW != null && now - s.solarAt < 5000) (s.solarW.coerceAtLeast(0) / prefs().getInt("solarMaxW", 250).toFloat()).coerceIn(0f, 1f) else -1f
         v.wheel = prefs().getString("carWheel", "F3A_22") ?: "F3A_22"
         v.glass = org.oceanlive.nova.ui.CarPaint.glass(this).value
         v.brakeGlow = prefs().getBoolean("brakeGlowApp", true)
@@ -5356,11 +5359,12 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                     { i -> prefs().edit().putString("carWheel", CAR_WHEELS[i].first).apply(); viewer3d?.setLook(null, CAR_WHEELS[i].first) })
             }
         }
+        var skyBox: View? = null      // the solar figures: a BigSky roof has none
         circle("\u25A3", "Roof", dp(378)) {
             picker(org.oceanlive.nova.ui.Lang.t("Roof")) { grid, _ ->
-                tiles(grid, 2, 2, dp(92), { if (org.oceanlive.nova.ui.CarPaint.glass(this).value) 0 else 1 }, { org.oceanlive.nova.ui.Lang.t(if (it == 0) "Glass" else "Solar") },
+                tiles(grid, 2, 2, dp(92), { if (org.oceanlive.nova.ui.CarPaint.glass(this).value) 0 else 1 }, { org.oceanlive.nova.ui.Lang.t(if (it == 0) "BigSky" else "SolarSky") },
                     { i, img -> img.setImageDrawable(RoofTile(solar = i == 1)) },
-                    { i -> org.oceanlive.nova.ui.CarPaint.setGlass(this, i == 0); viewer3d?.setLook(null, null, i == 0) })
+                    { i -> org.oceanlive.nova.ui.CarPaint.setGlass(this, i == 0); viewer3d?.setLook(null, null, i == 0); skyBox?.visibility = if (i == 0) View.GONE else View.VISIBLE })
             }
         }
         var spin = false
@@ -5398,6 +5402,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }
             val lp = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL); lp.topMargin = dp(92)
             layer.addView(box, lp)
+            skyBox = box; if (bigSky()) box.visibility = View.GONE
         }
         // the car's name, top centre: touch it to type a new one ("Name your car" until one is saved)
         run {
@@ -6056,7 +6061,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         // the BMS's "actual pack capacity" field turned out to equal the energy left (same as HV Cap), so the
         // total capacity is the pack size from settings times the battery health
         val estCap = sohOk?.let { prefs().getFloat("packKwh", 106.5f) * it / 100.0 }
-        return listOf(
+        return listOfNotNull(
             "HV Cap" to (s.capKwh?.let { String.format("%.1f kWh", it) } ?: "--"),
             "Est. Capacity" to (estCap?.let { String.format("%.1f kWh", it) } ?: "--"),
             "Battery Health" to (s.sohPct?.takeIf { it in 1..100 }?.let { "$it %" } ?: "--"),
@@ -6069,7 +6074,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             "PTC / Other" to (if (s.climateKw != null && s.compWatts != null) String.format("%.2f kW", maxOf(0.0, s.climateKw - s.compWatts / 1000)) else "--"),
             "Cabin" to t(s.cabinC),
             "Outside" to t(s.outsideC),
-            "Solar now" to (s.solarW?.let { "$it W" } ?: "--"),
+            ("Solar now" to (s.solarW?.let { "$it W" } ?: "--")).takeUnless { bigSky() },
             "12V Battery" to (s.volts12?.let { String.format("%.1f V", it) } ?: "--"),
             "12V SOH" to (s.soh12?.let { String.format("%.0f %%", it) } ?: "--"),
             "12V SOC" to (s.soc12?.let { String.format("%.0f %%", it) } ?: "--"),

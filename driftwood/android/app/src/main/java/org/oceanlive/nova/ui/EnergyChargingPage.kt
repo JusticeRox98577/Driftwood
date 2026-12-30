@@ -270,7 +270,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
     val price by TripLog.pricePerKwh.collectAsState()
     Column(tile) {
         Heading("Trips and fallback rate")
-        Text("Used when no source rate is set. Also used for driving costs and SolarSky.",color=energyQuiet,fontSize=20.sp)
+        Text(if (rememberGlassRoof()) "Used when no source rate is set. Also used for driving costs." else "Used when no source rate is set. Also used for driving costs and SolarSky.",color=energyQuiet,fontSize=20.sp)
         ElectricityRateButton(price,energyInk) { editor="Trips" }
     }
     editor?.let { name ->

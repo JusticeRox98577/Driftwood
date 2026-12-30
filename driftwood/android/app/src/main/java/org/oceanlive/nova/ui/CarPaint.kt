@@ -22,9 +22,10 @@ import kotlin.math.roundToInt
 /**
  * The paint of our picture of the car from above (ui/CarTop.kt): the one picked by hand in the
  * dashboard's 3D car, else the car's own as CoastPlay knows it, else the picture as it is. And its roof, in every picture
- * of the car: the solar one, or plain dark glass for a car without it ([glass]); the car itself doesn't say which it has.
+ * of the car: SolarSky, the solar one, or BigSky, one pane of dark glass that doesn't open ([glass]); only the choice says which it is,
+ * never a reading of the car.
  *
- *   content://com.coastplay.nova/car -> one row: paint, paint_name, paint_color ("#rrggbb"), roof ("glass", "solar" or
+ *   content://com.coastplay.nova/car -> one row: paint, paint_name, paint_color ("#rrggbb"), roof ("bigsky", "solarsky" or
  *   nothing; an older CoastPlay has no such column); no row while none was chosen
  *
  * CoastPlay lets only apps signed with Driftwood's release keys read it, and tells the uri's observers when it changes. Its
@@ -36,8 +37,8 @@ internal object CarPaint {
     private const val KEY = "coastplay"
     private const val ROOF = "roof"
     private const val ROOF_KEY = "coastplay_roof"
-    private const val GLASS = "glass"
-    private const val SOLAR = "solar"
+    private const val BIG = "bigsky"
+    private const val SOLAR = "solarsky"
 
     /** What CoastPlay said; [colour], [roof] null: nobody has chosen one there. */
     internal data class Said(val colour: Int?, val roof: String?)
@@ -59,8 +60,8 @@ internal object CarPaint {
         c.getSharedPreferences("bb_prefs", Context.MODE_PRIVATE).let { p -> if (p.contains("carPaint")) CAR_PAINT_SWATCH.getOrNull(p.getInt("carPaint", -1)) else null }
     }.getOrNull()
 
-    /** Pure: whether the roof is plain glass: as chosen [here], else as [there] in CoastPlay; it is the solar one until somebody says so. */
-    fun glass(here: String?, there: String?): Boolean = (listOf(here, there).firstOrNull { it == GLASS || it == SOLAR }) == GLASS
+    /** Pure: whether the roof is BigSky, plain glass: as chosen [here], else as [there] in CoastPlay; it is the solar one until somebody says so. */
+    fun glass(here: String?, there: String?): Boolean = (listOf(here, there).firstOrNull { it == BIG || it == SOLAR }) == BIG
 
     /** Reads again what is kept here: a colour or a roof was picked, or CoastPlay said another. */
     fun look(c: Context) {
@@ -69,11 +70,11 @@ internal object CarPaint {
         plain.value = runCatching { prefs(c).let { glass(it.getString(ROOF, null), it.getString(ROOF_KEY, null)) } }.getOrDefault(false)
     }
 
-    /** Whether the car has the plain glass roof. */
+    /** Whether the car has the BigSky roof, plain glass. */
     fun glass(c: Context): StateFlow<Boolean> { if (!looked) look(c); return plain }
 
     /** The roof picked by hand. */
-    fun setGlass(c: Context, on: Boolean) { prefs(c).edit().putString(ROOF, if (on) GLASS else SOLAR).apply(); look(c) }
+    fun setGlass(c: Context, on: Boolean) { prefs(c).edit().putString(ROOF, if (on) BIG else SOLAR).apply(); look(c) }
 
     /** The car's colour; null: the picture as it is. */
     fun colour(c: Context): StateFlow<Int?> { if (!looked) look(c); return flow }
@@ -99,7 +100,7 @@ internal object CarPaint {
     internal fun said(r: Cursor): Said {
         if (!r.moveToFirst()) return Said(null, null)
         return Said(parse(r.getString(r.getColumnIndexOrThrow(COLUMN))),
-            r.getColumnIndex(ROOF).takeIf { it >= 0 }?.let { r.getString(it) }?.takeIf { it == GLASS || it == SOLAR })
+            r.getColumnIndex(ROOF).takeIf { it >= 0 }?.let { r.getString(it) }?.takeIf { it == BIG || it == SOLAR })
     }
 
     /** CoastPlay's answer; null: no CoastPlay, or one that doesn't say it. Throws when it can't be asked now. */
@@ -149,7 +150,7 @@ internal object CarPaint {
     internal fun resetForTest(colour: Int? = null, glass: Boolean = false) { looked = true; flow.value = colour; plain.value = glass }
 }
 
-/** Whether the car has the plain glass roof, asked for now as the colour is. */
+/** Whether the car has the BigSky roof, plain glass, asked for now as the colour is. */
 @Composable
 internal fun rememberGlassRoof(): Boolean {
     val context = LocalContext.current
