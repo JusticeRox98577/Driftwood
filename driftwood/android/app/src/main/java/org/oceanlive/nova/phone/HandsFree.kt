@@ -33,7 +33,8 @@ interface HandsFree {
  * [address]: the other way round. No failure gets out of here, and none is logged: it could name a number.
  */
 class CarHandsFree(private val proxy: () -> Any?, private val device: (String) -> Any?, private val address: (Any) -> String?) : HandsFree {
-    private fun method(on: Class<*>, name: String, args: Int) = on.methods.firstOrNull { it.name == name && it.parameterTypes.size == args }
+    // Not a bridge method: Java gives them in any order, and theirs names a wider return type
+    private fun method(on: Class<*>, name: String, args: Int) = on.methods.firstOrNull { it.name == name && it.parameterTypes.size == args && !it.isBridge }
 
     private fun ask(name: String, vararg args: Any?): Any? = runCatching {
         val p = proxy() ?: return null
