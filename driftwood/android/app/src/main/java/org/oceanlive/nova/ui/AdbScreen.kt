@@ -611,34 +611,6 @@ fun AdbSettings() {
     }
 }
 
-/** Settings, "Regenerative braking": choose a regen level that Driftwood applies on every car start (icc/RegenLevel.kt). */
-@Composable
-fun RegenSettings() {
-    val context = LocalContext.current
-    val regen = org.oceanlive.nova.icc.RegenLevel
-    var level by remember { mutableStateOf(regen.savedLevel(context)) }
-    var current by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(Unit) { withContext(kotlinx.coroutines.Dispatchers.IO) { current = regen.readCurrent() } }
-    Group("Regenerative braking") {
-        SettingNote("Pick a regen level and Driftwood applies it every time the car starts, so it stays where you set it. " +
-            "The car resets regen to High on every start; this overrides that." +
-            (if (current != null) "\n\nCurrent level: ${regen.label(current!!)}" else ""),
-            line = "Applied automatically on every start")
-        SettingPick("Start-up regen level", listOf("Car default (High)", "Off / Low", "Normal", "High"),
-            when (level) { regen.OFF_LOW -> 1; regen.NORMAL -> 2; regen.HIGH -> 3; else -> 0 },
-            line = if (level == regen.DISABLED) "Not set" else regen.label(level)
-        ) { picked ->
-            val l = when (picked) { 1 -> regen.OFF_LOW; 2 -> regen.NORMAL; 3 -> regen.HIGH; else -> regen.DISABLED }
-            level = l
-            regen.save(context, l)
-            if (l != regen.DISABLED) kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                regen.apply(l)
-                current = regen.readCurrent()
-            }
-        }
-    }
-}
-
 /** Settings, "Nova while driving": the full Nova over the car's driving lock (icc/DriveOverlay.kt). */
 @Composable
 fun DriveSettings() {

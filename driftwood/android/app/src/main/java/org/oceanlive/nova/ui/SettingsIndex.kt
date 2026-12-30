@@ -169,6 +169,11 @@ object SettingsIndex {
         }
         section("Driver warnings", words = "isa speed limit adas blind spot traffic light door exit driver attention drowsiness warning chime tsr turn off",
             line = "Turn off the ISA chime and the other alert-only driver warnings")
+        section("Regenerative braking", words = "regen recuperation one pedal braking level coast off low normal high",
+            line = "The level the car starts with") {
+            row("Level at start", "Driftwood sets your level again at every start, in Park. If you drive off at once, it waits for the next time you park.", "regen recuperation braking",
+                line = "The car goes back to High at every start")
+        }
         section("Turn signal camera", words = "cameras side camera blinker indicator blind spot left right parking view",
             line = "Signal below 14 km/h (9 mph) and that side's camera opens") {
             row("Open that side when I signal", "Signal left or right below 14 km/h (9 mph) and that side's camera opens over Driftwood.", "cameras blinker indicator blind spot",

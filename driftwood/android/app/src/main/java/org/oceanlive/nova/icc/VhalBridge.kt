@@ -271,6 +271,23 @@ object VhalBridge {
             else -> null
         }
 
+        // ---- the regenerative braking level (icc/RegenLevel.kt) ----
+
+        /**
+         * Pure: null when the regenerative braking level may be set to [value] now, else why not. Fisker's launcher sends the
+         * same property. Park only: it changes how the car slows down when the pedal is let go. Written through
+         * [VhalBridge.writeRegen] alone; for every other path it stays read-only (VhalProps.READ_ONLY_IDS).
+         */
+        fun checkRegen(value: Int, gear: Gear?, demo: Boolean): String? = when {
+            demo -> "not in Demo"
+            value !in RegenLevel.LEVELS -> "value $value not allowed (${RegenLevel.LEVELS.first}..${RegenLevel.LEVELS.last})"
+            gear != Gear.P -> "only in Park (gear ${gear?.letter ?: "unknown"})"
+            else -> null
+        }
+
+        /** Pure: the set command for a regenerative braking level (a global INT: no area). */
+        fun regenCommand(value: Int): String = "SETI ${VhalProps.byName.getValue(RegenLevel.SET).id} $value"
+
         /** Pure: the set command for a driver-warning setting (a global INT: no area). */
         fun warningCommand(id: Int, value: Int): String = "SETI $id $value"
 
@@ -1573,6 +1590,27 @@ object VhalBridge {
         why()?.let { return refused(it) }
         val r = send(WriteRules.warningCommand(id, value))
         log("driver warning $id=$value gear=${gear()?.letter} -> ${r.text()}")
+        r
+    }
+
+    /**
+     * Sets the regenerative braking level ([RegenLevel.LEVELS]): a single SETI, as Fisker's own settings send it. The only path
+     * that writes it. Park only (the head unit's own gear, at speed 0, never Demo; unknown is not Park), never on the main
+     * thread ([WriteRules.checkRegen]), checked again right before sending. Each one is logged. Sent by icc/RegenLevel.kt
+     * alone. "refused: ..." always means nothing went out.
+     */
+    fun writeRegen(value: Int): Result = synchronized(writeLock) {
+        fun why(): String? = WriteRules.checkRegen(value, gear(), demo())
+        fun refused(w: String): Result.Err {
+            logOnce("regen:$w", "regen level refused: $value: $w")
+            return Result.Err("refused: $w")
+        }
+        why()?.let { return refused(it) }
+        notNow("regen level")?.let { return it }
+        // asking the bridge may have taken seconds: the same check once more, with the gear as it is now
+        why()?.let { return refused(it) }
+        val r = send(WriteRules.regenCommand(value))
+        log("regen level=$value gear=${gear()?.letter} -> ${r.text()}")
         r
     }
 

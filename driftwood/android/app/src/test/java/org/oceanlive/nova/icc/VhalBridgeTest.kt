@@ -489,6 +489,28 @@ class VhalBridgeTest {
         assertTrue(VhalBridge.writeAmbient(7) is Result.Err)
     }
 
+    @Test fun theRegenLevelIsWrittenInParkOnlyAndByItsOwnPathOnly() {
+        reply = { "OK" }
+        val regen = VhalProps.byName.getValue(RegenLevel.SET)
+        assertEquals(557843914, regen.id)
+        VhalBridge.gear = { Gear.P }
+        // every other path refuses it
+        assertFalse(WriteRules.writable(regen))
+        assertTrue(VhalBridge.writeProp(regen, "0") is Result.Err)
+        assertTrue(VhalBridge.sendGated(regen.id, 0) is Result.Err)
+        assertTrue(VhalBridge.writeWarning(regen.id, 0) is Result.Err)
+        assertEquals(emptyList<String>(), sets)
+        for (v in 0..2) assertTrue(VhalBridge.writeRegen(v).isOk)
+        val sent = (0..2).map { "SETI ${regen.id} $it" }
+        assertEquals(sent, sets)
+        for (v in listOf(-1, 3, 255)) assertTrue(VhalBridge.writeRegen(v) is Result.Err)
+        for (g in listOf(Gear.D, Gear.R, Gear.N, null)) { VhalBridge.gear = { g }; assertTrue(VhalBridge.writeRegen(1) is Result.Err) }
+        VhalBridge.gear = { Gear.P }
+        VhalBridge.demo = { true }; assertTrue(VhalBridge.writeRegen(1) is Result.Err); VhalBridge.demo = { false }
+        VhalBridge.onMainThread = { true }; assertTrue(VhalBridge.writeRegen(1) is Result.Err); VhalBridge.onMainThread = { false }
+        assertEquals(sent, sets)
+    }
+
     @Test fun driverWarningWritesAreNarrowWarningOnlyAndParkOnly() {
         reply = { "OK" }
         val isa = VhalProps.byName.getValue("FISKER_BUS2_ICC_ISASETTING")
