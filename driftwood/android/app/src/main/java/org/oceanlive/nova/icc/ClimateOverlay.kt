@@ -767,23 +767,15 @@ object ClimateOverlay {
             val mirror = DriveSide.rhd
             when (s) {
                 is ClimatePages.Slot.Temp -> {
-                    text.textSize = 30f
-                    cv.drawText(l.text ?: "", cx, cy + 10f, text)
-                    text.textSize = z.TEXT_PX
+                    said(cv, l.text ?: "", cx, cy, 0f, if (fahrenheit()) z.WARMTH_F_PX else z.VALUE_PX) {}
                     steps(cv, cx, cy, w)
                 }
                 ClimatePages.Slot.OpenClimate -> {
-                    StripIcons.thermometer(cv, stroke, cx - 40f, cy, sz * .9f)
-                    text.textSize = 21f
-                    cv.drawText(l.text ?: "Climate", cx + 10f, cy + 8f, text)
-                    text.textSize = z.TEXT_PX
+                    said(cv, l.text ?: "Climate", cx, cy, 14f, z.NAME_PX) { StripIcons.thermometer(cv, stroke, it, cy, sz * .9f) }
                 }
-                ClimatePages.Slot.Fan -> { StripIcons.fan(cv, stroke, cx - 14f, cy, sz * .8f); cv.drawText(l.text ?: "", cx + 18f, cy + 9f, text); steps(cv, cx, cy, w) }
+                ClimatePages.Slot.Fan -> { said(cv, l.text ?: "", cx, cy, 27f, z.VALUE_PX) { StripIcons.fan(cv, stroke, it, cy, sz * .8f) }; steps(cv, cx, cy, w) }
                 ClimatePages.Slot.Volume -> {
-                    StripIcons.speaker(cv, stroke, cx - 10f, cy, sz * .8f, muted = rd.muted)
-                    text.textSize = if ((l.text?.length ?: 0) > 2) 22f else z.TEXT_PX
-                    cv.drawText(l.text ?: "", cx + 20f, cy + 9f, text)
-                    text.textSize = z.TEXT_PX
+                    said(cv, l.text ?: "", cx, cy, 24f, z.VALUE_PX) { StripIcons.speaker(cv, stroke, it + 3f, cy, sz * .8f, muted = rd.muted) }
                     steps(cv, cx, cy, w)
                 }
                 is ClimatePages.Slot.Toggle -> when (s.control) {
@@ -791,14 +783,27 @@ object ClimateOverlay {
                     ClimateControl.Control.REAR_DEFROST -> StripIcons.rearDefrost(cv, stroke, cx, cy, sz)
                     ClimateControl.Control.WHEEL_HEAT -> StripIcons.wheelHeat(cv, stroke, cx, cy, sz)
                     ClimateControl.Control.RECIRC -> StripIcons.recirc(cv, stroke, cx, cy, sz)
-                    ClimateControl.Control.AC -> { StripIcons.snowflake(cv, stroke, cx - 26f, cy, sz * .8f); cv.drawText("A/C", cx + 16f, cy + 9f, text) }
-                    else -> cv.drawText(l.text ?: s.control.label, cx, cy + 9f, text)
+                    ClimateControl.Control.AC -> said(cv, "A/C", cx, cy, 27f, z.WORD_PX) { StripIcons.snowflake(cv, stroke, it, cy, sz * .8f) }
+                    else -> said(cv, l.text ?: s.control.label, cx, cy, 0f, z.WORD_PX) {}
                 }
                 is ClimatePages.Slot.Seat -> StripIcons.seatHeat(cv, stroke, cx, cy - 3f, sz, l.dots ?: 0, mirror = !s.driver xor mirror)
                 is ClimatePages.Slot.SeatCool -> StripIcons.seatCool(cv, stroke, cx, cy, sz, mirror = !s.driver xor mirror)
-                ClimatePages.Slot.MaxAc -> { StripIcons.snowflake(cv, stroke, cx - 30f, cy, sz * .8f); cv.drawText("MAX", cx + 16f, cy + 9f, text) }
+                ClimatePages.Slot.MaxAc -> said(cv, "MAX", cx, cy, 27f, z.WORD_PX) { StripIcons.snowflake(cv, stroke, it, cy, sz * .8f) }
                 is ClimatePages.Slot.Airflow -> StripIcons.airflow(cv, stroke, cx, cy, sz, rd.airflow, mirror = !s.driver xor mirror)
             }
+        }
+
+        /** [words] of [size] centred on [cx] together with a sign [sign] wide before them (0: none), which [draw] gets the middle of. */
+        private fun said(cv: Canvas, words: String, cx: Float, cy: Float, sign: Float, size: Float, draw: (Float) -> Unit) {
+            text.textSize = size
+            val before = if (sign > 0f) sign + 7f else 0f
+            // a wide font: between "−" and "+" all the same
+            val room = z.slotW() - 2 * (ClimatePages.STEP_HIT_PX / 2 + ClimatePages.STEP_CLEAR_PX) - before
+            text.measureText(words).let { if (it > room) text.textSize = size * room / it }
+            val left = cx - (before + text.measureText(words)) / 2f
+            if (sign > 0f) draw(left + sign / 2f)
+            cv.drawText(words, left + before + text.measureText(words) / 2f, cy + text.textSize * .355f, text)
+            text.textSize = z.TEXT_PX
         }
 
         private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)

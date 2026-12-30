@@ -1,14 +1,18 @@
 package org.oceanlive.nova.icc
 
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.vector.PathParser
+import org.oceanlive.nova.ui.CarIcons
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Thin white line icons for the climate display strip (icc/ClimateOverlay.kt), drawn as vector paths so they stay
+ * White icons for the climate display strip (icc/ClimateOverlay.kt), drawn as vector paths so they stay
  * sharp at the strip's size: each is drawn in a box [s] pixels square centred on (cx, cy), with the stroke [p]
  * already set up (colour, alpha, width). Nothing here touches the car.
  */
@@ -83,20 +87,27 @@ object StripIcons {
         for (k in -1..1) wave(c, p, cx + k * s * .2f, cy - s * .46f, cy + s * .14f, s * .06f)
     }
 
-    /** A four-blade fan. */
-    fun fan(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) {
-        val r = s * .42f
-        for (k in 0 until 4) {
-            val a = Math.PI / 2 * k
-            path.reset(); path.moveTo(cx, cy)
-            val tip = a + .25
-            path.quadTo(cx + (cos(a - .5) * r * .9).toFloat(), cy + (sin(a - .5) * r * .9).toFloat(),
-                cx + (cos(tip) * r).toFloat(), cy + (sin(tip) * r).toFloat())
-            path.quadTo(cx + (cos(a + .9) * r * .55).toFloat(), cy + (sin(a + .9) * r * .55).toFloat(), cx, cy)
-            c.drawPath(path, p.stroke())
-        }
-        c.drawCircle(cx, cy, s * .06f, p.stroke())
+    /** A filled shape on 24 units (ui/CarIcons.kt), made once and kept at the sizes it was drawn in. */
+    private class Shape(private val d: String) {
+        private val own: Path by lazy { PathParser().parsePathString(d).toPath().asAndroidPath().also { it.fillType = Path.FillType.EVEN_ODD } }
+        private val sized = android.util.LruCache<Float, Path>(6)
+        /** [k] times as large around its middle; [k] below 0 mirrors it. */
+        fun at(k: Float, kx: Float): Path = sized.get(kx) ?: Path().also { own.transform(Matrix().apply { setTranslate(-12f, -12f); postScale(kx, k) }, it); sized.put(kx, it) }
     }
+    private val fan = Shape(CarIcons.FAN)
+    private val wheel = Shape(CarIcons.WHEEL_LOW)
+    private val seated = Shape(CarIcons.SEATED)
+
+    /** [shape], 21 of its 24 units [s] wide, filled. */
+    private fun shape(c: Canvas, p: Paint, shape: Shape, cx: Float, cy: Float, s: Float, mirror: Boolean = false) {
+        val k = s / 21f
+        val was = p.style; p.style = Paint.Style.FILL
+        val n = c.save(); c.translate(cx, cy); c.drawPath(shape.at(k, if (mirror) -k else k), p); c.restoreToCount(n)
+        p.style = was
+    }
+
+    /** A four-blade fan. */
+    fun fan(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) = shape(c, p, fan, cx, cy, s)
 
     /** A speaker with two sound arcs. */
     fun speaker(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, muted: Boolean = false) {
@@ -117,34 +128,19 @@ object StripIcons {
         }
     }
 
-    /** A seat seen from the side ([mirror]: facing the other way). */
-    private fun seat(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, mirror: Boolean) {
-        val m = if (mirror) -1f else 1f
-        path.reset()
-        path.moveTo(cx - m * s * .22f, cy - s * .38f)
-        path.lineTo(cx - m * s * .12f, cy + s * .12f)
-        path.lineTo(cx + m * s * .26f, cy + s * .12f)
-        path.lineTo(cx + m * s * .3f, cy + s * .28f)
-        path.lineTo(cx - m * s * .16f, cy + s * .28f)
-        path.lineTo(cx - m * s * .34f, cy - s * .34f)
-        path.close()
-        c.drawPath(path, p.stroke())
-    }
-
-    /** Seat heat: the seat and three waves; [level] dots (0..3) under it (null: no dots). */
+    /** Seat heat: somebody in the seat and two waves; [level] dots (0..3) under it (null: no dots). */
     fun seatHeat(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, level: Int?, mirror: Boolean) {
-        seat(c, p, cx - (if (mirror) -1 else 1) * s * .14f, cy, s * .9f, mirror)
-        val x0 = cx + (if (mirror) -1 else 1) * s * .14f
-        for (k in 0..2) wave(c, p, x0 + (if (mirror) -1 else 1) * k * s * .12f, cy + s * .05f, cy - s * .38f, s * .04f)
-        if (level != null) dots(c, p, cx, cy + s * .46f, s, level)
+        val k = s / 21f; val m = if (mirror) -k else k; val y = if (level != null) cy - s * .06f else cy
+        shape(c, p, seated, cx, y, s, mirror)
+        for (x in listOf(3.7f, 7.4f)) wave(c, p, cx + m * x, y - 9.5f * k, y - 5.2f * k, 1.3f * k)
+        if (level != null) dots(c, p, cx, cy + s * .52f, s, level)
     }
 
-    /** Seat cooling: the seat with air rising through it. */
+    /** Seat cooling: the same with air rising. */
     fun seatCool(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, mirror: Boolean) {
-        seat(c, p, cx - (if (mirror) -1 else 1) * s * .14f, cy, s * .9f, mirror)
-        val x0 = cx + (if (mirror) -1 else 1) * s * .16f
-        for (k in 0..1) arrow(c, p, x0 + (if (mirror) -1 else 1) * k * s * .14f, cy + s * .1f,
-            x0 + (if (mirror) -1 else 1) * k * s * .14f, cy - s * .36f, s * .08f)
+        val k = s / 21f; val m = if (mirror) -k else k
+        shape(c, p, seated, cx, cy, s, mirror)
+        for (x in listOf(3.7f, 7.8f)) arrow(c, p, cx + m * x, cy - 4.4f * k, cx + m * x, cy - 9.8f * k, 1.8f * k)
     }
 
     /** Level dots, 3 in a row, the first [level] filled. */
@@ -158,15 +154,11 @@ object StripIcons {
         p.style = Paint.Style.STROKE
     }
 
-    /** A steering wheel with heat waves above. */
+    /** The Ocean's steering wheel with warm air above. */
     fun wheelHeat(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) {
-        val y = cy + s * .14f; val r = s * .3f
-        c.drawCircle(cx, y, r, p.stroke())
-        c.drawCircle(cx, y, r * .28f, p.stroke())
-        c.drawLine(cx - r, y, cx - r * .28f, y, p)
-        c.drawLine(cx + r * .28f, y, cx + r, y, p)
-        c.drawLine(cx, y + r * .28f, cx, y + r, p)
-        for (k in -1..1) wave(c, p, cx + k * s * .16f, cy - s * .2f, cy - s * .5f, s * .04f)
+        val k = s / 21f
+        shape(c, p, wheel, cx, cy, s)
+        for (x in -1..1) wave(c, p, cx + x * 4f * k, cy - 9.7f * k, cy - 6.5f * k, 1f * k)
     }
 
     /** A snowflake. */

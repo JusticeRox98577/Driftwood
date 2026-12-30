@@ -40,6 +40,8 @@ object ClimatePages {
     const val TAP_SLOP_PX = 20f
     /** The width of the "−" and "+" hit areas at each end of an adjustable place (about 11 mm at 128 dpi). */
     const val STEP_HIT_PX = 56f
+    /** From the middle of a "−" or "+" to where the words between them may begin. */
+    const val STEP_CLEAR_PX = 16f
 
     fun title(page: Int): String = when (page) {
         HEAT -> "Heat"
@@ -415,6 +417,15 @@ object ClimatePages {
         const val RADIUS = 28f
         const val ICON_PX = 34f
         const val TEXT_PX = 26f
+        /**
+         * The numbers are what is read while driving, and the display is only 66 px high: as large as fits between "−" and "+".
+         * Fahrenheit has no halves, so its temperatures can be larger still.
+         */
+        const val VALUE_PX = 40f
+        const val WARMTH_F_PX = 48f
+        /** A/C, AUTO, MAX; and "Climate". */
+        const val WORD_PX = 34f
+        const val NAME_PX = 28f
         /** A note's text when it doesn't fit at [TEXT_PX] in the pill. */
         const val NOTE_SMALL_PX = 20f
 

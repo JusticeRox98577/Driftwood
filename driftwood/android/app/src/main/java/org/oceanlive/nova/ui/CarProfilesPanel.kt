@@ -354,7 +354,7 @@ private fun <T> ChoicePick(label: String, options: List<Pair<T, String>>, curren
     }
 }
 
-/** A level to set, or "Leave" (null). */
+/** A level to set, or "Leave as is" (null). */
 @Composable
 private fun LevelPick(label: String, options: List<Pair<Int, String>>, current: Int?, set: (Int?) -> Unit) =
-    ChoicePick(label, listOf<Pair<Int?, String>>(null to "Leave") + options, current, set)
+    ChoicePick(label, listOf<Pair<Int?, String>>(null to "Leave as is") + options, current, set)

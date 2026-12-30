@@ -33,7 +33,8 @@ class LangTest {
         for (car in listOf("en-US", "de-DE", "fr-FR", "en-GB", "en-CA", "nb-NO", "uk-UA").map(java.util.Locale::forLanguageTag))
             for (choice in listOf(Lang.SYSTEM, Lang.EN)) assertEquals("$car $choice", null, Lang.localeFor(Lang.pick(choice, car), car))
         assertEquals("uk", Lang.pick(Lang.SYSTEM, java.util.Locale.forLanguageTag("uk-UA")))
-        assertEquals(Lang.EN, Lang.pick(Lang.SYSTEM, java.util.Locale.GERMANY)); assertEquals(Lang.EN, Lang.pick(Lang.EN, java.util.Locale.forLanguageTag("uk-UA")))
+        assertEquals("de", Lang.pick(Lang.SYSTEM, java.util.Locale.GERMANY)); assertEquals("fr", Lang.pick(Lang.SYSTEM, java.util.Locale.CANADA_FRENCH)); assertEquals("es", Lang.pick(Lang.SYSTEM, java.util.Locale.forLanguageTag("es-419")))
+        assertEquals(Lang.EN, Lang.pick(Lang.SYSTEM, java.util.Locale.forLanguageTag("fi-FI"))); assertEquals(Lang.EN, Lang.pick(Lang.EN, java.util.Locale.forLanguageTag("uk-UA")))
     }
 
     /** Ukrainian changes the words, not where the car is: a car in the US keeps its miles. */

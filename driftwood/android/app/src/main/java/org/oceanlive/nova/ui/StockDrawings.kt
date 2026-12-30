@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
@@ -232,16 +231,8 @@ private fun DrawScope.seat(level: Int, right: Boolean, c: StockColours) = dp(100
     for (k in 0..2) drawCircle(if (k < level) c.heat else c.dotOff, 5f, Offset(35f + 15f * k, 80f))
 }
 
-/** Driftwood's lock in 30 x 30; [open]: with its shackle lifted out of the body. */
-private fun DrawScope.lock(open: Boolean, ink: Color) = dp(30f, 30f) {
-    fun whole() = fitted(NovaIcon.LOCK.path, false, Rect(0f, 4f, 30f, 30f), ink, 2.3f)
-    if (!open) { whole(); return@dp }
-    clipRect(-5f, EDGE, 35f, 35f) { whole() }
-    translate(0f, -OPEN) { clipRect(-5f, -5f, 35f, EDGE) { whole() } }
-}
-/** Where the body begins, and how far up the shackle is. */
-private const val EDGE = 14.3f
-private const val OPEN = 3.8f
+/** Driftwood's lock in 30 x 30, or its [open] one. */
+private fun DrawScope.lock(open: Boolean, ink: Color) = dp(30f, 30f) { fitted((if (open) NovaIcon.UNLOCK else NovaIcon.LOCK).path, true, Rect(0f, 1f, 30f, 30f), ink, 0f) }
 
 /** The passenger airbag's words beside the sign the driver display has for the airbag. */
 private fun DrawScope.airbag(isOn: Boolean, c: StockColours) = dp(126f, 30f) {

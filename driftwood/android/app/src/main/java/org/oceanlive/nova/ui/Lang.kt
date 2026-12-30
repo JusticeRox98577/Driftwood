@@ -13,7 +13,10 @@ import java.util.Locale
  */
 enum class Tongue(val code: String, val label: String, val country: String) {
     ENGLISH("en", "🇺🇸 English", "US"),
-    UKRAINIAN("uk", "🇺🇦 Українська", "UA");
+    UKRAINIAN("uk", "🇺🇦 Українська", "UA"),
+    SPANISH("es", "🇪🇸 Español", "ES"),
+    FRENCH("fr", "🇫🇷 Français", "FR"),
+    GERMAN("de", "🇩🇪 Deutsch", "DE");
 
     companion object {
         /** The one for a language code of Android's: Norwegian has three. Null: Driftwood hasn't got it. */

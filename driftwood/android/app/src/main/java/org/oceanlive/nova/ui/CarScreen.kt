@@ -336,12 +336,14 @@ private fun HealthBox(headline: String, lines: List<Line>) {
 
 /** A control on the car drawing: a 56 dp pill in the brand's button colour, placed at a fraction of the stage. */
 @Composable
-private fun Hotspot(text: String, spoken: String, modifier: Modifier, on: Boolean = true, onClick: () -> Unit) {
+private fun Hotspot(text: String, spoken: String, modifier: Modifier, on: Boolean = true, icon: NovaIcon? = null, onClick: () -> Unit) {
     val p = LocalNovaLook.current.palette
-    Box(modifier.press(onClick = onClick).heightIn(min = 56.dp)
+    val ink = if (on) p.onPrimary else NovaColors.Ink
+    Row(modifier.press(onClick = onClick).heightIn(min = 56.dp)
         .background(if (on) p.primary else NovaColors.Glass, PillShape).then(if (on) Modifier else Modifier.edge(2.dp, p.primary, PillShape))
-        .semantics { contentDescription = spoken }.padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-        Text(text, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Label, color = if (on) p.onPrimary else NovaColors.Ink, maxLines = 1)
+        .semantics { contentDescription = spoken }.padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        if (icon != null) Icon(icon, ink, 26.dp)
+        Text(text, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Label, color = ink, maxLines = 1)
     }
 }
 
@@ -405,11 +407,11 @@ private fun CarStage(s: NovaState, sig: Map<String, Double>, showTires: Boolean,
             }
             val spots: @Composable () -> Unit = {
                 val locked = sig[CarKeys.LOCKED]
-                if (locked != null) Hotspot(if (locked == 1.0) "Locked" else "Unlocked", "Doors " + if (locked == 1.0) "locked" else "unlocked", at(.06f, .12f), on = locked == 1.0) {
+                if (locked != null) Hotspot(if (locked == 1.0) "Locked" else "Unlocked", "Doors " + if (locked == 1.0) "locked" else "unlocked", at(.06f, .12f), on = locked == 1.0, icon = if (locked == 1.0) NovaIcon.LOCK else NovaIcon.UNLOCK) {
                     toast(if (locked == 1.0) "The car is locked" else "The car is unlocked. Locks from Driftwood come with Driftwood Harbor")
                 }
                 val cali = windows.values.all { it > .5f }
-                if (hardware) Hotspot(if (cali) "Windows down" else "Windows", if (cali) "California Mode on: windows down" else "California Mode: all windows down", at(.40f, .08f), on = cali) {
+                if (hardware) Hotspot(if (cali) "Windows down" else "Windows", if (cali) "California Mode on: windows down" else "California Mode: all windows down", at(.40f, .08f), on = cali, icon = NovaIcon.WINDOWS) {
                     org.oceanlive.nova.car.CarControls.california(!cali)
                     toast("California Mode ${if (!cali) "on" else "off"}" + if (org.oceanlive.nova.car.CarControls.canSend) "" else " (preview)")
                 }

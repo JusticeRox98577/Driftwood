@@ -22,7 +22,7 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     HOME("M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8M10 20v-5.5h4V20"),
     NAVIGATE("M12 2.8 19.5 21 12 16.8 4.5 21z"),
     MUSIC("M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0"),
-    CAR("M3 15.5v-3l2.2-4.6A2 2 0 0 1 7 6.8h10a2 2 0 0 1 1.8 1.1L21 12.5v3a1 1 0 0 1-1 1h-1.2M5.2 16.5H4a1 1 0 0 1-1-1M9.5 16.5a2 2 0 1 1-4 0a2 2 0 1 1 4 0M18.5 16.5a2 2 0 1 1-4 0a2 2 0 1 1 4 0M9.5 16.5h5M3.5 12h17"),
+    CAR(CarIcons.CAR, filled = true),
     APPS("M6.2 4h2.1a2.2 2.2 0 0 1 2.2 2.2v2.1a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 8.3V6.2A2.2 2.2 0 0 1 6.2 4zM15.7 4h2.1A2.2 2.2 0 0 1 20 6.2v2.1a2.2 2.2 0 0 1-2.2 2.2h-2.1a2.2 2.2 0 0 1-2.2-2.2V6.2A2.2 2.2 0 0 1 15.7 4zM6.2 13.5h2.1a2.2 2.2 0 0 1 2.2 2.2v2.1A2.2 2.2 0 0 1 8.3 20H6.2A2.2 2.2 0 0 1 4 17.8v-2.1a2.2 2.2 0 0 1 2.2-2.2zM15.7 13.5h2.1a2.2 2.2 0 0 1 2.2 2.2v2.1a2.2 2.2 0 0 1-2.2 2.2h-2.1a2.2 2.2 0 0 1-2.2-2.2v-2.1a2.2 2.2 0 0 1 2.2-2.2z"),
     /** Calls (ui/PhoneScreen.kt): a handset, its two ends and the grip between them. */
     PHONE("M5.2 3.6h2.6a1.4 1.4 0 0 1 1.35 1l.85 2.9a1.4 1.4 0 0 1-.36 1.4L8.3 10.2a13 13 0 0 0 5.5 5.5l1.3-1.34a1.4 1.4 0 0 1 1.4-.36l2.9.85a1.4 1.4 0 0 1 1 1.35v2.6a1.6 1.6 0 0 1-1.6 1.6A15.2 15.2 0 0 1 3.6 5.2 1.6 1.6 0 0 1 5.2 3.6z"),
@@ -40,12 +40,14 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     SETTINGS("M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"),
     CLIMATE("M12 2v20M4.9 6l14.2 12M4.9 18 19.1 6"),
     SUN("M16 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"),
-    TAILGATE("M4 17h16M6 17V9l3-3h6l3 3v8M9 6l-1 5h8l-1-5"),
+    TAILGATE(CarIcons.TRUNK, filled = true),
     SCREEN("M3.5 5h17a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 15.5v-9A1.5 1.5 0 0 1 3.5 5zM8 21h8M12 17v4"),
-    LOCK("M6.5 11h11a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5v-6A1.5 1.5 0 0 1 6.5 11zM8 11V8a4 4 0 0 1 8 0v3"),
+    LOCK(CarIcons.LOCK, filled = true),
+    UNLOCK(CarIcons.UNLOCK, filled = true),
+    WINDOWS(CarIcons.WINDOW, filled = true),
     BOLT("M13 2 5 14h6l-1 8 8-12h-6z"),
-    /** A charging plug (two pins, the body, the cable): the Charge tab, distinct from Battery's bolt. */
-    PLUG("M9 2.5v4.5M15 2.5v4.5M6 7h12v3.5a6 6 0 0 1-12 0zM12 16.5V21.5"),
+    /** A charging plug and its cable: the Charge tab, distinct from Battery's bolt. */
+    PLUG(CarIcons.PLUG, filled = true),
     /** A route between two points: the Route planner tab. */
     ROUTE("M7.5 18.5a2 2 0 1 1-4 0a2 2 0 1 1 4 0M20.5 5.5a2 2 0 1 1-4 0a2 2 0 1 1 4 0M7.5 18.5h8a3.25 3.25 0 0 0 0-6.5h-7a3.25 3.25 0 0 1 0-6.5h8"),
     SEARCH("M18 11a7 7 0 1 1-14 0a7 7 0 1 1 14 0M20 20l-4-4"),
@@ -84,7 +86,7 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     LOOK("M7.5 3H16.5A2 2 0 0 1 18.5 5V19A2 2 0 0 1 16.5 21H7.5A2 2 0 0 1 5.5 19V5A2 2 0 0 1 7.5 3Z M13.8 7.15C10.5 6.9 8.2 9.1 8.2 12.05C8.2 15 10.6 17 13.4 16.7C14.6 16.55 15.5 15.95 16.05 15.05C12.65 15.55 10.7 12.5 11.8 9.55C12.2 8.5 12.9 7.75 13.8 7.15Z"),
     DOCK("M7.5 8.5H16.5A4.5 4.5 0 0 1 16.5 17.5H7.5A4.5 4.5 0 0 1 7.5 8.5Z M7.5 11.5V14.5M12 11.5V14.5M16.5 11.5V14.5"),
     SEAT("M16.2 4H18.8Q21 4 20.4 6.2L17.4 18.9Q16.95 21 14.9 21H5.6A2.6 2.6 0 0 1 5.6 15.8H11.7L14.1 5.8Q14.5 4 16.2 4Z M8 3.2C11 5.8 5.2 7.6 7.8 10.4L8.5 11.2"),
-    WHEEL("M21 12A9 9 0 1 1 3 12A9 9 0 0 1 21 12Z M14.2 12A2.2 2.2 0 1 1 9.8 12A2.2 2.2 0 0 1 14.2 12Z M3.4 9.4 9.9 11.35M14.1 11.35 20.6 9.4M12 14.2V20.9"),
+    WHEEL(CarIcons.WHEEL, filled = true),
     ROUTE_CHARGE("M6.7 19A1.8 1.8 0 1 1 3.1 19A1.8 1.8 0 0 1 6.7 19Z M6.7 19H11.9C15.6 19 15.6 13.7 11.9 13.7H8.6C5.1 13.7 5.1 8.4 8.6 8.4H10.6 M18.8 3 13.7 10H17.5L16.5 15 21 7.9H17.8L18.8 3Z"),
     VOICE("M9 5A3 3 0 0 1 12 8V13A3 3 0 0 1 6 13V8A3 3 0 0 1 9 5Z M3 11.5V13A6 6 0 0 0 15 13V11.5M9 19V21M6 21H12 M18.2 3.2Q18.6 5.6 21 6Q18.6 6.4 18.2 8.8Q17.8 6.4 15.4 6Q17.8 5.6 18.2 3.2Z"),
     PERSON("M16.2 7.5A4.2 4.2 0 1 1 7.8 7.5A4.2 4.2 0 0 1 16.2 7.5Z M3.8 21V19.6C3.8 15.9 7 14 12 14S20.2 15.9 20.2 19.6V21Z"),
@@ -107,7 +109,13 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     ;
 
     /** Made when it is first drawn: the plain unit tests name icons and tabs without Android's graphics. */
-    val path: Path by lazy(LazyThreadSafetyMode.PUBLICATION) { PathParser().parsePathString(d).toPath() }
+    val path: Path by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        PathParser().parsePathString(d).toPath().also {
+            if (filled) it.fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+            // the Ocean is long and low: a little larger than the others, or it looks small beside them
+            if (d == CarIcons.CAR) it.asAndroidPath().transform(android.graphics.Matrix().apply { setScale(1.22f, 1.22f, 12f, 12f) })
+        }
+    }
 }
 
 @Composable
