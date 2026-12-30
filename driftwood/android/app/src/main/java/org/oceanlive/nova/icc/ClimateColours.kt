@@ -49,12 +49,14 @@ class ClimateColours(
         fun of(look: NovaLook): ClimateColours {
             val p = look.palette
             // the car's own strip is dark by day too
-            if (look.stock) return STOCK
+            if (look.stock) return look.stockColours?.let { c ->
+                own(look, StripStyle(if (c.day) org.oceanlive.nova.ui.Stock.Night.body else c.body, c.on))
+            } ?: STOCK
+            if (look.mine != null && !(look.scenery && look.strip == StripStyle())) return own(look, look.strip ?: StripStyle())
             if (look.scenery) {
                 val end = if (p.light) DEEP_SEA else NIGHT_SEA
                 return ClimateColours(end, if (p.light) DAY_LAGOON else NIGHT_LAGOON, SEA_FOAM, FOAM_INK, FOAM_INK)
             }
-            if (look.mine != null) return own(look)
             // the accent toward the look's own ground (black where that is too light to help), until white reads on it
             val mid = readableFill(lerp(p.accent.copy(alpha = 1f), p.deep, .45f), WHITE, Color.Black, MIN_WHITE)
             return ClimateColours(lerp(mid, p.deep, .5f), mid, p.accent, p.onAccent, lerp(p.deep, Color.Black, .3f))
@@ -64,19 +66,21 @@ class ClimateColours(
          * A theme of the driver's own (ui/MyLook.kt), whatever its colours: the bar is dark also where the screen is light, as
          * the words on the panel are white. It is made darker until those read on it with a lit place's glow behind them too.
          */
-        private fun own(look: NovaLook): ClimateColours {
+        private fun own(look: NovaLook, s: StripStyle): ClimateColours {
             val p = look.palette
-            val s = look.strip ?: StripStyle()
             val ground = if (p.light) Color.Black else p.deep
             val d = s.design
-            val asked = if (s.fill == StripFill.BLACK) Color.Black else s.bar ?: d.bar?.let(::solid) ?: mix(p.accent, ground, .45f)
-            val picked = s.lit ?: d.lit?.let(::solid) ?: p.accent
+            val asked = if (s.fill == StripFill.BLACK) Color.Black else s.bar ?: d.bar?.let(::solid) ?: if (look.scenery) (if (p.light) DAY_LAGOON else NIGHT_LAGOON) else mix(p.accent, ground, .45f)
+            val picked = s.lit ?: p.accent
             // where the words themselves are lit, they have to be read in that colour
             val apart = if (d == StripDesign.INDEX || d == StripDesign.NOCTURNE) 4.5 else LIT_APART
             var mid = asked; var end = asked; var lit = picked
+            // the picked highlight stays what it is as long as a darker bar sets it apart; one that is as dark as black is made lighter
+            val exact = contrast(picked, Color.Black) >= apart
             for (k in 0..20) {
                 mid = mix(asked, Color.Black, k / 20f)
                 end = if (s.fill == StripFill.FADE) mix(mid, Color.Black, .45f) else mid
+                if (exact && k < 20 && contrast(picked, mid) < apart) continue
                 lit = (0..20).map { mix(picked, Color.White, it / 20f) }.first { contrast(it, mid) >= apart || it == Color.White }
                 val glow = lit.copy(alpha = GLOW_ALPHA / 255f).over(mid)
                 if (contrast(WHITE, mid) >= MIN_WHITE && contrast(WHITE, glow) >= WHITE_ON_GLOW) break

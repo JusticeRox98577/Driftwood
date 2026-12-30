@@ -35,7 +35,7 @@ fun liveNumbers(text: String, live: Boolean = true): AnnotatedString {
     val text = Lang.t(text)
     if (!live) return AnnotatedString(text)
     return buildAnnotatedString {
-    val style = if (Themes.current.heading != FontFamily.Monospace && Stock.on) OwnNumberStyle else LiveNumberStyle
+    val style = if (Themes.current.heading != FontFamily.Monospace && (Stock.on || Themes.current.mine == null && AppFonts.family != null)) OwnNumberStyle else LiveNumberStyle
     var at = 0
     for (m in DIGITS.findAll(text)) {
         append(text.substring(at, m.range.first))

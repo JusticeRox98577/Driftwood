@@ -241,9 +241,13 @@ object ClimateOverlay {
     fun restyle() = main.post {
         val s = strip ?: return@post
         s.invalidate()
-        // OV Oops may have another font than the rest (ui/AppFonts.kt)
-        if (stockNow() != stockRead) { (s as? StripView)?.refont(); main.removeCallbacks(poll); main.post(poll) }
+        // a theme of the driver's own has another font than the rest (ui/AppFonts.kt)
+        if ((org.oceanlive.nova.ui.Themes.current.mine != null) != ownFont) (s as? StripView)?.refont()
+        if (stockNow() != stockRead) { main.removeCallbacks(poll); main.post(poll) }
     }
+
+    /** Whether the strip was given its font for a theme of the driver's own. */
+    private var ownFont = false
 
     /** Another font (ui/AppFonts.kt): the strip is drawn with it from now on. */
     fun refont() = main.post { (strip as? StripView)?.refont() }
@@ -664,6 +668,7 @@ object ClimateOverlay {
 
         /** Both strips' words in the font as it is now; the Stock look's one is made anew. */
         fun refont() {
+            ownFont = org.oceanlive.nova.ui.Themes.current.mine != null
             val f = org.oceanlive.nova.ui.AppFonts.face(context, 700)
             text.typeface = f ?: Typeface.create(Typeface.DEFAULT, Typeface.BOLD); small.typeface = f ?: Typeface.DEFAULT_BOLD
             face?.let { old -> face = null; downHit = null; runCatching { old.gone() } }
@@ -771,7 +776,7 @@ object ClimateOverlay {
                 val cx = bar.left + w * (i + .5f) + dx
                 if (cx < bar.left - w || cx > bar.right + w) continue
                 val l = ClimatePages.look(s, rd, f)
-                design?.place(cv, ground, s, l, rd, cx, w, DriveSide.rhd) ?: draw(cv, s, l, cx, bar.centerY() - 2f, rd, w)
+                design?.place(cv, ground, s, l, rd, cx, w, DriveSide.rhd, f) ?: draw(cv, s, l, cx, bar.centerY() - 2f, rd, w)
             }
         }
 

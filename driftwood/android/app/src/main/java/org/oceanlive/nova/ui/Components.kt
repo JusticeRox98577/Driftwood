@@ -158,8 +158,8 @@ fun GlassCard(modifier: Modifier = Modifier, padding: Dp = 20.dp, content: @Comp
  * The fill of a small pill in a row that acts or is chosen ([on]: the one to press first, or the chosen one), and
  * [pillInk] its words: the accent and its faint tint; on Stock the car's own periwinkle bubble and its grey pill.
  */
-internal fun pillFill(on: Boolean): Color = if (Stock.on) Stock.colours.let { if (on) it.on else it.secondary } else if (on) NovaColors.Cyan else NovaColors.CyanSoft
-internal fun pillInk(on: Boolean): Color = if (Stock.on) Stock.colours.let { if (on) it.onKey else it.onSecondary } else if (on) NovaColors.OnCyan else NovaColors.Cyan
+internal fun pillFill(on: Boolean): Color = if (Stock.on) Stock.colours.let { if (on) it.on else it.secondary } else if (on) NovaColors.Fill else NovaColors.CyanSoft
+internal fun pillInk(on: Boolean): Color = if (Stock.on) Stock.colours.let { if (on) it.onKey else it.onSecondary } else if (on) NovaColors.OnFill else NovaColors.Cyan
 
 /** The small cyan eyebrow with a glowing dash, as on oceanlive.org; on Stock a plain white heading, as the car's own pages have. */
 @Composable
@@ -269,10 +269,10 @@ val ChipHeight = 56.dp
 @Composable
 fun ChoiceChip(text: String, on: Boolean, modifier: Modifier = Modifier, role: Role = Role.Button, onClick: () -> Unit) {
     Box(modifier.press(role = role, onClick = onClick).heightIn(min = ChipHeight)
-        .background(if (Stock.on) Stock.chip(on) else if (on) NovaColors.Cyan else NovaColors.haze(0x1A), PillShape).padding(horizontal = 22.dp),
+        .background(if (Stock.on) Stock.chip(on) else if (on) NovaColors.Fill else NovaColors.haze(0x1A), PillShape).padding(horizontal = 22.dp),
         contentAlignment = Alignment.Center) {
         Text(text, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body,
-            color = if (on) (if (Stock.on) Stock.colours.onKey else NovaColors.OnCyan) else NovaColors.Ink, maxLines = 1, softWrap = false)
+            color = if (on) (if (Stock.on) Stock.colours.onKey else NovaColors.OnFill) else NovaColors.Ink, maxLines = 1, softWrap = false)
     }
 }
 

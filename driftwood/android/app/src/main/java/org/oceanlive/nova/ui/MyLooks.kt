@@ -45,6 +45,9 @@ object MyLooks {
         all = read(prefs(context).getString(KEY, null))
     }
 
+    /** For tests and previews: nothing is saved. */
+    internal fun setForPreview(looks: List<MyLook>) { loaded = true; all = looks }
+
     fun find(id: String?): MyLook? = id?.let { i -> all.firstOrNull { it.id == i } }
 
     private fun save(context: Context, looks: List<MyLook>) {
@@ -68,6 +71,7 @@ object MyLooks {
         // a copy shares no picture's file with the first one: either can be deleted by itself
         val new = from?.takeIf { copy }?.copy(id = id, title = newTitle(all, from.title), art = from.art.takeIf { it != MyArt.PICTURE }, picture = null)
             ?: MyLook(id, newTitle(all), (from?.start() ?: NovaLooks.byName(Themes.chosenName)).let { if (it.stock) NovaLooks.Driftwood else it }.name)
+                .let { if (Stock.on && MyColors.used) it.copy(accent = MyColors.accent, ground = MyColors.ground) else it }
         save(context, all + new)
         Themes.set(context, new.look())
         return new
@@ -79,7 +83,7 @@ object MyLooks {
         if (old == look) return
         save(context, all.map { if (it.id == look.id) look else it })
         if (old.picture != look.picture) Wallpaper.delete(context, old.picture)
-        if (Themes.chosenMine == look.id) Themes.set(context, look.look())
+        if (Themes.chosenMine == look.id) Themes.changed(look.look())
     }
 
     /** Gone, its picture too; if it was on, the look it started from comes back. */

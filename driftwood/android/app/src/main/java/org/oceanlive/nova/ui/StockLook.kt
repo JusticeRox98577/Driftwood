@@ -66,7 +66,7 @@ import androidx.compose.ui.unit.sp
  *
  * Everything here is drawn only while the look is Stock ([Stock.on]).
  */
-class StockColours(
+data class StockColours(
     /** Behind everything, and the pills: black at night, white by day. */
     val ground: Color,
     /** The map, the pages and the media bar; the climate header. */
@@ -99,6 +99,8 @@ class StockColours(
     /** What is left of a song, a slider's rest. */
     val track: Color,
     val heat: Color, val amber: Color,
+    /** Light, as by day. */
+    val day: Boolean = false,
 ) {
     /** Words on a switch's bubble while it is off: white at night; the day's pale bubble takes black. */
     val onSwitchOff: Color get() = ink
@@ -128,16 +130,19 @@ object Stock {
         ink = Color(0xFF000000), quiet = Color(0xFF434546), faint = Color(0xFF808285),
         divider = Color(0xFF808285), dotOff = Color(0xFF999B9E), switchOff = Color(0xFFB5B6BD),
         secondary = Color(0xFFB5B6BD), knobRing = Color(0xFF808285), track = Color(0xFFB5B6BD),
-        heat = Color(0xFFFF6914), amber = Color(0xFFFFB200),
+        heat = Color(0xFFFF6914), amber = Color(0xFFFFB200), day = true,
     )
 
     /** Pure. */
     fun colours(day: Boolean): StockColours = if (day) Day else Night
 
-    val colours: StockColours get() = colours(Themes.current.palette.light)
+    /** [look]'s: the car's greys, or the driver's own colours (ui/MyColors.kt). */
+    fun colours(look: NovaLook): StockColours = look.stockColours ?: colours(look.palette.light)
+
+    val colours: StockColours get() = colours(Themes.current)
 
     /** A chip of the app's own pages (Media's sources, a page's parts): lit like every bubble, else the grey of a control. */
-    fun chip(on: Boolean): Color = colours.let { if (on) it.on else if (it === Day) it.body else it.control }
+    fun chip(on: Boolean): Color = colours.let { if (on) it.on else if (it.day) it.body else it.control }
 
     /** The car's set temperatures the colours run over: 17.5 °C is coldest, 32.5 °C hottest. */
     const val COLDEST = 17.5
@@ -413,7 +418,7 @@ fun StockStepper(value: String, modifier: Modifier = Modifier, less: String = "L
 @Composable
 private fun StepBubble(plus: Boolean, label: String, can: Boolean, onClick: () -> Unit) {
     val c = Stock.colours
-    val fill = if (can) c.switchOff else if (c === Stock.Night) c.secondary else c.body
+    val fill = if (can) c.switchOff else if (!c.day) c.secondary else c.body
     val small = LocalStockCompact.current
     Box(Modifier.press(enabled = can, onClick = onClick).size(if (small) 80.dp else 100.dp, if (small) 50.dp else 60.dp).background(fill, RoundedCornerShape(30.dp))
         .semantics { contentDescription = label }

@@ -434,7 +434,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         StockFirst.SEND -> Opens(o, "Sends a file from your phone to this screen", "Open") { SendToCarActivity.open(context) }
 
         // ---- Display
-        StockFirst.THEME -> { StockThemePicker(page = true); FontSetting(page = true); AndroidSettingsRow(page = true) }
+        StockFirst.THEME -> { StockThemePicker(page = true); FontSetting(page = true); MyColorsSetting(page = true); AndroidSettingsRow(page = true) }
         StockFirst.DAY_NIGHT -> StockDayNight(page = true)
         StockFirst.BRIGHTNESS -> {
             val s by org.oceanlive.nova.icc.ScreenLightRunner.shown.collectAsState()

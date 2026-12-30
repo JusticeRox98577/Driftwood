@@ -20,6 +20,8 @@ data class SettingsHere(
     val beta: Boolean = false, val displays: Boolean = false, val product: String = "",
     /** The look is OV Oops, whose Settings has names, first views and "More" of its own (ui/StockFound.kt), or [list]: one list. */
     val oops: Boolean = false, val list: Boolean = false,
+    /** A theme of the driver's own is on: its page is there (ui/MyLookEditor.kt). */
+    val mine: Boolean = false,
     /** The pages that aren't hidden in the dock. */
     val pages: Collection<Tab> = tabs,
     /** The car's sound can be set here (soundOffered); its cameras can be asked for; Fisker's own launcher is on it. */
@@ -267,38 +269,19 @@ object SettingsIndex {
             row("Places and the trip planner's choices", words = "favorites home work saved", line = "Saved for each driver too", only = { oops })
         }
         section("Theme", "The whole look: background, cards, corners, dock, fonts and colours.", "colors appearance style skin dark light night wallpaper look how your screen looks") {
-            row("Font", "The letters of OV Oops", "letters type typeface fisker inter nunito sans text", within = StockFirst.THEME, only = { oops })
+            row("Font", "For every theme, or each theme's own", "letters type typeface fisker inter nunito sans text", within = StockFirst.THEME)
+            row("Use my colors", "Your accent and background in OV Oops", "colour custom accent background personal", within = StockFirst.THEME, only = { oops })
             row("Android Settings match the theme", "Dark when your theme is dark, light when it's light", "dark light night black white system", within = StockFirst.THEME, only = { icc })
             row("Galaxy theme", "Deep space, drifting stars and glowing energy accents.", "may 4 stars space", line = "Deep space and drifting stars, for May 4 or any day", within = StockFirst.THEME)
-            row("Make your own theme", "Start from the theme that is on, then change its colors, background, cards, corners and fonts.", "custom personal personalize design create", within = StockFirst.THEME)
+            row("Make your own theme", "Start from the theme that is on, then change its colors, background, cards, corners and font.", "custom personal personalize design create", within = StockFirst.THEME)
             // the page of a theme of one's own (ui/MyLookEditor.kt)
-            row("Theme name", words = "rename custom", only = { !oops })
-            row("Accent color", words = "colour custom highlight", only = { !oops })
-            row("Background color", words = "colour custom", only = { !oops })
-            row("Other colors at night", "After sunset, by the same sun as the map", "colours dark evening custom", only = { !oops })
-            row("Accent color at night", words = "colour custom dark", only = { !oops })
-            row("Background color at night", words = "colour custom dark", only = { !oops })
-            row("Background artwork", words = "pattern grid stars custom", only = { !oops })
-            row("Background picture", "A photo of your own from a USB stick or this screen's storage.", "wallpaper image custom", only = { !oops })
-            row("Cards", words = "frosted solid outlined glass custom", only = { !oops })
-            row("Glow around cards", words = "halo custom", only = { !oops })
-            row("Round corners", words = "square sharp radius custom", only = { !oops })
-            row("Pixel corners", "Corners in steps, as on an 8-bit screen.", "custom retro", only = { !oops })
-            row("Round buttons", "Off: buttons and switches get the corners of the cards.", "pills square custom", only = { !oops })
-            row("Dock style", words = "menu bar pill bar floating custom", only = { !oops })
-            row("Heading font", words = "typeface letters custom", only = { !oops })
-            row("Text font", words = "typeface letters custom", only = { !oops })
-            row("Text size", words = "larger bigger letters custom", only = { !oops })
-            row("Bar design", words = "climate bar small screen lower strip style eclipse ridge index journey slate nocturne beam custom", only = { !oops })
-            row("Bar fill", words = "climate bar small screen lower strip gradient black custom", only = { !oops })
-            row("Bar color", words = "climate bar small screen lower strip colour custom", only = { !oops })
-            row("Highlight", words = "climate bar small screen lower strip colour custom", only = { !oops })
-            row("Icon color", words = "climate bar small screen lower strip colour icons custom", only = { !oops })
-            row("Bar font", words = "climate bar small screen lower strip typeface letters custom", only = { !oops })
-            row("Bar text color", words = "climate bar small screen lower strip colour words numbers letters custom", only = { !oops })
-            row("Bar text size", words = "climate bar small screen lower strip larger bigger words numbers letters custom", only = { !oops })
-            row("Bar corners", words = "climate bar small screen lower strip round square custom", only = { !oops })
-            row("Rim of light", "A thin glowing line in the highlight's color.", "climate bar small screen lower strip rim neon custom", only = { !oops })
+            row("Theme name", words = "rename custom", only = { mine })
+            row("Accent color", words = "colour custom", only = { mine })
+            row("Background color", words = "colour custom", only = { mine })
+            row("Background picture", "A photo of your own from a USB stick or this screen's storage.", "wallpaper image custom", only = { mine })
+            row("Cards", words = "frosted solid outlined glass custom", only = { mine })
+            row("Round corners", words = "square sharp radius custom", only = { mine })
+            row("Bar design", words = "climate bar small screen lower strip style eclipse slate nocturne beam custom", only = { mine && icc })
         }
         section("Language", "The words on Driftwood's screens", "translation " + Tongue.entries.joinToString(" ") { "${it.name.lowercase()} ${it.label}" })
         section("Appearance", words = "day or night dark mode light bright theme sun automatic auto colors", line = "Follows the sun, or stays how you like it", only = { oops })

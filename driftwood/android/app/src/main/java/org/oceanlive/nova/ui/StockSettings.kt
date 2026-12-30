@@ -587,7 +587,7 @@ internal fun StockDriverKeeps() {
 /** The Stock look small: its menu with the lit key, the map, the page and the media bar. */
 @Composable
 internal fun StockMiniature(look: NovaLook, modifier: Modifier) {
-    val c = Stock.colours(look.palette.light)
+    val c = Stock.colours(look)
     Canvas(modifier) {
         val w = size.width; val h = size.height
         fun box(x: Float, y: Float, bw: Float, bh: Float, colour: Color, r: Float = .02f) = drawRoundRect(colour, Offset(x * w, y * h), Size(bw * w, bh * h), CornerRadius(r * w))

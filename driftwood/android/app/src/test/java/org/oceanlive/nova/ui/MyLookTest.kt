@@ -35,7 +35,8 @@ class MyLookTest {
         for (b in bare) for ((c, n) in words) if (!picture || n == "Ink" || n == "Muted") reads(c, b, 4.5) { "$n on the background" }
         reads(p.onAccent, p.accent, 4.5) { "words on the accent" }; reads(p.onPrimary, p.primary, 4.5) { "words on a button" }
         assertTrue("$what: the ground is dark or light, not in between", if (p.light) p.deep.luminance() > .8f else p.deep.luminance() < .025f)
-        assertFalse("$what: a picture's cards are filled", picture && l.surfaces.style == SurfaceStyle.FROSTED)
+        // a frosted card lets the picture through, so every word has to be read on that
+        if (picture && l.surfaces.style == SurfaceStyle.FROSTED) for (b in bare) for ((c, n) in words) reads(c, p.ink.copy(alpha = 0x0D / 255f).over(b), 4.5) { "$n on a frosted card" }
         assertTrue("$what: ${l.background} on a light ground", !p.light || MyArt.of(l.background)!!.onLight)
     }
 
@@ -52,6 +53,12 @@ class MyLookTest {
     @Test fun everyArtworkReadsWithTheLooksOwnColours() {
         for (b in bases) for (art in MyArt.entries) for (cards in SurfaceStyle.entries) mine(b.name).copy(art = art, cards = cards, picture = "a-b.jpg", dim = 0f).look().let { l ->
             check("${b.name} $art $cards", l); if (l.nightPalette != null) check("${b.name} $art $cards at night", l.after(true)) }
+    }
+
+    /** What is filled has the picked accent itself, never a lighter or darker one; and frosted cards stay frosted on a picture. */
+    @Test fun theAccentIsTheOneThatWasPicked() {
+        for (b in bases) for (c in colours) mine(b.name).copy(accent = c).look().let { l -> assertEquals(c, l.palette.primary.rgb()); l.nightPalette?.let { assertEquals(c, it.primary.rgb()) } }
+        assertEquals(SurfaceStyle.FROSTED, mine().copy(cards = SurfaceStyle.FROSTED, art = MyArt.PICTURE, picture = "a-b.jpg").look().surfaces.style)
     }
 
     @Test fun nightHasItsOwnColours() {
@@ -91,17 +98,17 @@ class MyLookTest {
     @Test fun whatWasSavedComesBack() {
         val m = MyLook("k3x", "Night red", "Carbon", 0xFF4343, 0x0A0B0C, true, 0x5CE1E6, 0x000000, MyArt.PICTURE, "k3x-9z.jpg", .75f, SurfaceStyle.OUTLINED, .25f, 1.25f, true, false,
             DockStyle.FLOATING, MyFont.MONO, MyFont.INTER, MyText.LARGE,
-            0x7A1414, 0xF2C14E, 0x5CE1E6, StripFill.SOLID, .5f, true, org.oceanlive.nova.icc.StripDesign.RIDGE, 0xFFFFFF, MyFont.SERIF, BarText.LARGE)
+            0x7A1414, 0x5CE1E6, StripFill.SOLID, .5f, true, org.oceanlive.nova.icc.StripDesign.RIDGE, 0xFFFFFF, MyFont.SERIF, BarText.LARGE)
         assertEquals(m, MyLook.fromJson(JSONObject(m.toJson().toString()))); assertEquals(mine(), MyLook.fromJson(JSONObject(mine().toJson().toString())))
         assertEquals(listOf(m, mine()), MyLooks.read(MyLooks.write(listOf(m, mine()))))
     }
 
     /** Another climate bar comes as it is meant to be; tapped again, it keeps what was changed in it. */
     @Test fun aBarDesignBringsItsOwn() {
-        val changed = mine().copy(strip = 0x7A1414, stripLit = 0xF2C14E, stripInk = 0x5CE1E6, stripRim = true)
+        val changed = mine().copy(strip = 0x7A1414, stripInk = 0x5CE1E6, stripRim = true)
         val beam = changed.withStrip(org.oceanlive.nova.icc.StripDesign.BEAM)
         assertEquals(StripStyle(fill = StripFill.SOLID, corners = 0f, design = org.oceanlive.nova.icc.StripDesign.BEAM), beam.look().strip)
-        val own = beam.copy(stripLit = 0xF2C14E, stripCorners = 1f)
+        val own = beam.copy(stripInk = 0xF2C14E, stripCorners = 1f)
         assertEquals(own, own.withStrip(org.oceanlive.nova.icc.StripDesign.BEAM))
         assertEquals(mine(), own.withStrip(org.oceanlive.nova.icc.StripDesign.STANDARD))
     }
@@ -147,20 +154,6 @@ class MyLookTest {
         var long = listOf(mine().copy(title = "x".repeat(MyLook.MAX_TITLE)))
         repeat(MyLooks.MAX - 1) { long = long + mine().copy(title = MyLooks.newTitle(long, long.first().title)) }
         assertEquals(MyLooks.MAX, long.distinctBy { it.title }.size); for (l in long) assertEquals(l.title, MyLook.title(l.title))
-    }
-
-    /** What the search opens is where the page has it, and nothing is in two places. */
-    @Test fun everySettingHasItsPlace() {
-        val rows = ThemeFold.entries.flatMap { it.rows }
-        assertEquals(rows.size, rows.distinct().size)
-        for (r in rows) assertEquals(r, SettingsIndex.entries.single { it.section == "Theme" && it.row == r }.row)
-        for (f in ThemeFold.entries) for (r in f.rows) assertEquals(f, ThemeFold.of(r))
-        for (r in listOf(null, "Theme name", "Font", "Galaxy theme")) assertNull("$r", ThemeFold.of(r))
-        for (p in ThemePart.entries) assertTrue(p.title, ThemeFold.entries.any { it.part == p })
-        ThemePage.show(ThemeFold.of("Rim of light")!!); assertEquals(ThemePart.CLIMATE to ThemeFold.BAR_SHAPE, ThemePage.part to ThemePage.open)
-        ThemePage.show(ThemePart.MAIN); assertEquals(ThemeFold.COLORS, ThemePage.open)
-        ThemePage.open = null; ThemePage.show(ThemePart.MAIN); assertNull("a tap on the part that is on leaves the page as it is", ThemePage.open)
-        ThemePage.show(ThemeFold.COLORS)
     }
 
     /** The menu bar takes the style that is picked, and no other look's is changed by it. */

@@ -103,7 +103,7 @@ private fun callClock(running: Boolean): Long {
 internal fun CallState(u: CallsUi, c: PhoneCall): String = CallText.state(c, u.activeSinceMs.takeIf { c.state == CallState.ACTIVE }, callClock(c.state == CallState.ACTIVE))
 
 private val ink: Color get() = if (Stock.on) Stock.colours.ink else NovaColors.Ink
-private val quiet: Color get() = if (Stock.on) Stock.colours.let { if (it === Stock.Night) NovaColors.Muted else it.quiet } else NovaColors.Muted
+private val quiet: Color get() = if (Stock.on) Stock.colours.let { if (!it.day) NovaColors.Muted else it.quiet } else NovaColors.Muted
 
 @Composable
 internal fun PhoneWords(text: String, size: TextUnit, modifier: Modifier = Modifier, color: Color = ink, bold: Boolean = false, lines: Int = 1, align: TextAlign? = null) =

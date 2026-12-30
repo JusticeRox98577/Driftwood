@@ -101,7 +101,7 @@ internal fun StockMediaBar(modifier: Modifier = Modifier) {
                 Box(faint) { StockCover(n, art, 8.dp) }
             } else Spacer(Modifier.width(if (tight) 20.dp else 60.dp))
             Column(Modifier.padding(start = if (allowed) (if (tight) 14.dp else 20.dp) else 0.dp, end = 16.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                androidx.compose.material3.Text(StockSong.shown(n, StockSong.title(n, allowed)), color = if (!idle) c.ink else if (c === Stock.Night) IDLE_WORDS else c.quiet, fontFamily = Body, fontWeight = if (idle) FontWeight.Normal else FontWeight.Medium,
+                androidx.compose.material3.Text(StockSong.shown(n, StockSong.title(n, allowed)), color = if (!idle) c.ink else if (!c.day) IDLE_WORDS else c.quiet, fontFamily = Body, fontWeight = if (idle) FontWeight.Normal else FontWeight.Medium,
                     fontSize = if (tight) StockType.Body else if (idle) StockType.Idle else StockType.Title,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val line = if (idle) "" else StockSong.line(n, allowed)

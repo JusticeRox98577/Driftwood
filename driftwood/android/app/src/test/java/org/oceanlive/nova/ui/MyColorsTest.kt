@@ -1,0 +1,43 @@
+package org.oceanlive.nova.ui
+
+import androidx.compose.ui.graphics.Color
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.oceanlive.nova.icc.ClimateColours
+
+/** OV Oops in the driver's own accent and background (ui/MyColors.kt). */
+class MyColorsTest {
+    private val stocks = listOf(NovaLooks.Stock, NovaLooks.Stock.after(true))
+    private val colours = (0 until 360 step 40).flatMap { h -> listOf(.3f, 1f).flatMap { s -> listOf(.2f, .6f, 1f).map { Hsv(h.toFloat(), s, it).rgb() } } } + listOf(0x000000, 0x808080, 0xFFFFFF)
+
+    @Test fun offItIsTheCarsOwn() {
+        MyColors.setForPreview(false, 0xFF4343, 0x050F22)
+        for (l in stocks) { assertSame(l, MyColors.on(l)); assertNull(l.stockColours) }
+        MyColors.setForPreview(true); for (l in stocks) assertSame(l, MyColors.on(l))
+        MyColors.setForPreview(false)
+    }
+
+    /** The accent is the picked one wherever it fills something; every word reads, on every ground there is. */
+    @Test fun anyColoursRead() {
+        for (l in stocks) for (a in colours + listOf(null)) for (g in listOf(null, 0x000000, 0xFFFFFF, 0x050F22, 0x7A1414, 0xFBF4E6)) {
+            if (a == null && g == null) continue
+            val x = MyColors.paint(l, a, g); val c = x.stockColours!!; val p = x.palette; val what = "${a?.let(::hex)} ${g?.let(::hex)}"
+            if (a != null) { assertEquals(a, c.on.rgb()); assertEquals(a, c.key.rgb()); assertEquals(a, p.primary.rgb()) } else assertEquals(Stock.colours(p.light).on, c.on)
+            assertTrue(what, contrast(c.onKey, c.on) >= if (a == null) 3.0 else 4.5)
+            // a control is the lightest of the greys: 4.5:1, as every word is asked for
+            for (on in listOf(c.ground, c.card, c.body, c.footer, c.control)) assertTrue("$what: words ${contrast(c.ink, on)}", contrast(c.ink, on) >= if (on == c.control) 4.5 else 7.0)
+            if (g != null) for (on in listOf(c.ground, c.card, c.body)) assertTrue("$what: quiet words", contrast(c.quiet, on) >= 4.5)
+            assertEquals(what, p.light, c.day); assertEquals(x.name, l.name); assertTrue(x.stock)
+            val strip = ClimateColours.of(x); for (b in listOf(strip.end, strip.mid)) assertTrue("$what: the climate bar", contrast(Color.White, b) >= 5.4)
+        }
+    }
+
+    /** With an accent alone the car's greys stay as they are. */
+    @Test fun anAccentAloneLeavesTheGreys() {
+        for (l in stocks) { val was = Stock.colours(l); val c = MyColors.paint(l, 0xFF4343, null).stockColours!!
+            assertEquals(was.copy(on = c.on, homeOn = c.homeOn, key = c.key, onKey = c.onKey), c) }
+    }
+}

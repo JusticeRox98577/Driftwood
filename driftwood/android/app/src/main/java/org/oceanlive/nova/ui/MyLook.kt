@@ -79,9 +79,8 @@ data class MyLook(
     val heading: MyFont? = null,
     val body: MyFont? = null,
     val text: MyText? = null,
-    /** The climate bar under the screen: its color, that of what is on, and that of the icons. Null: as the theme has them. */
+    /** The climate bar under the screen: its color, and that of the icons. Null: as the theme has them. What is on has the accent. */
     val strip: Int? = null,
-    val stripLit: Int? = null,
     val stripInk: Int? = null,
     val stripFill: StripFill = StripFill.FADE,
     val stripCorners: Float = 1f,
@@ -95,7 +94,7 @@ data class MyLook(
 ) {
     /** With another climate bar, as it is meant to be: its own colours and shape in place of those picked before. The same one stays as it is. */
     fun withStrip(d: StripDesign): MyLook = if (d == stripDesign) this else (d == StripDesign.STANDARD).let { usual ->
-        copy(stripDesign = d, strip = null, stripLit = null, stripInk = null, stripText = null, stripFont = null, stripFill = if (usual) StripFill.FADE else StripFill.SOLID, stripCorners = if (usual) 1f else 0f, stripRim = false)
+        copy(stripDesign = d, strip = null, stripInk = null, stripText = null, stripFont = null, stripFill = if (usual) StripFill.FADE else StripFill.SOLID, stripCorners = if (usual) 1f else 0f, stripRim = false)
     }
 
     /** The look it starts from. OV Oops is a screen of its own and not a theme to change: Driftwood stands in for it. */
@@ -113,14 +112,13 @@ data class MyLook(
             art == MyArt.PICTURE && !withPicture -> BackgroundStyle.PLAIN
             else -> art.style
         }
-        // cards on a picture are filled: a frosted one lets it through, words and all
-        val style = (cards ?: b.surfaces.style).let { if (withPicture && it == SurfaceStyle.FROSTED) SurfaceStyle.SOLID else it }
+        val style = cards ?: b.surfaces.style
         val shaped = b.copy(
             name = NAME + id, title = title, description = "Yours, from ${b.title}", mine = id,
             // the group decides how lit things are filled: the fun looks' way is worked out from the colours, whatever they are
             group = LookGroup.FUN,
             background = asked,
-            strip = StripStyle(strip?.let(::rgb), stripLit?.let(::rgb), stripInk?.let(::rgb), stripFill, stripCorners, stripRim, stripDesign, stripText?.let(::rgb), stripFont, stripSize.scale),
+            strip = StripStyle(strip?.let(::rgb), accent?.let(::rgb), stripInk?.let(::rgb), stripFill, stripCorners, stripRim, stripDesign, stripText?.let(::rgb), stripFont, stripSize.scale),
             picture = picture.takeIf { withPicture }, dim = 0f,
             surfaces = b.surfaces.copy(style = style, glow = glow ?: b.surfaces.glow),
             cornerScale = corners ?: b.cornerScale,
@@ -161,7 +159,7 @@ data class MyLook(
         corners?.let { put("corners", it.toDouble()) }; pixel?.let { put("pixel", it) }; pills?.let { put("pills", it) }
         dock?.let { put("dock", it.name) }
         heading?.let { put("heading", it.name) }; body?.let { put("body", it.name) }; text?.let { put("text", it.name) }
-        strip?.let { put("strip", hex(it)) }; stripLit?.let { put("stripLit", hex(it)) }; stripInk?.let { put("stripInk", hex(it)) }
+        strip?.let { put("strip", hex(it)) }; stripInk?.let { put("stripInk", hex(it)) }
         put("stripFill", stripFill.name); put("stripCorners", stripCorners.toDouble()); put("stripRim", stripRim); put("stripDesign", stripDesign.name)
         put("stripText", stripText?.let { hex(it) } ?: ""); stripFont?.let { put("stripFont", it.name) }; put("stripSize", stripSize.name)
     }
@@ -194,7 +192,7 @@ data class MyLook(
                 o.one<MyArt>("art"), o.optString("picture").takeIf(::validPicture), o.share("dim", 1f) ?: DIM,
                 o.one<SurfaceStyle>("cards"), o.share("glow", MAX_GLOW), o.share("corners", MAX_CORNERS), o.yes("pixel"), o.yes("pills"),
                 o.one<DockStyle>("dock"), o.one<MyFont>("heading"), o.one<MyFont>("body"), o.one<MyText>("text"),
-                o.colour("strip"), o.colour("stripLit"), o.colour("stripInk"), o.one<StripFill>("stripFill") ?: StripFill.FADE, o.share("stripCorners", 1f) ?: 1f, o.optBoolean("stripRim"), o.one<StripDesign>("stripDesign") ?: StripDesign.STANDARD,
+                o.colour("strip"), o.colour("stripInk"), o.one<StripFill>("stripFill") ?: StripFill.FADE, o.share("stripCorners", 1f) ?: 1f, o.optBoolean("stripRim"), o.one<StripDesign>("stripDesign") ?: StripDesign.STANDARD,
                 // a theme from before the words had a color of their own: that of the icons was for both
                 o.colour(if (o.has("stripText")) "stripText" else "stripInk"), o.one<MyFont>("stripFont")?.takeIf { it.forBar }, o.one<BarText>("stripSize") ?: BarText.REGULAR,
             )
@@ -307,6 +305,8 @@ object MyPalette {
         val picture = look.background == BackgroundStyle.PICTURE
         // over a picture a card is a little fuller, and only ink and muted stand on it bare
         val glass = if (picture) p.glass.copy(alpha = maxOf(p.glass.alpha, .85f)) else p.glass
+        // a frosted card lets the picture through: every word stands on it
+        val through = picture && look.surfaces.style == SurfaceStyle.FROSTED
         val bare: List<Color>; val under: List<Color>
         if (picture) { bare = overPicture(p, leastDim(p)); under = bare }
         else {
@@ -316,19 +316,21 @@ object MyPalette {
         }
         val cards = under.map { glass.over(it) }.flatMap { listOf(it, p.ink.copy(alpha = 0x12 / 255f).over(it)) }
         val ink = legible(p.ink, if (p.light) Color.Black else Color.White, grounds, 7.0)
-        val inks = grounds + cards + if (picture) emptyList() else bare
+        val veiled = if (through) bare.map { p.ink.copy(alpha = 0x0D / 255f).over(it) } else emptyList()
+        val inks = grounds + cards + veiled + if (picture && !through) emptyList() else bare
         val accent = legible(p.accent, ink, inks)
         val lit = (under.map { glass.over(it) } + p.panel).map { accent.copy(alpha = p.accentSoft.alpha).over(it) }
-        val on = if (contrast(accent, Color.Black) >= contrast(accent, Color.White)) Color.Black else Color.White
+        fun wordsOn(c: Color) = if (contrast(c, Color.Black) >= contrast(c, Color.White)) Color.Black else Color.White
         fun status(c: Color) = legible(c, ink, inks + lit)
         val good = status(p.good); val warn = status(p.warn); val bad = status(p.bad)
         val same = accent == p.accent
         return p.copy(
             glass = glass, ink = ink, accent = accent, accentSoft = accent.copy(alpha = p.accentSoft.alpha),
-            onAccent = if (same && contrast(accent, p.onAccent) >= READS) p.onAccent else on,
+            onAccent = if (same && contrast(accent, p.onAccent) >= READS) p.onAccent else wordsOn(accent),
             muted = legible(p.muted, ink, inks + lit + bare), dim = legible(p.dim, ink, inks),
             good = good, warn = warn, bad = bad,
-            primary = accent, onPrimary = on,
+            // what is filled has the picked color itself; only words in it are moved until they read
+            primary = p.accent.copy(alpha = 1f), onPrimary = wordsOn(p.accent.copy(alpha = 1f)),
             tiles = listOf(accent, good, warn, bad, mix(accent, bad, .5f), mix(accent, good, .5f))
                 .map { if (p.light) mix(it, Color.Black, .35f) to it else mix(it, p.deep, .62f) to it },
         )

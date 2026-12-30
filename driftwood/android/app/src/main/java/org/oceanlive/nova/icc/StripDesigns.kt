@@ -19,18 +19,20 @@ import org.oceanlive.nova.ui.StripStyle
  * [STANDARD] is the bar every other look has. The others are dark and flat, and each has a way of its own to show what is on.
  * The places, the pages and what a tap does are the same in all of them (icc/ClimatePages.kt).
  *
- * [bar], [lit], [ink] and [quiet] are its colours, 0xRRGGBB: the ground, what is on, numbers and words, and what is off. The
- * driver's own go before them, and icc/ClimateColours.kt makes them all readable.
+ * [bar], [ink] and [quiet] are its colours, 0xRRGGBB: the ground, numbers and words, and what is off. What is on has the theme's
+ * accent. The driver's own go before them, and icc/ClimateColours.kt makes them all readable.
  */
-enum class StripDesign(val title: String, val line: String, val font: MyFont?, val bar: Int?, val lit: Int?, val ink: Int?, val quiet: Int?) {
-    STANDARD("Standard", "The bar as every theme has it", null, null, null, null, null),
-    ECLIPSE("Eclipse", "A thin ring of light round what is on", MyFont.INTER, 0x000000, 0xFFE3C0, 0xFFF6EC, 0x9C9187),
-    RIDGE("Ridge", "What is on stands in moonlight", MyFont.NUNITO, 0x090C19, 0x7686D6, 0xF2F4FC, 0x98A2C6),
-    INDEX("Index", "Words only", MyFont.GROTESK, 0x0A0B0D, 0xC5F0FF, 0xF3F5F7, 0x969CA3),
-    JOURNEY("Journey", "A line runs through, with a point where something is on", MyFont.INTER, 0x09080D, 0xCFC4FF, 0xF4F2FA, 0x958FA8),
-    SLATE("Slate", "Edge to edge tiles; what is on turns light", MyFont.SORA, 0x15171A, 0xE6EAED, 0xF4F6F7, 0xA2A8AE),
-    NOCTURNE("Nocturne", "Fan and seat levels as bars", MyFont.GROTESK, 0x0B0708, 0xFF9DB0, 0xFFF1F3, 0xA98D93),
-    BEAM("Beam", "What is on is lit from above", MyFont.INTER, 0x030405, 0x7F9DBA, 0xF2F6FA, 0x8D97A1)
+enum class StripDesign(val title: String, val line: String, val font: MyFont?, val bar: Int?, val ink: Int?, val quiet: Int?,
+    /** Whether it can be chosen; a theme that has another one keeps it. */
+    val offered: Boolean = true) {
+    STANDARD("Standard", "The bar as every theme has it", null, null, null, null),
+    ECLIPSE("Eclipse", "A thin ring of light round what is on", MyFont.INTER, 0x000000, 0xFFF6EC, 0x9C9187),
+    RIDGE("Ridge", "What is on stands in moonlight", MyFont.NUNITO, 0x090C19, 0xF2F4FC, 0x98A2C6, offered = false),
+    INDEX("Index", "Words only", MyFont.GROTESK, 0x0A0B0D, 0xF3F5F7, 0x969CA3, offered = false),
+    JOURNEY("Journey", "A line runs through, with a point where something is on", MyFont.INTER, 0x09080D, 0xF4F2FA, 0x958FA8, offered = false),
+    SLATE("Slate", "Edge to edge tiles", MyFont.SORA, 0x15171A, 0xF4F6F7, 0xA2A8AE),
+    NOCTURNE("Nocturne", "Fan and seat levels as bars", MyFont.GROTESK, 0x0B0708, 0xFFF1F3, 0xA98D93),
+    BEAM("Beam", "What is on is lit from above", MyFont.INTER, 0x030405, 0xF2F6FA, 0x8D97A1)
 }
 
 /** Pure: a place in words, for the design that has no icons. */
@@ -94,13 +96,13 @@ internal class StripPainter(private val context: Context) {
     fun dotsAt(bar: RectF): Float = when (design) { StripDesign.STANDARD -> bar.bottom - 5f; StripDesign.JOURNEY -> bar.top + 6f; else -> bar.bottom - 6f }
 
     /** One place, [w] wide round [cx] on [bar]. */
-    fun place(cv: Canvas, bar: RectF, s: ClimatePages.Slot, l: ClimatePages.Look, rd: ClimatePages.Readings, cx: Float, w: Float, rhd: Boolean) {
+    fun place(cv: Canvas, bar: RectF, s: ClimatePages.Slot, l: ClimatePages.Look, rd: ClimatePages.Readings, cx: Float, w: Float, rhd: Boolean, fahrenheit: Boolean = false) {
         val on = l.tone == ClimatePages.Tone.ACTIVE
         val gone = l.tone == ClimatePages.Tone.UNAVAILABLE
         val cy = bar.centerY() - when (design) { StripDesign.JOURNEY -> 5f; StripDesign.STANDARD -> 2f; else -> 0f }
         val step = ClimatePages.adjustable(s)
         val at = ClimatePages.stepAt(w)
-        val what = shown(s, l, rd)
+        val what = shown(s, l, rd, if (fahrenheit) z.WARMTH_F_PX else z.VALUE_PX)
         // between the "−" and the "+", clear of both; a place without them has all of its width
         val room = if (step) 2f * (w / 2f - at - STEP / 2f - CLEAR) else w - 16f
         measure(what, room)
@@ -121,22 +123,22 @@ internal class StripPainter(private val context: Context) {
     /** What a place shows: an icon [icon] wide (0: none), and after it words of [size] px or [bars] level bars (0: none). */
     private class What(val icon: Float, val words: String?, val size: Float = 0f, val bars: Int = 0, val level: Int = 0)
 
-    private fun shown(s: ClimatePages.Slot, l: ClimatePages.Look, rd: ClimatePages.Readings): What {
-        if (design == StripDesign.INDEX) return What(0f, stripWords(s, l, rd), if (s is ClimatePages.Slot.Temp) 32f else 25f)
+    private fun shown(s: ClimatePages.Slot, l: ClimatePages.Look, rd: ClimatePages.Readings, warmth: Float): What {
+        if (design == StripDesign.INDEX) return What(0f, stripWords(s, l, rd), if (s is ClimatePages.Slot.Temp) warmth else z.WORD_PX)
         val sz = z.ICON_PX
         return when (s) {
-            is ClimatePages.Slot.Temp -> What(0f, l.text ?: "–", 32f)
-            ClimatePages.Slot.OpenClimate -> What(13f, "Climate", 22f)
-            ClimatePages.Slot.Fan -> rd.fan?.takeIf { design == StripDesign.NOCTURNE && !rd.fanOff && it > 0 }?.let { What(23f, null, bars = 7, level = it) } ?: What(23f, l.text ?: "–", z.TEXT_PX)
-            ClimatePages.Slot.Volume -> What(20f, l.text ?: "–", z.TEXT_PX)
+            is ClimatePages.Slot.Temp -> What(0f, l.text ?: "–", warmth)
+            ClimatePages.Slot.OpenClimate -> What(13f, "Climate", z.NAME_PX)
+            ClimatePages.Slot.Fan -> rd.fan?.takeIf { design == StripDesign.NOCTURNE && !rd.fanOff && it > 0 }?.let { What(23f, null, bars = 7, level = it) } ?: What(23f, l.text ?: "–", z.VALUE_PX)
+            ClimatePages.Slot.Volume -> What(20f, l.text ?: "–", z.VALUE_PX)
             is ClimatePages.Slot.Toggle -> when (s.control) {
-                ClimateControl.Control.AC -> What(23f, "A/C", 24f)
+                ClimateControl.Control.AC -> What(23f, "A/C", z.WORD_PX)
                 ClimateControl.Control.FRONT_DEFROST, ClimateControl.Control.REAR_DEFROST, ClimateControl.Control.WHEEL_HEAT, ClimateControl.Control.RECIRC -> What(sz, null)
-                else -> What(0f, l.text ?: s.control.label, 24f)
+                else -> What(0f, l.text ?: s.control.label, z.WORD_PX)
             }
             is ClimatePages.Slot.Seat -> l.dots?.takeIf { design == StripDesign.NOCTURNE && it > 0 }?.let { What(sz, null, bars = 3, level = it) } ?: What(sz, null)
             is ClimatePages.Slot.SeatCool, is ClimatePages.Slot.Airflow -> What(sz, null)
-            ClimatePages.Slot.MaxAc -> What(23f, "MAX", 24f)
+            ClimatePages.Slot.MaxAc -> What(23f, "MAX", z.WORD_PX)
         }
     }
 

@@ -224,6 +224,8 @@ data class NovaLook(
     val stock: Boolean = false,
     /** A theme of the driver's own: its id ([MyLook.id]). */
     val mine: String? = null,
+    /** Stock in the driver's own accent and background (ui/MyColors.kt); null: in the car's greys. */
+    val stockColours: StockColours? = null,
     /** BackgroundStyle.PICTURE: the picture's file, and how much of the ground lies over it (0..1). */
     val picture: String? = null,
     val dim: Float = 0f,
@@ -949,7 +951,10 @@ object Themes {
     /** Set by the previews: the date no longer decides (the screenshot tests run on any day). */
     private var galaxyPinned = false
 
-    private fun resolved(): NovaLook = if (galaxy) NovaLooks.Galaxy else chosen.at(hour).after(night)
+    private fun resolved(): NovaLook = if (galaxy) NovaLooks.Galaxy else chosen.at(hour).after(night).let { if (it.stock) MyColors.on(it) else it }
+
+    /** The chosen look was changed (a theme of the driver's own, or Stock's colours): drawn again, with no new choice made. Galaxy stays over it. */
+    internal fun changed(look: NovaLook = chosen) { chosen = look; show(resolved()) }
 
     /** Galaxy started or ended (GalaxyTheme decides: the date and the owner's setting). */
     fun galaxyChanged(on: Boolean) {
@@ -993,6 +998,7 @@ object Themes {
         val p = prefs(context)
         everyoneOnce(context, p)
         MyLooks.load(context)
+        MyColors.load(context)
         // a theme of the driver's own; one that can't be drawn is left for the look it came from. After crashes it does without its picture.
         val mine = MyLooks.find(p.getString(MINE_KEY, null))?.let { runCatching { it.look(pictures = !org.oceanlive.nova.SafeStart.paused) }.getOrNull() }
         chosen = if (p.getBoolean(STOCK_KEY, false)) NovaLooks.Stock
@@ -1083,6 +1089,9 @@ object NovaColors {
     val Cyan get() = p.accent
     val CyanSoft get() = p.accentSoft
     val OnCyan get() = p.onAccent
+    /** What is filled in the accent, and words on it: in a theme of the driver's own the very color that was picked. */
+    val Fill get() = if (Themes.current.mine != null) p.primary else p.accent
+    val OnFill get() = if (Themes.current.mine != null) p.onPrimary else p.onAccent
     val Ink get() = p.ink
     val Muted get() = p.muted
     val Dim get() = p.dim

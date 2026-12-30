@@ -295,7 +295,7 @@ internal fun StockCameraKeys() {
 internal fun StockFact(name: String, value: String, modifier: Modifier = Modifier) {
     val c = Stock.colours
     Column(modifier.padding(bottom = 34.dp)) {
-        StockLine(name, color = if (c === Stock.Night) NovaColors.Muted else c.quiet)
+        StockLine(name, color = if (!c.day) NovaColors.Muted else c.quiet)
         StockHeading(value, Modifier.padding(top = 4.dp))
     }
 }

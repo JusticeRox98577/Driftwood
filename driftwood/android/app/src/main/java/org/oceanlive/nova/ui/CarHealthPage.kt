@@ -284,7 +284,7 @@ private fun HealthHeading(text: String, large: Boolean = false) {
 
 @Composable
 private fun HealthWords(text: String, modifier: Modifier = Modifier, quiet: Boolean = true) {
-    val c = if (!quiet) NovaColors.Ink else if (Stock.on && Stock.colours !== Stock.Night) Stock.colours.quiet else NovaColors.Muted
+    val c = if (!quiet) NovaColors.Ink else if (Stock.on && Stock.colours.day) Stock.colours.quiet else NovaColors.Muted
     if (Stock.on) StockLine(text, modifier, color = if (quiet) c else Stock.colours.ink) else Text(text, modifier, color = c, fontFamily = Body, fontSize = NovaType.Body)
 }
 

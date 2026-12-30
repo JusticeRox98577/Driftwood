@@ -142,7 +142,7 @@ fun SettingsScreen() {
     val pages = LocalTabs.current
     val here = { SettingsHere(hardware, icc, platformTabs, display, dev, box, source.readsObd,
         beta = prefs.channel == "beta", displays = org.oceanlive.nova.cluster.ClusterDisplay.all.value.size > 1, product = prefs.product,
-        oops = Stock.on, list = StockSettingsLayout.isList, pages = pages, sound = sound) }
+        oops = Stock.on, mine = Themes.chosenMine != null, list = StockSettingsLayout.isList, pages = pages, sound = sound) }
     if (devPage) {
         SettingsPage("Developer tools", search, here, toDev = { devPage = it }, onBack = { devPage = false }, icon = NovaIcon.WRENCH) {
             AdbSettings()
@@ -271,9 +271,10 @@ fun SettingsScreen() {
             // the ready-made themes, and with them the seasonal space look (ui/Galaxy.kt); on Stock behind the picker's "More"
             ThemePicker()
             // then the driver's own, the only ones that can be changed (ui/MyLookEditor.kt)
-            if (!Stock.on) { GalaxySettings(); MyThemes() }
-            // every other look has the fonts it is made with
-            if (Stock.on) FontSetting()
+            if (!Stock.on) MyThemes()
+            // a theme of the driver's own has its font on its page
+            if (Themes.current.mine == null) FontSetting()
+            if (Stock.on) MyColorsSetting() else GalaxySettings()
             AndroidSettingsRow()
         }
         Group("Language") { LanguageSettings() }

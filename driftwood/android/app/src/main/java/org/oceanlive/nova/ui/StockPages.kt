@@ -90,7 +90,7 @@ internal fun StockBlank(pic: StockPic, says: String, line: String? = null, modif
 @Composable
 internal fun StockToCome(says: String, line: String, rows: List<Pair<String, String>>, pic: StockPic = StockPic.CAR, button: String? = null, onClick: () -> Unit = {}) {
     StockBlank(pic, says, line, Modifier.padding(top = 26.dp, bottom = 30.dp), button, onClick)
-    for ((name, what) in rows) StockListRow(name) { StockLine(what, color = if (Stock.colours === Stock.Night) NovaColors.Muted else Stock.colours.quiet) }
+    for ((name, what) in rows) StockListRow(name) { StockLine(what, color = if (!Stock.colours.day) NovaColors.Muted else Stock.colours.quiet) }
 }
 
 /** A page's extras as options with an "Open" each ([StockMore]); [line]: a reading in place of an extra's own words. */

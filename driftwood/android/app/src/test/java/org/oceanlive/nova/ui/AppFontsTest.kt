@@ -39,7 +39,7 @@ import org.oceanlive.nova.link.Vehicle
 import org.oceanlive.nova.media.Media
 import org.oceanlive.nova.media.NowPlaying
 
-/** One font for OV Oops (ui/AppFonts.kt): the choice, what stands in for the car's own, its digits, and pictures of each. */
+/** One font for every look (ui/AppFonts.kt): the choice, what stands in for the car's own, its digits, and pictures of each. */
 class AppFontsTest {
     private fun screen(w: Int, h: Int, dpi: Int = 128) = DeviceConfig(screenWidth = w, screenHeight = h, xdpi = dpi, ydpi = dpi,
         orientation = if (w > h) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT, density = Density.create(dpi))
@@ -98,23 +98,29 @@ class AppFontsTest {
         assertEquals(AppFont.FISKER, AppFonts.choice); assertEquals(AppFont.THEME, AppFonts.shown)
         themeIsWhatEachLookHas()
         use(AppFont.FISKER)
-        assertSame(car.family, AppFonts.body(NovaLooks.Stock)); assertSame(car.family, AppFonts.heading(NovaLooks.Stock))
-        Themes.setForPreview(NovaLooks.Stock)
+        for (l in NovaLooks.all) assertSame(car.family, AppFonts.body(l))
         for (w in listOf(400, 500, 700)) assertNotNull(AppFonts.face(paparazzi.context, w))
     }
 
-    /** A ready-made theme is as it is, and one of the driver's own has its fonts on its own page. */
-    @Test fun onlyOvOopsTakesIt() {
+    @Test fun headingsAndTextInEveryLookButTerminalsHeadings() {
         for ((f, family) in listOf(AppFont.INTER to Inter, AppFont.NUNITO to NunitoSans)) {
             use(f)
             for (l in NovaLooks.all) {
-                assertSame(l.name, if (l.stock) family else l.body, AppFonts.body(l))
-                assertSame(l.name, if (l.stock) family else l.heading, AppFonts.heading(l))
+                assertSame(l.name, family, AppFonts.body(l))
+                assertSame(l.name, if (l.heading == FontFamily.Monospace) FontFamily.Monospace else family, AppFonts.heading(l))
                 Themes.setForPreview(l); assertSame("the driver display keeps its own", l.body, LookBody)
-                if (l.stock) assertNotNull(AppFonts.face(paparazzi.context, 500)) else assertNull(l.name, AppFonts.face(paparazzi.context, 500))
             }
         }
-        assertTrue(NovaLooks.all.any { it.stock })
+        assertTrue(NovaLooks.all.any { it.heading == FontFamily.Monospace })
+    }
+
+    /** A theme of the driver's own has its font on its own page. */
+    @Test fun aThemeOfOnesOwnKeepsItsFont() {
+        val mine = MyLook("a", "A", "Driftwood", heading = MyFont.SERIF, body = MyFont.SERIF).look()
+        use(AppFont.NUNITO)
+        assertSame(FontFamily.Serif, AppFonts.body(mine)); assertSame(FontFamily.Serif, AppFonts.heading(mine))
+        Themes.setForPreview(mine); assertNull(AppFonts.face(paparazzi.context, 500))
+        Themes.setForPreview(NovaLooks.Driftwood); assertNotNull(AppFonts.face(paparazzi.context, 500))
     }
 
     // ---- digits of equal width ----
@@ -123,13 +129,12 @@ class AppFontsTest {
         .let { p -> ('0'..'9').map { p.measureText(it.toString()) } }.let { it.max() - it.min() }
 
     @Test fun theDigitsAreEquallyWide() {
-        Themes.setForPreview(NovaLooks.Stock)
         for (f in listOf(AppFont.INTER, AppFont.NUNITO)) { use(f); for (w in listOf(400, 500, 700)) assertTrue("$f $w", widths(AppFonts.face(paparazzi.context, w)!!) < 1f) }
     }
 
     @Test fun aNumberThatMovesKeepsTheChosenFontOrTakesIntersDigits() {
         fun digits() = liveNumbers("12 of 48 MB").spanStyles.map { it.item }.distinct().single()
-        for (l in listOf(NovaLooks.Stock)) {
+        for (l in listOf(NovaLooks.Driftwood, NovaLooks.Stock)) {
             Themes.setForPreview(l)
             for ((f, family) in listOf(AppFont.INTER to Inter, AppFont.NUNITO to NunitoSans)) { use(f); assertSame(family, digits().fontFamily); assertEquals("tnum", digits().fontFeatureSettings) }
             AppFonts.setForPreview(AppFont.FISKER, car)
@@ -137,8 +142,7 @@ class AppFontsTest {
         }
         // each look's own: as ever
         use(AppFont.THEME); Themes.setForPreview(NovaLooks.Driftwood); assertEquals(LiveNumberStyle, digits())
-        use(AppFont.INTER); assertEquals(LiveNumberStyle, digits())
-        Themes.setForPreview(NovaLooks.all.first { it.heading == FontFamily.Monospace }); assertEquals(LiveNumberStyle, digits())
+        use(AppFont.INTER); Themes.setForPreview(NovaLooks.all.first { it.heading == FontFamily.Monospace }); assertEquals(LiveNumberStyle, digits())
     }
 
     @Test fun onlyADownloadCounts() {
