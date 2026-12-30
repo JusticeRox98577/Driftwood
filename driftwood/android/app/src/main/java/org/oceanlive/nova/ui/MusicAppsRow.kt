@@ -92,14 +92,14 @@ internal val LocalMusicEdit = staticCompositionLocalOf<MusicEdit?> { null }
 private val AppsList.Entry.pkg: String get() = info.activityInfo.packageName
 
 /** The apps on this screen (one entry for each, A to Z), and which of them offer music. */
-private class MusicSeen(all: List<AppsList.Entry>, val music: Set<String>) {
+internal class MusicSeen(all: List<AppsList.Entry>, val music: Set<String>) {
     val apps = all.distinctBy { it.pkg }.associateBy { it.pkg }
     val installed = apps.keys.toList()
 }
 
 /** Read off the main thread; what was found the last time stands there meanwhile. Null: not read yet. */
 @Composable
-private fun rememberMusicSeen(): MusicSeen? {
+internal fun rememberMusicSeen(): MusicSeen? {
     val context = LocalContext.current
     val preview = LocalInspectionMode.current
     val seen by produceState(remember { AppsList.last?.let { a -> MusicFound.last?.let { MusicSeen(a, it) } } }) {
@@ -123,7 +123,7 @@ internal fun MusicAppsPage(modifier: Modifier = Modifier, page: @Composable (Mod
 
 /** The row itself, under its name. */
 @Composable
-internal fun MusicAppsRow(modifier: Modifier = Modifier) {
+internal fun MusicAppsRow(modifier: Modifier = Modifier, onOpen: ((AppsList.Entry) -> Unit)? = null) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val edit = LocalMusicEdit.current ?: remember { MusicEdit() }
@@ -148,7 +148,10 @@ internal fun MusicAppsRow(modifier: Modifier = Modifier) {
             onHold = { if (parked) edit.on = true }, onRow = { MusicRowKept.save(context, it) }) { pkg, i, icon ->
             val e = seen.apps.getValue(pkg)
             MusicTile(e, i, seen.installed.indexOf(pkg), icon, Driving.mayOpen(pkg, vehicle), onHold = { if (parked) edit.on = true }) {
-                if (!editing) OpenApp.launch(context, pkg, e.label, ComponentName(pkg, e.info.activityInfo.name))?.let(toast)
+                if (!editing) {
+                    if (onOpen != null) onOpen(e)
+                    else OpenApp.launch(context, pkg, e.label, ComponentName(pkg, e.info.activityInfo.name))?.let(toast)
+                }
             }
         }
     }

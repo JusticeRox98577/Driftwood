@@ -83,13 +83,13 @@ private fun OpenList() {
 
 /** OV Oops: behind "More" on Media's page. [onSound]: opens the car's sound; null: it can't be set here. */
 @Composable
-internal fun StockMediaMore(modifier: Modifier = Modifier, onSound: (() -> Unit)? = null, onBack: () -> Unit) {
+internal fun StockMediaMore(modifier: Modifier = Modifier, onSound: (() -> Unit)? = null, listStars: Boolean? = null, onBack: () -> Unit) {
     OpenList()
     val context = LocalContext.current
     val allowed by Media.allowed.collectAsState()
     val sleep by SleepTimer.flow.collectAsState()
     val n by Media.now.collectAsState()
-    var stars by rememberSaveable { mutableStateOf(false) }
+    var stars by rememberSaveable(listStars) { mutableStateOf(listStars ?: false) }
     val songs = rememberSongs(stars)
     val pick = sleepTap()
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -97,9 +97,11 @@ internal fun StockMediaMore(modifier: Modifier = Modifier, onSound: (() -> Unit)
         val tall = maxHeight >= 560.dp
         val side = if (wide) 50.dp else 20.dp
         Column(Modifier.fillMaxSize()) {
-            StockBackHeader("More", tall = tall, onBack = onBack)
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = side, end = side, top = if (tall) 40.dp else 20.dp, bottom = 30.dp)) {
-                item("sleep") {
+            StockBackHeader(if (listStars == null) "More" else if (stars) "Favorites" else "Last played", tall = tall, onBack = onBack)
+            val space = if (songs.isEmpty() && wide && this@BoxWithConstraints.maxHeight >= 1200.dp) 70.dp else 0.dp
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(space),
+                contentPadding = PaddingValues(start = side, end = side, top = if (tall) 40.dp else 20.dp, bottom = 30.dp)) {
+                if (listStars == null) item("sleep") {
                     StockOption("Sleep timer", sleepLine(sleep)) {
                         val names = SleepTimer.Choice.entries.map { it.label }
                         if (wide) StockSegments(names, sleep.choice.ordinal, Modifier.fillMaxWidth(), onPick = pick) else StockChoices(names, setOf(sleep.choice.ordinal), onPick = pick)
@@ -111,7 +113,7 @@ internal fun StockMediaMore(modifier: Modifier = Modifier, onSound: (() -> Unit)
                         StockButton("Adjust", onClick = onSound)
                     }
                 }
-                item("which") {
+                if (listStars == null) item("which") {
                     StockHeading("Songs and stations", Modifier.padding(start = 10.dp).semantics { heading() })
                     StockSegments(listOf("Last played", "Favorites"), if (stars) 1 else 0, Modifier.padding(top = 18.dp, bottom = 18.dp), minTab = 200.dp) { stars = it == 1 }
                 }
