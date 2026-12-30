@@ -253,7 +253,7 @@ private fun Part(content: @Composable () -> Unit) = Column(Modifier.fillMaxWidth
 
 /** A key that isn't lit, and the box with the words. */
 @Composable
-private fun tile(): Color = if (Stock.on) Stock.colours.card else NovaColors.Panel
+private fun tile(): Color = if (Stock.on) Stock.colours.body else NovaColors.Panel
 
 @Composable
 private fun Words(text: String, bold: Boolean = false) =

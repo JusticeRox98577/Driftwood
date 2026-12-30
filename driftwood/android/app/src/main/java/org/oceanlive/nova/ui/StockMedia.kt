@@ -24,11 +24,13 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -56,7 +58,7 @@ internal object StockSong {
 
     fun title(n: NowPlaying?, allowed: Boolean): String = when {
         n != null -> n.title.ifBlank { null } ?: if (n.app.isBlank()) "Music" else "Playing from ${n.app}"
-        allowed -> "Nothing playing"
+        allowed -> "Nothing is playing"
         else -> "Music"
     }
 
@@ -87,18 +89,22 @@ internal fun StockMediaBar(modifier: Modifier = Modifier) {
         val key = if (low) 56.dp else if (tight) 72.dp else 104.dp
         val art = if (low) 64.dp else if (tight) 72.dp else 88.dp
         StockSongLine(n)
+        // nothing plays: the keys and the cover are faint and the words alone and quiet, as on the car's own bar
+        val idle = n == null && allowed
+        val faint = if (idle) Modifier.alpha(IDLE) else Modifier
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             if (allowed) {
                 // three keys, their middles 120 dp apart from 83 dp on, and the cover from 431
-                Row(Modifier.padding(start = if (tight) 8.dp else 83.dp * k - key / 2),
+                Row(faint.padding(start = if (tight) 8.dp else 83.dp * k - key / 2),
                     horizontalArrangement = Arrangement.spacedBy(if (tight) 0.dp else 120.dp * k - key)) { StockSongKeys(n, key, key) }
                 Spacer(Modifier.width(if (tight) 12.dp else 108.dp * k - key / 2))
-                StockCover(n, art, 6.dp)
+                Box(faint) { StockCover(n, art, 8.dp) }
             } else Spacer(Modifier.width(if (tight) 20.dp else 60.dp))
             Column(Modifier.padding(start = if (allowed) (if (tight) 14.dp else 20.dp) else 0.dp, end = 16.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                androidx.compose.material3.Text(StockSong.shown(n, StockSong.title(n, allowed)), color = c.ink, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = if (tight) StockType.Body else StockType.Title,
+                androidx.compose.material3.Text(StockSong.shown(n, StockSong.title(n, allowed)), color = if (!idle) c.ink else if (c === Stock.Night) IDLE_WORDS else c.quiet, fontFamily = Body, fontWeight = if (idle) FontWeight.Normal else FontWeight.Medium,
+                    fontSize = if (tight) StockType.Body else if (idle) StockType.Idle else StockType.Title,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val line = StockSong.line(n, allowed)
+                val line = if (idle) "" else StockSong.line(n, allowed)
                 if (line.isNotBlank()) androidx.compose.material3.Text(StockSong.shown(n, line), color = NovaColors.Muted, fontFamily = Body, fontSize = if (tight) StockType.Small else StockType.Body,
                     maxLines = if (allowed) 1 else 2, overflow = TextOverflow.Ellipsis)
             }
@@ -154,6 +160,9 @@ private fun StackedSong(n: NowPlaying?, allowed: Boolean, height: Dp) {
 }
 
 private val CARD = RoundedCornerShape(20.dp)
+/** The bar's keys and cover while nothing plays, and its words at night. */
+private const val IDLE = .4f
+private val IDLE_WORDS = Color(0xFFABAFB3)
 
 @Composable
 private fun SongWords(n: NowPlaying?, allowed: Boolean, size: androidx.compose.ui.unit.TextUnit, align: TextAlign, modifier: Modifier) {

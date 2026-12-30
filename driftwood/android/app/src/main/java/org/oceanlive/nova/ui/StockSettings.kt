@@ -264,7 +264,7 @@ internal fun StockSettingsFrame(search: SettingsSearchState = rememberSettingsSe
 @Composable
 internal fun StockNamesColumn(listed: List<StockName>, open: StockName, wide: Boolean, high: Float, more: (() -> Unit)? = null, onPick: (StockName) -> Unit) {
     val c = Stock.colours
-    val side = if (wide) 10.dp else 6.dp
+    val side = if (wide) 20.dp else 6.dp
     // a row: its picture and its name
     val pad = if (wide) 12.dp else 6.dp; val pic = if (wide) 30.dp else 22.dp; val gap = if (wide) 14.dp else 8.dp
     Column(Modifier.width(IntrinsicSize.Max).fillMaxHeight().background(c.body, RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))) {
@@ -278,10 +278,10 @@ internal fun StockNamesColumn(listed: List<StockName>, open: StockName, wide: Bo
             for (n in listed) {
                 val on = n == open
                 Row(Modifier.fillMaxWidth().stockTap(role = Role.Tab) { onPick(n) }.semantics { selected = on }
-                    .then(if (on) Modifier.background(c.on, RoundedCornerShape(10.dp)) else Modifier).then(if (wide) Modifier.heightIn(min = 60.dp).padding(horizontal = pad, vertical = 6.dp) else Modifier.height(StockNames.ROW.dp).padding(horizontal = pad)),
+                    .then(if (on) Modifier.background(c.card, RoundedCornerShape(10.dp)) else Modifier).then(if (wide) Modifier.heightIn(min = 60.dp).padding(horizontal = pad, vertical = 6.dp) else Modifier.height(StockNames.ROW.dp).padding(horizontal = pad)),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    Icon(n.icon, if (on) c.onKey else c.ink, pic)
-                    Text(n.label, color = if (on) c.onKey else c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    Icon(n.icon, c.ink, pic)
+                    Text(n.label, color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                         fontSize = stockHeading(if (wide) StockType.Body else StockType.Small))
                 }
             }

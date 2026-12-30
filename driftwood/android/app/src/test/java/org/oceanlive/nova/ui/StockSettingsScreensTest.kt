@@ -164,7 +164,7 @@ class StockSettingsScreensTest {
             CarKeys.TIRE_FL to 283.0, CarKeys.TIRE_FR to 283.0, CarKeys.TIRE_RL to 280.0, CarKeys.TIRE_RR to 276.0))
         shot("stock-more") { StockExtrasPage(StockMore.of(Tab.BATTERY, Tab.entries), {}) {} }
         for ((name, tab) in listOf("stock-battery" to Tab.BATTERY, "stock-car" to Tab.CAR)) shot(name) {
-            Box(Modifier.fillMaxSize().background(Stock.colours.body, RoundedCornerShape(20.dp))) { StockPage(tab, Tab.entries, onPick = {}) {} }
+            Box(Modifier.fillMaxSize().background(Stock.colours.card, RoundedCornerShape(20.dp))) { StockPage(tab, Tab.entries, onPick = {}) {} }
         }
     }
 

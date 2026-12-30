@@ -24,8 +24,8 @@ object BtDevices {
     const val HEADSET_CLIENT = 16         // BluetoothProfile.HEADSET_CLIENT (hidden)
     private const val CONTACTS_CLIENT = 17        // BluetoothProfile.PBAP_CLIENT (hidden)
 
-    /** [phone]: a phone or another player, not an adapter or a keyboard. [calls]: connected for phone calls. */
-    data class Device(val address: String, val name: String, val audio: Boolean, val paired: Boolean, val phone: Boolean = true, val calls: Boolean = false)
+    /** [phone]: a phone or another player, not an adapter or a keyboard. [calls]: connected for phone calls. [kind]: what Bluetooth itself tells of it ([BtKind.of]). */
+    data class Device(val address: String, val name: String, val audio: Boolean, val paired: Boolean, val phone: Boolean = true, val calls: Boolean = false, val kind: BtKind = BtKind.PHONE)
 
     private val _paired = MutableStateFlow<List<Device>>(emptyList())
     val paired: StateFlow<List<Device>> = _paired.asStateFlow()
@@ -49,6 +49,9 @@ object BtDevices {
     private val asked = HashSet<Int>()
     /** All of this asks the Bluetooth service, one call per phone: one thread of its own, never the main one. */
     private val worker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "bt-devices").apply { isDaemon = true } } }
+
+    /** Tests and previews: these are paired. */
+    internal fun setForPreview(phones: List<Device>, status: String = "") { _paired.value = phones; _status.value = status }
 
     fun start(context: Context) {
         val c = context.applicationContext
@@ -141,9 +144,11 @@ object BtDevices {
         val a = adapter ?: return
         val bonded = runCatching { a.bondedDevices.orEmpty() }.getOrDefault(emptySet())
         _paired.value = bonded.map { d ->
+            val major = runCatching { d.bluetoothClass?.majorDeviceClass }.getOrNull()
+            val uuids = runCatching { d.uuids }.getOrNull().orEmpty().map { it.uuid.toString() }
             Device(d.address, d.name ?: d.address, sink?.let { runCatching { it.getConnectionState(d) }.getOrNull() } == BluetoothProfile.STATE_CONNECTED, true,
-                playsAudio(runCatching { d.bluetoothClass?.majorDeviceClass }.getOrNull(), runCatching { d.uuids }.getOrNull().orEmpty().map { it.uuid.toString() }),
-                calls = handsFree?.let { runCatching { it.getConnectionState(d) }.getOrNull() } == BluetoothProfile.STATE_CONNECTED)
+                playsAudio(major, uuids),
+                calls = handsFree?.let { runCatching { it.getConnectionState(d) }.getOrNull() } == BluetoothProfile.STATE_CONNECTED, kind = BtKind.of(d.name.orEmpty(), major, uuids))
         }.sortedWith(compareByDescending<Device> { it.audio }.thenBy { it.name.lowercase() })
     }
 

@@ -81,7 +81,7 @@ class StockArtTest {
         val names = StockPic.entries.flatMap { p -> (p.night + p.day + p.nightOn + p.dayOn).distinct() }
         assertEquals(emptyList<String>(), names.groupBy { it }.filter { it.value.size > 1 }.keys.toList())
         assertTrue(names.all { Regex("[a-z0-9_]+").matches(it) })
-        for (p in StockPic.entries) assertEquals(p.name, p == StockPic.CAR_TOP || p == StockPic.HOME || p == StockPic.PHONE, p.night.isEmpty())
+        for (p in StockPic.entries) assertEquals(p.name, p in setOf(StockPic.CAR_TOP, StockPic.HOME, StockPic.PHONE, StockPic.PREV, StockPic.PLAY, StockPic.PAUSE, StockPic.NEXT), p.night.isEmpty())
         // the strip asks the car for the windshield alone only where no build's own drawing comes first
         assertEquals(listOf(StripPic.WHEEL, StripPic.AIR_WINDOW, StripPic.AIR_NONE), StripPic.entries.filter { it.own }); assertTrue(StripPic.entries.all { it.own || it.car != null })
     }

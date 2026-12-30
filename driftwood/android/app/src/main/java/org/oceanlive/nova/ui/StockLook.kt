@@ -68,9 +68,9 @@ import androidx.compose.ui.unit.sp
 class StockColours(
     /** Behind everything, and the pills: black at night, white by day. */
     val ground: Color,
-    /** The map, the page and the media bar; the climate header. */
+    /** The map, the pages and the media bar; the climate header. */
     val card: Color,
-    /** A page's body, and the settings' list of names. */
+    /** The climate page's body, the settings' list of names, and a card on a page. */
     val body: Color,
     /** The climate page's foot. */
     val footer: Color,
@@ -177,8 +177,11 @@ object Stock {
 /** The look's text sizes. */
 object StockType {
     val Small = 18.sp
-    val Body = 22.sp
+    /** 18 of the Ocean's pixels, as the car's own words are: a part of a pixel more or less sets the letters unevenly there. */
+    val Body = 22.5.sp
     val Title = 25.sp
+    /** "Nothing is playing". */
+    val Idle = 27.5.sp
     val Section = 30.sp
     val Page = 40.sp
     /** The open name of Settings over its page; on a small screen. */

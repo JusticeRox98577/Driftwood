@@ -25,6 +25,9 @@ import org.oceanlive.nova.icc.StockClimate
 import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.link.NovaState
 import org.oceanlive.nova.link.Vehicle
+import org.oceanlive.nova.media.BtDevices
+import org.oceanlive.nova.media.BtKind
+import org.oceanlive.nova.media.CoastPlayPhones
 import org.oceanlive.nova.media.Media
 import org.oceanlive.nova.media.NowPlaying
 
@@ -117,6 +120,33 @@ class StockScreensTest {
             for (night in listOf(true, false)) shot("signal-$name", night) {
                 CompositionLocalProvider(LocalStockRadios provides r, LocalOsVersion provides "2.5.2") { NovaApp(start = Tab.HOME, hardware = false) }
             }
+    }
+
+    /** What opens under the status bar's signs. */
+    private fun drop(name: String, open: StockDrop, night: Boolean = true) = shot(name, night) {
+        CompositionLocalProvider(LocalStockBar provides StockBar().apply { this.open = open }, LocalStockRadios provides StockRadios(3, true, 3, "4G"),
+            LocalStockInternet provides StockInternet("Harbor Guest", StockInternet.Over.WIFI, through = true), LocalKnownPhones provides known) { NovaApp(start = Tab.HOME, hardware = false) }
+    }
+    private val known = mapOf("1" to CoastPlayPhones.Known(BtKind.IPHONE, "iPhone 17 Pro · iOS 27.2"))
+    private val phones = listOf(BtDevices.Device("1", "Sam's phone", audio = true, paired = true, calls = true), BtDevices.Device("2", "Pixel 9", false, true, kind = BtKind.ANDROID),
+        BtDevices.Device("3", "Pulse 21", false, true, kind = BtKind.UNIT), BtDevices.Device("4", "Old phone", false, true))
+
+    @Test fun underTheStatusBar() {
+        BtDevices.setForPreview(phones)
+        try {
+            for (night in listOf(true, false)) { drop("drop-bluetooth", StockDrop.BLUETOOTH, night); drop("drop-connection", StockDrop.CONNECTION, night) }
+            side(true); drop("drop-bluetooth-rhd", StockDrop.BLUETOOTH); side(false)
+            paparazzi.unsafeUpdateConfig(screen(1920, 964))
+            drop("drop-bluetooth-turned", StockDrop.BLUETOOTH); drop("drop-connection-turned", StockDrop.CONNECTION, night = false)
+            paparazzi.unsafeUpdateConfig(screen(800, 480, 160))
+            drop("drop-bluetooth-800x480", StockDrop.BLUETOOTH); drop("drop-connection-800x480", StockDrop.CONNECTION)
+        } finally { BtDevices.setForPreview(emptyList()) }
+    }
+
+    /** The media bar while nothing plays. */
+    @Test fun nothingPlays() {
+        Media.setForPreview(null)
+        for (night in listOf(true, false)) app("settings-quiet", Tab.SETTINGS, night)
     }
 
     /** What is behind "More": Home's own, and a page with its way back. */

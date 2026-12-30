@@ -142,7 +142,7 @@ data class TypeScale(
         /** Driftwood on the car: body 18 sp, supporting 16, labels 14, nothing under 13. */
         val Car = TypeScale(lead = 20.sp, body = 18.sp, secondary = 16.sp, label = 14.sp, caption = 13.sp)
         /** Stock: larger than the other looks ([StockType]), nothing under 18 sp. */
-        val Stock = TypeScale(lead = 22.sp, body = 22.sp, secondary = 18.sp, label = 18.sp, caption = 18.sp)
+        val Stock = TypeScale(lead = 22.5.sp, body = 22.5.sp, secondary = 18.sp, label = 18.sp, caption = 18.sp)
     }
 }
 
@@ -433,10 +433,10 @@ object NovaLooks {
         "Stock",
         NovaPalette(
             deep = Color(0xFFFFFFFF), navy = Color(0xFFEAEAEE), panel = Color(0xFFD6D7DC),
-            glass = Color(0xFFEAEAEE), glassDark = Color(0xE6FFFFFF),
+            glass = Color(0xFFD6D7DC), glassDark = Color(0xE6FFFFFF),
             edge = Color(0xFFB5B6BD), edgeHi = Color(0xFF999B9E),
             accent = Color(0xFF464769), accentSoft = Color(0x1A8187BF), onAccent = Color(0xFFFFFFFF),
-            ink = Color(0xFF000000), muted = Color(0xFF2F3033), dim = Color(0xFF535658),
+            ink = Color(0xFF000000), muted = Color(0xFF2F3033), dim = Color(0xFF505356),
             good = Color(0xFF09592E), warn = Color(0xFF694811), bad = Color(0xFF912E25),
             dock = Color(0xFFFFFFFF), toast = Color(0xF2D6D7DC),
             glowA = Color(0x00000000), glowB = Color(0x00000000), line = Color(0xFF808285),
@@ -452,10 +452,10 @@ object NovaLooks {
         body = Inter, type = TypeScale.Stock, stock = true,
         nightPalette = NovaPalette(
             deep = Color(0xFF000000), navy = Color(0xFF232426), panel = Color(0xFF2F3033),
-            glass = Color(0xFF232426), glassDark = Color(0xE6000000),
+            glass = Color(0xFF2F3033), glassDark = Color(0xE6000000),
             edge = Color(0xFF434546), edgeHi = Color(0xFF535658),
             accent = Color(0xFFA4ABD6), accentSoft = Color(0x297174A7), onAccent = Color(0xFF000000),
-            ink = Color(0xFFFFFFFF), muted = Color(0xFFD6D7DC), dim = Color(0xFF999B9E),
+            ink = Color(0xFFFFFFFF), muted = Color(0xFFD6D7DC), dim = Color(0xFFABAFB3),
             good = Color(0xFF61E29D), warn = Color(0xFFF7B84F), bad = Color(0xFFF69B93),
             dock = Color(0xFF000000), toast = Color(0xF2434546),
             glowA = Color(0x00000000), glowB = Color(0x00000000), line = Color(0xFF808285),

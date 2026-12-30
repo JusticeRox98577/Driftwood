@@ -42,6 +42,9 @@ private val RUNE = Lines("M2 9.6L21.6 28L12 36.6V1.4L21.6 10L2 28.4")
 private val NOTE = Lines("M36 60V30L58 22.6V52.5")
 private val NOTE_HEADS = Lines("M36 60.5a5.5 5.5 0 1 1-11 0a5.5 5.5 0 1 1 11 0M58 53a5.5 5.5 0 1 1-11 0a5.5 5.5 0 1 1 11 0")
 
+/** The menu's handset, a slim one with round ends, 45 x 45. */
+private val HANDSET = Lines("M9.1 1.3C13 1.3 17.4 6.2 17 9.6C16.7 12.2 12.6 12.8 12.6 15.4C12.6 19.5 24.6 32.6 30 32.6C32.2 32.6 32.8 28 35.6 28C39 28 43.8 32.8 43.8 36C43.8 39.8 38.4 43.8 34.6 43.8C22 43.8 1.3 23 1.3 10.2C1.3 5.6 5.2 1.3 9.1 1.3Z")
+
 /** Drawn at [w] x [h] dp, as big as fits, in the middle; [block] works in dp. */
 private inline fun DrawScope.dp(w: Float, h: Float, crossinline block: DrawScope.() -> Unit) {
     val s = minOf(size.width / w, size.height / h)
@@ -80,6 +83,7 @@ private inline fun DrawScope.stripIcon(ink: Color, weight: Float = LINE, draw: S
  * than a picture to issue, and only issued when something about it changes (it is drawn in drawBehind of its own node).
  */
 fun DrawScope.stockFallback(pic: StockPic, on: Boolean, c: StockColours, tint: Color? = null) {
+    if (songKey(pic, c.ink)) return
     if (BackupDrawings.own?.run { picture(pic, on, c, tint) } == true) return
     val day = c.ground.luminance() > .5f
     // an icon of the menu: white, black by day, and white again on the lit key
@@ -89,7 +93,7 @@ fun DrawScope.stockFallback(pic: StockPic, on: Boolean, c: StockColours, tint: C
         StockPic.HOME -> dp(110f, 140f) { translate(30f, 45f) { mark(ink) } }
         StockPic.NAV -> menuIcon(NovaIcon.NAVIGATE, 45f, 48f, ink)
         StockPic.MUSIC -> menuIcon(NovaIcon.MUSIC, 45f, 45f, ink)
-        StockPic.PHONE -> menuIcon(NovaIcon.PHONE, 45f, 45f, ink)
+        StockPic.PHONE -> dp(110f, 140f) { translate(32.5f, 47.5f) { drawPath(HANDSET.path, ink, style = line(LINE)) } }
         // the key opens the battery first
         StockPic.CAR -> menuIcon(NovaIcon.BOLT, 45f, 50f, ink)
         StockPic.APPS -> menuIcon(NovaIcon.APPS, 45f, 45f, ink)
@@ -168,17 +172,34 @@ fun DrawScope.stockFallback(pic: StockPic, on: Boolean, c: StockColours, tint: C
         StockPic.CAR_TOP -> carTop()
         // behind the temperature, which stands in the middle of its half
         StockPic.HOME_GLOW_LEFT, StockPic.HOME_GLOW_RIGHT -> tint?.let { glow(it, .5f, .5f, .5f, .5f) }
-        StockPic.PREV -> icon(NovaIcon.PREV, 48f, 48f, 34f, 34f, c.ink)
-        StockPic.NEXT -> icon(NovaIcon.NEXT, 48f, 48f, 34f, 34f, c.ink)
-        StockPic.PLAY -> icon(NovaIcon.PLAY, 48f, 48f, 40f, 40f, c.ink)
-        StockPic.PAUSE -> icon(NovaIcon.PAUSE, 48f, 48f, 40f, 40f, c.ink)
+        StockPic.PREV, StockPic.NEXT, StockPic.PLAY, StockPic.PAUSE -> {}      // [songKey]
         StockPic.ART_EMPTY -> dp(88f, 88f) {
-            drawRoundRect(EMPTY_TILE, size = Size(88f, 88f), cornerRadius = CornerRadius(6f))
+            drawRoundRect(EMPTY_TILE, size = Size(88f, 88f), cornerRadius = CornerRadius(8f))
             drawPath(NOTE_HEADS.path, c.secondary)
             val note = if (day) c.faint else c.knobRing
             drawPath(NOTE.path, note, style = line(1.5f)); drawPath(NOTE_HEADS.path, note, style = line(1.5f))
         }
     }
+}
+
+/** The four keys of a song, filled and with round corners, in 48 x 48; false: [pic] is none of them. */
+private fun DrawScope.songKey(pic: StockPic, ink: Color): Boolean {
+    /** A triangle with its point at [tip], its corners [r] round. */
+    fun DrawScope.triangle(back: Float, tip: Float, half: Float, r: Float) {
+        val p = Path().apply { moveTo(back, 24f - half); lineTo(tip, 24f); lineTo(back, 24f + half); close() }
+        drawPath(p, ink); drawPath(p, ink, style = line(2 * r))
+    }
+    fun DrawScope.bar(x: Float, w: Float, h: Float) = drawRoundRect(ink, Offset(x, 24f - h / 2), Size(w, h), CornerRadius(2f))
+    when (pic) {
+        // a point of the triangle touches the bar
+        StockPic.PREV -> dp(48f, 48f) { bar(12.75f, 5f, 35f); triangle(33.75f, 18f, 12.2f, 1.5f) }
+        StockPic.NEXT -> dp(48f, 48f) { bar(30.25f, 5f, 35f); triangle(14.25f, 30f, 12.2f, 1.5f) }
+        // it stands right of the middle: that looks like the middle
+        StockPic.PLAY -> dp(48f, 48f) { triangle(14.5f, 41.2f, 19f, 3.5f) }
+        StockPic.PAUSE -> dp(48f, 48f) { bar(11.5f, 8.75f, 45f); bar(27.75f, 8.75f, 45f) }
+        else -> return false
+    }
+    return true
 }
 
 /** The grey a cover stands in for: the family's 500 at a fifth, so it is a shade off its card by day as at night. */
@@ -233,13 +254,12 @@ private fun DrawScope.airbag(isOn: Boolean, c: StockColours) = dp(126f, 30f) {
     word(if (isOn) "ON" else "OFF", word("AIRBAG ", 41f, 27.6f, c.ink), 27.6f, sign)
 }
 
-/** Four bars, each taller than the one before; the ones past [level] (0 to 4) faint. */
+/** Four slim bars, each taller than the one before; the ones past [level] (0 to 4) grey, as the car's own are. */
 private fun DrawScope.bars(level: Int, ink: Color) = dp(44f, 34f) {
-    for (k in 1..4) {
-        val h = 8.5f * k
-        drawRoundRect(if (level >= k) ink else ink.copy(alpha = .35f), Offset(12f * (k - 1), 34f - h), Size(8f, h), CornerRadius(2f))
-    }
+    for ((k, h) in listOf(12.5f, 20f, 26.5f, 32.5f).withIndex())
+        drawRect(if (level > k) ink else BAR_OFF, Offset(4.5f + 10f * k, 33.25f - h), Size(5f, h))
 }
+private val BAR_OFF = Color(0xFF92979D)
 
 /** Three arcs over a dot, the ones past [level] (0 to 4) faint. */
 private fun DrawScope.wifi(level: Int, ink: Color) = dp(50f, 40f) {

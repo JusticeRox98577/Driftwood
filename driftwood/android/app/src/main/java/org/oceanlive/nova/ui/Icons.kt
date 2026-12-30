@@ -99,6 +99,11 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     WARNING("M12 4 21 19.5H3zM12 10v4.3M12 16.9v.1"),
     TENT("M12 5.5 3 19.5h18zM12 12.5 8.2 19.5M12 12.5l3.8 7M12 5.5l-1.4-2.2M12 5.5l1.4-2.2"),
     DOWNLOAD("M12 3.5v11.5M7.2 10.4 12 15l4.8-4.6M4.5 19.8h15"),
+    /** What is paired over Bluetooth (ui/BluetoothPanel.kt): any phone, an iPhone, one with Android, a screen in a car. */
+    MOBILE("M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM11 18.6h2"),
+    MOBILE_IPHONE("M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM10.8 5.2h2.4a.4.4 0 0 1 0 .8h-2.4a.4.4 0 0 1 0-.8zM9.8 18.8h4.4"),
+    MOBILE_ANDROID("M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM9 14a3 3 0 0 1 6 0zM10.2 11.4 9.3 9.8M13.8 11.4l.9-1.6"),
+    CAR_UNIT("M4.5 4h15A1.5 1.5 0 0 1 21 5.5V18.5A1.5 1.5 0 0 1 19.5 20H4.5A1.5 1.5 0 0 1 3 18.5V5.5A1.5 1.5 0 0 1 4.5 4zM7.5 15.5V12.5L9 8.5h6l1.5 4v3zM7.5 12.5h9M9 15.5v1.300M15 15.5v1.300"),
     ;
 
     /** Made when it is first drawn: the plain unit tests name icons and tabs without Android's graphics. */

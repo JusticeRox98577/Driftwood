@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -155,25 +158,30 @@ private fun rememberRadios(): StockRadios {
  * of the middle, the passenger airbag mark, Wi-Fi and Bluetooth on the other side. What isn't known is left out.
  */
 @Composable
-internal fun StockStatusBar(small: Boolean, rhd: Boolean, modifier: Modifier = Modifier, showClock: Boolean = true) {
+internal fun StockStatusBar(small: Boolean, rhd: Boolean, modifier: Modifier = Modifier, showClock: Boolean = true, bar: StockBar = remember { StockBar() }) {
     val k = if (small) .7f else 1f
     val end = (if (small) 14 else 36).dp
     Box(modifier) {
-        if (showClock) StockClock(k, Modifier.align(Alignment.Center), rhd)
-        val driver = Modifier.align(if (rhd) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = (if (small) 12 else 34).dp)
+        if (showClock) StockClock(k, Modifier.align(Alignment.Center).absoluteOffset(x = 1.dp), rhd)
+        val driver = Modifier.align(if (rhd) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = (if (small) 12 else 35).dp)
         val icons = Modifier.align(if (rhd) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = end)
         Row(driver, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (rhd) DriverSide(k, reversed = true) else DriverSide(k, reversed = false)
         }
-        Row(icons, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((if (small) 6 else 20).dp)) { Radios(k, reversed = rhd) }
+        Row(icons, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((if (small) 6 else 20).dp)) { Radios(k, reversed = rhd, bar) }
     }
 }
 
-/** A 60 dp field round a status picture (48 on small screens). */
+/**
+ * A 60 dp field round a status picture (48 on small screens). A finger has more: the bar's whole height, and halfway to the
+ * next sign on both sides.
+ */
 @Composable
 private fun StatusKey(label: String, small: Boolean, enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Box(Modifier.size(if (small) 48.dp else 60.dp).then(if (enabled) Modifier.stockTap(onClick = onClick) else Modifier)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) { content() }
+    Box(Modifier.size(if (small) 48.dp else 60.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.requiredSize(if (small) 54.dp else 80.dp, if (small) 48.dp else 80.dp).then(if (enabled) Modifier.stockTap(onClick = onClick) else Modifier)
+            .semantics { contentDescription = label }, contentAlignment = Alignment.Center) { content() }
+    }
 }
 
 @Composable
@@ -205,17 +213,19 @@ private fun DriverSide(k: Float, reversed: Boolean) {
 }
 
 @Composable
-private fun Radios(k: Float, reversed: Boolean) {
+private fun Radios(k: Float, reversed: Boolean, bar: StockBar) {
     val radios = rememberRadios()
+    SideEffect { bar.radios = radios }
     val airbag = rememberAirbag()
     val openTab = LocalOpenTab.current
     val tabs = LocalTabs.current
-    // Wi-Fi's settings are there on the Ocean's own head unit only
-    val wifiPage = LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current
     val parts = listOf<@Composable () -> Unit>(
         {
             // nobody has compared it with the car's own mark yet: it says so where it stands
-            if (airbag != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            // It is only read. A tap leads to where Fisker's own settings are opened: the airbag's is there, never here
+            if (airbag != null) Row(Modifier.requiredHeight(if (k < 1f) 48.dp else 80.dp).then(if (Tab.SETTINGS in tabs) Modifier.stockTap(label = "Open settings") {
+                bar.open = null; SettingsFocus.request("Fisker's own settings"); openTab(Tab.SETTINGS)
+            } else Modifier), verticalAlignment = Alignment.CenterVertically) {
                 StockPicture(if (airbag) StockPic.AIRBAG_ON else StockPic.AIRBAG_OFF, (126 * k).dp, (30 * k).dp,
                     description = if (airbag) "Passenger airbag on" else "Passenger airbag off")
                 if (org.oceanlive.nova.OwnerPreview.tellsGuess(org.oceanlive.nova.icc.ClimateControl.AIRBAG_CONFIRMED)) StockWord("unconfirmed", NovaColors.Muted, NovaType.Label * k)
@@ -226,16 +236,16 @@ private fun Radios(k: Float, reversed: Boolean) {
                 val wifi = StockStatus.wifi(radios.wifi) == pic
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!wifi) radios.network?.takeIf { (radios.bars ?: 0) > 0 }?.let { StockWord(it, Stock.colours.ink, if (k < 1f) NovaType.Label else StockType.Small) }
-                    StatusKey(if (wifi) StockStatus.wifiWords(radios.wifi ?: 0) else StockStatus.mobileWords(radios.bars ?: 0, radios.network), k < 1f, wifiPage,
-                        { SettingsFocus.request("Wi-Fi"); openTab(Tab.SETTINGS) }) {
-                        if (wifi) StockPicture(pic, (50 * k).dp, (40 * k).dp) else StockPicture(pic, (44 * k).dp, (34 * k).dp)
+                    StatusKey(if (wifi) StockStatus.wifiWords(radios.wifi ?: 0) else StockStatus.mobileWords(radios.bars ?: 0, radios.network), k < 1f, true,
+                        { bar.toggle(StockDrop.CONNECTION) }) {
+                        if (wifi) StockPicture(pic, (50 * k).dp, (40 * k).dp) else StockPicture(pic, (44 * k).dp, (34 * k).dp, Modifier.absoluteOffset(y = k.dp))
                     }
                 }
             }
         },
         {
             radios.bluetooth?.let { on ->
-                StatusKey(if (on) "Bluetooth, a phone is connected" else "Bluetooth on", k < 1f, Tab.MEDIA in tabs, { openTab(Tab.MEDIA) }) {
+                StatusKey(if (on) "Bluetooth, a phone is connected" else "Bluetooth on", k < 1f, true, { bar.toggle(StockDrop.BLUETOOTH) }) {
                     StockPicture(if (on) StockPic.BLUETOOTH_ON else StockPic.BLUETOOTH, (24 * k).dp, (38 * k).dp)
                 }
             }

@@ -176,7 +176,7 @@ internal fun StockNoChargers(says: String, busy: Boolean, noPosition: Boolean, l
     val context = LocalContext.current
     val openTab = LocalOpenTab.current
     val tabs = LocalTabs.current
-    StockMapView(Modifier.fillMaxWidth().height(470.dp), Stock.colours.body)
+    StockMapView(Modifier.fillMaxWidth().height(470.dp), Stock.colours.card)
     StockHeading(says, Modifier.padding(start = 10.dp, top = 36.dp))
     StockLine("Fast chargers first, nearest at the top", Modifier.padding(start = 10.dp, top = 8.dp))
     Row(Modifier.padding(top = 24.dp, bottom = 50.dp), horizontalArrangement = Arrangement.spacedBy(15.dp)) {

@@ -35,8 +35,8 @@ class StockLookTest {
         same("switch off", 0xFFB5B6BD, d.switchOff); same("knob ring", 0xFF808285, d.knobRing); same("quiet", 0xFF434546, d.quiet)
         // the look's palette stands on the same ground, cards and page
         val p = NovaLooks.Stock.after(true).palette; val q = NovaLooks.Stock.palette
-        assertEquals(listOf(n.ground, n.card, n.body, n.ink), listOf(p.deep, p.glass, p.panel, p.ink))
-        assertEquals(listOf(d.ground, d.card, d.body, d.ink), listOf(q.deep, q.glass, q.panel, q.ink))
+        assertEquals(listOf(n.ground, n.body, n.body, n.ink), listOf(p.deep, p.glass, p.panel, p.ink))
+        assertEquals(listOf(d.ground, d.body, d.body, d.ink), listOf(q.deep, q.glass, q.panel, q.ink))
     }
 
     /** Words on the look's own fills: small ones at 4.5:1; the bubbles' large ones at least 3:1 (the look's own colours). */
