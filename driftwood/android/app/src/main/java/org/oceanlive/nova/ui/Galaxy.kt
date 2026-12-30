@@ -408,33 +408,12 @@ fun GalaxyIntroCard(onDone: () -> Unit, onNotToday: () -> Unit, modifier: Modifi
 // Settings, Theme, Galaxy theme
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** Off / On / Only on May 4 (the default), a miniature, and "Not today" while May 4 has it on. */
+/** Off, On or only on May 4 (the default); picking a theme while it shows puts it away for the day. */
 @Composable
-fun GalaxySettings() {
+fun GalaxySettings(page: Boolean = false) {
     val context = LocalContext.current
     val mode by GalaxyTheme.flow(context).collectAsState()
-    if (Stock.on) {
-        StockSetting("Galaxy theme", "Deep space and drifting stars, for May 4 or any day") {
-            StockChoices(GalaxyMode.entries.map { it.label }, setOf(mode.ordinal)) { GalaxyTheme.setMode(context, GalaxyMode.entries[it]) }
-        }
-        return
-    }
-    Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        ThemeMiniature(NovaLooks.Galaxy, Modifier.width(196.dp).height(116.dp))
-        Column(Modifier.weight(1f).padding(start = 18.dp)) {
-            RowTitle("Galaxy theme", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead, color = NovaColors.Ink)
-            Text("Deep space, drifting stars and glowing energy accents. \"Only on May 4\" puts it on for the day and brings " +
-                "your own theme back on May 5. Picking a theme above while it shows turns it off for the day.",
-                color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (m in GalaxyMode.entries) ChoiceChip(m.label, m == mode, role = Role.RadioButton) { GalaxyTheme.setMode(context, m) }
-            }
-            if (mode != GalaxyMode.OFF && Themes.current.name == NovaLooks.Galaxy.name) {
-                Box(Modifier.padding(top = 10.dp).press { GalaxyTheme.notToday(context) }.heightIn(min = ChipHeight)
-                    .edge(1.dp, NovaColors.Edge, PillShape).padding(horizontal = 22.dp), contentAlignment = Alignment.Center) {
-                    Text("Not today", fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink)
-                }
-            }
-        }
+    OneLine("Galaxy theme", line = "Deep space and drifting stars, for May 4 or any day", page = page) {
+        DropButton("Galaxy theme", GalaxyMode.entries.map { it.label }, mode.ordinal) { GalaxyTheme.setMode(context, GalaxyMode.entries[it]) }
     }
 }

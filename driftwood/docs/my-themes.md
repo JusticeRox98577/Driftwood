@@ -1,7 +1,7 @@
 # Your own themes
 
-Settings, Theme has every theme in one place: the ready-made ones, which stay as they are, and under them your own (up to 12).
-**New theme** starts from the ready-made theme that is on (or that yours started from), **Duplicate this theme** copies yours.
+Settings, Theme has every theme in one place: one list with the ready-made ones, which stay as they are, and your own (up to 12).
+**Make your own theme**, at the end of the list, starts from the ready-made theme that is on (or that yours started from), **Duplicate this theme** copies yours.
 Every change is saved as you make it. Each driver has their own choice.
 
 The theme that is on has one page:

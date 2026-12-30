@@ -125,7 +125,7 @@ class StockSearchScreensTest {
         }
     }
 
-    /** Galaxy stands behind the theme's own "More": it opens for it, on the first view and in the one list. */
+    /** Galaxy is found where it stands: on the first view and in the one list. */
     @Test fun galaxy() {
         for (list in listOf(false, true)) {
             SettingsFound.open(entry("Galaxy theme", list))

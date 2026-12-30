@@ -420,7 +420,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         StockFirst.SEND -> Opens(o, "Sends a file from your phone to this screen", "Open") { SendToCarActivity.open(context) }
 
         // ---- Display
-        StockFirst.THEME -> { StockThemePicker(page = true); FontSetting(page = true); MyColorsSetting(page = true); HolidaySetting(page = true); AndroidSettingsRow(page = true) }
+        StockFirst.THEME -> { ThemePicker(page = true); FontSetting(page = true); MyColorsSetting(page = true); GalaxySettings(page = true); HolidaySetting(page = true); AndroidSettingsRow(page = true) }
         StockFirst.DAY_NIGHT -> StockDayNight(page = true)
         StockFirst.LANGUAGE -> Option(o, "The words on Driftwood's screens") { LanguageButton() }
         StockFirst.ROOF -> {

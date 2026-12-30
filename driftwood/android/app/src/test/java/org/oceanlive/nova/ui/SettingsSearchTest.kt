@@ -243,7 +243,7 @@ class SettingsSearchTest {
         assertEquals("Clear history", SettingsFound.target?.row); assertFalse(SettingsFound.waits("Trips"))
         // on a first view of OV Oops the option it is in lights up
         SettingsFound.open(SettingsIndex.of(oops()).first { it.title == "Galaxy theme" })
-        assertTrue("the picker opens its More for it", SettingsFound.waits("Theme", "Galaxy theme"))
+        assertTrue(SettingsFound.waits("Theme", "Galaxy theme"))
         SettingsFound.rowMissing("Theme", "Theme")
         assertTrue(SettingsFound.isFor(SettingsFound.target, "Theme", "Theme", option = StockFirst.THEME))
         SettingsFound.done(SettingsFound.target!!)

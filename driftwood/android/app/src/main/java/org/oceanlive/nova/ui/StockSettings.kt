@@ -542,25 +542,6 @@ internal fun StockListRow(name: String, sub: String? = null, icon: (@Composable 
     }
 }
 
-/** Settings, Theme on Stock: the usual looks as bubbles, and "More" for all of them as miniatures (and Galaxy). */
-@Composable
-internal fun StockThemePicker(page: Boolean = false) {
-    val context = LocalContext.current
-    var more by remember { mutableStateOf(false) }
-    // the search found Galaxy, which is only there with "More" open; this page may have stood under the open search
-    LaunchedEffect(SettingsFound.target) { if (SettingsFound.waits("Theme", "Galaxy theme") || SettingsFound.waits("Theme", "Make your own theme")) more = true }
-    val usual = listOf(NovaLooks.Stock, NovaLooks.Driftwood, NovaLooks.Ocean)
-    StockOptionOr(page, "Theme", null) {
-        StockChoices(usual.map { it.title } + "More", setOf(if (more) usual.size else usual.indexOf(NovaLooks.Stock))) { i ->
-            if (i == usual.size) more = !more else { more = false; if (usual[i].name != Themes.chosenName) Themes.set(context, usual[i]) }
-        }
-    }
-    if (more) Column(Modifier.padding(bottom = if (page) 64.dp else 0.dp)) {
-        Column(Modifier.padding(start = 10.dp, top = if (page) 0.dp else 20.dp)) { LookRows(); MyThemes() }
-        GalaxySettings()
-    }
-}
-
 /** The same option on the first view ([page]: its big name, the wide gap after it) and among a section's. */
 @Composable
 private fun StockOptionOr(page: Boolean, title: String, line: String?, control: @Composable () -> Unit) =

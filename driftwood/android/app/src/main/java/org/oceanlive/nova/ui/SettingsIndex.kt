@@ -267,12 +267,11 @@ object SettingsIndex {
             row("What each driver keeps", words = "profile own theme units apps shown first", line = "As it is for the one who drives now", only = { oops })
             row("Places and the trip planner's choices", words = "favorites home work saved", line = "Saved for each driver too", only = { oops })
         }
-        section("Theme", "Driftwood and OV Oops follow day and night; the others stay dark", "colors appearance style skin dark light night wallpaper look how your screen looks") {
+        section("Theme", "Driftwood and OV Oops follow day and night; the others stay dark", "colors appearance style skin dark light night wallpaper look how your screen looks custom personal personalize design create make your own theme") {
             row("Font", words = "letters type typeface fisker inter nunito sans text", within = StockFirst.THEME)
             row("Holiday", "The same setting as in CoastPlay", "christmas snow halloween easter fireworks seasonal effect decoration coastplay", line = "The same setting as in CoastPlay", within = StockFirst.THEME, only = { holiday })
             row("Theme Android Settings", "Dark when your theme is dark, light when it's light", "dark light night black white system", within = StockFirst.THEME, only = { icc })
-            row("Galaxy theme", "Deep space, drifting stars and glowing energy accents.", "may 4 stars space", line = "Deep space and drifting stars, for May 4 or any day", within = StockFirst.THEME)
-            row("Make your own theme", "Start from the theme that is on, then change its colors, background, cards, corners and font.", "custom personal personalize design create", within = StockFirst.THEME)
+            row("Galaxy theme", "Deep space and drifting stars, for May 4 or any day", "may 4 stars space", line = "Deep space and drifting stars, for May 4 or any day", within = StockFirst.THEME)
             // the page of a theme of one's own (ui/MyLookEditor.kt)
             row("Theme name", words = "rename custom", only = { mine })
             row("Accent color", words = "colour custom my own colors personal", within = StockFirst.THEME, only = { mine || oops })

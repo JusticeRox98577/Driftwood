@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,35 +58,53 @@ import org.oceanlive.nova.ui.kit.Slider
 internal val ACCENTS = listOf(0x5CE1E6, 0x4DA3FF, 0x8AB4F8, 0x9B8CFF, 0xC792FF, 0xFF5FD7, 0xFF8FD0, 0xFF4343, 0xFF9A52, 0xF2C14E, 0x7FF0C2, 0xF4F4F5)
 internal val GROUNDS = listOf(0x000000, 0x111213, 0x050F22, 0x0E0820, 0x1A1024, 0x07140F, 0x02111A, 0x1C0A0A, 0x151210, 0xFFFFFF, 0xFBF4E6, 0xE9F1FA)
 
-/** Settings, Theme: the driver's own themes, and under them the page of the one that is on. A ready-made theme stays as it is. */
+/** Settings, Theme: every look in one list, then the driver's own and a new one; under it the page of the one that is on, when it is the driver's. */
 @Composable
-internal fun MyThemes() {
+fun ThemePicker(page: Boolean = false) {
     val context = LocalContext.current
     val toast = LocalToast.current
-    Themes.current                                     // read: another look may have been picked
-    val mine = MyLooks.all
-    val on = MyLooks.find(Themes.chosenMine)
-    Row(Modifier.fillMaxWidth().padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(Modifier.weight(1f)) {
-            RowTitle("Make your own theme", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead, color = NovaColors.Ink)
-            Text(if (Stock.on) "It starts from Driftwood. OV Oops stays here for when you want it back."
-                else "Start from the theme that is on, then change its colors, background, cards, corners and font.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-        }
-        OutlinedButton(onClick = {
-            val stock = Stock.on
-            if (MyLooks.make(context) == null) toast("That's ${MyLooks.MAX} themes. Delete one to make another.")
-            // OV Oops has a Settings page of its own, which closes with it: the theme's opens instead
-            else if (stock) SettingsFocus.request("Theme")
-        }) { Text("New theme") }
-    }
-    if (mine.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        for (m in mine) androidx.compose.runtime.key(m.id) {
-            val whole = remember(m) { m.look() }
-            LookTile(whole.at(Themes.hour).after(Themes.night), m.id == Themes.chosenMine) { Themes.set(context, whole) }
+    // read so it is drawn again on a change: the chosen names are plain, and change only together with this
+    Themes.current
+    val mine = MyLooks.find(Themes.chosenMine)
+    val now = mine?.title ?: NovaLooks.byName(Themes.chosenName).title
+    OneLine("Theme", line = "Driftwood and OV Oops follow day and night; the others stay dark".takeUnless { Stock.on }, page = page) {
+        Dropped("Theme", now, { Text(now, maxLines = 1) }) { close ->
+            ThemeList({ close(); Themes.set(context, it) }) {
+                close()
+                val stock = Stock.on
+                if (MyLooks.make(context) == null) toast("That's ${MyLooks.MAX} themes. Delete one to make another.")
+                // OV Oops has a Settings page of its own, which closes with it: the theme's opens instead
+                else if (stock) SettingsFocus.request("Theme")
+            }
         }
     }
-    if (on != null) MyLookEditor(on)
+    if (mine != null) MyLookEditor(mine)
 }
+
+/** What the list of [ThemePicker] holds: each look with its picture. [onNew]: "Make your own theme". */
+@Composable
+internal fun ThemeList(onPick: (NovaLook) -> Unit, onNew: () -> Unit) {
+    // Themes.hour is state: Night Sky's picture follows the clock with the app
+    for (look in NovaLooks.all) ThemeItem(look.at(Themes.hour), Themes.chosenMine == null && look.name == Themes.chosenName) { onPick(look) }
+    for (m in MyLooks.all) androidx.compose.runtime.key(m.id) {
+        val whole = remember(m) { m.look() }
+        ThemeItem(whole.at(Themes.hour).after(Themes.night), m.id == Themes.chosenMine) { onPick(whole) }
+    }
+    DropdownMenuItem(modifier = Modifier.width(560.dp).heightIn(min = 72.dp), onClick = onNew,
+        text = { Text("Make your own theme", fontSize = NovaType.Body, color = NovaColors.Ink) })
+}
+
+@Composable
+private fun ThemeItem(look: NovaLook, on: Boolean, onPick: () -> Unit) =
+    DropdownMenuItem(modifier = Modifier.width(560.dp).semantics { selected = on }.background(if (on) NovaColors.CyanSoft else androidx.compose.ui.graphics.Color.Transparent), onClick = onPick, text = {
+        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            ThemeMiniature(look, Modifier.width(112.dp).height(66.dp).edge(1.dp, NovaColors.Edge, miniFrame(look)))
+            Column {
+                Text(look.title, fontFamily = AppFonts.heading(look), fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, fontSize = NovaType.Body, color = NovaColors.Ink, maxLines = 1)
+                Text(look.description, color = NovaColors.Muted, fontSize = NovaType.Secondary, maxLines = 2)
+            }
+        }
+    })
 
 /**
  * The page of the theme that is on. What is tapped is there at once; a slider changes the small picture as it moves and the

@@ -270,13 +270,12 @@ fun SettingsScreen() {
         }
 
         Group("Theme") {
-            // the ready-made themes, and with them the seasonal space look (ui/Galaxy.kt); on Stock behind the picker's "More"
+            // every look and the driver's own in one list; one of these has its page under it (ui/MyLookEditor.kt)
             ThemePicker()
-            // then the driver's own, the only ones that can be changed (ui/MyLookEditor.kt)
-            if (!Stock.on) MyThemes()
             // a theme of the driver's own has its font on its page
             if (Themes.current.mine == null) FontSetting()
-            if (Stock.on) MyColorsSetting() else GalaxySettings()
+            if (Stock.on) MyColorsSetting()
+            GalaxySettings()
             HolidaySetting()
             AndroidSettingsRow()
         }
@@ -687,55 +686,6 @@ fun NovaLinkPanel() {
     }, modifier = Modifier.padding(top = 6.dp)) { RowTitle("Open Accessibility") }
 }
 
-/** Nova's looks as miniatures (background, a card, the accent, the dock), in two rows: Classic and Fun. Tap one to use it, at once. */
-@Composable
-fun ThemePicker() {
-    if (Stock.on) { StockThemePicker(); return }
-    Text("Ready-made themes", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead, color = NovaColors.Ink, modifier = Modifier.padding(bottom = 6.dp))
-    Text("Driftwood and OV Oops follow day and night; the others stay dark", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-    LookRows()
-}
-
-/** Every ready-made look as a miniature, in the two rows. */
-@Composable
-internal fun LookRows() {
-    val context = LocalContext.current
-    // read so the rows redraw on a change (chosenName is plain, and changes only together with Themes.current)
-    Themes.current
-    for ((group, title) in listOf(LookGroup.CLASSIC to "Classic", LookGroup.FUN to "Fun")) {
-        Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink,
-            modifier = Modifier.padding(top = 14.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            for (base in NovaLooks.all) {
-                if (base.group != group) continue
-                // Themes.hour is Compose state: Night Sky's miniature follows the clock with the app
-                val look = base.at(Themes.hour)
-                // the owner's own look stays marked while Galaxy shows over it (it is what comes back)
-                LookTile(look, base.name == Themes.chosenName) { Themes.set(context, base) }
-            }
-        }
-    }
-}
-
-/** One look of the picker: its miniature, its name and a line about it. */
-@Composable
-internal fun LookTile(look: NovaLook, on: Boolean, onPick: () -> Unit) {
-    Column(Modifier.width(196.dp).press(role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onPick)
-        .semantics { contentDescription = "Theme ${look.title}"; selected = on }) {
-        // the ring in the miniature's own frame, so ring and picture agree (Arcade's steps, Terminal's square)
-        val frame = miniFrame(look)
-        ThemeMiniature(look, Modifier.fillMaxWidth().height(116.dp)
-            .edge(if (on) 3.dp else 1.dp, if (on) NovaColors.Cyan else NovaColors.Edge, frame).padding(if (on) 3.dp else 1.dp))
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(look.title, fontFamily = AppFonts.heading(look), fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead,
-                color = if (on) NovaColors.Ink else NovaColors.Muted, modifier = Modifier.weight(1f), maxLines = 1)
-            if (on) Text("✓ In use", color = NovaColors.Cyan, fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold)
-        }
-        Text(look.description, color = NovaColors.Dim, fontSize = NovaType.Secondary, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
-    }
-}
-
 /** A small picture of [look], drawn with the look's own background, card, light bar and dock (not the current look). */
 @Composable
 fun ThemeMiniature(look: NovaLook, modifier: Modifier = Modifier) {
@@ -815,7 +765,7 @@ fun ThemeMiniature(look: NovaLook, modifier: Modifier = Modifier) {
 }
 
 /** A miniature's outer frame (and its selection ring): the look's own corners at 18 dp, at least 4 dp. */
-private fun miniFrame(look: NovaLook): androidx.compose.ui.graphics.Shape {
+internal fun miniFrame(look: NovaLook): androidx.compose.ui.graphics.Shape {
     val r = look.corner(18.dp).coerceAtLeast(4.dp)
     return if (look.corners == CornerStyle.PIXEL) PixelShape(r, steps = 2) else RoundedCornerShape(r)
 }

@@ -43,7 +43,7 @@ class MyLookPageTest {
         Themes.setForPreview(look, hour = 20f, night = true)
         paparazzi.snapshot("my-theme-$name") {
             CompositionLocalProvider(LocalMotion provides false, LocalInspectionMode provides true, LocalPlatform provides if (icc) Platform.ICC else Platform.AI_BOX, LocalActivityResultRegistryOwner provides results) {
-                NovaTheme { Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(30.dp)) { MyThemes() } }
+                NovaTheme { Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(30.dp)) { ThemePicker() } }
             }
         }
     }
@@ -54,6 +54,19 @@ class MyLookPageTest {
         fun rows(mine: Boolean, icc: Boolean) = SettingsHere(false, icc, emptyList(), display = false, dev = false, mine = mine).let { h -> SettingsIndex.of(h).filter { it.section == "Theme" }.mapNotNull { it.row } }
         for (icc in listOf(false, true)) assertTrue(rows(false, icc).none { it in page + bar })
         assertTrue(rows(true, false).containsAll(page) && rows(true, false).none { it in bar }); assertTrue(rows(true, true).containsAll(page + bar))
+    }
+
+    /** The list of every look, with one of the driver's own among them. */
+    @Test fun theThemeList() {
+        MyLooks.setForPreview(listOf(MyLook("a", "Night sea", "Ocean", accent = 0x5CE1E6, ground = 0x050F22)))
+        for ((n, l) in listOf("driftwood" to NovaLooks.Driftwood, "stock" to NovaLooks.Stock)) {
+            Themes.setForPreview(l, hour = 20f, night = true)
+            paparazzi.snapshot("theme-list-$n") {
+                CompositionLocalProvider(LocalMotion provides false, LocalInspectionMode provides true, LocalPlatform provides Platform.ICC) {
+                    NovaTheme { Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(30.dp)) { ThemeList({}, {}) } }
+                }
+            }
+        }
     }
 
     /** What the page's buttons open: the colour picker, and the lists. */
