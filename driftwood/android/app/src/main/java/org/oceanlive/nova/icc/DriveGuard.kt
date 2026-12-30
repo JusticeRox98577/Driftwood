@@ -9,8 +9,9 @@ import kotlin.math.roundToInt
  * What the car says about its brakes and its driver assistance, read while "Side cameras while driving" is on
  * (icc/DrivingCameras.kt). Read only. Nobody knows yet what most of the numbers mean, so none of them is taken for good or
  * bad by itself: it is compared with what it was right before the view was asked for. [log]: its name in the Drive log.
+ * [well]: the numbers that are known and all mean it works, so that a change to one of them is nothing ([asBefore]).
  */
-internal enum class Watched(val prop: String, val log: String, val rule: Rule, val about: About? = null) {
+internal enum class Watched(val prop: String, val log: String, val rule: Rule, val about: About? = null, private val well: IntRange = IntRange.EMPTY) {
     LIMITED("FISKER_BUS2_ADAS_HIPRIODEGRADATIONSTS", "assistance limited (important)", Rule.SAME, About.ASSISTANCE),
     LIMITED_LESS("FISKER_BUS2_ADAS_LOPRIODEGRADATIONSTS", "assistance limited (other)", Rule.SAME, About.ASSISTANCE),
     FAULT("FISKER_BUS2_ADAS_SYSFLTWARNREQ", "assistance fault", Rule.SAME, About.ASSISTANCE),
@@ -19,7 +20,8 @@ internal enum class Watched(val prop: String, val log: String, val rule: Rule, v
     BRAKING("FISKER_BUS2_AEB_REAEB_STS", "emergency braking", Rule.SAME, About.BRAKING),
     COLLISION("FISKER_BUS2_ADAS_FACM_STS", "collision warning", Rule.SAME, About.COLLISION),
     COLLISION_LAMP("FISKER_BUS2_ADAS_FACM_TELLTALEREQ", "collision warning lamp", Rule.SAME, About.COLLISION),
-    BLIND_SPOT("FISKER_BUS2_ADAS_BSDSTS", "blind spot", Rule.SAME, About.BLIND_SPOT),
+    /** 0 off, 1 standby, 2 available, 3 active, 4 error: it goes between 1, 2 and 3 all the time in normal driving. */
+    BLIND_SPOT("FISKER_BUS2_ADAS_BSDSTS", "blind spot", Rule.SAME, About.BLIND_SPOT, 1..3),
     BLIND_SPOT_LAMP("FISKER_BUS2_ADAS_BSM_ELKA_TELLTALEREQ", "blind spot lamp", Rule.SAME, About.BLIND_SPOT),
     CRUISE("FISKER_BUS2_ADAS_ACCDEGRDREQ", "cruise limited", Rule.SAME, About.CRUISE),
     ABS_LAMP("FISKER_BUS1_ESP_FLTINDCN_ABS", "ABS lamp", Rule.SAME, About.BRAKES),
@@ -56,6 +58,9 @@ internal enum class Watched(val prop: String, val log: String, val rule: Rule, v
         CRUISE("the cruise control changed what it reports"), BRAKES("a warning light of the brakes changed"),
         WARNS("the car gave an emergency braking warning"), TAKE_OVER("the car asked you to take over"),
     }
+
+    /** Pure: whether [now] is as good as [was]: the same number, or one of those that mean it works. */
+    fun asBefore(was: Int, now: Int): Boolean = now == was || now in well
 
     companion object {
         /** What can close a view: one batch, read with every look. */
@@ -101,7 +106,7 @@ internal class DriveGuard(val side: Side, var by: By, val before: Map<Watched, I
     /** The latest readings; what wasn't read yet is what it was before. */
     val latest: Map<Watched, Int> get() = HashMap(last)
     /** What isn't as before now, of those that have to be, with what it was. */
-    val different: Map<Watched, Int> get() = before.filter { (w, was) -> w.rule == Watched.Rule.SAME && last[w] != was }
+    val different: Map<Watched, Int> get() = before.filter { (w, was) -> w.rule == Watched.Rule.SAME && last[w].let { it == null || !w.asBefore(was, it) } }
     /** Since when it is up at speed: from above 16 km/h until below 14. */
     private var fastSince: Long? = openedAt.takeIf { openedKmh != null && abs(openedKmh) >= GatedWrites.LIVE_OPEN_KMH }
     private var sent = false
@@ -126,7 +131,7 @@ internal class DriveGuard(val side: Side, var by: By, val before: Map<Watched, I
         // the driver has to look at the road now: nothing to read, the page just goes
         Watched.warning(now)?.let { return shut(it, "${it.log} ${now[it]}").copy(page = null) }
         if (!Watched.enough(before)) return End(UNREAD, "$CLOSED $UNREAD.", "not all readings from before the view are there")
-        val other = Watched.GUARD.firstOrNull { it.rule == Watched.Rule.SAME && before[it].let { b -> b != null && now[it] != null && now[it] != b } }
+        val other = Watched.GUARD.firstOrNull { w -> w.rule == Watched.Rule.SAME && before[w].let { b -> b != null && now[w].let { it != null && !w.asBefore(b, it) } } }
         if (other != null) {
             val numbers = "${other.log} ${before[other]} to ${now[other]}"
             // opened at parking speed: something may switch over just because the car drives off now. The look after the close says more

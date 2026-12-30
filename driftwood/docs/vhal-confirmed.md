@@ -514,7 +514,8 @@ Read right before a view is asked for, and with it up at least twice a second:
 
 | Reading (all read only) | At speed the view closes when it |
 |---|---|
-| `ADAS_HIPRIODEGRADATIONSTS`, `ADAS_LOPRIODEGRADATIONSTS`, `ADAS_SYSFLTWARNREQ`, `ADAS_SYSFLTTYP`, `ADAS_FLTINDCR`, `AEB_REAEB_STS`, `ADAS_FACM_STS`, `ADAS_FACM_TELLTALEREQ`, `ADAS_BSDSTS`, `ADAS_BSM_ELKA_TELLTALEREQ`, `ADAS_ACCDEGRDREQ`, `ESP_FLTINDCN_ABS`, `ESP_FLTINDCN_EBD` | isn't what it was before, in either direction: nobody knows yet which number is the good one |
+| `ADAS_HIPRIODEGRADATIONSTS`, `ADAS_LOPRIODEGRADATIONSTS`, `ADAS_SYSFLTWARNREQ`, `ADAS_SYSFLTTYP`, `ADAS_FLTINDCR`, `AEB_REAEB_STS`, `ADAS_FACM_STS`, `ADAS_FACM_TELLTALEREQ`, `ADAS_BSM_ELKA_TELLTALEREQ`, `ADAS_ACCDEGRDREQ`, `ESP_FLTINDCN_ABS`, `ESP_FLTINDCN_EBD` | isn't what it was before, in either direction: nobody knows yet which number is the good one |
+| `ADAS_BSDSTS` | goes to off or an error. 0 off, 1 standby, 2 available, 3 active, 4 error: it goes between 1, 2 and 3 all the time in normal driving, so those are nothing |
 | `ADAS_AEBWARNSTS`, `ADAS_AEB_RAEB_WARNREQ`, `ADAS_DRVRTAKEOVRREQ` | isn't 0 (that 0 means "no warning" is a guess) |
 | the side and rear views' `BTTNSHW`, `SVS_AVAILABLESTS`, `ADAS_LKASTS`, `ADAS_ELKASTS`, `ADAS_ELKA_TELLTALEREQ`, `ADAS_IDS_WARNTXTREQ`, `ADAS_LGTCTRL_STS`, `ADAS_LATCTRL_STS` | never: only written down. The turn signal alone pauses the lane keeping |
 

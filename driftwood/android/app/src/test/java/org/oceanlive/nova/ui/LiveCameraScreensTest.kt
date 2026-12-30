@@ -116,7 +116,7 @@ class LiveCameraScreensTest {
 
     /** With "Side cameras while driving": the mirrors come first in its words, and why a view closed has room. */
     @Test fun whileDriving() {
-        val shut = DriveGuard(SideCamera.Side.LEFT, SideCamera.By.SIGNAL, Watched.entries.associateWith { 0 }, 0, 50.0).look(400, 50.0, Watched.entries.associateWith { if (it == Watched.BLIND_SPOT) 1 else 0 }, 2)!!
+        val shut = DriveGuard(SideCamera.Side.LEFT, SideCamera.By.SIGNAL, Watched.entries.associateWith { 0 }, 0, 50.0).look(400, 50.0, Watched.entries.associateWith { if (it == Watched.BLIND_SPOT) 4 else 0 }, 2)!!
         for (look in listOf(NovaLooks.Ocean, NovaLooks.Stock)) for ((name, st) in listOf("shown" to State(View.LEFT, Phase.SHOWN, LiveSession.IN_CALL, signal = true), "shut" to State(View.LEFT, Phase.OFF, shut.page, passing = true),
             "closed" to State(View.LEFT, Phase.OFF, DriveGuard.byTheCar(64.0).page, passing = true))) {
             val n = "driving-$name-${look.name.lowercase()}"

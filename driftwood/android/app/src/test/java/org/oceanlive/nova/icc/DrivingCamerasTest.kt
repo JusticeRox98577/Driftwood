@@ -35,13 +35,23 @@ class DrivingCamerasTest {
 
     /** Whatever changes, whatever its number: closed at that very look, and shut until Park. */
     @Test fun anyChangeAtSpeedShutsIt() {
-        for (w in SAME) for (to in listOf(0, 1, 3)) {
+        for (w in SAME) for (to in if (w == Watched.BLIND_SPOT) listOf(0, 4, 7) else listOf(0, 1, 3)) {
             val (t, end) = guard().run(10_000) { if (it >= 2_000) usual + (w to to) else usual }!!
             assertEquals("$w", 2_000L, t); assertTrue("$w", end.shuts); assertEquals(w.about!!.words, end.line)
             assertTrue(end.page!!, w.about!!.words in end.page!! && "in Park" in end.page!! && "km/h" in end.page!! && "mph" in end.page!!); assertTrue(end.log, "${w.log} 2 to $to" in end.log)
         }
         for (w in Watched.NOTED) assertNull("$w is only written down", guard().run(10_000) { usual + (w to 7) })
         assertNull("nothing changed", guard().run(14_000))
+    }
+
+    /** Standby, available and active: the blind spot warning goes between them all the time. Off and an error are not that. */
+    @Test fun theBlindSpotWarningAtWork() {
+        val w = Watched.BLIND_SPOT
+        for (was in 0..4) for (to in 1..3) assertNull("$was to $to", guard(before = usual + (w to was)).run(10_000) { usual + (w to if (it >= 2_000) to else was) })
+        for (was in 1..3) for (to in listOf(0, 4)) assertTrue("$was to $to", guard(before = usual + (w to was)).run(10_000) { usual + (w to if (it >= 2_000) to else was) }!!.second.shuts)
+        assertNull("off all along", guard(before = usual + (w to 0)).run(10_000) { usual + (w to 0) })
+        val g = guard(); g.look(400, 50.0, usual + (w to 3), 2); assertTrue(g.different.isEmpty()); g.look(800, 50.0, usual + (w to 4), 2); assertEquals(mapOf(w to 2), g.different)
+        for (o in SAME - w) assertFalse("$o", o.asBefore(2, 1))
     }
 
     @Test fun aWarningShutsItToo() {
@@ -262,13 +272,13 @@ class DrivingCamerasTest {
     @Test fun aChangeClosesItAndShutsIt() {
         for (w in GUARD) {
             tearDown(); setUp(); run(6_000); signal(Side.LEFT); run(2_000); assertEquals("$w", Side.LEFT, page)
-            set(w, 1); val t = car.clock; while (sets.size == 1 && car.clock - t < 3_000) run(50)
+            val to = if (w == Watched.BLIND_SPOT) 4 else 1; set(w, to); val t = car.clock; while (sets.size == 1 && car.clock - t < 3_000) run(50)
             assertTrue("$w after ${car.clock - t}", car.clock - t <= 600); assertEquals(listOf("$VIEW 2", "$VIEW 0"), sets); run(600); assertNull("$w", page)
             // a warning of the car's: nothing to read, and nothing over the map
             if (w.rule == Rule.QUIET) { assertTrue("$w: $words", words.isEmpty()); assertFalse(LiveCamera.open.value) } else assertTrue("$w: ${words.lastOrNull()}", words.single().let { w.about!!.words in it && "in Park" in it })
             assertEquals("left: closed, ${w.about!!.words}", said.last())
             assertFalse("$w", DrivingCameras.on.value); assertTrue(DrivingCameras.shut.value!!.let { it.startsWith("Side cameras while driving turned itself off at 52 km/h (32 mph): ") && w.about!!.words in it && it.endsWith("Turn it on again in Park.") })
-            assertEquals(1, notes().size); assertTrue(notes()[0], "${w.log} ${usual[w]} to 1" in notes()[0])
+            assertEquals(1, notes().size); assertTrue(notes()[0], "${w.log} ${usual[w]} to $to" in notes()[0])
             set(w, usual[w]); run(4_000); assertTrue("$w: once more after the close: $log", log.any { "after closing: ${w.log} ${usual[w]} again" in it })
             // not with this signal, not with the next one, not by hand; at parking speed as ever
             signal(null); run(3_000); signal(Side.RIGHT); run(5_000); assertEquals("$w", 1, opens().size); assertEquals("refused: ${GatedWrites.LIVE_TOO_FAST}", SideCamera.pressLive(Side.LEFT, GatedWrites.tap("t")))
@@ -421,7 +431,7 @@ class DrivingCamerasTest {
 
     /** The guard closes and the car ignores the 0: the page says so as long as the picture is there, the 0 goes out again and again, and why it closed is said after it. */
     @Test fun aPictureThatStaysAfterTheGuardClosed() {
-        run(6_000); signal(Side.LEFT); run(2_000); deaf = true; set(Watched.BLIND_SPOT, 1); run(700); assertEquals("$VIEW 0", sets.last())
+        run(6_000); signal(Side.LEFT); run(2_000); deaf = true; set(Watched.BLIND_SPOT, 4); run(700); assertEquals("$VIEW 0", sets.last())
         assertTrue("nothing is said under the picture", words.isEmpty()); assertEquals(LiveCamera.Phase.CLOSING, LiveCamera.state.value.phase); assertTrue(LiveCamera.open.value)
         signal(null); run(3_000); repeat(25) { assertTrue(LiveCamera.open.value); assertEquals(SideCamera.Left.STILL.words, LiveCamera.state.value.note); run(1_000) }
         val zeros = sets.count { it == "$VIEW 0" }; assertTrue("$zeros", zeros in 6..10); assertTrue(words.isEmpty())
@@ -431,7 +441,7 @@ class DrivingCamerasTest {
         // not in reverse, and not when the car shows something else
         val n = car.sets.size; drive(R, 1.0); SideCamera.again(); drive(D, 5.0); sends(4); SideCamera.again(); assertEquals(n, car.sets.size)
         // the picture goes at last: now it says why, for a moment
-        tearDown(); setUp(); run(6_000); signal(Side.LEFT); run(2_000); deaf = true; set(Watched.BLIND_SPOT, 1); run(8_000); deaf = false; val t = car.clock; while (words.isEmpty() && car.clock - t < 7_000) run(100); assertTrue(words.single(), Watched.BLIND_SPOT.about!!.words in words.single()); assertTrue(LiveCamera.open.value); run(5_000); assertFalse(LiveCamera.open.value)
+        tearDown(); setUp(); run(6_000); signal(Side.LEFT); run(2_000); deaf = true; set(Watched.BLIND_SPOT, 4); run(8_000); deaf = false; val t = car.clock; while (words.isEmpty() && car.clock - t < 7_000) run(100); assertTrue(words.single(), Watched.BLIND_SPOT.about!!.words in words.single()); assertTrue(LiveCamera.open.value); run(5_000); assertFalse(LiveCamera.open.value)
         // after a warning the page goes at once, and comes back only for a picture that stays
         tearDown(); setUp(); run(6_000); signal(Side.LEFT); run(2_000); deaf = true; set(Watched.BRAKING_WARNS, 1); run(700); assertFalse(LiveCamera.open.value); run(3_000); assertEquals(SideCamera.Left.STILL.words, LiveCamera.state.value.note); deaf = false; run(6_000); assertFalse(LiveCamera.open.value); assertTrue(words.isEmpty())
     }
@@ -439,7 +449,7 @@ class DrivingCamerasTest {
     /** The bridge doesn't take the 0: said too, over what the page was about to say. */
     @Test fun aCloseThatIsntTakenIsSaid() {
         run(6_000); signal(Side.LEFT); run(2_000); val real = VhalBridge.transport; VhalBridge.transport = VhalBridge.Transport { l -> if (l == "$VIEW 0") "ERR busy" else real.exchange(l) }
-        set(Watched.BLIND_SPOT, 1); run(3_000); assertEquals(SideCamera.Left.OWED.words, LiveCamera.state.value.note); run(10_000); assertTrue(LiveCamera.open.value); assertTrue(words.isEmpty())
+        set(Watched.BLIND_SPOT, 4); run(3_000); assertEquals(SideCamera.Left.OWED.words, LiveCamera.state.value.note); run(10_000); assertTrue(LiveCamera.open.value); assertTrue(words.isEmpty())
         VhalBridge.transport = real; run(4_000); assertTrue(words.single(), Watched.BLIND_SPOT.about!!.words in words.single())
     }
 

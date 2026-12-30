@@ -197,7 +197,7 @@ object DrivingCameras {
         while (it.hasNext()) {
             val (w, was) = it.next()
             val v = now[w] ?: continue
-            if (v == was.value) { it.remove(); if (!was.looked || at - was.at <= BACK_MS) back = back ?: DriveGuard.wentBack(w, was.side) }
+            if (w.asBefore(was.value, v)) { it.remove(); if (!was.looked || at - was.at <= BACK_MS) back = back ?: DriveGuard.wentBack(w, was.side) }
             was.looked = true
         }
         waitsFlow.value = waitText(waitsFor(now)).takeIf { onFlow.value }
