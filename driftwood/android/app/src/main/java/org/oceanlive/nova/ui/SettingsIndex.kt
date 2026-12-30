@@ -491,7 +491,7 @@ object SettingsIndex {
         section("Commands", words = "adb shell terminal", dev = true) {
             row("Wi-Fi bridge for a computer", "Lets a computer on this Wi-Fi run adb", "network pc")
             row("Reverse bridge to a computer", "For when the computer can't reach the car (the car's firewall refuses incoming connections)", "relay network pc")
-            row("Reconnect automatically", "Driftwood remembers the address that worked on each Wi-Fi and connects by itself when the car is on that Wi-Fi again", "bridge")
+            row("Reconnect automatically", "Driftwood remembers the address that worked and connects by itself whenever the car can reach it", "bridge")
             row("Network over Bluetooth", "For when this car's Wi-Fi won't join anything.", "tethering hotspot pan internet phone")
         }
         section("Boot lock", "Whether this car's bootloader accepts Android images that aren't the car maker's.", "bootloader unlock fastboot", dev = true)

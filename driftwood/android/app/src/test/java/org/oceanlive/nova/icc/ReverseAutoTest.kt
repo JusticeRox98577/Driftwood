@@ -21,6 +21,17 @@ class ReverseAutoTest {
         assertEquals(true, ReverseAuto.mayRun(null, null))                         // a phone's own network, still on it
     }
 
+    @Test fun connectsByItselfWhereAnAddressWorked() {
+        val saved = mapOf("Home" to "192.0.2.10:443")
+        assertEquals("192.0.2.10:443", ReverseAuto.choose("Home", "Home", saved::get, "192.0.2.20:443"))
+        // CarPlay's hotspot took the ICC off its Wi-Fi: the last address that worked, through the car's modem
+        assertEquals("192.0.2.20:443", ReverseAuto.choose(null, null, saved::get, "192.0.2.20:443"))
+        assertNull(ReverseAuto.choose(null, null, saved::get, null))
+        // never on another Wi-Fi, nor on one whose name is hidden
+        assertNull(ReverseAuto.choose("Cafe", "Cafe", saved::get, "192.0.2.20:443"))
+        assertNull(ReverseAuto.choose(null, "id:3", saved::get, "192.0.2.20:443"))
+    }
+
     @Test fun keys() {
         assertEquals("addr:Home", ReverseAuto.key("Home"))
         assertEquals("addr:", ReverseAuto.key(null))

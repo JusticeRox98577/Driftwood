@@ -583,10 +583,9 @@ fun AdbSettings() {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 RowTitle("Reconnect automatically", fontSize = NovaType.Body)
-                Text("Driftwood remembers the address that worked on each Wi-Fi and connects by itself when the car is on that " +
-                    "Wi-Fi again (also after a restart), for up to ${org.oceanlive.nova.icc.ReverseAuto.AUTO_MINUTES / 60} hours each time. A Wi-Fi is known by its name " +
-                    "only and the computer isn't checked: whoever has that address on that Wi-Fi gets this car's ADB, so switch it on only " +
-                    "for your own network and leave it off unless you need it.",
+                Text("Driftwood remembers the address that worked and connects by itself whenever the car can reach it: on that Wi-Fi, " +
+                    "after a restart, and through the car's own modem while CarPlay's hotspot is on. It stays on until you switch it off. The " +
+                    "computer isn't checked: whoever has that address on the car's network gets this car's ADB, so leave it off unless you need it.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 val offSinceUpdate = remember { org.oceanlive.nova.icc.ReverseAuto.offSinceUpdate(revCtx) }
                 if (offSinceUpdate && !reverseAuto)

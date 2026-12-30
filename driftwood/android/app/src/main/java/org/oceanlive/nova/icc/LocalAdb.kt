@@ -469,6 +469,8 @@ object LocalAdb {
 
     // ---------------------------------------------------------------- the reverse bridge
 
+    /** startReverse's minutes for a bridge without a time limit (a year). */
+    const val NO_LIMIT = 365 * 24 * 60
     @Volatile private var reverseOn = false
     @Volatile private var reverseGen = 0
     @Volatile var reverseStatus: String = ""

@@ -10,13 +10,17 @@ import android.os.Looper
 
 /**
  * The reverse bridge (LocalAdb.startReverse) without typing the address again: Nova remembers the last address that
- * worked for each Wi-Fi network (by name), and when the car is on one of those networks it connects by itself, for
- * [AUTO_MINUTES] or until the Wi-Fi goes. Settings, Developer, "Reconnect automatically": off until the owner switches it
- * on, and only while Developer options is on. Started with NovaService, so after an ICC restart too. A bridge, the
- * owner's own included, only ever runs on the Wi-Fi it was started on ([check]).
+ * worked for each network, and while the car is on one of those it connects by itself and stays connected ([choose]).
+ * Settings, Developer, "Reconnect automatically": off until the owner switches it on, and only while Developer options is
+ * on. Started with NovaService, so after an ICC restart too. A bridge, the owner's own included, only ever runs on the
+ * network it was started on ([check]).
  *
- * A Wi-Fi is known by its name only, and the computer isn't checked: whoever makes a Wi-Fi with that name and answers at
- * that address gets the car's shell. That is why it never switches itself on and stops by itself.
+ * A network is a Wi-Fi by its name, or no Wi-Fi of the ICC's own. A hotspot for wireless CarPlay takes the ICC off
+ * its Wi-Fi, on every drive; it then goes out through the car's modem, which can be on the owner's Wi-Fi by itself and
+ * reaches the same computer (seen on a car, 2026-12-29). So the address of the last bridge that worked is tried there too.
+ *
+ * A Wi-Fi is known by its name only, nothing is known about the modem's network, and the computer isn't checked: whoever
+ * answers at that address gets the car's shell. That is why it never switches itself on.
  */
 object ReverseAuto {
     private const val PREFS = "reverse_bridge"
@@ -24,10 +28,13 @@ object ReverseAuto {
      *  owner's own choice. So after that update it is off, also for an owner who had wanted it, until switched on here. */
     private const val AUTO = "autoByOwner"
     private const val TYPED = "typed"
-    /** How long an automatic connection may run before it stops by itself (it starts again on the next Wi-Fi connect). */
-    const val AUTO_MINUTES = 120
+    /** The last address that worked, on any network: the one tried without a Wi-Fi. */
+    private const val LAST = "last"
+    /** How often the network is looked at while this is on: its name lags the network, and not every change is reported. */
+    private const val LOOK_MS = 15_000L
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private var callback: ConnectivityManager.NetworkCallback? = null
+    private var look: Runnable? = null
 
     /** Pure: the key an address is saved under for a Wi-Fi name (null: not on a named Wi-Fi). */
     fun key(ssid: String?): String = "addr:" + (ssid ?: "")
@@ -49,10 +56,10 @@ object ReverseAuto {
     fun shown(saved: String?, typed: String?, example: String): String = saved ?: typed?.takeIf { it.isNotBlank() } ?: example
     fun savedAll(c: Context): Map<String, String> =
         prefs(c).all.filterKeys { it.startsWith("addr:") && it.length > 5 }.map { (k, v) -> k.removePrefix("addr:") to v.toString() }.toMap()
-    /** Forgets the address of [ssid], and ends a bridge running to it. */
+    /** Forgets the address of [ssid], also as the last one that worked, and ends a bridge running to it. */
     fun forget(c: Context, ssid: String) {
         val address = saved(c, ssid)
-        prefs(c).edit().remove(key(ssid)).apply()
+        prefs(c).edit().remove(key(ssid)).apply { if (address != null && prefs(c).getString(LAST, null) == address) remove(LAST) }.apply()
         if (address != null && LocalAdb.reverseTarget == address) LocalAdb.stopReverse()
     }
     fun enabled(c: Context): Boolean = prefs(c).getBoolean(AUTO, false)
@@ -63,10 +70,21 @@ object ReverseAuto {
         if (on) tryStart(c.applicationContext) else if (LocalAdb.reverseAuto) LocalAdb.stopReverse()
     }
 
-    /** The owner's own bridge to [address] carried an adb session on the Wi-Fi [ssid]: remember it for that Wi-Fi. */
-    private fun remember(c: Context, ssid: String, address: String) = prefs(c).edit().putString(key(ssid), address).apply()
+    /** The owner's own bridge to [address] carried an adb session on the Wi-Fi [ssid] (null: none): remember it there, and as the last one. */
+    private fun remember(c: Context, ssid: String?, address: String) =
+        prefs(c).edit().putString(LAST, address).apply { if (ssid != null) putString(key(ssid), address) }.apply()
 
-    /** Where the running bridge was started ([Wifi.here]; null: not on Wi-Fi, e.g. a phone's Bluetooth network). */
+    /** Pure: the address to connect to by itself: the Wi-Fi's own; without a Wi-Fi the last one that worked; on any other Wi-Fi none. */
+    fun choose(ssid: String?, here: String?, saved: (String) -> String?, last: String?): String? = when {
+        ssid != null -> saved(ssid)
+        here == null -> last
+        else -> null                                  // a Wi-Fi whose name is hidden from us
+    }
+
+    /** The last address that worked; before this was kept: the only one saved, if there is just one. */
+    private fun last(c: Context): String? = prefs(c).getString(LAST, null) ?: savedAll(c).values.distinct().singleOrNull()
+
+    /** Where the running bridge was started ([Wifi.here]; null: not on Wi-Fi, e.g. the car's modem or a phone's Bluetooth network). */
     @Volatile private var startedOn: String? = null
 
     /** Pure: whether a bridge started on [startedOn] may run where the car is [now]: only on that same network. */
@@ -81,7 +99,7 @@ object ReverseAuto {
         startedOn = here
         var saved = false
         LocalAdb.startReverse(h, port, minutes = 30, here = { mayRun(here, Wifi.here(app)) }, onConnected = {
-            if (!saved && ssid != null && Wifi.current(app) == ssid) { saved = true; remember(app, ssid, "$h:$port") }
+            if (!saved && Wifi.current(app) == ssid) { saved = true; remember(app, ssid, "$h:$port") }
         })
         return true
     }
@@ -99,27 +117,30 @@ object ReverseAuto {
         callback = object : ConnectivityManager.NetworkCallback() {
             // the network's name can lag the network itself by a moment
             override fun onAvailable(network: Network) { main.postDelayed({ check(app); tryStart(app) }, 3000) }
-            override fun onLost(network: Network) { main.postDelayed({ check(app) }, 2000) }
+            override fun onLost(network: Network) { main.postDelayed({ check(app); tryStart(app) }, 2000) }
         }
         runCatching {
             cm.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), callback!!)
         }
-        main.postDelayed({ tryStart(app) }, 5000)
+        look = object : Runnable {
+            override fun run() { check(app); tryStart(app); main.postDelayed(this, LOOK_MS) }
+        }.also { main.postDelayed(it, 5000) }
     }
 
     fun stop(context: Context) {
         callback?.let { cb -> runCatching { context.applicationContext.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
         callback = null
+        look?.let { main.removeCallbacks(it) }; look = null
     }
 
-    /** On a Wi-Fi with a saved address and reconnecting on: run the bridge there (for [AUTO_MINUTES]), else leave it. */
+    /** With reconnecting on, where the car has an address ([choose]): run the bridge there until it leaves or this is switched off. */
     fun tryStart(c: Context) {
         if (!enabled(c) || !org.oceanlive.nova.ui.DevMode.on(c)) return
-        val ssid = Wifi.current(c) ?: return
-        val address = saved(c, ssid) ?: return
+        val here = Wifi.here(c)
+        val address = choose(Wifi.current(c), here, { saved(c, it) }, last(c)) ?: return
         if (LocalAdb.reverseRunning && (!LocalAdb.reverseAuto || LocalAdb.reverseTarget == address)) return   // already, or the owner's own
         val (h, port) = parse(address) ?: return
-        startedOn = ssid
-        LocalAdb.startReverse(h, port, minutes = AUTO_MINUTES, auto = true, here = { mayRun(ssid, Wifi.here(c)) })
+        startedOn = here
+        LocalAdb.startReverse(h, port, minutes = LocalAdb.NO_LIMIT, auto = true, here = { mayRun(here, Wifi.here(c)) })
     }
 }
