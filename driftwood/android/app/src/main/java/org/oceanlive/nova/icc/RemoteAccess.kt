@@ -21,7 +21,7 @@ object RemoteAccess {
         val app = c.applicationContext
         RemoteDiag.start(app)
         AdbBridge.start(app)
-        ReverseAuto.tryStart(app)
+        ReverseAuto.resume(app)
     }
 
     fun stopAll(c: Context) {
