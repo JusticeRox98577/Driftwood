@@ -201,7 +201,8 @@ internal class StripPainter(private val context: Context) {
 
     /** What shows that a place is on; [half]: half the width of what it shows, and a little air. */
     private fun behind(cv: Canvas, bar: RectF, cx: Float, cy: Float, w: Float, half: Float) {
-        fill.shader = null
+        // a gradient is drawn as strong as the paint's color is: it may still have that of a faint dot
+        fill.shader = null; fill.color = OPAQUE
         when (design) {
             StripDesign.STANDARD -> {
                 val r = maxOf(z.ICON_PX * 1.1f, half)
@@ -257,6 +258,7 @@ internal class StripPainter(private val context: Context) {
 
     private companion object {
         const val LINE = 2.6f
+        const val OPAQUE = 0xFF shl 24
         /** How far the line of [StripDesign.JOURNEY] is from the bar's foot. */
         const val RAIL = 9f
         const val SMALLEST = 17f
