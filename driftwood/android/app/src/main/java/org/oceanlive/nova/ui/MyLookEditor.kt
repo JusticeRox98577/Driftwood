@@ -110,7 +110,8 @@ internal fun MyThemes() {
                 LookTile(whole.at(Themes.hour).after(Themes.night), m.id == Themes.chosenMine) { Themes.set(context, whole) }
             }
         }
-        if (on != null) MyLookEditor(on)
+        // in OV Oops none of them is on, so its Settings (and their search) have the tiles alone
+        if (!Stock.on && on != null) MyLookEditor(on)
         else if (mine.isNotEmpty()) Text("${Themes.chosenTitle} is ready-made and stays as it is. Tap one of yours to use it and change it.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
     }
