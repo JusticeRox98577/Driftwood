@@ -26,8 +26,7 @@ class StockFrameTextTest {
         assertNull(StockStatus.word(Source.HEAD_UNIT_OBD, linkUp = true))
     }
 
-    @Test fun theNameAndVersionBesideTheClock() {
-        assertEquals("OV Oops OS 2.5.2", StockStatus.os("2.5.2")); assertEquals("OV Oops", StockStatus.os(""))
+    @Test fun themeNameRemainsCompatible() {
         assertEquals("saved under its first name", "Stock", NovaLooks.Stock.name); assertEquals("OV Oops", NovaLooks.Stock.title)
         for (l in NovaLooks.all) if (l !== NovaLooks.Stock) assertEquals(l.name, l.title)
     }

@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PanelResizeTest {
+    @Test fun reserveOreoResizeAreaWhenAccessibilityIsOff() {
+        assertEquals(25, returnButtonClearance(0.8f, false))
+        assertEquals(31, returnButtonClearance(1f, false))
+        assertEquals(0, returnButtonClearance(0.8f, true))
+        assertTrue(282 - returnButtonClearance(0.8f, false) < 258)
+    }
+
     @Test fun publicWindowIsOptInOnOreoIccOnly() {
         val setting = CoastPlayWindowSetting
         for (build in listOf("iccPublic", "iccTester", "iccFast", "iccLocal")) {
@@ -38,9 +45,12 @@ class PanelResizeTest {
         assertEquals("a word from a later Driftwood", HomeMap.OPENSTREETMAP, setting.choice("ELSE", null, "iccPublic"))
     }
 
-    @Test fun slowWindowConfirmationDoesNotAddAnotherFullDelay() {
-        assertEquals(1400L, remainingFadeWait(0))
-        assertEquals(250L, remainingFadeWait(1150))
-        assertEquals(0L, remainingFadeWait(2000))
+    @Test fun returnButtonCanCoverTheResizeHandleButNeverThePlayer() {
+        // Both measured buttons end inside the resize handle (y=59..82).
+        assertTrue(returnButtonFits(470, 29, 611, 74, 83))
+        assertTrue(returnButtonFits(442, 29, 639, 74, 83))
+        assertFalse(returnButtonFits(442, 29, 639, 84, 83))
+        assertFalse(returnButtonFits(442, 29, 442, 74, 83))
+        assertFalse(returnButtonFits(442, -1, 639, 74, 83))
     }
 }

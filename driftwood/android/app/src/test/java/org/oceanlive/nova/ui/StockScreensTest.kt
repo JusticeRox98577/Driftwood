@@ -120,7 +120,7 @@ class StockScreensTest {
         for ((name, r) in listOf("4g" to StockRadios(0, true, 4, "4G"), "weak" to StockRadios(null, false, 2, "5G"), "none" to StockRadios(0, null, 0, null),
             "carwifi" to StockRadios(0, true, 0, null, carWifi = 3), "both" to StockRadios(3, true, 4, "4G")))
             for (night in listOf(true, false)) shot("signal-$name", night) {
-                CompositionLocalProvider(LocalStockRadios provides r, LocalOsVersion provides "2.5.2") { NovaApp(start = Tab.HOME, hardware = false) }
+                CompositionLocalProvider(LocalStockRadios provides r) { NovaApp(start = Tab.HOME, hardware = false) }
             }
     }
 

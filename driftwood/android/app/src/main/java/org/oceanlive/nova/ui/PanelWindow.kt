@@ -21,11 +21,10 @@ import java.lang.reflect.Proxy
 /** Only used in the API 27 freeform test. Keep the Home card transparent to both paint and input
  * when a tap elsewhere brings the launcher above CoastPlay in the freeform stack. */
 internal class PanelWindow(val homeId: Int) {
-    var resize: ((() -> Unit) -> Unit) = { it() }
     // One-shot handoff to Home after verifying the existing player was resized.
     var returned: Rect? = null
     var observed: Rect? = null
-    // Android may still list a covered freeform task as visible after Restore map.
+    // Android may still list a covered freeform task as visible after Hide CoastPlay.
     var dismissed by mutableStateOf(false)
     fun dismiss(close: (Boolean) -> Unit) {
         observed = null
@@ -35,6 +34,10 @@ internal class PanelWindow(val homeId: Int) {
     }
     // A freeform player is a separate Android task. Removing the hole alone
     // cannot put our other pages above it if the player still has focus.
+    // Only explicit handoffs request focus. Ordinary taps on the player must keep working.
+    var focusRequest by mutableStateOf(0L)
+        private set
+    fun requestPageFocus() { focusRequest++ }
     var wasVisible = false
     var slot by mutableStateOf<Rect?>(null)
     var sheetVisible by mutableStateOf(false)
@@ -72,7 +75,6 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
         }
     }
     val root = LocalView.current.rootView
-    PanelResizeEffect(panel, root)
     // Oreo recreates its caption on a stack change. Only hide our own maximize/close
     // strip, and only if the framework supplies the expected decor hierarchy.
     DisposableEffect(root, activity) {
@@ -91,6 +93,25 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
         onDispose { if (observer.isAlive) observer.removeOnGlobalLayoutListener(listener) }
     }
     val cameraOpen = LiveCamera.open.collectAsState()
+    val request = panel.focusRequest
+    LaunchedEffect(panel, request) {
+        if (request == 0L || !HomeProjection.localPanel()) return@LaunchedEffect
+        // Let the IME close and the restored window settle. Oreo can composite the
+        // video into the freeform shadow until the transparent Home comes to front.
+        kotlinx.coroutines.delay(350)
+        val slot = panel.exposedSlot ?: return@LaunchedEffect
+        fun eligible() = panel.focusRequest == request && panel.exposedSlot == slot &&
+            !panel.dismissed && !cameraOpen.value && OreoPanel.parked() &&
+            activity.isInMultiWindowMode && !activity.isFinishing && !activity.isDestroyed &&
+            root.isShown && !root.hasWindowFocus() && slot.height() < root.height / 2
+        if (eligible() && frontPlayer(slot) && eligible()) {
+            runCatching {
+                @Suppress("DEPRECATION")
+                activity.getSystemService(ActivityManager::class.java).appTasks
+                    .singleOrNull { it.taskInfo.id == panel.homeId }?.moveToFront()
+            }.onFailure { android.util.Log.w("DWPanel", "Page focus failed", it) }
+        }
+    }
     DisposableEffect(root) {
         // Oreo's touchable region is local to the decor, including its caption.
         val type = Class.forName("android.view.ViewTreeObserver\$OnComputeInternalInsetsListener")

@@ -62,8 +62,26 @@ internal object OreoPanel {
     // Match a running activity first, then verify its component, user and display in the stack.
     private val playerRecord = Regex("""Hist #\d+: ActivityRecord\{\S+ u0 \Qcom.coastplay/com.shilapi.xcertplay.CarPlayHostActivity\E t(\d+)\}""")
     fun runningPlayer(list: String, history: String): Task? {
-        val id = playerRecord.findAll(history).map { it.groupValues[1].toIntOrNull() }.singleOrNull() ?: return null
-        return task(list, PLAYER, taskId = id)?.takeIf { it.stack == 1 || it.stack == 2 }
+        val ids = playerRecord.findAll(history).toList().map {
+            it.groupValues[1].toIntOrNull() ?: return null
+        }
+        if (ids.isEmpty() || ids.distinct().size != ids.size) return null
+        val players = ids.map { id ->
+            task(list, PLAYER, taskId = id)?.takeIf { it.stack == 1 || it.stack == 2 } ?: return null
+        }
+        if (players.size == 1) return players.single()
+        // A reconnect can leave a hidden player in freeform while a new one is fullscreen.
+        // Only trust an explicit visibility flag for every matching task on this display.
+        return players.filter { player ->
+            val line = list.lineSequence().map { it.trim() }.singleOrNull {
+                it.startsWith("taskId=${player.id}: $PLAYER ")
+            } ?: return null
+            when (line.split(' ').singleOrNull { it.startsWith("visible=") }) {
+                "visible=true" -> true
+                "visible=false" -> false
+                else -> return null
+            }
+        }.singleOrNull()
     }
 
     // Oreo applies a small default rectangle immediately on entering stack 2.
