@@ -37,7 +37,61 @@ class ArchiveFormatTest {
         assertTrue(runCatching { ArchiveFormat.read(bytes.inputStream()) {} }.isFailure)
     }
 
-    @Test fun damagedLegacyFileCannotBeRetired() {
+    private fun importOld(text: String): ArchiveFormat.Legacy {
+        val file = kotlin.io.path.createTempFile().toFile()
+        return try {
+            file.writeText(text)
+            ArchiveFormat.readLegacy(file)
+        } finally { file.delete() }
+    }
+
+    @Test fun damagedRowKeepsTheOtherDrivesAndCharges() {
+        val other = trip.copy(distanceKm = 2.0)
+        val json = JSONObject(TripStore.encode(TripStore.Data(listOf(trip, other), listOf(charge))))
+        json.getJSONArray("trips").put(JSONObject())
+        json.getJSONArray("charges").put(JSONObject().put("s", start + 1).put("e", start + 2).put("kwh", "NaN"))
+        val result = importOld(json.toString())
+        assertTrue(result.partial)
+        assertEquals(listOf(trip, other), result.data.trips)
+        assertEquals(listOf(charge), result.data.charges)
+    }
+
+    @Test fun aBrokenEmbeddedCheckpointCannotStopStartup() {
+        val open = JSONObject().put("trip", JSONObject().put("s", start).put("ps", "bad"))
+        val result = importOld(TripStore.encode(TripStore.Data(trips = listOf(trip), open = open)))
+        assertTrue(result.partial)
+        assertNull(result.data.open)
+        assertEquals(listOf(trip), result.data.trips)
+    }
+
+    @Test fun unreadableFileGivesAnEmptyStartingPoint() {
+        val result = importOld("incomplete")
+        assertTrue(result.partial)
+        assertEquals(TripStore.Data(), result.data)
+        val directory = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            assertEquals(result, ArchiveFormat.readLegacy(directory))
+        } finally { directory.delete() }
+    }
+
+    @Test fun chargesWithTheSameStartKeepTheFirstEntryAndFlagTheSourceForRecovery() {
+        val other = charge.copy(start = start - 100000)
+        val data = TripStore.Data(charges = listOf(charge, charge.copy(cost = 1.0), other))
+        val result = importOld(TripStore.encode(data))
+        assertTrue(result.partial)
+        assertEquals(listOf(charge, other), result.data.charges)
+    }
+
+    @Test fun chargingPlaceNameSurvivesBackupButStaysOutOfCsv() {
+        val entry = charge.copy(detail = ChargeDetail(location = "Example garage"))
+        val row = chargeRow.copy(payload = TripStore.encode(TripStore.Data(charges = listOf(entry))))
+        val rows = mutableListOf<ArchiveFormat.Row>()
+        ArchiveFormat.read(backup(listOf(row)).inputStream()) { rows.add(it) }
+        assertEquals(entry, ArchiveFormat.legacy(rows.single().payload).charges.single())
+        assertFalse(ArchiveFormat.csv(row).contains("Example garage"))
+    }
+
+    @Test fun portableRestoreStillRejectsDamagedPayloads() {
         val json = JSONObject(driveRow.payload)
         json.getJSONArray("trips").put(JSONObject())
         assertTrue(runCatching { ArchiveFormat.legacy(json.toString()) }.isFailure)

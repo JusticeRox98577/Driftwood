@@ -46,7 +46,7 @@ internal fun EnergyFiles() {
         EnergyLink(if (expanded) "Hide energy backups" else "Energy backups and CSV", ink) { expanded = !expanded }
         if (message.isNotEmpty()) Text(message, color = ink, fontSize = 18.sp)
         if (expanded) {
-            Text("Backups include timestamps, custom trip names, costs and battery readings. Anyone with the file can read them. GPS routes are excluded.", color = ink, fontSize = 18.sp)
+            Text("Backups include timestamps, custom trip names, charging locations you enter, costs and battery readings. Anyone with the file can read them. GPS routes are excluded.", color = ink, fontSize = 18.sp)
             Text("After reinstalling, restore a Driftwood-Energy .gz file first. Existing records win. Choose a dedicated folder to keep two automatic backups. Clearing local history leaves shared files in place.", color = ink, fontSize = 18.sp)
             when {
                 !parked -> Text("Manage files in Park.",color = ink)

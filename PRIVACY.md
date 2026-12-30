@@ -538,7 +538,8 @@ outside the car.
 solar generation, parked observations and 12 V wake readings until you clear history
 or remove the app. Detailed 12 V lows cover up to a year. In Settings → Trips you can
 export a CSV or choose a folder for automatic backups. Files can include timestamps,
-custom trip names, costs and readings. They exclude GPS routes and account credentials.
+custom trip names, costs and readings. Backups also include any charging location
+names you enter. Neither format includes GPS routes or account credentials.
 Anyone with access to that folder can read these files. A storage provider you select
 may sync them elsewhere. Clear history and uninstall leave these files in place.
 Remove them separately in Files.

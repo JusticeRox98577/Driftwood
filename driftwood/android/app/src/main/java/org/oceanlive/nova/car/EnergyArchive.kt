@@ -36,24 +36,38 @@ internal class EnergyArchive(context: Context) : SQLiteOpenHelper(context, "ener
         } finally { db.endTransaction() }
     }
 
-    fun migrate(file: File, checkpoint: File) {
-        write {
-            if (rawQuery("SELECT 1 FROM state WHERE name='imported'", null).use { it.moveToFirst() }) return@write
+    /** Returns true when some history could not be imported. Retire the source
+     * only after the database commits. Never delete a partial import on a retry. */
+    fun migrate(file: File, checkpoint: File): Boolean {
+        val partial = write {
+            if (rawQuery("SELECT 1 FROM state WHERE name='imported'", null).use { it.moveToFirst() }) return@write null
+            var skipped = false
             if (file.exists()) {
-                val data = ArchiveFormat.legacy(file.readText())
-                // Save any embedded checkpoint before retiring the JSON. Retries are idempotent.
-                if (!checkpoint.exists() && data.open != null) check(TripStore.saveOpen(checkpoint, data.open))
+                val legacy = ArchiveFormat.readLegacy(file)
+                skipped = legacy.partial
+                val data = legacy.data
+                if (!checkpoint.exists() && data.open != null && !TripStore.saveOpen(checkpoint, data.open)) skipped = true
+                // INSERT OR IGNORE preserves existing edits. If any row collided,
+                // keep the original for recovery rather than losing a different value.
+                fun count() = rawQuery("SELECT count(*) FROM records", null).use { it.moveToFirst(); it.getLong(0) }
+                val before = count()
                 data.trips.forEach { putDrive(it, false) }
                 data.charges.forEach { putCharge(it, false) }
-                check(count("drive") == data.trips.distinct().size && count("charge") == data.charges.size)
+                if (count() - before != (data.trips.size + data.charges.size).toLong()) skipped = true
             }
             execSQL("INSERT INTO state VALUES ('imported','1')")
-        }
-        if (file.exists()) file.delete()
+            skipped
+        } ?: return false
+        if (partial) {
+            val original = recoveryFile(file)
+            if (!original.exists()) file.renameTo(original) // on failure leave the source in place
+        } else file.delete()
+        return partial
     }
 
-    private fun SQLiteDatabase.count(kind: String) =
-        rawQuery("SELECT count(*) FROM records WHERE kind=?", arrayOf(kind)).use { it.moveToFirst(); it.getInt(0) }
+    companion object {
+        fun recoveryFile(file: File) = File(file.parentFile, file.name + ".unimported")
+    }
 
     /** The recorder, route fitter and CoastPlay provider keep their previous windows. Only
      * an open history page requests older rows. No large cursor is decoded on the UI thread. */

@@ -23,10 +23,31 @@ object ArchiveSmoke {
         fun drive(i: Int) = Trip(start+i*21600000L,start+i*21600000L+600000,12.0,true,3.0,0.3)
         fun charge(i: Int) = ChargeSession(start+i*86400000L,start+i*86400000L+3600000,40.0,false,
             25.0,65.0,50.0,List(120){7.5f},cost=5.0)
+        // Use a fresh database for each first-run case. The next drive must be
+        // writable, and a second startup must neither reimport nor erase the source.
+        val damaged = JSONObject(TripStore.encode(TripStore.Data(listOf(drive(0)))))
+        damaged.getJSONArray("trips").put(JSONObject())
+        val duplicate = TripStore.encode(TripStore.Data(charges = listOf(charge(0), charge(0).copy(cost = 1.0))))
+        for (source in listOf("incomplete", damaged.toString(), duplicate)) {
+            val original = EnergyArchive.recoveryFile(legacy)
+            legacy.writeText(source)
+            EnergyArchive(ctx).closing { db ->
+                check(db.migrate(legacy, open))
+                check(!legacy.exists() && original.readText() == source)
+                db.save(listOf(drive(1)), emptyList(), false)
+            }
+            EnergyArchive(ctx).closing { db ->
+                db.migrate(legacy, open)
+                val history = db.history()
+                check(history.trips == if (source == damaged.toString()) listOf(drive(1), drive(0)) else listOf(drive(1)))
+                check(history.charges == if (source == duplicate) listOf(charge(0)) else emptyList<ChargeSession>())
+                check(original.readText() == source)
+            }
+            check(original.delete())
+            check(SQLiteDatabase.deleteDatabase(ctx.getDatabasePath("energy.db")))
+        }
         EnergyArchive(ctx).closing { db ->
-            legacy.writeText("incomplete")
-            check(runCatching { db.migrate(legacy, open) }.isFailure && legacy.exists())
-            val old = TripStore.Data(List(500,::drive),List(200,::charge), JSONObject().put("rest",true))
+            val old = TripStore.Data(List(500,::drive),List(200,::charge), JSONObject().put("rest", JSONObject().put("at", start).put("soc", 50).put("odo", 123)))
             legacy.writeText(TripStore.encode(old))
             db.migrate(legacy,open)
             db.migrate(legacy,open)

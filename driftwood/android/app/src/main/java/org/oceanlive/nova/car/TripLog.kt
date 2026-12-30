@@ -664,6 +664,18 @@ object TripStore {
         return Data(trips.distinct(), charges, o.optJSONObject("open"))
     }
 
+    /** An incomplete checkpoint must not throw from restoreOpen and stop recording on every boot. */
+    internal fun readableOpen(open: JSONObject): Boolean = try {
+        if (open.has("trip")) {
+            val trip = open.getJSONObject("trip")
+            trip.getLong("s")
+            if (trip.has("ps")) trip.getLong("ps")
+        }
+        if (open.has("charge")) open.getJSONObject("charge").getLong("s")
+        if (open.has("rest")) open.getJSONObject("rest").getLong("at")
+        true
+    } catch (_: org.json.JSONException) { false }
+
     /** The open trip / session checkpoint (its own small file), or null. */
     fun loadOpen(f: File): JSONObject? = try { if (f.exists()) JSONObject(f.readText()) else null } catch (e: Exception) { null }
 
@@ -759,14 +771,17 @@ object TripLog {
             archive = EnergyArchive(app)
             val data = withContext(Dispatchers.IO) {
                 try {
-                    archive.migrate(file, openFile)
+                    if (archive.migrate(file, openFile)) {
+                        EnergyBackup.status.value = "Some older records could not be imported. The original file was kept."
+                    }
                     archive.history()
                 } catch (failure: Exception) {
-                    EnergyBackup.status.value = "Energy storage unavailable. Previous records were kept. Check free space and restart Driftwood."
-                    return@withContext null
+                    EnergyBackup.status.value = "Could not load energy history. Recording continues in memory."
+                    TripStore.load(file)
                 }
-            } ?: return@launch
-            val savedOpen = withContext(Dispatchers.IO) { TripStore.loadOpen(openFile) } ?: data.open
+            }
+            val savedOpen = (withContext(Dispatchers.IO) { TripStore.loadOpen(openFile) } ?: data.open)
+                ?.takeIf(TripStore::readableOpen)
             val sp = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             fun restoreEnergy(history: EnergyHistory) {
                 history.restore(sp.getString("cruise", null))
@@ -888,6 +903,12 @@ object TripLog {
                         // couldn't be written: no record lost)
                         runCatching {
                             if (history) archive.save(drives, sessions.values, clearing)
+                            if (clearing) {
+                                // Include any original kept aside after a partial migration.
+                                for (old in listOf(file, EnergyArchive.recoveryFile(file))) {
+                                    if (old.exists() && !old.delete()) return@runCatching false
+                                }
+                            }
                             TripStore.saveOpen(openFile, open)
                         }.getOrDefault(false)
                     }

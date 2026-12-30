@@ -1,5 +1,6 @@
 package org.oceanlive.nova.car
 
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.GZIPInputStream
@@ -17,14 +18,41 @@ internal object ArchiveFormat {
         "chargePricing" to setOf("rates")
     )
 
+    data class Legacy(val data: TripStore.Data, val partial: Boolean)
+
+    // Upgrading in place must tolerate damaged history. Restoring a portable backup
+    // still requires every record to be valid, or the whole restore rolls back.
+    fun readLegacy(file: File): Legacy = try {
+        decodeLegacy(file.readText())
+    } catch (_: Exception) {
+        Legacy(TripStore.Data(), partial = true)
+    }
+
     fun legacy(text: String): TripStore.Data {
+        val result = decodeLegacy(text)
+        require(!result.partial)
+        return result.data
+    }
+
+    private fun decodeLegacy(text: String): Legacy {
         val json = JSONObject(text)
         require(json.optInt("v", 1) == 1)
-        val data = TripStore.decode(text)
-        // The legacy reader skips damaged rows. Never retire a file after a partial import.
-        require(data.trips.size == json.getJSONArray("trips").length())
-        require(data.charges.size == json.getJSONArray("charges").length())
-        return data
+        val decoded = TripStore.decode(text)
+        // Old files are newest first. Charge edits use the start as their key.
+        // Numeric strings such as "NaN" can decode but fail when rounded for storage.
+        val data = decoded.copy(
+            open = decoded.open?.takeIf(TripStore::readableOpen),
+            trips = decoded.trips.filter {
+                it.distanceKm.isFinite() && it.usedKwh.isFinite() && it.regenKwh.isFinite()
+            },
+            charges = decoded.charges.filter {
+                it.addedKwh.isFinite() && it.peakKw.isFinite() && it.curveKw.all { kw -> kw.isFinite() }
+            }.distinctBy { it.start }
+        )
+        val partial = data.trips.size != json.optJSONArray("trips")?.length() ||
+            data.charges.size != json.optJSONArray("charges")?.length() ||
+            (json.has("open") && data.open == null)
+        return Legacy(data, partial)
     }
 
     data class Row(val kind: String, val stamp: Long, val payload: String)

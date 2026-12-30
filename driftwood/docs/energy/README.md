@@ -45,7 +45,8 @@ The receiver keeps only the latest snapshot in memory. It clears on arrival, rem
 Settings → Trips → Energy backups and CSV. In Park, choose a dedicated shared folder
 such as Documents/Driftwood/Energy. A USB volume also works if Android's document
 picker offers it. Automatic backups are off until you choose. Keep the folder private.
-Files contain dates, custom trip names, costs and measurements in unencrypted form.
+Files are unencrypted. Backups include dates, custom trip names, charging locations
+you enter, costs and measurements. CSV exports omit place names.
 
 On reinstall, choose Restore backup and select the newest Driftwood-Energy-*.gz first.
 Pick the folder again to resume backups. If the latest file fails validation, try the
@@ -55,7 +56,10 @@ or an open drive. CSV is for analysis only. Times are Unix milliseconds, costs a
 in the same currency units the driver entered, and blank means unavailable.
 
 Finished drives and charges move from trips.json into private SQLite storage in one
-transaction. Unreadable legacy records stop migration and leave the file in place.
+transaction. Readable records are imported even if other rows are damaged. When
+charges share a start time, the first entry wins. If any records are skipped or the
+file is unreadable, Driftwood keeps the original privately until you clear history.
+Recording continues even when none of the old records can be read.
 Stored sessions retain the original pricing, counters and up to 120 power points.
 The live recorder and sharing provider keep the existing 500/200 working windows.
 Older sessions load off the main thread on the Trips and Charging pages. Monthly
