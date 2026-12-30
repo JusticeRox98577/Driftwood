@@ -63,6 +63,16 @@ class HomeMapAutoTest {
         assertEquals(NOTHING, look(1, parked = false)); assertEquals(OPEN, look(1))
     }
 
+    /** The floating Driftwood never has the window itself: it asks each time it is on Home in Park, until one is closed by hand. */
+    @Test fun theFloatingDriftwoodHandsOver() {
+        fun floating(session: Int?, parked: Boolean = true) = auto.step(session, had = false, window = false, parked = parked, ready = true)
+        assertEquals(NOTHING, floating(null)); assertEquals(OPEN, floating(1))
+        assertEquals("the screen under it opened it", NOTHING, look(1).also { window = true }.let { look(1) })
+        assertEquals(NOTHING, floating(1, parked = false)); assertEquals("parked again", OPEN, floating(1))
+        window = true; look(1); window = false; look(1)
+        assertEquals("closed by hand", NOTHING, floating(1)); assertEquals(OPEN, floating(2))
+    }
+
     @Test fun oneOpenedWithoutASessionIsLeftAlone() {
         look(null)
         window = true

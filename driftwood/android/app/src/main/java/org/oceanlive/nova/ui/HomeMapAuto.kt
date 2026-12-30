@@ -102,23 +102,27 @@ internal class HomeMapAuto {
     }
 }
 
-/** Home map "Automatic" on Driftwood's own screen: [window] is what stands at the map's place, [set] changes it as the buttons there do. */
+/**
+ * Home map "Automatic" on Driftwood's own screen: [window] is what stands at the map's place, [set] changes it as the buttons there do.
+ * [host] null: the floating Driftwood (always on top), which can't hold the window. It hands over to the screen under it, as
+ * "Open CoastPlay here" does there, and that one opens it.
+ */
 @Composable
-internal fun HomeMapFollowsSession(host: PanelWindow, window: Boolean, home: Boolean, set: (Boolean) -> Unit) {
+internal fun HomeMapFollowsSession(host: PanelWindow?, window: Boolean, home: Boolean, set: (Boolean) -> Unit) {
     val context = LocalContext.current
     if (CoastPlayWindowSetting.saved(context) != HomeMap.AUTOMATIC) return
     FollowCoastPlaySession()
     val said = CoastPlaySession.said.collectAsState().value ?: return
     val parked by remember { Hub.state.map { OreoPanel.parked() }.distinctUntilChanged() }.collectAsState(OreoPanel.parked())
     val camera by LiveCamera.open.collectAsState()
-    val ready = home && LocalWindowInfo.current.isWindowFocused && !host.sheetVisible
+    val ready = home && LocalWindowInfo.current.isWindowFocused && host?.sheetVisible != true
     val had = remember { booleanArrayOf(window) }
     LaunchedEffect(said, window, parked, camera, ready) {
         val step = CoastPlayWindowSetting.auto.step(said.session, had[0], window, OreoPanel.parked(), ready && !SafeStart.paused)
         had[0] = window
         when (step) {
-            HomeMapAuto.Step.OPEN -> { host.dismissed = false; set(true) }
-            HomeMapAuto.Step.CLOSE -> host.dismiss(set)
+            HomeMapAuto.Step.OPEN -> if (host == null) HomeProjection.requestHost { } else { host.dismissed = false; set(true) }
+            HomeMapAuto.Step.CLOSE -> host?.dismiss(set)
             HomeMapAuto.Step.NOTHING -> Unit
         }
     }

@@ -248,15 +248,16 @@ object Media {
 
     /**
      * Pure: which of [others] is shown instead of the [pinned] session (the driver's own choice, Bluetooth); null: the
-     * pinned one. It stays while it plays. Otherwise another that really plays a song is what is heard (the phone plays
+     * pinned one. It stays while it plays a song. Otherwise another that really plays a song is what is heard (the phone plays
      * through CoastPlay, say, in a profile that is still set to Bluetooth), and it stays when paused, so Play goes on with it.
-     * While the pinned one has nothing at all (no song, not paused either), any other that has a song. [current]: the one of
+     * The car's Bluetooth also says it plays without a song while the phone plays through CoastPlay (seen on a car, 2026-12-29):
+     * then only one that really plays is shown instead. While the pinned one has nothing at all (no song, not paused either), any other that has a song. [current]: the one of
      * them shown now.
      */
     fun insteadOf(pinned: Candidate, others: List<Candidate>, current: Int?): Int? {
-        if (pinned.playing) return null
+        if (pinned.playing && pinned.hasTitle) return null
         val next = choose(others, current)?.takeIf { others[it].hasTitle } ?: return null
-        return next.takeIf { others[it].playing || it == current || !pinned.hasTitle && pinned.idle }
+        return next.takeIf { others[it].playing || !pinned.playing && (it == current || !pinned.hasTitle && pinned.idle) }
     }
 
     /** Pure: [best], but the session shown now ([current]) stays while no other one really plays (so a pause keeps it). */

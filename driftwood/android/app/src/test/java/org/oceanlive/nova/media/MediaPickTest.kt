@@ -44,8 +44,13 @@ class MediaPickTest {
             assertEquals(0, Media.insteadOf(p, listOf(paused), 0))
             assertEquals("the choice, while nothing else was heard", null, Media.insteadOf(p, listOf(paused), null))
         }
-        // Bluetooth plays: the driver's choice, whatever else says it does
-        for (title in listOf(true, false)) assertEquals(null, Media.insteadOf(Candidate(playing = true, hasTitle = title), listOf(coast), 0))
+        // Bluetooth plays a song: the driver's choice, whatever else says it does
+        assertEquals(null, Media.insteadOf(Candidate(playing = true, hasTitle = true), listOf(coast), 0))
+        // it only says that it plays, without a song: CoastPlay's song while that plays, else the choice
+        val says = Candidate(playing = true, hasTitle = false)
+        assertEquals(0, Media.insteadOf(says, listOf(coast), null))
+        assertEquals(null, Media.insteadOf(says, listOf(paused), 0))
+        assertEquals(null, Media.insteadOf(says, listOf(says), null))
     }
 
     @Test fun thePlaceholderOfTheCarsBluetoothIsNoSong() {
