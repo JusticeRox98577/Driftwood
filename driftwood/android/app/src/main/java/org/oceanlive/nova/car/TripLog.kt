@@ -380,7 +380,18 @@ class TripDetector(
                     val prev = t.odoEnd; val pm = t.odoMono
                     // a jump no car can drive since the last reading (a source switching in, a bad frame): keep the
                     // odometer distance so far and carry on from the new value
-                    if (prev != null && pm != null && odoJumped(prev, odo, s.mono - pm)) t.odoStart = t.odoStart?.plus(odo - prev)
+                    if (prev != null && pm != null) {
+                        // The bridge can repeat an old reading at shift-in. On the first change only,
+                        // allow a whole mile of rounding plus 100 m of sampling slack. A larger
+                        // correction in the first 10 s is not travel. Keep the speed integral so far.
+                        val age = t.startMono?.let { s.mono - it }
+                        if (age != null && age in 0L..10_000L && prev == t.odoStart &&
+                            kotlin.math.abs(odo - prev) > t.km + 1.609344 + 0.1) {
+                            t.odoStart = odo - t.km
+                        } else if (odoJumped(prev, odo, s.mono - pm)) {
+                            t.odoStart = t.odoStart?.plus(odo - prev)
+                        }
+                    }
                     if (t.odoStart == null) t.odoStart = odo
                     t.odoEnd = odo; t.odoMono = s.mono
                 }
@@ -648,7 +659,9 @@ object TripStore {
                     j.optD("s1"), j.optDouble("pk", 0.0), curveFrom(j.optJSONArray("c")), j.optD("cost"), j.optD("ch"), j.optBoolean("un"), ChargeDetail.read(j.optJSONObject("detail")), j.optLong("gap", 0)))
             } catch (e: Exception) { }
         }
-        return Data(trips, charges, o.optJSONObject("open"))
+        // A repeated record should not inflate every period. Clock changes can
+        // put real drives at the same wall time, so compare the entire record.
+        return Data(trips.distinct(), charges, o.optJSONObject("open"))
     }
 
     /** The open trip / session checkpoint (its own small file), or null. */
@@ -757,7 +770,7 @@ object TripLog {
             var dirty = false
             val det = TripDetector(capacity()).apply {
                 pricePerKwh = _price.value
-                onTrip = { t -> _trips.value = (listOf(t) + _trips.value).take(TripStore.MAX_TRIPS); dirty = true }
+                onTrip = { t -> _trips.value = (listOf(t) + _trips.value.filterNot { it == t }).take(TripStore.MAX_TRIPS); dirty = true }
                 onCharge = { c -> _charges.value = (listOf(ChargeRates.read(app).recorded(c)) + _charges.value).take(TripStore.MAX_CHARGES); dirty = true }
                 onChargeGrown = { old, c -> _charges.value = (listOf(ChargeRates.read(app).recorded(c)) + _charges.value.filter { it.start != old.start }).take(TripStore.MAX_CHARGES); dirty = true }
                 lastCharge = data.charges.firstOrNull()
