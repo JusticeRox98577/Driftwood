@@ -117,6 +117,13 @@ class NovaService : Service() {
         val paused = SafeStart.paused
         val icc = Platform.get(this) == Platform.ICC
         val steps = ArrayList<Step>()
+        // The screen of a parked car starts many times a day: how long it is up and why it woke (a code of the car's own), to
+        // tell the car's own wakes from others
+        val up = android.os.SystemClock.elapsedRealtime()
+        steps += Step("log") {
+            org.oceanlive.nova.icc.DriveLog.init(c)
+            org.oceanlive.nova.icc.DriveLog.add(org.oceanlive.nova.icc.DriveLog.startLine(up, Platform.sysProp("persist.sys.vps.wkreason")))
+        }
         // the car-data bridge has no start of its own: brought up here and kept up while it's installed and on in "Start with
         // the car", with Driftwood or the car's home in front and not on the road (its start presses Home)
         if (icc) steps += Step("bridge") {
