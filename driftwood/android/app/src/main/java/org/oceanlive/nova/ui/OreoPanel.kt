@@ -148,15 +148,26 @@ internal object OreoPanel {
         Regex("""LinearLayout\{\S+ V\.\S+ \S+ 0,0-(\d+),(\d+) #\w+ android:id/caption\}""")
     }
 
-    // On one ICC the panel was 1080 x 800 but the video view stayed 1080 x 1856.
-    // Oreo can then draw into the freeform shadow. Only read geometry and idle flags.
+    // CoastPlay's video view is taller than the panel on purpose. Oreo cuts it at the window's
+    // surface, which surfaceInsets makes larger than the window to hold the freeform shadow.
+    // Only read geometry and idle flags.
     internal const val OVERHANG_INSPECT = INSPECT +
         "; dumpsys activity com.coastplay | grep -E 'ACTIVITY |android:id/content}|android[.]view[.]SurfaceView[{]'" +
-        "; dumpsys window windows | grep mCurrentFocus" +
+        "; dumpsys window windows | grep -E 'Window #|surfaceInsets=|mCurrentFocus'" +
         "; dumpsys input | grep -E '^[ ]*(TouchStates:|PendingEvent:|InboundQueue:)'"
 
     private val videoPattern by lazy {
         Regex("""^android\.view\.SurfaceView\{\S+ V\.\S+ \S+ 0,0-(\d+),(\d+)\}$""")
+    }
+
+    private val insetsPattern by lazy { Regex("""surfaceInsets=Rect\((\d+), (\d+) - (\d+), (\d+)\)""") }
+
+    /** How far the focused window's surface reaches below the window. Android leaves insets of zero out. */
+    internal fun shadowBelow(lines: List<String>): Int {
+        val window = lines.singleOrNull { it.startsWith("mCurrentFocus=") }?.substringAfter('=') ?: return 0
+        val start = lines.indices.singleOrNull { lines[it].startsWith("Window #") && lines[it].endsWith(" $window:") } ?: return 0
+        val own = lines.drop(start + 1).takeWhile { !it.startsWith("Window #") && !it.startsWith("mCurrentFocus=") }
+        return own.firstNotNullOfOrNull { insetsPattern.find(it) }?.groupValues?.get(4)?.toIntOrNull() ?: 0
     }
 
     internal fun overhang(info: String, homeId: Int, area: String): Boolean {
@@ -171,7 +182,7 @@ internal object OreoPanel {
             unique("mCurrentFocus=")?.endsWith(" u0 $PLAYER}") != true ||
             unique("TouchStates:") != "TouchStates: <no displays touched>" ||
             unique("PendingEvent:") != "PendingEvent: <none>" ||
-            unique("InboundQueue:") != "InboundQueue: <empty>") return false
+            unique("InboundQueue:") != "InboundQueue: <empty>" || shadowBelow(lines) == 0) return false
         val content = lines.singleOrNull { it.endsWith("android:id/content}") } ?: return false
         val frame = contentPattern.find(content)?.groupValues ?: return false
         if (frame.drop(1) != listOf("0", right.toString(), height.toString())) return false

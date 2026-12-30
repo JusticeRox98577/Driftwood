@@ -176,6 +176,10 @@ class OreoPanelTest {
     private val overflow = captionDump.replace(player.area, panelArea).replace("1080,753", "1080,800")
         .substringBefore("android.widget.LinearLayout") + """
           android.view.SurfaceView{abc123 V.E...... ........ 0,0-1080,1856}
+          Window #4 Window{7f66b29 u0 org.oceanlive.nova/org.oceanlive.nova.ui.MainActivity}:
+            mAttrs=WM.LayoutParams{(0,0)(fillxfill) sim=#10 ty=1 surfaceInsets=Rect(32, 32 - 32, 32) (manual)
+          Window #5 Window{5098df1 u0 $name}:
+            mAttrs=WM.LayoutParams{(0,0)(fillxfill) sim=#30 ty=1 surfaceInsets=Rect(60, 60 - 60, 60) (manual)
         mCurrentFocus=Window{5098df1 u0 $name}
         TouchStates: <no displays touched>
         PendingEvent: <none>
@@ -201,6 +205,18 @@ class OreoPanelTest {
             val duplicate = overflow.lines().single { row in it }
             assertFalse(row, OreoPanel.overhang(overflow + "\n" + duplicate, 440, panelArea))
         }
+    }
+
+    @Test fun aPlayerWithoutAShadowKeepsTheFocusHoweverTallItsVideoIs() {
+        val shadow = "surfaceInsets=Rect(60, 60 - 60, 60)"
+        // still there on Driftwood's own window: only the player's counts
+        for (gone in listOf("surfaceInsets=Rect(0, 0 - 0, 0)", "")) {
+            val fixed = overflow.replace(shadow, gone)
+            assertTrue("1080,1856" in fixed && "Rect(32, 32 - 32, 32)" in fixed)
+            assertFalse(gone, OreoPanel.overhang(fixed, 440, panelArea))
+        }
+        assertFalse(OreoPanel.overhang(overflow.replace("Window #5 Window{5098df1", "Window #5 Window{0000001"), 440, panelArea))
+        assertEquals(60, OreoPanel.shadowBelow(overflow.lines().map { it.trim() }))
     }
 
     @Test fun refreshOnlyOnReturnAndOnceAfterValidation() {
