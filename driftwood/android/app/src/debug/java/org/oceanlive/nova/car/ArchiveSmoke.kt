@@ -62,6 +62,8 @@ object ArchiveSmoke {
             java.io.RandomAccessFile(file,"rw").use { it.setLength(it.length()-10) }
             check(runCatching { restore() }.isFailure)
             check(db.history().trips.isEmpty() && db.periods(true).isEmpty())
+            db.save(listOf(drive(0),drive(0),drive(0).copy(distanceKm=14.0)),emptyList(),false)
+            check(db.history().trips.size == 2)
         }
         dir.deleteRecursively()
         println("PASS")

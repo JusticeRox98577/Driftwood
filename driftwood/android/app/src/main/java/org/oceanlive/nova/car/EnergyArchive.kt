@@ -15,8 +15,9 @@ internal class EnergyArchive(context: Context) : SQLiteOpenHelper(context, "ener
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE records(
             kind TEXT NOT NULL, stamp INTEGER NOT NULL, payload TEXT NOT NULL,
+            identityKey TEXT NOT NULL DEFAULT '',
             day TEXT, km REAL, measured REAL, net REAL, added REAL, cost REAL, capacity REAL,
-            PRIMARY KEY(kind,stamp))""")
+            PRIMARY KEY(kind,stamp,identityKey))""")
         db.execSQL("CREATE INDEX byDay ON records(day)")
         db.execSQL("CREATE TABLE state(name TEXT PRIMARY KEY, value TEXT NOT NULL)")
         db.execSQL("""CREATE VIEW daily AS SELECT day, sum(km) km, sum(measured) measured,
@@ -44,7 +45,7 @@ internal class EnergyArchive(context: Context) : SQLiteOpenHelper(context, "ener
                 if (!checkpoint.exists() && data.open != null) check(TripStore.saveOpen(checkpoint, data.open))
                 data.trips.forEach { putDrive(it, false) }
                 data.charges.forEach { putCharge(it, false) }
-                check(count("drive") == data.trips.size && count("charge") == data.charges.size)
+                check(count("drive") == data.trips.distinct().size && count("charge") == data.charges.size)
             }
             execSQL("INSERT INTO state VALUES ('imported','1')")
         }
@@ -110,9 +111,9 @@ private fun conflict(replace: Boolean) = if (replace) "REPLACE" else "IGNORE"
 
 internal fun SQLiteDatabase.putDrive(t: Trip, replace: Boolean) {
     val data = TripStore.encode(TripStore.Data(trips = listOf(t)))
-    execSQL("""INSERT OR ${conflict(replace)} INTO records(kind,stamp,payload,day,km,measured,net)
-        VALUES('drive',?,?,?,?,?,?)""", arrayOf(t.start,data,t.start.tripDay(ZoneId.systemDefault()).toString(),
-        t.distanceKm,t.distanceKm.takeIf { t.hasPower },t.netKwh.takeIf { t.hasPower }))
+    execSQL("""INSERT OR ${conflict(replace)} INTO records(kind,stamp,payload,day,km,measured,net,identityKey)
+        VALUES('drive',?,?,?,?,?,?,?)""", arrayOf(t.start,data,t.start.tripDay(ZoneId.systemDefault()).toString(),
+        t.distanceKm,t.distanceKm.takeIf { t.hasPower },t.netKwh.takeIf { t.hasPower }, data))
 }
 
 internal fun SQLiteDatabase.putCharge(c: ChargeSession, replace: Boolean) {

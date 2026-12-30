@@ -784,7 +784,7 @@ object TripLog {
             val prefs = Prefs(app)
             fun capacity() = try { Battery.of(prefs.obdBattery).usableKwh } catch (e: Exception) { Battery.BIG.usableKwh }
             _trips.value = data.trips; _charges.value = data.charges
-            val drives = linkedMapOf<Long, Trip>()
+            val drives = linkedSetOf<Trip>()
             val sessions = linkedMapOf<Long, ChargeSession>()
             var clearing = false
             var dirty = false
@@ -797,8 +797,8 @@ object TripLog {
             val det = TripDetector(capacity()).apply {
                 pricePerKwh = _price.value
                 onTrip = { t ->
-                    drives[t.start] = t
-                    _trips.value = (listOf(t) + _trips.value.filter { it.start != t.start }).take(TripStore.MAX_TRIPS)
+                    drives.add(t)
+                    _trips.value = (listOf(t) + _trips.value.filterNot { it == t }).take(TripStore.MAX_TRIPS)
                     dirty = true
                 }
                 onCharge = { charge(it) }
@@ -820,7 +820,7 @@ object TripLog {
                         EnergyBackup.status.value = "Could not reload the restored records. Restart Driftwood."
                         continue
                     }
-                    _trips.value = (drives.values + merged.trips).distinctBy { it.start }.sortedByDescending { it.start }
+                    _trips.value = (drives.toList() + merged.trips).distinct().sortedByDescending { it.start }
                     _charges.value = (sessions.values + merged.charges).distinctBy { it.start }.sortedByDescending { it.start }
                     det.lastCharge = _charges.value.firstOrNull()
                     _price.value = sp.getFloat("price", -1f).takeIf { it >= 0f }?.toDouble()
@@ -887,7 +887,7 @@ object TripLog {
                         // the finished record first, then the open state without it (a crash between, or a history that
                         // couldn't be written: no record lost)
                         runCatching {
-                            if (history) archive.save(drives.values, sessions.values, clearing)
+                            if (history) archive.save(drives, sessions.values, clearing)
                             TripStore.saveOpen(openFile, open)
                         }.getOrDefault(false)
                     }
