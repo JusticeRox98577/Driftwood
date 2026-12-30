@@ -655,19 +655,8 @@ object VhalBridge {
         return r to out
     }
 
-    @Volatile private var authMethod: java.lang.reflect.Method? = null
-    @Volatile private var authChecked = false
-
     private fun auth(reader: BufferedReader, out: java.io.OutputStream) {
-        if (!authChecked) {
-            authChecked = true
-            authMethod = try {
-                Class.forName("org.oceanlive.nova.icc.BridgeAuthClient")
-                    .getMethod("handshake", BufferedReader::class.java, java.io.OutputStream::class.java)
-            } catch (_: Throwable) { null }
-        }
-        val m = authMethod ?: return
-        val ok = m.invoke(null, reader, out) as Boolean
+        val ok = BridgeAuthClient.handshake(reader, out)
         if (!ok) throw java.io.IOException("bridge auth failed")
     }
 

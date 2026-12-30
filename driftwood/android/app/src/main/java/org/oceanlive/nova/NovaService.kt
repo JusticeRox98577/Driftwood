@@ -60,6 +60,7 @@ class NovaService : Service() {
         startInForeground()    // first: Android kills the app when this takes more than a few seconds on a busy start
         org.oceanlive.nova.car.Driving.load(this)
         CarSource.init(this)   // the saved car data source, also when the service starts Nova before MainActivity
+        runCatching { org.oceanlive.nova.icc.BridgeAuthClient.init(this) }
         runCatching { registerReceiver(shutdownReceiver, IntentFilter(Intent.ACTION_SHUTDOWN)) }
         Hub.sink = { events.offer(Event.Cmd(it)) }
         loop = Thread(::run, "nova-link").apply { start() }
