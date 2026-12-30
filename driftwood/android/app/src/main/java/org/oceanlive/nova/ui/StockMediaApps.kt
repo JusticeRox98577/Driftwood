@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -57,7 +58,7 @@ import org.oceanlive.nova.media.Media
  */
 
 /**
- * Media: the cover (or the song's words) with the song and its keys, where the music comes from, the music apps and Watch.
+ * Media: the cover (or the song's words) with the song and its keys, the music apps, where the music comes from, and Watch.
  * [onMore]: the page with the songs played last and the sleep timer (ui/PlayedPage.kt): a key at the foot, or, where there is no
  * height for one, an option like the others.
  */
@@ -69,6 +70,12 @@ internal fun StockMediaPage(modifier: Modifier = Modifier, extras: List<StockExt
         if (key) Row(Modifier.fillMaxWidth().padding(start = 60.dp, end = 30.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             val sleep by org.oceanlive.nova.media.SleepTimer.flow.collectAsState()
             StockLine(if (sleep.choice == org.oceanlive.nova.media.SleepTimer.Choice.OFF) "" else sleepLine(sleep), Modifier.weight(1f))
+            // Watch beside "More": the music apps have its place on the page
+            extras.firstOrNull { it.tab == Tab.WATCH }?.let { w ->
+                val parked = Driving.parked(Hub.state.collectAsState().value.vehicle)
+                val toast = LocalToast.current
+                StockFootKey(w.title, NovaIcon.TV, Modifier.padding(end = 20.dp).alpha(if (parked) 1f else .45f)) { if (parked) onExtra(w) else toast("Video opens when you are in Park") }
+            }
             StockMoreKey(onClick = onMore)
         }
     }
@@ -83,11 +90,8 @@ private fun MediaView(modifier: Modifier, extras: List<StockExtra>, onExtra: (St
     val from by BluetoothAudio.source.collectAsState()
     val bluetooth = from == BluetoothAudio.Source.BLUETOOTH
     val toast = LocalToast.current
-    val openTab = LocalOpenTab.current
-    val tabs = LocalTabs.current
     val vehicle = Hub.state.collectAsState().value.vehicle
     val c = Stock.colours
-    val apps = rememberMusicApps()
     val watch = extras.firstOrNull { it.tab == Tab.WATCH }
     val options = listOfNotNull<@Composable () -> Unit>(
         { StockOption("Music source", if (bluetooth) "Your phone, over Bluetooth" else "The apps on this screen") {
@@ -96,11 +100,7 @@ private fun MediaView(modifier: Modifier, extras: List<StockExtra>, onExtra: (St
         { StockOption("Karaoke", "The words of the song, in time with it") {
             StockSwitch(karaoke, { Karaoke.set(context, it) }, Modifier.semantics { contentDescription = "Karaoke" })
         } },
-        { StockOption("Music apps", if (apps.isEmpty()) "None on this screen yet" else "Open one to start its music") {
-            if (apps.isNotEmpty()) StockPills { for ((pkg, name) in apps) StockButton(name) { OpenApp.launch(context, pkg, name)?.let(toast) } }
-            else StockButton(if (Tab.STORE in tabs) "Find one in the Store" else "Open Apps") { openTab(if (Tab.STORE in tabs) Tab.STORE else Tab.APPS) }
-        } },
-        watch?.let { w -> {
+        watch?.takeIf { onMore != null }?.let { w -> {
             val parked = Driving.parked(vehicle)
             StockOption(w.title, w.line) { StockButton(if (parked) "Open" else "In Park only", filled = parked) { if (parked) onExtra(w) else toast("Video opens when you are in Park") } }
         } },
@@ -130,9 +130,18 @@ private fun MediaView(modifier: Modifier, extras: List<StockExtra>, onExtra: (St
                 }
             }
             if (bluetooth) BluetoothPanel(Modifier.fillMaxWidth().padding(top = 40.dp))
+            MusicAppsRow(Modifier.padding(top = if (wide) 14.dp else 0.dp))
         }
     }
 }
+
+/** A square key like "More", with a picture over its word. */
+@Composable
+private fun StockFootKey(word: String, icon: NovaIcon, modifier: Modifier, onClick: () -> Unit) =
+    Column(modifier.press(onClick = onClick).size(100.dp).background(Stock.colours.control, RoundedCornerShape(25.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.height(54.dp).padding(top = 8.dp), contentAlignment = Alignment.Center) { Icon(icon, Stock.colours.ink, 34.dp) }
+        StockWord(word, Stock.colours.ink)
+    }
 
 /** Buttons side by side; they slide sideways where there isn't room for all of them. */
 @Composable
@@ -208,7 +217,7 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
                     if (apps.isEmpty() && loaded != null) "The Store has apps that run on this screen" else if (apps.isNotEmpty() && query.isBlank()) "Arrange shows them again" else null,
                     button = if (apps.isEmpty() && loaded != null && Tab.STORE in tabs) "Open the Store" else null) { openTab(Tab.STORE) }
                 for (row in shown.chunked(lay.across)) Row(Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
-                    for (e in row) StockAppTile(e, lay.icon.dp, Driving.mayOpen(e.info.activityInfo.packageName, vehicle), Modifier.weight(1f), { at -> if (holdDoes(icc, parked)) held = places.held(e, at) }) {
+                    for (e in row) StockAppTile(e, lay.icon.dp, Driving.mayOpen(e.info.activityInfo.packageName, vehicle), Modifier.weight(1f), onHold = { at -> if (holdDoes(icc, parked)) held = places.held(e, at) }) {
                         val a = e.info.activityInfo
                         OpenApp.launch(context, a.packageName, e.label, android.content.ComponentName(a.packageName, a.name))?.let(toast)
                     }
@@ -240,12 +249,12 @@ internal fun StockNoStore(says: Pair<String, String?>, button: String?, onClick:
 
 /** One app: its picture on a square key as the stock ones are, its name under it; dim while it may not open on the move. */
 @Composable
-private fun StockAppTile(e: AppsList.Entry, size: Dp, may: Boolean, modifier: Modifier, onHold: (LayoutCoordinates?) -> Unit, onOpen: () -> Unit) {
+internal fun StockAppTile(e: AppsList.Entry, size: Dp, may: Boolean, modifier: Modifier, holds: String = "Close, show first or hide", ground: Color = Stock.colours.control, onHold: (LayoutCoordinates?) -> Unit, onOpen: () -> Unit) {
     val c = Stock.colours
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val icon = if (LocalInspectionMode.current) null else AppsList.icon(LocalContext.current.packageManager, e.info)
-    Column(modifier.onGloballyPositioned { at[0] = it }.pressHold(may, "Close, show first or hide", { onHold(at[0]) }, onOpen).alpha(if (may) 1f else .38f), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(size).background(c.control, RoundedCornerShape(size / 4)), contentAlignment = Alignment.Center) {
+    val icon = AppsList.icon(LocalContext.current.packageManager, e.info)
+    Column(modifier.onGloballyPositioned { at[0] = it }.pressHold(may, holds, { onHold(at[0]) }, onOpen).alpha(if (may) 1f else .38f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(size).background(ground, RoundedCornerShape(size / 4)), contentAlignment = Alignment.Center) {
             if (icon != null) Image(icon, contentDescription = null, modifier = Modifier.size(size * .62f))
             else Text(e.label.take(1).uppercase(), color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = StockType.Page)
         }

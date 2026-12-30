@@ -4,6 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.oceanlive.nova.ui.AppOrder
 import org.oceanlive.nova.ui.AppsArranged
+import org.oceanlive.nova.ui.MusicRow
+import org.oceanlive.nova.ui.MusicRowKept
 
 /**
  * Driver profiles: what one driver's Nova looks like and remembers. Pure (org.json only), so it is unit tested
@@ -76,12 +78,14 @@ object ProfileKeys {
     /** The driver's own order of the apps (ui/AppOrder.kt), beside them too: another car has other apps on it ([Profile.apps]). */
     val APPS_FIRST = Tracked(ProfileSections.LOOK, AppsArranged.FILE, AppsArranged.FIRST, KvType.STRING)
     val APPS_HIDDEN = Tracked(ProfileSections.LOOK, AppsArranged.FILE, AppsArranged.HIDDEN, KvType.STRING_SET)
+    /** The driver's own row of music apps (ui/MusicRow.kt), beside them as the order is ([Profile.music]). */
+    val MUSIC_APPS = Tracked(ProfileSections.MEDIA, MusicRowKept.FILE, MusicRowKept.KEY, KvType.STRING)
     /** The car's sound as the driver set it (media/CarSound.kt), beside them as well: another car sounds different ([Profile.sound]). */
     val SOUND = Tracked(ProfileSections.LOOK, "nova", org.oceanlive.nova.media.CarSound.KEY, KvType.STRING)
     /** There while that one is the sound of the driver before, and the driver now has set none yet. */
     val SOUND_BEFORE = Tracked(ProfileSections.LOOK, "nova", org.oceanlive.nova.media.CarSound.KEY_BEFORE, KvType.BOOL)
     /** What a driver has in this car only. */
-    fun here(file: String, key: String?): Boolean = listOf(STOCK, MINE, APPS_FIRST, APPS_HIDDEN, SOUND, SOUND_BEFORE).any { it.file == file && it.key == key }
+    fun here(file: String, key: String?): Boolean = listOf(STOCK, MINE, APPS_FIRST, APPS_HIDDEN, MUSIC_APPS, SOUND, SOUND_BEFORE).any { it.file == file && it.key == key }
 }
 
 /** The settings of one profile: a JSON object per section (fields as [ProfileKeys], plus `_updated`). */
@@ -155,6 +159,8 @@ data class Profile(
     val picture: String = "",
     /** The driver's own order of the apps, in this car only, as [stock]. */
     val apps: AppOrder.Arranged = AppOrder.Arranged(),
+    /** The driver's own row of music apps, in this car only, as [apps]. Null: it fills itself. */
+    val music: List<String>? = null,
     /** The phone the car knows this driver by (its Bluetooth address and name): in this car only, never in [data], a log or a report. */
     val phone: String? = null,
     val phoneName: String? = null,
@@ -173,7 +179,8 @@ data class Profile(
         .put("updated", updated).put("dirty", dirty).put("needsSignIn", needsSignIn).put("data", data.toJson())
         .apply { email?.let { put("email", it) }; token?.let { put("token", it) }; put("stock", stock); if (picture.isNotEmpty()) put("picture", picture)
              phone?.let { put("phone", it) }; phoneName?.let { put("phoneName", it) }; climate?.let { put("climate", it) }; sound?.let { put("sound", it) }; mine?.let { put("mine", it) }
-             if (apps.first.isNotEmpty()) put("appsFirst", apps.first.joinToString(",")); if (apps.hidden.isNotEmpty()) put("appsHidden", JSONArray(apps.hidden.sorted())) }
+             if (apps.first.isNotEmpty()) put("appsFirst", apps.first.joinToString(",")); if (apps.hidden.isNotEmpty()) put("appsHidden", JSONArray(apps.hidden.sorted()))
+             MusicRow.write(music)?.let { put(MusicRowKept.KEY, it) } }
 
     companion object {
         const val MAX_NAME = 40
@@ -198,6 +205,8 @@ data class Profile(
                 sound = o.optString("sound").takeIf { it.isNotEmpty() },
                 mine = o.optString("mine").takeIf { it.isNotEmpty() },
                 apps = AppOrder.Arranged(AppsArranged.first(o.optString("appsFirst")), Places.strings(o.optJSONArray("appsHidden")).toSet()),
+                // there but empty: the driver took every one off
+                music = if (o.has(MusicRowKept.KEY)) MusicRow.read(o.optString(MusicRowKept.KEY)) else null,
             )
         }.getOrNull()
 
@@ -287,6 +296,10 @@ object ProfileCodec {
     fun apps(kv: Kv): AppOrder.Arranged = AppOrder.Arranged(AppsArranged.first(ProfileKeys.APPS_FIRST.let { kv.get(it.file, it.key, it.type) } as? String),
         (ProfileKeys.APPS_HIDDEN.let { kv.get(it.file, it.key, it.type) } as? Set<*>).orEmpty().map { it.toString() }.toSet())
     fun applyApps(a: AppOrder.Arranged, kv: Kv) = kv.put(listOf(ProfileKeys.APPS_FIRST to a.first.joinToString(",").ifEmpty { null }, ProfileKeys.APPS_HIDDEN to a.hidden.ifEmpty { null }))
+
+    /** The row of music apps in this car now, and putting a driver's own in place ([Profile.music]). */
+    fun music(kv: Kv): List<String>? = MusicRow.read(kept(kv, ProfileKeys.MUSIC_APPS) as? String)
+    fun applyMusic(own: List<String>?, kv: Kv) = kv.put(listOf(ProfileKeys.MUSIC_APPS to MusicRow.write(own)))
 
     /**
      * The sound the driver now has of their own, and putting a driver's in place ([Profile.sound]). One who has none yet leaves

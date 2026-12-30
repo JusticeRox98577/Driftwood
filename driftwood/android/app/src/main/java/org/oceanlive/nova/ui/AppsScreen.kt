@@ -160,14 +160,15 @@ object AppsList {
     @Volatile var last: List<Entry>? = null
         private set
 
-    /** For the picture tests. */
-    internal fun setForPreview(list: List<Entry>?) { last = list }
+    /** For the picture tests; [drawn]: the apps' pictures, by package. */
+    internal fun setForPreview(list: List<Entry>?, drawn: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap()) { last = list; previews = drawn }
+    private var previews: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap()
 
-    /** Blocking: call off the main thread. [c]: what is gone from the car also leaves the driver's own order (ui/AppOrder.kt). */
+    /** Blocking: call off the main thread. [c]: what is gone from the car also leaves the driver's own order (ui/AppOrder.kt) and their music apps (ui/MusicRow.kt). */
     fun load(pm: android.content.pm.PackageManager, self: String, c: android.content.Context): List<Entry> = runCatching {
         pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .filter { it.activityInfo.packageName != self && !org.oceanlive.nova.icc.WorkshopTools.isOne(it.activityInfo.packageName) }
-            .also { found -> AppsArranged.installed(c, found.map { it.activityInfo.packageName }.toSet()) }
+            .also { found -> found.map { it.activityInfo.packageName }.toSet().let { AppsArranged.installed(c, it); MusicRowKept.installed(c, it) } }
             .map { Entry(it, it.loadLabel(pm).toString()) }
             .sortedBy { it.label.lowercase() }
     }.getOrElse { last ?: emptyList() }.also { last = it }
@@ -177,6 +178,7 @@ object AppsList {
     /** A tile's icon: loaded off the main thread once per app and kept; null (an empty tile) until it is ready. */
     @Composable
     fun icon(pm: android.content.pm.PackageManager, app: ResolveInfo): androidx.compose.ui.graphics.ImageBitmap? {
+        if (androidx.compose.ui.platform.LocalInspectionMode.current) return previews[app.activityInfo.packageName]
         val key = app.activityInfo.packageName + "/" + app.activityInfo.name
         val cached = icons.get(key)
         if (cached != null) return cached
@@ -277,13 +279,13 @@ private fun SettingsColumn(modifier: Modifier) {
 }
 
 @Composable
-fun AppTile(name: String, icon: androidx.compose.ui.graphics.ImageBitmap?, tint: Pair<Color, Color>, enabled: Boolean, index: Int, modifier: Modifier = Modifier, onHold: () -> Unit = {}, onOpen: () -> Unit) {
+fun AppTile(name: String, icon: androidx.compose.ui.graphics.ImageBitmap?, tint: Pair<Color, Color>, enabled: Boolean, index: Int, modifier: Modifier = Modifier, holds: String = "Close, show first or hide", onHold: () -> Unit = {}, onOpen: () -> Unit) {
     val motion = LocalMotion.current
     val inn = remember { Animatable(if (motion) 0f else 1f) }
     LaunchedEffect(Unit) { if (motion) inn.animateTo(1f, tween(600, delayMillis = (index * 40).coerceAtMost(600), easing = Ease)) }
     Column(
         modifier.graphicsLayer { alpha = inn.value; translationY = (1 - inn.value) * 16.dp.toPx(); scaleX = .96f + .04f * inn.value; scaleY = scaleX }
-            .alpha(if (enabled) 1f else .38f).pressHold(enabled, "Close, show first or hide", onHold, onOpen),
+            .alpha(if (enabled) 1f else .38f).pressHold(enabled, holds, onHold, onOpen),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val shape = rounded(32.dp)

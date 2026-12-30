@@ -79,6 +79,9 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     STAR_ON("M12 3l2.8 5.7 6.3.9-4.6 4.4 1.1 6.3L12 17.3 6.4 20.3l1.1-6.3-4.6-4.4 6.3-.9z", filled = true),
     EYE("M2.5 12Q7 5.5 12 5.5T21.5 12Q17 18.5 12 18.5T2.5 12M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0"),
     EYE_OFF("M2.5 12Q7 5.5 12 5.5T21.5 12Q17 18.5 12 18.5T2.5 12M5.5 4l13 16"),
+    /** Media's music apps (ui/MusicAppsRow.kt): add one, take one off. */
+    PLUS("M12 4.5v15M4.5 12h15"),
+    CLOSE("M6.5 6.5l11 11M17.5 6.5l-11 11"),
     /** The dock strip: Fisker's 3D car view (two circular arrows). */
     ROTATE("M4.5 11a7.5 7.5 0 0 1 13.4-3.8M19.5 13a7.5 7.5 0 0 1-13.4 3.8M18.5 3.5v4h-4M5.5 20.5v-4h4"),
     /** Settings' start page (ui/SettingsStart.kt), drawn for it: the SVGs are in android/icons/settings (CC0 1.0). */

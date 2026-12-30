@@ -225,7 +225,7 @@ fun StockPage(tab: Tab, tabs: List<Tab>, modifier: Modifier = Modifier, inset: D
             val room = Modifier.weight(1f).fillMaxWidth()
             when (tab) {
                 Tab.CAR -> StockCarPage(room, extras, open)
-                Tab.MEDIA -> StockMediaPage(room, extras, open) { view = StockMore.MORE }
+                Tab.MEDIA -> MusicAppsPage(room) { StockMediaPage(it, extras, open) { view = StockMore.MORE } }
                 Tab.APPS -> StockAppsPage(room, extras, open)
                 else -> page(room.padding(start = inset, top = inset, end = inset, bottom = if (StockMore.runsOn(tab, null)) 0.dp else inset))
             }

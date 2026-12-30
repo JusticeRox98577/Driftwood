@@ -393,7 +393,7 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                         Box(page) {
                             when (t) {
                                 Tab.HOME -> HomeScreen(panel != null, panel?.open ?: requestPanel)
-                                Tab.MEDIA -> MediaScreen()
+                                Tab.MEDIA -> MusicAppsPage { MediaScreen() }
                                 Tab.CAR -> CarScreen()
                                 Tab.BATTERY -> BatteryScreen()
                                 Tab.CHARGE -> ChargersScreen()

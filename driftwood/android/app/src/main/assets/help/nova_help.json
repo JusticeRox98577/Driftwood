@@ -682,7 +682,7 @@
       "• Big album art, title and artist, a progress line and large Previous, Play/Pause and Next buttons. It controls whatever app is playing.",
       "• Two chips pick what plays: Apps (any app on this screen) or Bluetooth (your phone). Bluetooth shows your paired phones with Connect, Disconnect and Forget (in Park), and Pair a new phone, which opens the car's own Bluetooth screen.",
       "• Karaoke replaces the cover with the song's words in time with the music. Words come from LRCLIB, a free online lyrics library, and need the internet.",
-      "• Chips open installed music apps such as Spotify, YouTube Music, Pandora, Pocket Casts and TuneIn.",
+      "• Under Music apps, tap one to open it. In Park, hold one to arrange them: drag them into place, X takes one off the row (it stays on the car), + adds any other app. Each driver has their own row, in this car only.",
       "• For the equalizer, see Sound."
      ],
      "actions": [
