@@ -249,11 +249,13 @@ object BridgeSetup {
         start(app)
         val until = SystemClock.elapsedRealtime() + WAIT_MS
         while (!bridgeUp() && SystemClock.elapsedRealtime() < until) Thread.sleep(1_000)
-        if (bridgeUp()) {
-            runCatching { BridgeInject.removeOldInjector(app) }
-            return true
-        }
-        return false
+        return finishStartup(bridgeUp(), { BridgeInject.hasDex(app) }) { BridgeInject.removeOldInjector(app) }
+    }
+
+    // The standalone app may be the very bridge that answered. Only retire it if we have its replacement.
+    internal fun finishStartup(up: Boolean, hasDex: () -> Boolean, removeOldInjector: () -> Unit): Boolean {
+        if (up && hasDex()) runCatching { removeOldInjector() }
+        return up
     }
 
     /**

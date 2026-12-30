@@ -7,6 +7,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BridgeSetupTest {
+    @Test fun onlyRetiresTheStandaloneBridgeAfterSuccessfulStartupWithAnIntegratedBridge() {
+        for (up in listOf(false, true)) for (integrated in listOf(false, true)) {
+            var removals = 0
+            val result = BridgeSetup.finishStartup(up, { integrated }) { removals++ }
+            assertEquals(up, result)
+            assertEquals(if (up && integrated) 1 else 0, removals)
+        }
+    }
+
+    @Test fun aFailedCleanupDoesNotChangeSuccessfulStartup() {
+        assertTrue(BridgeSetup.finishStartup(true, { true }) { error("uninstall denied") })
+    }
+
     @Test fun parsesTheServersUpdateReply() {
         val info = BridgeSetup.parse(
             """{"update":{"id":7,"target":"app-bridge","version":2,"label":"x","size":945342,
