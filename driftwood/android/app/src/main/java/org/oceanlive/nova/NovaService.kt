@@ -57,10 +57,10 @@ class NovaService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        startInForeground()    // first: Android kills the app when this takes more than a few seconds on a busy start
+        up = true
+        startInForeground()    // first: Android may be counting the seconds (ServiceStart.kt)
         org.oceanlive.nova.car.Driving.load(this)
         CarSource.init(this)   // the saved car data source, also when the service starts Nova before MainActivity
-        runCatching { org.oceanlive.nova.icc.BridgeAuthClient.init(this) }
         runCatching { registerReceiver(shutdownReceiver, IntentFilter(Intent.ACTION_SHUTDOWN)) }
         Hub.sink = { events.offer(Event.Cmd(it)) }
         loop = Thread(::run, "nova-link").apply { start() }
@@ -180,6 +180,7 @@ class NovaService : Service() {
 
     override fun onDestroy() {
         running = false
+        up = false
         runCatching { unregisterReceiver(shutdownReceiver) }
         org.oceanlive.nova.icc.CoastPlayUsb.stop(this)
         org.oceanlive.nova.icc.ReverseAuto.stop(this)
@@ -415,8 +416,11 @@ class NovaService : Service() {
         private const val TAG = "NovaService"
         private const val CHANNEL = "link"
 
+        /** It runs already: MainActivity and the boot receiver both ask for it at a car start. */
+        @Volatile private var up = false
+
         fun start(context: Context) {
-            context.startForegroundService(Intent(context, NovaService::class.java))
+            if (!up) ServiceStart.start(context, Intent(context, NovaService::class.java))
         }
     }
 }
