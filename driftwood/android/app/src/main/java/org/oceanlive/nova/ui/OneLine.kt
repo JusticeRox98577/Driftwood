@@ -117,7 +117,7 @@ private object LastColor {
 }
 
 /**
- * A colour in one line: the driver's own or the look's ([theme]), one of the two, each button in the colour it gives. The driver's own puts
+ * A colour in one line: the driver's own or the look's ([theme]), side by side in one pill, each with the colour it gives. The driver's own puts
  * the last one back and opens the picker; "Choose" while there was none yet. [own]: the look's is on. [looks]: the whole look in a colour,
  * for the picture in the picker. [onDraft]: as the finger moves; [onPick]: as it is let go, null for the look's own.
  */
@@ -128,7 +128,7 @@ internal fun ColorLine(title: String, now: Int, theme: Int, own: Boolean, ready:
     // the one that is on, or the one that was
     val mine = if (own) remember(title) { LastColor.of(context, title) } else now
     OneLine(title, modifier, page = page) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.background(if (Stock.on) Stock.colours.ground else NovaColors.haze(0x1A), PILL).edge(1.dp, NovaColors.Edge, PILL).padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
             ColorButton(mine?.let(::hex) ?: "Choose", mine, !own, title) { if (own && mine != null) onPick(mine); open = true }
             ColorButton("Theme", theme, own, title) { if (!own) { LastColor.keep(context, title, now); onPick(null) } }
         }
@@ -137,20 +137,22 @@ internal fun ColorLine(title: String, now: Int, theme: Int, own: Boolean, ready:
         confirmButton = { OutlinedButton(onClick = { open = false }) { Text("Done") } })
 }
 
-/** One of the two: filled with [colour] (null: every colour, there is none yet), with the mark of a radio button, filled while it is [on]. */
+private val PILL = RoundedCornerShape(35.dp)
+
+/** One of the two: filled with [colour] while it is [on], a dot of it while it is not (null: every colour, there is none yet). */
 @Composable
 private fun ColorButton(text: String, colour: Int?, on: Boolean, title: String, onClick: () -> Unit) {
-    val fill = colour?.let(::rgb); val words = fill?.let(::readable) ?: Color.Black; val shape = RoundedCornerShape(35.dp)
+    val fill = colour?.let(::rgb) ?: Color.Transparent
     val spoken = "${Lang.t(title)}, ${Lang.t(text)}"
-    Row(Modifier.press(role = Role.RadioButton, onClick = onClick).semantics { contentDescription = spoken; selected = on }
-        .heightIn(min = 60.dp).then(if (fill != null) Modifier.background(fill, shape) else Modifier.background(Brush.horizontalGradient(PASTELS), shape))
-        .edge(1.dp, NovaColors.Dim, shape).padding(start = 18.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(22.dp).edge(2.dp, words, CircleShape).padding(6.dp).background(if (on) words else Color.Transparent, CircleShape))
-        Text(text, color = words, fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+    Row(Modifier.press(role = Role.RadioButton, onClick = onClick).semantics { contentDescription = spoken; selected = on }.heightIn(min = 54.dp)
+        .then(if (on) Modifier.background(fill, PILL).edge(1.dp, NovaColors.Dim, PILL) else Modifier).padding(horizontal = 22.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (!on) Box(Modifier.size(24.dp).then(if (colour == null) Modifier.background(Brush.sweepGradient(RAINBOW), CircleShape) else Modifier.background(fill, CircleShape)).edge(1.dp, NovaColors.Dim, CircleShape))
+        Text(text, color = if (on) readable(fill) else NovaColors.Ink, fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
-private val PASTELS = listOf(0xFF9AA2, 0xFFD59A, 0xF6F3A1, 0xA8E6B0, 0x9FD8F5, 0xC9B1F5).map(::rgb)
+private val RAINBOW = listOf(0xFF4343, 0xF2C14E, 0x5CD65C, 0x4DD0E1, 0x5B7CFF, 0xE05CFF, 0xFF4343).map(::rgb)
 
 /** White as long as it reads well, as on the app's own buttons. */
 private fun readable(on: Color) = if (contrast(Color.White, on) >= 3.0) Color.White else Color.Black
