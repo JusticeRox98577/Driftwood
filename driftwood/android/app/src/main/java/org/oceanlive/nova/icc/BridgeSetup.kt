@@ -41,6 +41,7 @@ object BridgeSetup {
     fun fullUrl(info: Info): String = if (info.url.startsWith("http")) info.url else BASE + info.url
 
     fun installed(context: Context): Boolean =
+        BridgeInject.hasDex(context) ||
         runCatching { context.packageManager.getPackageInfo(PKG, 0); true }.getOrDefault(false)
 
     /** Whether the bridge is answering now (the cached availability, safe anywhere). */
@@ -248,7 +249,11 @@ object BridgeSetup {
         start(app)
         val until = SystemClock.elapsedRealtime() + WAIT_MS
         while (!bridgeUp() && SystemClock.elapsedRealtime() < until) Thread.sleep(1_000)
-        return bridgeUp()
+        if (bridgeUp()) {
+            runCatching { BridgeInject.removeOldInjector(app) }
+            return true
+        }
+        return false
     }
 
     /**
@@ -323,12 +328,19 @@ object BridgeSetup {
     /** One start at a time: the setup's and the one by itself. */
     private val starting = Any()
 
-    /** Starts the installed bridge so it stands up the car-data link. */
-    fun start(context: Context): Boolean = runCatching {
-        val i = Intent().setClassName(PKG, SERVICE)
-        if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
-        true
-    }.getOrDefault(false)
+    /** Starts the bridge: direct injection if bridge.dex is available, else falls back to the old injector app. */
+    fun start(context: Context): Boolean {
+        val app = context.applicationContext
+        if (BridgeInject.hasDex(app)) {
+            kotlin.concurrent.thread(name = "bridge-inject", isDaemon = true) { BridgeInject.run(app) }
+            return true
+        }
+        return runCatching {
+            val i = Intent().setClassName(PKG, SERVICE)
+            if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i) else app.startService(i)
+            true
+        }.getOrDefault(false)
+    }
 
     /** Starts the bridge (it must be installed) and, once it answers, grants Driftwood's permissions through it. */
     fun startAndGrant(context: Context, progress: (String) -> Unit): String? {
@@ -347,13 +359,36 @@ object BridgeSetup {
      */
     fun setUp(context: Context, auto: Boolean = false, progress: (String) -> Unit): String? {
         val app = context.applicationContext
+        if (BridgeInject.hasDex(app)) {
+            if (bridgeUp()) return null
+            return startAndGrant(app, progress)
+        }
         return wholeWay(installed = { installed(app) }, up = ::bridgeUp, may = ::mayStartNow,
             install = {
                 progress("Downloading the bridge…")
-                latest()?.let { installApk(app, it, auto = auto, progress = progress) } ?: NO_DOWNLOAD
+                if (downloadDex(app)) AppInstaller.OPENED
+                else latest()?.let { installApk(app, it, auto = auto, progress = progress) } ?: NO_DOWNLOAD
             },
             start = { startAndGrant(app, progress) }, progress = progress, sleep = Thread::sleep)
     }
+
+    private fun downloadDex(context: Context): Boolean = runCatching {
+        val c = URL("$BASE/api/updates?target=app-bridge&have=0").openConnection() as HttpURLConnection
+        c.connectTimeout = 15_000; c.readTimeout = 30_000
+        try {
+            if (c.responseCode != 200) return@runCatching false
+            val info = parse(c.inputStream.bufferedReader().readText()) ?: return@runCatching false
+            val dc = URL(fullUrl(info)).openConnection() as HttpURLConnection
+            dc.connectTimeout = 15_000; dc.readTimeout = 60_000
+            try {
+                if (dc.responseCode != 200) return@runCatching false
+                val bytes = dc.inputStream.readBytes()
+                if (bytes.size < 100) return@runCatching false
+                BridgeInject.saveDex(context, bytes)
+                true
+            } finally { dc.disconnect() }
+        } finally { c.disconnect() }
+    }.getOrDefault(false)
 
     /** [setUp] without Android. */
     internal fun wholeWay(installed: () -> Boolean, up: () -> Boolean, may: () -> Boolean, install: () -> String, start: () -> String?,
