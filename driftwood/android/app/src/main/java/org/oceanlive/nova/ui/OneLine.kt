@@ -109,34 +109,48 @@ internal fun DropList(options: List<String>, selected: Int?, fonts: List<FontFam
     }
 }
 
+/** The driver's last colour for each [ColorLine], by its title: still there after "Theme" was used. In prefs "nova", for every look. */
+private object LastColor {
+    private fun prefs(c: android.content.Context) = c.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE)
+    fun of(c: android.content.Context, title: String): Int? = prefs(c).getString("last $title", null)?.let(::parseHex)
+    fun keep(c: android.content.Context, title: String, colour: Int) = prefs(c).edit().putString("last $title", hex(colour)).apply()
+}
+
 /**
- * A colour in one line, on two buttons that wear what they give: the colour that is on, which opens the picker, and "Theme" in the look's
- * own ([theme]). [own]: that one is on. [looks]: the whole look in a colour, for the picture in the picker. [onDraft]: as the finger
- * moves; [onPick]: as it is let go, null for the look's own.
+ * A colour in one line: the driver's own or the look's ([theme]), one of the two, each button in the colour it gives. The driver's own puts
+ * the last one back and opens the picker; "Choose" while there was none yet. [own]: the look's is on. [looks]: the whole look in a colour,
+ * for the picture in the picker. [onDraft]: as the finger moves; [onPick]: as it is let go, null for the look's own.
  */
 @Composable
 internal fun ColorLine(title: String, now: Int, theme: Int, own: Boolean, ready: List<Int>, looks: (Int) -> NovaLook, modifier: Modifier = Modifier, onDraft: (Int) -> Unit = {}, page: Boolean = false, onPick: (Int?) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var open by remember { mutableStateOf(false) }
+    // the one that is on, or the one that was
+    val mine = if (own) remember(title) { LastColor.of(context, title) } else now
     OneLine(title, modifier, page = page) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ColorButton(hex(now), now, !own, "${Lang.t(title)}, ${hex(now)}") { open = true }
-            ColorButton("Theme", theme, own, "${Lang.t(title)}, ${Lang.t("Theme")}") { if (!own) onPick(null) }
+            ColorButton(mine?.let(::hex) ?: "Choose", mine, !own, title) { if (own && mine != null) onPick(mine); open = true }
+            ColorButton("Theme", theme, own, title) { if (!own) { LastColor.keep(context, title, now); onPick(null) } }
         }
     }
     if (open) NovaAlertDialog(onDismissRequest = { open = false }, title = { Text(title) }, text = { ColorPicker(now, ready, looks, onDraft, onPick) },
         confirmButton = { OutlinedButton(onClick = { open = false }) { Text("Done") } })
 }
 
-/** A button filled with [colour], its words white or black ([readable]). The one that is [on] has the ring. */
+/** One of the two: filled with [colour] (null: every colour, there is none yet), with the mark of a radio button, filled while it is [on]. */
 @Composable
-private fun ColorButton(text: String, colour: Int, on: Boolean, spoken: String, onClick: () -> Unit) {
-    val fill = rgb(colour); val shape = RoundedCornerShape(35.dp)
-    Box(Modifier.press(role = Role.RadioButton, onClick = onClick).semantics { contentDescription = spoken; selected = on }
-        .edge(if (on) 3.dp else 1.dp, if (on) NovaColors.Ink else NovaColors.Dim, shape).padding(if (on) 6.dp else 1.dp)
-        .heightIn(min = if (on) 48.dp else 58.dp).widthIn(min = 110.dp).background(fill, shape).padding(horizontal = 22.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = readable(fill), fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+private fun ColorButton(text: String, colour: Int?, on: Boolean, title: String, onClick: () -> Unit) {
+    val fill = colour?.let(::rgb); val words = fill?.let(::readable) ?: Color.Black; val shape = RoundedCornerShape(35.dp)
+    val spoken = "${Lang.t(title)}, ${Lang.t(text)}"
+    Row(Modifier.press(role = Role.RadioButton, onClick = onClick).semantics { contentDescription = spoken; selected = on }
+        .heightIn(min = 60.dp).then(if (fill != null) Modifier.background(fill, shape) else Modifier.background(Brush.horizontalGradient(PASTELS), shape))
+        .edge(1.dp, NovaColors.Dim, shape).padding(start = 18.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(22.dp).edge(2.dp, words, CircleShape).padding(6.dp).background(if (on) words else Color.Transparent, CircleShape))
+        Text(text, color = words, fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
+
+private val PASTELS = listOf(0xFF9AA2, 0xFFD59A, 0xF6F3A1, 0xA8E6B0, 0x9FD8F5, 0xC9B1F5).map(::rgb)
 
 /** White as long as it reads well, as on the app's own buttons. */
 private fun readable(on: Color) = if (contrast(Color.White, on) >= 3.0) Color.White else Color.Black
