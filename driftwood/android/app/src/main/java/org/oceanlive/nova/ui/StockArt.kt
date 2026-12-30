@@ -77,7 +77,7 @@ private fun l(vararg names: String): List<String> = names.asList()
  * for both), and when it is on (none: the same one, asked for its "selected" state). Of several names the first one that
  * works counts. Whatever can't be had is drawn by us instead, that one picture alone (ui/StockDrawings.kt,
  * stockFallback). Some are always ours and have no name here: [HOME], the menu's Home key, is Driftwood's own mark, [PHONE] a
- * handset, [CAR_TOP] a picture of our own (res/drawable-nodpi/car_top.webp), and the four keys of a song: the ones the
+ * handset, [CAR_TOP] a picture of our own (res/drawable-nodpi/car_top.webp) in the car's paint ([CarPaint]), and the four keys of a song: the ones the
  * launcher has by such names have sharp corners, those on its media bar round ones.
  *
  * Only names are here. The files stay on the car: nothing of the launcher's is in Driftwood, its tests or its logs.
@@ -330,7 +330,8 @@ object StockArt {
         return ('0'..'9').map { p.measureText(it.toString()) }.let { w -> w.max() - w.min() < 1f }
     }
 
-    internal data class Key(val pic: StockPic, val w: Int, val h: Int, val on: Boolean, val day: Boolean)
+    /** [paint]: the colour of the car from above ([CarPaint]); null: the picture as it is. */
+    internal data class Key(val pic: StockPic, val w: Int, val h: Int, val on: Boolean, val day: Boolean, val paint: Int? = null)
     /** A picture ready to draw at [dx], [dy] of its place; it may reach over the edge (the dots beside the Bluetooth sign). */
     internal class Art(val image: ImageBitmap, val dx: Float, val dy: Float) {
         val bytes: Int get() = image.width * image.height * 4
@@ -404,7 +405,7 @@ object StockArt {
     /** What is known about [k] without waiting: its [Art], [OURS], or null: it has to be [load]ed first. */
     internal fun ready(context: Context, k: Key): Any? {
         cache.get(k)?.let { return it }
-        if (k.pic == StockPic.CAR_TOP) return own(context, k) ?: OURS
+        if (k.pic == StockPic.CAR_TOP) return if (k.paint == null || atOnce) own(context, k) ?: OURS else null
         if (given != null) return make(context, k)                             // a test's are drawn at once
         if (!onCar || coarse[setKey(k)] == true || k.pic.names(k.on, k.day).all { tag(it, k.on, k.day) in failed }) return OURS
         return null
@@ -413,7 +414,7 @@ object StockArt {
     /** Reads [k] off the main thread. */
     internal suspend fun load(context: Context, k: Key): Any = withContext(worker) { read(context, k) }
     /** The same at once, for what is already on the pictures' own thread ([later]). */
-    internal fun read(context: Context, k: Key): Any = cache.get(k) ?: make(context, k)
+    internal fun read(context: Context, k: Key): Any = cache.get(k) ?: if (k.pic == StockPic.CAR_TOP) own(context, k) ?: OURS else make(context, k)
     /** [job] on the pictures' own thread. */
     internal fun later(job: () -> Unit) = worker.executor.execute(job)
 
@@ -696,9 +697,10 @@ object StockArt {
 
     // ---- where they come from ----
 
-    /** Our own picture of the car from above, at its size. */
+    /** Our own picture of the car from above, at its size and in its paint. */
     private fun own(context: Context, k: Key): Art? = runCatching {
-        val raw = decode(max(k.w, k.h)) { BitmapFactory.decodeResource(context.resources, R.drawable.car_top, it) } ?: return null
+        val raw = if (k.paint != null) painted(context, k.paint, max(k.w, k.h))
+            else decode(max(k.w, k.h)) { BitmapFactory.decodeResource(context.resources, R.drawable.car_top, it) } ?: return null
         try {
             val at = stockRect(stockPlace(k.pic), k.w, k.h, raw.w, raw.h, null) ?: return null
             val img = Bitmap.createBitmap(ceil(at[2] - at[0]).toInt(), ceil(at[3] - at[1]).toInt(), Bitmap.Config.ARGB_8888)
@@ -707,6 +709,13 @@ object StockArt {
             Art(img.asImageBitmap(), at[0].coerceAtLeast(0f), at[1].coerceAtLeast(0f))
         } finally { raw.close() }
     }.getOrNull()?.also { cache.put(k, it) }
+
+    /** The car in [paint], halved as [decode] does it; a copy, so that closing it leaves [CarTop]'s own. */
+    private fun painted(context: Context, paint: Int, want: Int): Raw {
+        val all = CarTop.picture(context, CarTop.Key(paint))
+        val n = stockSample(all.width, all.height, want)
+        return Picture(if (n > 1) Bitmap.createScaledBitmap(all, all.width / n, all.height / n, true) else all.copy(Bitmap.Config.ARGB_8888, false), halved = n > 1)
+    }
 
     /** The launcher's resources: by its package, which works while it is hidden or removed for this user; else from its file. */
     private fun openLauncher(context: Context): Source? {
@@ -818,8 +827,9 @@ fun StockPicture(
     val light = Themes.current.palette.light
     val day = light && !white
     val density = LocalDensity.current
-    val key = remember(pic, width, height, on, day, density) {
-        with(density) { StockArt.Key(pic, width.roundToPx().coerceAtLeast(1), height.roundToPx().coerceAtLeast(1), on, day) }
+    val paint = if (pic == StockPic.CAR_TOP) rememberCarPaint() else null
+    val key = remember(pic, width, height, on, day, density, paint) {
+        with(density) { StockArt.Key(pic, width.roundToPx().coerceAtLeast(1), height.roundToPx().coerceAtLeast(1), on, day, paint) }
     }
     // a build's own drawing is as white as it has to be there
     val art = if (white && light && BackupDrawings.own != null) StockArt.OURS else rememberArt(key)

@@ -460,7 +460,9 @@ fun SettingsScreen() {
             Modifier.padding(top = 8.dp))
         SettingStatus("Independent and owner-made. Not affiliated with or endorsed by Fisker, Harman or TomTom.", Modifier.padding(top = 8.dp))
         val credits = "Car drawing from \"Fisker Ocean (low-poly)\" by LagzDesign (sketchfab.com/LagzDesign), CC BY 4.0, " +
-            "changed: drawn as lines, and for the OV Oops theme rendered from above, its roof lines drawn by us. " +
+            "changed: drawn as lines. Car from above: Fisker Ocean 3D by CoastPlay (github.com/cariacou/fisker-ocean-3d), pictures CC BY 4.0, " +
+            "adapted from fisker-ocean-3d-model by jdebardi and contributors, based on \"Fisker Ocean (low-poly)\" by LagzDesign, both CC BY 4.0; " +
+            "changed: rendered to pictures without its badges, roof lines and front lamps drawn by us. " +
             "Fonts: Sora, Nunito Sans, Space Grotesk and Inter, SIL Open Font License 1.1."
         val dashboard = "Battery dashboard from BatteryBuddy by DarrenHD23 (MIT)"
         if (Stock.on) StockReadAll("Credits", "$credits\n\n$dashboard")

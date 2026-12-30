@@ -1261,9 +1261,10 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
 
 
     /** Dialogs use a dark theme so they are not glaring at night. */
-    /** One car colour for both car drawings (the Climate screen and Layout 2's car). */
+    /** One car colour for both car drawings (the Climate screen and Layout 2's car), and for the picture on Driftwood's own pages. */
     private fun setCarPaint(i: Int) {
         prefs().edit().putInt("carPaint", i).apply()
+        org.oceanlive.nova.ui.CarPaint.look(this)
         if (::climateView.isInitialized) climateView.paintIdx = i
         if (::carView.isInitialized) carView.paintIdx = i
     }

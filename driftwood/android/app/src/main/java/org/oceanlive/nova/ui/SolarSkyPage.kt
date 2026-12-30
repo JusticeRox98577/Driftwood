@@ -151,7 +151,10 @@ private fun distanceRate(trips: List<Trip>): Double? {
 }
 
 @Composable private fun SolarRoof(producing: Boolean) {
-    val car = ImageBitmap.imageResource(R.drawable.car_top)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val paint = rememberCarPaint()
+    val plain = ImageBitmap.imageResource(R.drawable.car_top)
+    val car = remember(paint, plain) { paint?.let { CarTop.picture(context, CarTop.Key(it)).asImageBitmap() } ?: plain }
     val phase = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(producing) {
         while (producing) {
@@ -161,8 +164,8 @@ private fun distanceRate(trips: List<Trip>): Double? {
     }
     val paths = remember {
         // Seven mirrored paths from Driftwood tools/stock-car/comp.py, layered on car_top.webp.
-        listOf(Triple(76,402,576), Triple(57,412,558), Triple(38,402,540), Triple(19,412,522),
-            Triple(74,706,612), Triple(53,706,626), Triple(32,706,640)).map { (dx, edge, end) ->
+        listOf(Triple(76,373,503), Triple(57,383,490), Triple(38,373,477), Triple(19,383,464),
+            Triple(74,660,524), Triple(53,660,541), Triple(32,660,558)).map { (dx, edge, end) ->
             val turn = end + if (end > edge) -12 else 12
             val trace = Path().apply {
                 moveTo(dx.toFloat(), edge.toFloat())

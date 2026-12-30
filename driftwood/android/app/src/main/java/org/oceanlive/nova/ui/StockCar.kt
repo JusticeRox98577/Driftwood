@@ -29,12 +29,14 @@ import org.oceanlive.nova.voice.VoiceNav
 /**
  * The top of the Stock look: the car from above in the middle of the screen, the arcs of what its parking sensors see
  * round it (ui/StockSensors.kt), and the two side cameras' keys on a car with a
- * bridge (icc/LiveCamera.kt). On the picture itself what is open is lit, and a low tire is amber at its wheel
- * (ui/OpenCar.kt).
+ * bridge (icc/LiveCamera.kt). Open doors and the trunk stand open in the picture (ui/CarTop.kt), open windows are lit and
+ * a low tire is amber at its wheel (ui/OpenCar.kt).
  *
- * The car ([StockPic.CAR_TOP], res/drawable-nodpi/car_top.webp) is ours: rendered from straight above from "Fisker
- * Ocean (low-poly)" by LagzDesign (sketchfab.com/LagzDesign), CC BY 4.0, the model of ui/Ocean3D.kt too; the solar
- * roof's lines are drawn by us. driftwood/tools/stock-car makes it again.
+ * The car ([StockPic.CAR_TOP], res/drawable-nodpi/car_top.webp, car_front, car_rear and their _paint) is rendered from
+ * straight above from Fisker Ocean 3D by CoastPlay (github.com/cariacou/fisker-ocean-3d), these pictures CC BY 4.0, adapted from
+ * fisker-ocean-3d-model by jdebardi and contributors, based on "Fisker Ocean (low-poly)" by LagzDesign, both CC BY 4.0.
+ * Changed: rendered to pictures, without its badges and names; the solar roof's lines and the front lamps are drawn by us.
+ * driftwood/tools/stock-car makes them again. ui/CarPaint.kt gives the car its paint.
  */
 @Composable
 internal fun StockCarArea(modifier: Modifier = Modifier, cameras: Boolean = camerasOffered(LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current)) {
@@ -68,8 +70,7 @@ internal fun StockCarArea(modifier: Modifier = Modifier, cameras: Boolean = came
 private fun CarPicture(w: Dp, h: Dp, modifier: Modifier, opens: String) {
     val shown = rememberOpen()
     Box(modifier.semantics { contentDescription = "Your car" + shown?.spoken.orEmpty() + opens }) {
-        StockPicture(StockPic.CAR_TOP, w, h)
-        if (shown != null) OpenOverlay(shown, w, h)
+        CarFromAbove(shown, w, h)
     }
 }
 

@@ -10,7 +10,7 @@ Try changing the drive state on Now, exploring a route on Range, and editing the
 
 The preview shows the intended design. The Android screen currently displays the measurements available through Driftwood and omits unsupported figures. The roof stays still when output is zero or unavailable. The price per kWh comes from the same setting as Trips.
 
-SolarSky uses the same `car_top.webp` as the OV Oops overview. The animation follows the seven mirrored paths in [the stock car drawing script](../../tools/stock-car/comp.py#L51-L58).
+SolarSky uses the same `car_top.webp` as the OV Oops overview. The animation follows the seven mirrored paths in [the stock car drawing script](../../tools/stock-car/comp.py).
 
 The main range is the validated vehicle reading or a labelled head-unit estimate. The separate driving estimate needs 20 miles (32.2 km) of measured driving. It uses the last 20 to 40 measured miles across drives, weighted by distance. Speed comparisons need 10 miles (16.1 km) at that speed over at least two drives. Unconfirmed remaining energy is flagged. Phone arrival charge uses the main range.
 
