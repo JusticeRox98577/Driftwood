@@ -5,9 +5,9 @@ are the Ocean from straight above, made here: closed, with both front doors and 
 open. `ui/CarTop.kt` puts together what is open, `ui/CarPaint.kt` gives the body its paint.
 
 **These six pictures are not under this repository's MIT licence.** They are rendered from
-[Fisker Ocean 3D](https://github.com/cariacou/fisker-ocean-3d) by CoastPlay and, as that model, licensed under
-[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): non-commercial use, with this credit, under the same
-licence. The model is adapted from the [fisker-ocean-3d-model](https://github.com/jdebardi/fisker-ocean-3d-model) project by
+[Fisker Ocean 3D](https://github.com/cariacou/fisker-ocean-3d) by CoastPlay, who licenses these six pictures under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): any use, with this credit. The 3D model itself stays under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), and so do new pictures made from it. The model is adapted from the [fisker-ocean-3d-model](https://github.com/jdebardi/fisker-ocean-3d-model) project by
 jdebardi and contributors, based on ["Fisker Ocean (low-poly)"](https://skfb.ly/oR7xy) by LagzDesign, both
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed by us: rendered to pictures, without its badges and
 names; the solar roof's lines and the front lamps are drawn here. Nothing in them is taken from the car's own launcher.
