@@ -654,6 +654,11 @@ Tests, in Park, awake, Fisker's launcher removed, Car data (VHAL) open to read, 
    the page keeps a knob where the finger left it (`StockClimateLogic.VentPlace`): the reading counts from 9 s after a
    press, and only when it is two steps or more away.
 7. Airbag mark: passenger seat empty, then with an adult belted in: 557847233 against the car's own mark.
+   One Ocean owner compared the Driftwood passenger airbag mark with the factory indicator
+   on December 29, 2026. The displays agreed with the seat empty and with an adult seated.
+   This report covers only the two displayed states on one vehicle. It does not establish
+   restraint operation, behavior during startup or the mapping on other cars. Keep the
+   existing “unconfirmed” label for public builds pending broader verification.
 8. Air direction with the front defrost on (`ECC_MAXFRNTDEFRST` reads 1): tap "feet" and at once "face". The defrost
    ends and stays off, the air goes to the face.
 
