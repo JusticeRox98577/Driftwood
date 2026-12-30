@@ -70,7 +70,7 @@ internal object WhatsNew {
     /** The notes of [version]; null: there are none. A file: not on the main thread. */
     fun notes(c: Context, version: String): String? =
         runCatching {
-            val asset = if (Lang.code() == Lang.UK) "help/whats_new.uk.txt" else "help/whats_new.txt"
+            val asset = Lang.code().let { if (it == Lang.EN) "help/whats_new.txt" else "help/whats_new.$it.txt" }
             val text = runCatching { c.assets.open(asset).bufferedReader().use { it.readText() } }.getOrElse {
                 c.assets.open("help/whats_new.txt").bufferedReader().use { it.readText() }
             }

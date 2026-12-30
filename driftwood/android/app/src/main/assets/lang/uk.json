@@ -1,4 +1,5 @@
 {
+ "The words on Driftwood's screens": "Слова на екранах Driftwood",
  "  (Driftwood uses this)": "  (це використовує Driftwood)",
  "  (driving)": "  (їде)",
  "  (joined)": "  (підключено)",
@@ -3240,7 +3241,6 @@
  "USB stick": "USB-флешка",
  "USB stick: {0}": "USB-флешка: {0}",
  "USB: plug the box in with USB debugging on. Wi-Fi: Driftwood on the box. AutoKit: CarPlay.": "USB: підключіть блок із увімкненим налагодженням USB. Wi-Fi: Driftwood на блоці. AutoKit: CarPlay.",
- "Ukrainian for Driftwood's screens": "Українська для екранів Driftwood",
  "Unavailable": "Недоступно",
  "Unconfirmed": "Непідтверджено",
  "Unconfirmed. Go by the car's own chimes": "Непідтверджено. Орієнтуйтеся на сигнали самого авто",

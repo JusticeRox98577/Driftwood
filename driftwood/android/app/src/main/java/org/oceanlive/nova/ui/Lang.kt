@@ -8,7 +8,21 @@ import org.json.JSONObject
 import java.util.Locale
 
 /**
- * Driftwood's language: English, or Ukrainian when the car or the owner asks for it (ui/LanguageSettings.kt).
+ * A language Driftwood's screens have. [country]: where it goes by when the car names none. Its words are in
+ * assets/lang/<code>.json; its Help and What's new in assets/help, English where there is none yet.
+ */
+enum class Tongue(val code: String, val label: String, val country: String) {
+    ENGLISH("en", "🇺🇸 English", "US"),
+    UKRAINIAN("uk", "🇺🇦 Українська", "UA");
+
+    companion object {
+        /** The one for a language code of Android's: Norwegian has three. Null: Driftwood hasn't got it. */
+        fun of(code: String): Tongue? = (if (code == "no" || code == "nn") "nb" else code).let { c -> entries.firstOrNull { it.code == c } }
+    }
+}
+
+/**
+ * Driftwood's language: English, or another ([Tongue]) when the car or the owner asks for it (ui/LanguageSettings.kt).
  * The screens keep their English words in the code; [t] looks each one up as it is drawn, so tests that read
  * the English stay as they are. Missing lines stay in English.
  */
@@ -16,12 +30,14 @@ object Lang {
     const val PREF = "language"
     const val SYSTEM = "system"
     const val EN = "en"
-    const val UK = "uk"
 
     private val choiceFlow = MutableStateFlow(SYSTEM)
     val choice: StateFlow<String> get() = choiceFlow
 
-    @Volatile private var uk = false
+    /** The language is another than English. */
+    @Volatile private var on = false
+    /** The language whose table is in [map]. */
+    @Volatile private var read = ""
     @Volatile private var map: Map<String, String> = emptyMap()
     @Volatile private var templates: List<Template> = emptyList()
 
@@ -35,7 +51,7 @@ object Lang {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > KEEP
     }
 
-    val ukrainian: Boolean get() = uk
+    val translated: Boolean get() = on
 
     fun load(context: Context) {
         val saved = context.getSharedPreferences("nova", Context.MODE_PRIVATE).getString(PREF, SYSTEM) ?: SYSTEM
@@ -44,13 +60,13 @@ object Lang {
     }
 
     /** Tests: load a translation table without assets. */
-    internal fun loadJson(json: String, ukrainian: Boolean = true) {
-        uk = ukrainian
+    internal fun loadJson(json: String, translated: Boolean = true) {
+        on = translated; read = ""
         readJson(json)
     }
 
     fun set(context: Context, value: String) {
-        val v = if (value == UK || value == EN) value else SYSTEM
+        val v = Tongue.of(value)?.code ?: SYSTEM
         context.getSharedPreferences("nova", Context.MODE_PRIVATE).edit().putString(PREF, v).apply()
         choiceFlow.value = v
         apply(context)
@@ -58,27 +74,29 @@ object Lang {
         HelpReload.bump()
     }
 
-    /** The language now: Ukrainian or English. */
+    /** The language now ([Tongue.code]). */
     fun code(): String = pick(choiceFlow.value, own)
 
     /** Pure: the language for the driver's [choice] in a car set to [car]. */
-    internal fun pick(choice: String, car: Locale): String = if (choice == UK || choice == EN) choice else if (car.language == UK) UK else EN
+    internal fun pick(choice: String, car: Locale): String = (Tongue.of(choice) ?: Tongue.of(car.language) ?: Tongue.ENGLISH).code
 
     /**
-     * Pure: the locale to set for [lang] in a car set to [car], or null to leave everything alone, as for everybody without
-     * Ukrainian. The country stays the car's: another language makes nobody's miles kilometres.
+     * Pure: the locale to set for [lang] in a car set to [car], or null to leave everything alone, as for everybody with
+     * English or the car's own language. The country stays the car's: another language makes nobody's miles kilometres.
      */
-    internal fun localeFor(lang: String, car: Locale): Locale? = if (lang != UK || car.language == UK) null
-        else Locale.Builder().setLanguage(UK).setRegion(car.country.takeIf { it.length == 2 } ?: "UA").build()
+    internal fun localeFor(lang: String, car: Locale): Locale? = Tongue.of(lang).let { t ->
+        if (t == null || t == Tongue.ENGLISH || Tongue.of(car.language) == t) null
+        else Locale.Builder().setLanguage(t.code).setRegion(car.country.takeIf { it.length == 2 } ?: t.country).build()
+    }
 
-    /** The process' locale follows [localeFor], and goes back to the car's own when Ukrainian is switched off. */
+    /** The process' locale follows [localeFor], and goes back to the car's own when that is null. */
     private fun locale(): Locale? {
         val l = localeFor(code(), own)
         if (l != null) { Locale.setDefault(l); changed = true } else if (changed) { Locale.setDefault(own); changed = false }
         return l
     }
 
-    /** [base] itself, or with Ukrainian one that differs from it in the language alone (an empty configuration: size, turn and night stay live). */
+    /** [base] itself, or with another language one that differs from it in the language alone (an empty configuration: size, turn and night stay live). */
     fun wrap(base: Context): Context {
         val l = locale() ?: return base
         return base.createConfigurationContext(Configuration().apply { setLocale(l) })
@@ -86,7 +104,7 @@ object Lang {
 
     /** [en] in the current language. */
     fun t(en: String): String {
-        if (!uk || en.isEmpty()) return en
+        if (!on || en.isEmpty()) return en
         map[en]?.let { return it }
         if (en.none { it.isLetter() }) return en
         synchronized(found) { found[en] }?.let { return it }
@@ -97,15 +115,12 @@ object Lang {
 
     /** The table is read only for those who want it: it is half a megabyte, at the very start. */
     private fun apply(context: Context) {
-        uk = code() == UK
-        if (uk && map.isEmpty()) readMap(context)
-    }
-
-    private fun readMap(context: Context) {
-        val json = runCatching {
-            context.assets.open("lang/uk.json").bufferedReader().use { it.readText() }
-        }.getOrNull() ?: return
-        readJson(json)
+        val code = code()
+        if (code != EN && read != code) {
+            readJson(runCatching { context.assets.open("lang/$code.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"))
+            read = code
+        }
+        on = code != EN
     }
 
     private fun readJson(json: String) {
@@ -130,14 +145,14 @@ object Lang {
         return null
     }
 
-    private class Template(val regex: Regex, val uk: String, val literal: Int) {
+    private class Template(val regex: Regex, val words: String, val literal: Int) {
         /** [nested]: a captured word may itself be a short template, such as "24 h" inside a longer line. */
         fun fill(en: String, nested: Boolean = false): String? {
             val m = regex.matchEntire(en) ?: return null
             val groups = m.groupValues.drop(1)
             // Short keys such as "Open {0}" or "{0} of {1}" must not eat a whole English sentence.
             if (!groupsFit(en, groups)) return null
-            var out = uk
+            var out = words
             groups.forEachIndexed { i, g ->
                 val word = map[g] ?: if (nested) null else matchTemplate(g, nested = true)
                 out = out.replace("{$i}", word ?: g)
@@ -164,7 +179,7 @@ object Lang {
                 " you ", " from ", " into ", " then ", " of ", " for ",
             )
 
-            fun of(en: String, uk: String): Template? {
+            fun of(en: String, words: String): Template? {
                 val parts = Regex("\\{\\d+\\}").split(en)
                 val marks = Regex("\\{\\d+\\}").findAll(en).map { it.value }.toList()
                 if (marks.isEmpty()) return null
@@ -176,7 +191,7 @@ object Lang {
                     if (i < marks.size) pattern.append("(.+?)")
                 }
                 pattern.append("$")
-                return Template(Regex(pattern.toString()), uk, literal)
+                return Template(Regex(pattern.toString()), words, literal)
             }
         }
     }

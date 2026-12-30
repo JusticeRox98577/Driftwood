@@ -271,7 +271,7 @@ object SettingsIndex {
             row("Android Settings match the theme", "Dark when your theme is dark, light when it's light", "dark light night black white system", within = StockFirst.THEME, only = { icc })
             row("Galaxy theme", "Deep space, drifting stars and glowing energy accents.", "may 4 stars space", line = "Deep space and drifting stars, for May 4 or any day", within = StockFirst.THEME)
         }
-        section("Language", "Ukrainian for Driftwood's screens", "ukrainian ukraine мова")
+        section("Language", "The words on Driftwood's screens", "translation " + Tongue.entries.joinToString(" ") { "${it.name.lowercase()} ${it.label}" })
         section("Appearance", words = "day or night dark mode light bright theme sun automatic auto colors", line = "Follows the sun, or stays how you like it", only = { oops })
         section("Roof", "The roof your car has. BigSky is one pane of dark glass that doesn't open: its readings and the SolarSky page aren't shown.", "sunroof solar panel glass car picture 3d top view solarsky bigsky",
             line = "The roof your car has")
@@ -522,9 +522,9 @@ object SettingsIndex {
     }
 }
 
-/** The words of [text] that the search looks through: the English ones, and Ukrainian's too while that is on. Each is worked out once. */
+/** The words of [text] that the search looks through: the English ones, and the other language's too while one is on. Each is worked out once. */
 private class Words(private val text: () -> String) {
     private val english by lazy { SettingsSearch.tokens(text()) }
     private val both by lazy { english + SettingsSearch.tokens(Lang.t(text())) }
-    fun now(): Set<String> = if (Lang.ukrainian) both else english
+    fun now(): Set<String> = if (Lang.translated) both else english
 }
