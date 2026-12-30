@@ -47,6 +47,10 @@ val ownSwitches: Boolean = (findProperty("driftwoodOwnSwitches") as String?)?.tr
 // the dex is never committed. Without it those builds fall back to the separate bridge app.
 val bridgeAssets: File? = (findProperty("driftwoodBridgeAssets") as String?)?.trim()?.takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }
 
+// iccPublic only: the note of a beta (tools/icc-release/publish.sh). Names a folder holding help/beta_note.txt, which "What's
+// new" then shows first (ui/WhatsNew.kt). Not given: a public build, without one.
+val betaNote: File? = (findProperty("driftwoodBetaNote") as String?)?.trim()?.takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }
+
 android {
     namespace = "org.oceanlive.nova"
     compileSdk = 35
@@ -157,6 +161,7 @@ android {
         if (type.name == "iccFast" && ownTrial != null) sourceSets.getByName(type.name).apply { java.srcDir(File(ownTrial, "java")); assets.srcDir(File(ownTrial, "assets")) }
         // public and tester get only the bridge payload (iccFast already has it from the owner overlay above).
         if (bridgeAssets != null && (type.name == "iccPublic" || type.name == "iccTester")) sourceSets.getByName(type.name).assets.srcDir(bridgeAssets)
+        if (betaNote != null && type.name == "iccPublic") sourceSets.getByName(type.name).assets.srcDir(betaNote)
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
