@@ -55,6 +55,12 @@ internal object HomeProjection {
         return OreoPanel.acceptHandoff(android.os.SystemClock.elapsedRealtime() - request, OreoPanel.entry())
     }
 
+    /** A launch whose window was never seen in its place. Home finishes it once, on its next chance (main thread). */
+    var unfinished: OreoPanel.FitAttempts? = null
+
+    /** One pixel short: Android 8.1 drops a later resize to the bounds it was launched with. */
+    fun launchBounds(bounds: Rect) = Rect(bounds).apply { bottom -= 1 }
+
     fun open(context: Context, bounds: Rect): Boolean {
         if (!available(context) || bounds.isEmpty) return false
         val pm = context.packageManager
@@ -67,7 +73,7 @@ internal object HomeProjection {
                 // On Oreo the launcher and projection must share the freeform stack.
                 // Oreo can record the requested bounds while drawing a default centered task.
                 // The local build fits the tasks after launch. The AVD can use the external helper.
-                val initial = Rect(bounds).apply { bottom -= 1 }
+                val initial = launchBounds(bounds)
                 val options = ActivityOptions.makeBasic().setLaunchBounds(initial).toBundle()
                 options.putInt("android.activity.launchStackId", 2)
                 context.startActivity(intent, options)
@@ -115,6 +121,35 @@ internal fun rememberHomeProjection(
     val here = rememberHere()
     val window = LocalWindowInfo.current
     val scope = key(active) { rememberCoroutineScope() }
+    fun place(host: PanelWindow, target: Rect, launch: OreoPanel.FitAttempts) = scope.launch {
+        // Entering freeform changes the decor insets on the ICC. Use the new
+        // on-screen coordinates once both tasks have joined the same stack.
+        val result = OreoPanel.fit(host.homeId, windowed = !expanded, attempted = launch) { Rect(bounds) }
+        val placed = result.bounds
+        if (placed != null) HomeProjection.unfinished = null
+        if (placed != null && host.slot == target) {
+            host.slot = placed
+            if (!expanded) host.requestPageFocus()
+        }
+        if (placed == null && host.slot == target) {
+            host.slot = null
+            onRestoreChange(false)
+            toast("CoastPlay · ${result.reason}")
+        }
+    }
+    // Moving Home into the freeform stack can replace this screen and cancel the placement
+    // it had just started. Go on with that launch: CoastPlay is running and has the focus.
+    fun finish(): Boolean {
+        if (expanded || host == null || host.dismissed || bounds.isEmpty ||
+            !HomeProjection.localPanel() || !OreoPanel.parked()) return false
+        val launch = HomeProjection.unfinished ?: return false
+        HomeProjection.unfinished = null
+        launch.resume()
+        val target = Rect(bounds)
+        host.slot = target
+        place(host, target, launch)
+        return true
+    }
     val open: () -> Unit = open@{
         if (!active || bounds.isEmpty) return@open
         val target = Rect(bounds)
@@ -132,21 +167,9 @@ internal fun rememberHomeProjection(
         val opened = HomeProjection.open(context, target)
         if (opened) host?.let { it.dismissed = false; it.slot = target }
         if (opened && host != null && HomeProjection.localPanel()) {
-            scope.launch {
-                // Entering freeform changes the decor insets on the ICC. Use the new
-                // on-screen coordinates once both tasks have joined the same stack.
-                val result = OreoPanel.fit(host.homeId, windowed = !expanded) { Rect(bounds) }
-                val placed = result.bounds
-                if (placed != null && host.slot == target) {
-                    host.slot = placed
-                    if (!expanded) host.requestPageFocus()
-                }
-                if (placed == null && host.slot == target) {
-                    host.slot = null
-                    onRestoreChange(false)
-                    toast("CoastPlay · ${result.reason}")
-                }
-            }
+            val launch = OreoPanel.FitAttempts(OreoPanel.area(HomeProjection.launchBounds(target)))
+            HomeProjection.unfinished = launch.takeUnless { expanded }
+            place(host, target, launch)
         }
         onRestoreChange(opened)
         if (!opened) toast("Could not open CoastPlay")
@@ -176,7 +199,7 @@ internal fun rememberHomeProjection(
             host?.observed = null
             if (!expanded && observed != null && observed == bounds &&
                 OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
-                host.slot = Rect(observed)
+                if (!finish()) host.slot = Rect(observed)
                 restoring = false
                 return@LaunchedEffect
             }
@@ -201,6 +224,8 @@ internal fun rememberHomeProjection(
                 open()
                 // Reveal the normal controls if Android declines to bring the task forward.
                 withTimeoutOrNull(1500) { snapshotFlow { window.isWindowFocused }.first { !it } }
+            } else if (!finish() && HomeProjection.localPanel()) {
+                OreoPanel.note("restoring · Home has no place for it or isn't in front")
             }
             restoring = false
         }

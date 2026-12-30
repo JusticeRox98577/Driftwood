@@ -35,6 +35,62 @@ class OreoPanelTest {
         org.junit.Assert.assertFalse(attempts.allow(resize))
     }
 
+    @Test fun aLaterTryRepeatsResizesButNeverAStackMove() {
+        val attempts = OreoPanel.FitAttempts()
+        val resize = "am task resize 9 0 64 1080 840"
+        val moves = listOf("am stack move-task 9 2 true", "am stack move-task 8 2 false && am task resize 8 0 0 1080 1920")
+        for (move in moves) assertTrue(attempts.allow(move))
+        repeat(2) { assertTrue(attempts.allow(resize)) }
+        attempts.resume()
+        for (move in moves) assertFalse(attempts.allow(move))
+        repeat(2) { assertTrue(attempts.allow(resize)) }
+        assertFalse(attempts.allow(resize))
+    }
+
+    @Test fun neverPullsBackAWindowMovedByHand() {
+        val stray = "[270,451][810,1353]"
+        val launched = "[0,64][1080,863]"
+        val slot = "[0,64][1080,864]"
+        val hand = "[100,300][900,1100]"
+        val attempts = OreoPanel.FitAttempts(launched)
+        assertTrue(attempts.mayPlace(hand))                 // where an older launch left it
+        attempts.placing(launched, slot)
+        for (own in listOf(stray, launched, slot)) assertTrue(own, attempts.mayPlace(own))
+        assertFalse(attempts.mayPlace(hand))
+        val later = OreoPanel.FitAttempts(launched).apply { resume() }
+        assertTrue(later.mayPlace(stray))
+        assertTrue(later.mayPlace(launched))
+        assertFalse(later.mayPlace(hand))
+        assertFalse(later.mayPlace("[0,0][1080,1920]"))
+    }
+
+    @Test fun aWindowInTheDefaultRectangleAlwaysGetsAResizeThatCounts() {
+        val stray = OreoPanel.Task(2, 9, "[270,451][810,1353]")
+        assertEquals("am task resize 9 0 64 1080 863 && am task resize 9 0 64 1080 864",
+            OreoPanel.sizeCommand(stray, 0, 64, 1080, 864))
+        assertEquals("am task resize 9 0 64 1080 864",
+            OreoPanel.sizeCommand(stray.copy(area = "[0,64][1080,863]"), 0, 64, 1080, 864))
+    }
+
+    @Test fun findsOnlyTheRunningPlayerInTheDefaultWindow() {
+        val state = list.replace("[0,133][1080,926]", "[270,451][810,1353]") +
+            "\n * Hist #0: ActivityRecord{165f89e u0 $name t9}"
+        assertTrue(OreoPanel.leftInDefault(state))
+        for (other in listOf(state.replace("[270,451][810,1353]", "[0,64][1080,864]"),
+            state.replace("[270,451]", "[240,451]"), state.replace("id=2", "id=1"),
+            state.replace("displayId=0", "displayId=1"), state.replace("t9}", "t10}"), "", list))
+            assertFalse(other, OreoPanel.leftInDefault(other))
+    }
+
+    @Test fun waitsForAnUnreadGearButNotForAKnownOneOrACamera() {
+        for (gear in listOf(null, Gear.UNKNOWN)) {
+            assertTrue(OreoPanel.parkUnread(OreoPanel.entry(gear, false), gear))
+            assertFalse(OreoPanel.parkUnread(OreoPanel.entry(gear, true), gear))
+        }
+        for (gear in listOf(Gear.D, Gear.N, Gear.R, Gear.P))
+            assertFalse(OreoPanel.parkUnread(OreoPanel.entry(gear, false), gear))
+    }
+
     private val name = "com.coastplay/com.shilapi.xcertplay.CarPlayHostActivity"
     private val list = """Stack id=2 bounds=[0,0][1080,1920] displayId=0 userId=0
         taskId=9: $name bounds=[0,133][1080,926] displayId=0 userId=0 visible=true"""
