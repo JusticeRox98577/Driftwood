@@ -61,7 +61,8 @@ fun SteeringWheelCard() {
         lifecycle.addObserver(watch)
         onDispose {
             lifecycle.removeObserver(watch)
-            SteeringAdjustRunner.stop(SteeringAdjust.End.LEFT)
+            // Switching to the recall dialog disposes the manual card.
+            if (SteeringAdjustRunner.recallProgress.value == null) SteeringAdjustRunner.stop(SteeringAdjust.End.LEFT)
         }
     }
     if (!session.active && !SteeringAdjust.showRow(snap?.bridgeUp)) return

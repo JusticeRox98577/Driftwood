@@ -60,8 +60,8 @@ fun CarProfilesSection(modifier: Modifier = Modifier) {
 
     // the seat's current position, every 10 s while shown (3 reads; display only)
     val seats = list.any { !it.seat.isEmpty }
-    WhileShown(seats) {
-        while (seats) {
+    WhileShown(seats, positions) {
+        while (seats && positions == null) {
             seatNow = withContext(Dispatchers.IO) { CarProfiles.readSeat() }
             delay(bridgeWait(10_000))
         }

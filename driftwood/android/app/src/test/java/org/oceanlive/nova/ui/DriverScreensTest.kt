@@ -25,6 +25,10 @@ import org.junit.Test
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.Platform
 import org.oceanlive.nova.icc.CarProfileModel
+import org.oceanlive.nova.icc.FiskerLauncher
+import org.oceanlive.nova.icc.SteeringAdjust
+import org.oceanlive.nova.icc.SteeringAdjustRunner
+import org.oceanlive.nova.icc.wheelTarget
 import org.oceanlive.nova.icc.CarProfiles
 import org.oceanlive.nova.icc.StockClimate
 import org.oceanlive.nova.link.Gear
@@ -85,6 +89,20 @@ class DriverScreensTest {
     private fun settings(more: Boolean, down: Int = 0): @Composable () -> Unit = {
         OpenTab.flow.value = null
         CompositionLocalProvider(LocalStockSettings provides StockSettingsState(StockName.PROFILE, StockSettingsState.ALL, down, more)) { NovaApp(start = Tab.SETTINGS, hardware = false) }
+    }
+
+    @Test fun stopStaysAboveTheReadings() {
+        val target = wheelTarget(45, 68)
+        val progress = SteeringAdjustRunner.Progress(target, SteeringAdjust.Column(31, 50, 0, 0))
+        for (move in listOf(SteeringAdjust.Move.DOWN, SteeringAdjust.Move.OUT, null)) {
+            shot("wheel-stop-${move?.name ?: "checking"}") {
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
+                    Box(Modifier.width(360.dp).padding(12.dp)) {
+                        WheelProgress(progress, move, FiskerLauncher.State.INSTALLED) {}
+                    }
+                }
+            }
+        }
     }
 
     @Test fun settingsProfile() {
