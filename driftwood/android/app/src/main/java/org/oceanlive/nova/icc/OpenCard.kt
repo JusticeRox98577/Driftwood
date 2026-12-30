@@ -135,14 +135,15 @@ object OpenCard {
 
     /** The car from above, in a plain view. */
     private class CarView(c: Context, private val parts: List<Part>, private val rhd: Boolean, private val amount: Map<Part, Float>) : View(c) {
-        private val key = CarTop.Key(CarPaint.colour(c).value, CarTop.open(parts, rhd), OpenShapes.lit(Stock.on && Themes.current.palette.light))
+        private val glass = CarPaint.glass(c).value
+        private val key = CarTop.Key(CarPaint.colour(c).value, CarTop.open(parts, rhd), OpenShapes.lit(Stock.on && Themes.current.palette.light), glass = glass)
         private var car = CarTop.ready(c, key)
         init { if (car == null) StockArt.later { val b = CarTop.picture(c, key); post { car = b; invalidate() } } }
         override fun onDraw(canvas: Canvas) {
             val h = height * .94f; val w = h * OpenShapes.WIDE
             val x = (width - w) / 2
             car?.let { CarTop.draw(canvas, it, x, 0f, w, h, key.open != 0) }
-            OpenShapes.draw(canvas, x, 0f, w, h, parts, emptyList(), rhd, Stock.on && Themes.current.palette.light, amount)
+            OpenShapes.draw(canvas, x, 0f, w, h, parts, emptyList(), rhd, Stock.on && Themes.current.palette.light, amount, glass)
         }
     }
 }

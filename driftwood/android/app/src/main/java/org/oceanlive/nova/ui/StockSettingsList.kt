@@ -89,7 +89,7 @@ internal object StockList {
     }
 
     /** Sections that begin with the option they are named after: that one's row has the section's name, and the control beside it. */
-    val ONE = setOf("Driving side", "Map", "Theme", "Appearance", "Screen sleep time", "Motion effects", "12 V battery", "Car health", "Tell me what's open", "Car data", "Automatic heated seats", "Close apps in the background", "Demo", "Help")
+    val ONE = setOf("Driving side", "Map", "Theme", "Appearance", "Roof", "Screen sleep time", "Motion effects", "12 V battery", "Car health", "Tell me what's open", "Car data", "Automatic heated seats", "Close apps in the background", "Demo", "Help")
 
     fun at(rows: List<Row>, name: StockName): Int = rows.indexOfFirst { it is Name && it.name == name }.coerceAtLeast(0)
 

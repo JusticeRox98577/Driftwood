@@ -2,6 +2,7 @@ package org.oceanlive.nova.ui
 
 import android.content.Context
 import android.database.ContentObserver
+import android.database.Cursor
 import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
@@ -20,9 +21,11 @@ import kotlin.math.roundToInt
 
 /**
  * The paint of our picture of the car from above (ui/CarTop.kt): the one picked by hand in the
- * dashboard's 3D car, else the car's own as CoastPlay knows it, else the picture as it is.
+ * dashboard's 3D car, else the car's own as CoastPlay knows it, else the picture as it is. And its roof, in every picture
+ * of the car: the solar one, or plain dark glass for a car without it ([glass]); the car itself doesn't say which it has.
  *
- *   content://com.coastplay.nova/car -> one row: paint, paint_name, paint_color ("#rrggbb"); no row while none was chosen
+ *   content://com.coastplay.nova/car -> one row: paint, paint_name, paint_color ("#rrggbb"), roof ("glass", "solar" or
+ *   nothing; an older CoastPlay has no such column); no row while none was chosen
  *
  * CoastPlay lets only apps signed with Driftwood's release keys read it, and tells the uri's observers when it changes. Its
  * last answer is kept over restarts: the car has its colour before CoastPlay runs.
@@ -31,12 +34,17 @@ internal object CarPaint {
     private const val PATH = "car"
     private const val COLUMN = "paint_color"
     private const val KEY = "coastplay"
+    private const val ROOF = "roof"
+    private const val ROOF_KEY = "coastplay_roof"
+    private const val GLASS = "glass"
+    private const val SOLAR = "solar"
 
-    /** What CoastPlay said; [colour] null: nobody has chosen one there. */
-    private class Said(val colour: Int?)
+    /** What CoastPlay said; [colour], [roof] null: nobody has chosen one there. */
+    internal data class Said(val colour: Int?, val roof: String?)
 
     private val ask = CoastPlayHeight.Ask()
     private val flow = MutableStateFlow<Int?>(null)
+    private val plain = MutableStateFlow(false)
     @Volatile private var looked = false
     private var observed: String? = null
 
@@ -51,11 +59,21 @@ internal object CarPaint {
         c.getSharedPreferences("bb_prefs", Context.MODE_PRIVATE).let { p -> if (p.contains("carPaint")) CAR_PAINT_SWATCH.getOrNull(p.getInt("carPaint", -1)) else null }
     }.getOrNull()
 
-    /** Reads again what is kept here: a colour was picked, or CoastPlay said another. */
+    /** Pure: whether the roof is plain glass: as chosen [here], else as [there] in CoastPlay; it is the solar one until somebody says so. */
+    fun glass(here: String?, there: String?): Boolean = (listOf(here, there).firstOrNull { it == GLASS || it == SOLAR }) == GLASS
+
+    /** Reads again what is kept here: a colour or a roof was picked, or CoastPlay said another. */
     fun look(c: Context) {
         looked = true
         flow.value = picked(c) ?: runCatching { parse(prefs(c).getString(KEY, null)) }.getOrNull()
+        plain.value = runCatching { prefs(c).let { glass(it.getString(ROOF, null), it.getString(ROOF_KEY, null)) } }.getOrDefault(false)
     }
+
+    /** Whether the car has the plain glass roof. */
+    fun glass(c: Context): StateFlow<Boolean> { if (!looked) look(c); return plain }
+
+    /** The roof picked by hand. */
+    fun setGlass(c: Context, on: Boolean) { prefs(c).edit().putString(ROOF, if (on) GLASS else SOLAR).apply(); look(c) }
 
     /** The car's colour; null: the picture as it is. */
     fun colour(c: Context): StateFlow<Int?> { if (!looked) look(c); return flow }
@@ -69,9 +87,19 @@ internal object CarPaint {
                 val said = runCatching { read(app) }.getOrElse { return@thread }
                 if (said != null) ask.answered()
                 val text = said?.colour?.let { "#%06x".format(java.util.Locale.ROOT, it and 0xFFFFFF) }
-                if (text != prefs(app).getString(KEY, null)) { prefs(app).edit().putString(KEY, text).apply(); look(app) }
+                val p = prefs(app)
+                if (text != p.getString(KEY, null) || said?.roof != p.getString(ROOF_KEY, null)) {
+                    p.edit().putString(KEY, text).putString(ROOF_KEY, said?.roof).apply(); look(app)
+                }
             }
         }
+    }
+
+    /** What CoastPlay's row says; one of before the roof was in it has no column for it. */
+    internal fun said(r: Cursor): Said {
+        if (!r.moveToFirst()) return Said(null, null)
+        return Said(parse(r.getString(r.getColumnIndexOrThrow(COLUMN))),
+            r.getColumnIndex(ROOF).takeIf { it >= 0 }?.let { r.getString(it) }?.takeIf { it == GLASS || it == SOLAR })
     }
 
     /** CoastPlay's answer; null: no CoastPlay, or one that doesn't say it. Throws when it can't be asked now. */
@@ -85,7 +113,7 @@ internal object CarPaint {
         }
         val client = c.contentResolver.acquireUnstableContentProviderClient(uri) ?: error("CoastPlay didn't start")
         return try {
-            client.use { it.query(uri, null, null, null, null)?.use { r -> Said(if (r.moveToFirst()) parse(r.getString(r.getColumnIndexOrThrow(COLUMN))) else null) } }
+            client.use { it.query(uri, null, null, null, null)?.use(::said) }
         } catch (_: SecurityException) { null }                      // (a build CoastPlay doesn't know, such as a debug one)
     }
 
@@ -118,7 +146,16 @@ internal object CarPaint {
     private val SCREEN = IntArray(4096) { (it / 4095f).let { v -> if (v <= .0031308f) v * 12.92f else 1.055f * v.pow(1 / 2.4f) - .055f }.times(255).roundToInt().coerceIn(0, 255) }
     private fun screen(v: Float): Int = SCREEN[(v * 4095).roundToInt().coerceIn(0, 4095)]
 
-    internal fun resetForTest(colour: Int? = null) { looked = true; flow.value = colour }
+    internal fun resetForTest(colour: Int? = null, glass: Boolean = false) { looked = true; flow.value = colour; plain.value = glass }
+}
+
+/** Whether the car has the plain glass roof, asked for now as the colour is. */
+@Composable
+internal fun rememberGlassRoof(): Boolean {
+    val context = LocalContext.current
+    OnResume { CarPaint.refresh(context) }
+    val glass by CarPaint.glass(context).collectAsState()
+    return glass
 }
 
 /** The car's colour while this is on the screen, asked for now; null: the picture as it is. */

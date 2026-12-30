@@ -330,8 +330,8 @@ object StockArt {
         return ('0'..'9').map { p.measureText(it.toString()) }.let { w -> w.max() - w.min() < 1f }
     }
 
-    /** [paint]: the colour of the car from above ([CarPaint]); null: the picture as it is. */
-    internal data class Key(val pic: StockPic, val w: Int, val h: Int, val on: Boolean, val day: Boolean, val paint: Int? = null)
+    /** [paint]: the colour of the car from above ([CarPaint]); null: the picture as it is. [glass]: its roof is plain glass. */
+    internal data class Key(val pic: StockPic, val w: Int, val h: Int, val on: Boolean, val day: Boolean, val paint: Int? = null, val glass: Boolean = false)
     /** A picture ready to draw at [dx], [dy] of its place; it may reach over the edge (the dots beside the Bluetooth sign). */
     internal class Art(val image: ImageBitmap, val dx: Float, val dy: Float) {
         val bytes: Int get() = image.width * image.height * 4
@@ -405,7 +405,7 @@ object StockArt {
     /** What is known about [k] without waiting: its [Art], [OURS], or null: it has to be [load]ed first. */
     internal fun ready(context: Context, k: Key): Any? {
         cache.get(k)?.let { return it }
-        if (k.pic == StockPic.CAR_TOP) return if (k.paint == null || atOnce) own(context, k) ?: OURS else null
+        if (k.pic == StockPic.CAR_TOP) return if (k.paint == null && !k.glass || atOnce) own(context, k) ?: OURS else null
         if (given != null) return make(context, k)                             // a test's are drawn at once
         if (!onCar || coarse[setKey(k)] == true || k.pic.names(k.on, k.day).all { tag(it, k.on, k.day) in failed }) return OURS
         return null
@@ -699,7 +699,7 @@ object StockArt {
 
     /** Our own picture of the car from above, at its size and in its paint. */
     private fun own(context: Context, k: Key): Art? = runCatching {
-        val raw = if (k.paint != null) painted(context, k.paint, max(k.w, k.h))
+        val raw = if (k.paint != null || k.glass) painted(context, k, max(k.w, k.h))
             else decode(max(k.w, k.h)) { BitmapFactory.decodeResource(context.resources, R.drawable.car_top, it) } ?: return null
         try {
             val at = stockRect(stockPlace(k.pic), k.w, k.h, raw.w, raw.h, null) ?: return null
@@ -710,9 +710,9 @@ object StockArt {
         } finally { raw.close() }
     }.getOrNull()?.also { cache.put(k, it) }
 
-    /** The car in [paint], halved as [decode] does it; a copy, so that closing it leaves [CarTop]'s own. */
-    private fun painted(context: Context, paint: Int, want: Int): Raw {
-        val all = CarTop.picture(context, CarTop.Key(paint))
+    /** The car in its paint and with its roof, halved as [decode] does it; a copy, so that closing it leaves [CarTop]'s own. */
+    private fun painted(context: Context, k: Key, want: Int): Raw {
+        val all = CarTop.picture(context, CarTop.Key(k.paint, glass = k.glass))
         val n = stockSample(all.width, all.height, want)
         return Picture(if (n > 1) Bitmap.createScaledBitmap(all, all.width / n, all.height / n, true) else all.copy(Bitmap.Config.ARGB_8888, false), halved = n > 1)
     }
@@ -828,8 +828,9 @@ fun StockPicture(
     val day = light && !white
     val density = LocalDensity.current
     val paint = if (pic == StockPic.CAR_TOP) rememberCarPaint() else null
-    val key = remember(pic, width, height, on, day, density, paint) {
-        with(density) { StockArt.Key(pic, width.roundToPx().coerceAtLeast(1), height.roundToPx().coerceAtLeast(1), on, day, paint) }
+    val glass = pic == StockPic.CAR_TOP && rememberGlassRoof()
+    val key = remember(pic, width, height, on, day, density, paint, glass) {
+        with(density) { StockArt.Key(pic, width.roundToPx().coerceAtLeast(1), height.roundToPx().coerceAtLeast(1), on, day, paint, glass) }
     }
     // a build's own drawing is as white as it has to be there
     val art = if (white && light && BackupDrawings.own != null) StockArt.OURS else rememberArt(key)

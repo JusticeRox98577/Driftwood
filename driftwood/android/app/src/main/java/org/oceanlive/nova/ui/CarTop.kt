@@ -37,7 +37,7 @@ import org.oceanlive.nova.icc.OpenParts.Part
  * Three pictures and how the light falls on the painted body of each (res/drawable-nodpi/car_top, car_front, car_rear and
  * their _paint): closed; both front doors and the trunk open; both rear doors open. Of the last two only what the open
  * part changed is taken over, on its own side of the car. Rendered from "Fisker Ocean 3D" (ui/StockCar.kt has the credit);
- * driftwood/tools/stock-car makes them again.
+ * driftwood/tools/stock-car makes them again. A car without the solar roof has a plain dark pane drawn over it ([glass]).
  */
 internal object CarTop {
     /** The closed car's picture. */
@@ -50,8 +50,8 @@ internal object CarTop {
     /** On the front picture the tailgate is below this, the doors are above. */
     private const val TRUNK_FROM = 450
 
-    /** [open]: the parts that stand open, as [FL] and so on; [lit]: the colour of their edge; [half]: at half the size. */
-    data class Key(val colour: Int?, val open: Int = 0, val lit: Int = 0, val half: Boolean = false)
+    /** [open]: the parts that stand open, as [FL] and so on; [lit]: the colour of their edge; [half]: at half the size; [glass]: the roof is one dark pane. */
+    data class Key(val colour: Int?, val open: Int = 0, val lit: Int = 0, val half: Boolean = false, val glass: Boolean = false)
     const val FL = 1
     const val FR = 2
     const val RL = 4
@@ -84,6 +84,7 @@ internal object CarTop {
             return IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }.also { b.recycle() }
         }
         val px = read(R.drawable.car_top)
+        if (k.glass) glass(px)
         val light = if (k.colour != null || k.open != 0) read(R.drawable.car_top_paint) else null
         if (k.open == 0) {
             if (k.colour != null) CarPaint.paint(px, light!!, k.colour)
@@ -110,6 +111,31 @@ internal object CarTop {
         return Bitmap.createBitmap(all, GROUND_W, GROUND_H, Bitmap.Config.ARGB_8888)
     }
 
+    /** The roof's glass on the closed picture, from the windshield's frame to the tailgate's spoiler: left, top, right, bottom, and how round its corners are. */
+    private val PANE = floatArrayOf(67.5f, 263f, 210f, 541f, 5f)
+
+    /** Pure: one dark pane over the solar roof in [px], the closed picture: no cells, no lines, no gap, only a faint light along it. */
+    fun glass(px: IntArray) {
+        val (l, t, r, b, round) = PANE
+        for (y in t.toInt()..b.toInt()) for (x in l.toInt()..r.toInt()) {
+            val i = y * W + x
+            // how much of the pixel is the pane: 1 inside, less on its edge
+            val dx = maxOf(l + round - (x + .5f), x + .5f - (r - round), 0f); val dy = maxOf(t + round - (y + .5f), y + .5f - (b - round), 0f)
+            val on = (round + .5f - kotlin.math.hypot(dx, dy)).coerceIn(0f, 1f)
+            if (on == 0f) continue
+            // lighter to the front, where it bends down to the windshield, and along a soft line left of its middle
+            val front = 1 - (y - t) / (b - t); val side = (x - l) / (r - l) - .3f
+            val light = 11f + 9f * front * front + 6f * kotlin.math.exp(-side * side * 22f)
+            var out = px[i] and (0xFF shl 24)
+            for ((k, tone) in TINT.withIndex()) {
+                val sh = 16 - 8 * k; val was = px[i] shr sh and 0xFF
+                out = out or (Math.round(was + (light * tone - was) * on).coerceIn(0, 255) shl sh)
+            }
+            px[i] = out
+        }
+    }
+    private val TINT = floatArrayOf(.88f, 1f, 1.14f)
+
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
 
     /** Draws [b], a picture for something open or for nothing, so that the closed car's place is [w] x [h] at [x], [y]. */
@@ -133,7 +159,7 @@ internal fun CarFromAbove(shown: OpenShown?, width: Dp, height: Dp, modifier: Mo
     val open = CarTop.open(shown?.parts?.open.orEmpty(), rhd)
     Box(modifier.size(width, height), contentAlignment = Alignment.Center) {
         val w = minOf(width, height * OpenShapes.WIDE); val h = w / OpenShapes.WIDE
-        val key = CarTop.Key(rememberCarPaint(), open, OpenShapes.lit(Stock.on && Themes.current.palette.light), CarTop.half(with(LocalDensity.current) { h.toPx() }))
+        val key = CarTop.Key(rememberCarPaint(), open, OpenShapes.lit(Stock.on && Themes.current.palette.light), CarTop.half(with(LocalDensity.current) { h.toPx() }), rememberGlassRoof())
         var made by remember(key) { mutableStateOf(if (open == 0) null else CarTop.ready(context, key)) }
         if (open != 0 && made == null) LaunchedEffect(key) { made = withContext(Dispatchers.Default) { CarTop.picture(context, key) } }
         val b = made

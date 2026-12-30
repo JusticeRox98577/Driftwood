@@ -5170,6 +5170,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         v.sr = -1f; v.hd = -1f          // no sunroof position or door-lock signal is decoded yet
         v.solar = if (simSolar >= 0f) (simSolar / prefs().getInt("solarMaxW", 250).toFloat()).coerceIn(0f, 1f) else if (s.solarW != null && now - s.solarAt < 5000) (s.solarW.coerceAtLeast(0) / prefs().getInt("solarMaxW", 250).toFloat()).coerceIn(0f, 1f) else -1f
         v.wheel = prefs().getString("carWheel", "F3A_22") ?: "F3A_22"
+        v.glass = org.oceanlive.nova.ui.CarPaint.glass(this).value
         v.brakeGlow = prefs().getBoolean("brakeGlowApp", true)
         v.tail = carView.headlights || carView.beamsOn || carView.highBeam
         v.push(if (simSpeed > 0f) simSpeed else carView.speedKmh, if (carView.highBeam) 2 else if (carView.beamsOn) 1 else if (carView.headlights) 3 else 0, carView.braking, carView.leftInd, carView.rightInd, carView.reverse, CAR_PAINTS[carView.paintIdx].first)
@@ -5353,6 +5354,13 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                         img.scaleType = ImageView.ScaleType.FIT_CENTER
                     },
                     { i -> prefs().edit().putString("carWheel", CAR_WHEELS[i].first).apply(); viewer3d?.setLook(null, CAR_WHEELS[i].first) })
+            }
+        }
+        circle("\u25A3", "Roof", dp(378)) {
+            picker(org.oceanlive.nova.ui.Lang.t("Roof")) { grid, _ ->
+                tiles(grid, 2, 2, dp(92), { if (org.oceanlive.nova.ui.CarPaint.glass(this).value) 0 else 1 }, { org.oceanlive.nova.ui.Lang.t(if (it == 0) "Glass" else "Solar") },
+                    { i, img -> img.setImageDrawable(RoofTile(solar = i == 1)) },
+                    { i -> org.oceanlive.nova.ui.CarPaint.setGlass(this, i == 0); viewer3d?.setLook(null, null, i == 0) })
             }
         }
         var spin = false

@@ -112,4 +112,57 @@ class CarPaintTest {
         c.getSharedPreferences("bb_prefs", Context.MODE_PRIVATE).edit().putInt("carPaint", 99).commit()
         assertEquals("one that isn't there", 0xFF115399.toInt(), now())
     }
+
+    /** One dark pane from the windshield to the tailgate, in every paint and with everything open; the rest of the car stays as it is. */
+    @Test fun aGlassRoofIsOneDarkPane() {
+        fun glass(colour: Int?, open: Int) = CarTop.picture(paparazzi.context, CarTop.Key(colour, open, LIT, glass = true))
+        for (colour in listOf(null, 0xFFC51619.toInt())) for (open in listOf(0, CarTop.FL, CarTop.TRUNK, 31)) {
+            val was = CarTop.picture(paparazzi.context, CarTop.Key(colour, open, LIT)); val now = glass(colour, open)
+            val left = if (open == 0) 0 else CarTop.LEFT
+            assertEquals(was.width, now.width); assertEquals(was.height, now.height)
+            // no line, cell or gap: a step from one pixel to the next is never seen
+            for (x in 72..205) for (y in 270..515) {
+                val at = now.getPixel(left + x, y)
+                assertTrue("$open at $x, $y: ${Integer.toHexString(at)}", at.light() in 20..100 && at ushr 24 == 255)
+                assertTrue("a line at $x, $y", abs(at.light() - now.getPixel(left + x, y + 1).light()) <= 6 && abs(at.light() - now.getPixel(left + x + 1, y).light()) <= 6)
+            }
+            for (y in 0 until now.height) for (x in 0 until now.width)
+                if (x - left !in 66..211 || y !in 262..542) assertEquals("$open at $x, $y", was.getPixel(x, y), now.getPixel(x, y))
+        }
+    }
+
+    /** Nobody's picture changes by itself: the solar roof until glass was chosen here, or in CoastPlay and nothing here. */
+    @Test fun theRoofIsSolarUntilSomebodySaysGlass() {
+        assertFalse(CarPaint.glass(null, null)); assertFalse(CarPaint.glass("tin", "")); assertFalse(CarPaint.glass("solar", "glass"))
+        assertTrue(CarPaint.glass("glass", "solar")); assertTrue(CarPaint.glass(null, "glass"))
+        val c = KeptSettings(paparazzi.context)
+        fun now(): Boolean { CarPaint.look(c); return CarPaint.glass(c).value }
+        assertFalse(now())
+        c.getSharedPreferences("car_paint", Context.MODE_PRIVATE).edit().putString("coastplay_roof", "glass").commit()
+        assertTrue(now())
+        CarPaint.setGlass(c, false); assertFalse(now())
+        CarPaint.setGlass(c, true); assertTrue(now())
+        assertNull("the colour is another choice", CarPaint.colour(c).value)
+    }
+
+    @Test fun coastPlaySaysTheRoofBesideThePaint() {
+        val old = arrayOf("paint", "paint_name", "paint_color")
+        fun said(columns: Array<String>, vararg row: String?) = CarPaint.said(android.database.MatrixCursor(columns).apply { if (row.isNotEmpty()) addRow(row) })
+        val blue = 0xFF115399.toInt()
+        assertEquals(CarPaint.Said(blue, null), said(old, "blue", "Blue", "#115399"))
+        assertEquals(CarPaint.Said(blue, "glass"), said(old + "roof", "blue", "Blue", "#115399", "glass"))
+        assertEquals(CarPaint.Said(blue, "solar"), said(old + "roof", "blue", "Blue", "#115399", "solar"))
+        for (r in listOf(null, "", "tin")) assertEquals(CarPaint.Said(blue, null), said(old + "roof", "blue", "Blue", "#115399", r))
+        assertEquals(CarPaint.Said(null, null), said(old + "roof"))
+    }
+
+    /** A pane that can't open is never drawn open, whatever the car says; a window beside it still is. */
+    @Test fun aGlassRoofIsNeverDrawnOpen() {
+        fun drawn(open: List<Part>, glass: Boolean) = Bitmap.createBitmap(CarTop.W, CarTop.H, Bitmap.Config.ARGB_8888).also {
+            OpenShapes.draw(android.graphics.Canvas(it), 0f, 0f, CarTop.W.toFloat(), CarTop.H.toFloat(), open, emptyList(), rhd = false, day = false, glass = glass)
+        }.let { b -> pixels(b).count { it != 0 } }
+        assertTrue(drawn(listOf(Part.ROOF), glass = false) > 10_000)
+        assertEquals(0, drawn(listOf(Part.ROOF), glass = true))
+        assertEquals(drawn(listOf(Part.FRONT_LEFT), glass = false), drawn(listOf(Part.FRONT_LEFT, Part.ROOF), glass = true))
+    }
 }

@@ -32,7 +32,7 @@ if(VIEWER){{const q=new URLSearchParams(location.search);for(const k of['th','ph
   cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up)}
 
 // ---- state sent by the app (all optional; -1 = no signal)
-const st={bglow:true,speed:0,head:0,tail:false,turn:0,brake:false,left:false,right:false,rev:false,follow:true,red:false,paint:'silver-lining',wheel:'F3A_22',
+const st={bglow:true,speed:0,head:0,tail:false,turn:0,brake:false,left:false,right:false,rev:false,follow:true,red:false,paint:'silver-lining',wheel:'F3A_22',roof:'solar',
   open:{fl:0,fr:0,rl:0,rr:0,tg:0,sr:-1,hd:-1},solar:-1,solarStart:'#205a80',solarEnd:'#42c8a0'};
 let tilt=0,spin=0,last=performance.now(),lastDraw=0,dirty=true,loaded=false,size=0,yaw=0,steer=0,firstOpen=true;
 const smooth=x=>x*x*(3-2*x);
@@ -80,7 +80,7 @@ const open={fl:0,fr:0,rl:0,rr:0,tg:0,sr:0,hd:0};
 const fr=x=>Number.isFinite(x)&&x>0?Math.min(1,x):0;
 let openMoving=false;
 function openings(dt,snap){
-  const T={fl:fr(st.open.fl),fr:fr(st.open.fr),rl:fr(st.open.rl),rr:fr(st.open.rr),tg:fr(st.open.tg),sr:fr(st.open.sr),hd:fr(st.open.hd)};
+  const T={fl:fr(st.open.fl),fr:fr(st.open.fr),rl:fr(st.open.rl),rr:fr(st.open.rr),tg:fr(st.open.tg),sr:glassRoof()?0:fr(st.open.sr),hd:fr(st.open.hd)};
   const b=snap?1:1-Math.exp(-Math.min(.05,dt)/.18);openMoving=false;
   for(const k in T){open[k]+=(T[k]-open[k])*b;if(Math.abs(T[k]-open[k])<.001)open[k]=T[k];else openMoving=true}
   const D=Math.PI/180;
@@ -89,6 +89,18 @@ function openings(dt,snap){
   move('Slide_Handle_FL',-.035*open.hd,0,0);move('Slide_Handle_RL',-.035*open.hd,0,0);move('Slide_Handle_FR',.035*open.hd,0,0);move('Slide_Handle_RR',.035*open.hd,0,0);
   const lift=Math.min(1,open.sr/.18),slide=Math.max(0,Math.min(1,(open.sr-.18)/.82));
   move('Slide_Sunroof_Front',0,.06*lift,.922*slide)}
+
+// ---- a car without the solar roof (roof:'glass'): the cells and lines are left out and the front pane reaches the rear one, so the roof is one dark pane that never opens
+const glassRoof=()=>st.roof==='glass';let roofOn=false;
+function roof(){
+  if(roofOn===glassRoof())return;roofOn=glassRoof();
+  for(const n of['SolarCells_Front','SolarCells_Rear','SolarOverlay_Front','SolarOverlay_Rear']){const o=node(n);if(o)o.visible=!roofOn}
+  const f=node('Sunroof_Glass_Front'),r=node('Sunroof_Glass_Rear');if(!f||!r||!f.geometry||!r.geometry)return;
+  const at=rest.get(f),k=roofOn?roofGap(f,r):1,b=f.geometry.boundingBox;
+  f.scale.z=k;f.position.z=at.p.z+b.min.z*(1-k);f.updateMatrixWorld(true);dirty=true}
+function roofGap(f,r){                 // how much longer the front pane has to be to touch the rear one
+  f.geometry.computeBoundingBox();const a=f.geometry.boundingBox,A=new THREE.Box3().setFromObject(f),B=new THREE.Box3().setFromObject(r),gap=B.min.z-A.max.z+.002;
+  return gap>0&&gap<.05?1+gap/(a.max.z-a.min.z):1}
 
 // ---- solar roof: ONE small texture shared by every instance of both solar materials (so by both roof halves); the colour field never restarts at the seam.
 // Power colour scale (as the car's own SolarSky screen): 0 W green -> cyan -> orange / red at the configured full-scale power (250 W). While the roof makes power, a pulse of that colour
@@ -99,7 +111,7 @@ function scaleColor(f,out){let i=1;while(i<SCALE.length-1&&f>SCALE[i][0])i++;con
 const sm=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
 function solar(now){
   if(!solarTex)return;
-  const p=st.solar,ok=Number.isFinite(p)&&p>=0,f=ok?Math.min(1,p):0;solarOn=ok&&f>.004;
+  const p=glassRoof()?-1:st.solar,ok=Number.isFinite(p)&&p>=0,f=ok?Math.min(1,p):0;solarOn=ok&&f>.004;
   // The sweep is driven by an accumulated phase (it only ever moves forward) and by a smoothed power value, so a change of power speeds the pulse up or slows it down
   // gradually. (It used to be time / period: any small change of the period moved the phase by whole sweeps, which looked like the pulse jumping back and forth.)
   const dtS=Math.min(.2,Math.max(0,((now||0)-solClk)/1000));solClk=now||0;
@@ -234,7 +246,7 @@ function settled(){clearTimeout(qT);qT=setTimeout(()=>{if(!orb.auto)setQ(true)},
 function resize(){const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;const r=pxr();if(size!==w*1000+h){size=w*1000+h;renderer.setPixelRatio(r);renderer.setSize(w,h,false);dirty=true}}
 window.car3d={set(o){
   for(const k in o){if(k==='open'){Object.assign(st.open,o.open)}else st[k]=o[k]}
-  if(loaded){paint();wheels();solar(performance.now());if(firstOpen&&o.open){firstOpen=false;openings(0,true)}}dirty=true},
+  if(loaded){paint();wheels();roof();solar(performance.now());if(firstOpen&&o.open){firstOpen=false;openings(0,true)}}dirty=true},
   reset(){Object.assign(orb,ORB0,{auto:false});dirty=true},auto(b){orb.auto=!!b;if(orb.auto)moving();else settled();dirty=true},
   info(){return{loaded,wheel:wheelPre&&wheelPre.id,open:{...open},yaw,steer,tilt,calls:renderer.info.render.calls,tris:renderer.info.render.triangles,tex:renderer.info.memory.textures,geo:renderer.info.memory.geometries}}};
 
@@ -269,7 +281,7 @@ new GLTFLoader().parse(buf,'',g=>{
     const P=o.geometry.attributes.position,bx=new THREE.Box3(),v=new THREE.Vector3();o.updateWorldMatrix(true,false);
     for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(o.matrixWorld);if(v.z>1)bx.expandByPoint(v)}if(bx.isEmpty())return;
     glows['ind'+(n++)]=spr(node('VehicleYaw'),bx.getCenter(new THREE.Vector3()),0xff7a10,IND_GLOW_SIZE,IND_GLOW_SIZE,mm[1])})}
-  redrawFrontTraces();redrawRearDots();if(!VIEWER)thickenLines(5);setupSolar();paint();wheels();
+  redrawFrontTraces();redrawRearDots();if(!VIEWER)thickenLines(5);setupSolar();paint();wheels();roof();
   if(!VIEWER){const bb=new THREE.Box3().setFromObject(model);Z0=bb.min.z;Z1=bb.max.z;model.updateMatrixWorld(true);
     model.traverse(o=>{if(!o.isMesh)return;let p=o,skip=false;while(p){if(/^(Roll_|Steer_|Beam_)/.test(p.name)){skip=true;break}p=p.parent}
       if(skip||Math.abs(o.matrixWorld.determinant())<1e-9)return;o.geometry=o.geometry.clone();{const P=o.geometry.attributes.position,B=new Float32Array(P.count*3);for(let i=0;i<P.count;i++){B[i*3]=P.getX(i);B[i*3+1]=P.getY(i);B[i*3+2]=P.getZ(i)}o.userData.base=B;if(P.isInterleavedBufferAttribute||P.normalized||!(P.array instanceof Float32Array)){o.geometry.setAttribute('position',new THREE.BufferAttribute(B.slice(),3))}}deform.push(o)});

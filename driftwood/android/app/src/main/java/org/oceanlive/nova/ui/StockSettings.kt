@@ -80,7 +80,7 @@ enum class StockName(val label: String, val icon: NovaIcon, vararg val groups: S
     DRIVING("Driving", NovaIcon.WHEEL, "Driver warnings", "Regenerative braking", "Driftwood while driving", "Turn signal camera", "Map", "Route planner", "Road view", "Trips", "Chargers", "Charging", "Tires"),
     AUDIO("Audio", NovaIcon.MUSIC, "Media", "Sound"),
     CONNECTIVITY("Connectivity", NovaIcon.WIFI, "Wi-Fi", "Car's internet", "Phone", "Copilot", "ABRP live data", "Driftwood link", "Show on the car's screen"),
-    DISPLAY("Display", NovaIcon.LOOK, "Theme", "Language", "Appearance", "Screen", "Screen sleep time", "Driver display", "Dock tabs", "Dock shortcuts", "Dock position"),
+    DISPLAY("Display", NovaIcon.LOOK, "Theme", "Language", "Appearance", "Roof", "Screen", "Screen sleep time", "Driver display", "Dock tabs", "Dock shortcuts", "Dock position"),
     PROFILE("Profile", NovaIcon.PERSON, "Profiles"),
     VOICE("Voice Assistant", NovaIcon.VOICE, "Voice"),
     SOFTWARE("Software", NovaIcon.UPDATE, "Updates", "About", "Help", "Fisker's launcher", "This Driftwood"),

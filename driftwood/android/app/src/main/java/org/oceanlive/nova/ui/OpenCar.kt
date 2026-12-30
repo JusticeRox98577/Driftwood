@@ -90,8 +90,9 @@ internal fun OpenOverlay(shown: OpenShown, width: Dp, height: Dp, modifier: Modi
     if (shown.parts.open.isEmpty() && shown.wheels.isEmpty()) return
     val rhd = DriveSide.flow(LocalContext.current).collectAsState().value == true
     val day = Stock.on && Themes.current.palette.light
+    val glass = rememberGlassRoof()
     Spacer(modifier.size(width, height).drawBehind {
-        drawIntoCanvas { OpenShapes.draw(it.nativeCanvas, 0f, 0f, size.width, size.height, shown.parts.open, shown.wheels, rhd, day, shown.parts.amount) }
+        drawIntoCanvas { OpenShapes.draw(it.nativeCanvas, 0f, 0f, size.width, size.height, shown.parts.open, shown.wheels, rhd, day, shown.parts.amount, glass) }
     })
 }
 
@@ -148,8 +149,9 @@ internal object OpenShapes {
         else -> "LEFT" in p.name
     }
 
+    /** [glass]: the roof is a plain pane, which can't stand open. */
     fun draw(c: Canvas, x: Float, y: Float, w: Float, h: Float, open: List<Part>, wheels: List<Wheel>, rhd: Boolean, day: Boolean,
-             amount: Map<Part, Float> = emptyMap()) {
+             amount: Map<Part, Float> = emptyMap(), glass: Boolean = false) {
         val lit = lit(day)
         val doors = CarTop.open(open, rhd)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -159,7 +161,7 @@ internal object OpenShapes {
             for (i in at.indices step 2) { val px = x + (if (mirror) 1 - at[i] else at[i]) * w; val py = y + at[i + 1] * h; if (i == 0) moveTo(px, py) else lineTo(px, py) }
             close()
         }
-        for (p in open) when (p.kind) {
+        for (p in open) if (!glass || p != Part.ROOF) when (p.kind) {
             OpenParts.Kind.DOOR, OpenParts.Kind.TRUNK -> {}            // the picture itself has them ([CarTop])
             else -> {
                 val at = MIRROR[p] ?: p

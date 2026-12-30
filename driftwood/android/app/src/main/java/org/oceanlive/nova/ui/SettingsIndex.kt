@@ -273,6 +273,8 @@ object SettingsIndex {
         }
         section("Language", "Ukrainian for Driftwood's screens", "ukrainian ukraine мова")
         section("Appearance", words = "day or night dark mode light bright theme sun automatic auto colors", line = "Follows the sun, or stays how you like it", only = { oops })
+        section("Roof", "The roof your car has, for the pictures of it: plain dark glass or the solar roof.", "sunroof solar panel glass car picture 3d top view solarsky",
+            line = "The roof your car has, for the pictures of it")
         section("Motion effects", words = "animation performance slow") {
             row("Moving background and animations", "Off keeps Driftwood fastest on this car: the background, wheels, equalizer and art stay still.", "slow smooth lag", oops = "Motion effects", line = "Moving glow and animations")
         }

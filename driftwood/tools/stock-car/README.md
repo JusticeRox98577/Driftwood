@@ -2,7 +2,8 @@
 
 `android/app/src/main/res/drawable-nodpi/car_top.webp`, `car_front.webp`, `car_rear.webp` and the `_paint.webp` beside each
 are the Ocean from straight above, made here: closed, with both front doors and the trunk open, and with both rear doors
-open. `ui/CarTop.kt` puts together what is open, `ui/CarPaint.kt` gives the body its paint.
+open. `ui/CarTop.kt` puts together what is open, `ui/CarPaint.kt` gives the body its paint. For a car without
+the solar roof `ui/CarTop.kt` itself draws one dark pane over it; the pictures stay the same.
 
 **These six pictures are not under this repository's MIT licence.** They are rendered from
 [Fisker Ocean 3D](https://github.com/cariacou/fisker-ocean-3d) by CoastPlay, who licenses these six pictures under

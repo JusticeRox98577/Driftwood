@@ -1621,13 +1621,15 @@ class Car3dView(ctx: Context, private val viewer: Boolean = false, private val o
         evaluateJavascript("window.car3d&&car3d.set({turn:$d})", null)
     }
 
-    /** Changes the paint (by the paint's name) and / or the wheel design at once, without waiting for the next state update. */
-    fun setLook(paintName: String?, wheelId: String?) {
+    private fun roof(glass: Boolean) = if (glass) "glass" else "solar"
+    /** Changes the paint (by the paint's name), the wheel design and the roof at once, without waiting for the next state update. */
+    fun setLook(paintName: String?, wheelId: String?, glass: Boolean? = null) {
         if (!live) return
         if (wheelId != null) wheel = wheelId
         val parts = ArrayList<String>()
         if (paintName != null) parts.add("paint:'$paintName'")
         if (wheelId != null) parts.add("wheel:'$wheelId'")
+        if (glass != null) parts.add("roof:'${roof(glass)}'")
         if (parts.isNotEmpty()) evaluateJavascript("window.car3d&&car3d.set({" + parts.joinToString(",") + "})", null)
     }
     /** Layout 4: the car is always seen from behind at a fixed low angle (the angle the other layouts reach while driving). Sent once the page is up. */
@@ -1640,12 +1642,13 @@ class Car3dView(ctx: Context, private val viewer: Boolean = false, private val o
     /** Opening fractions 0..1 for the four doors, hatch and handles; -1 = no signal (the part stays closed). Sunroof: no decoder, so -1. */
     var fl = 0f; var fr = 0f; var rl = 0f; var rr = 0f; var tg = 0f; var sr = -1f; var hd = -1f
     var brakeGlow = true    // Settings: the app's own brake light glow (true) or the model's own (false)
+    var glass = false       // Settings: the car has a plain glass roof, no solar one
     var solar = -1f         // roof power as a 0..1 fraction of the configured expected maximum; -1 = no signal
     fun push(speedKmh: Float, head: Int, brake: Boolean, left: Boolean, right: Boolean, reverse: Boolean, paint: String) {
         if (!live) return
         val sp = Math.round(speedKmh * 2f) / 2f
         fun q(x: Float) = if (x < 0f) "-1" else (Math.round(x * 100f) / 100f).toString()
-        val json = "{speed:$sp,head:$head,tail:$tail,brake:$brake,left:$left,right:$right,rev:$reverse,follow:$follow,bglow:$brakeGlow,red:$red,paint:'$paint',wheel:'$wheel'," +
+        val json = "{speed:$sp,head:$head,tail:$tail,brake:$brake,left:$left,right:$right,rev:$reverse,follow:$follow,bglow:$brakeGlow,red:$red,paint:'$paint',wheel:'$wheel',roof:'${roof(glass)}'," +
             "open:{fl:${q(fl)},fr:${q(fr)},rl:${q(rl)},rr:${q(rr)},tg:${q(tg)},sr:${q(sr)},hd:${q(hd)}},solar:${q(solar)}}"
         if (json == lastJson) return
         val now = SystemClock.uptimeMillis()
@@ -1665,6 +1668,24 @@ class ObjectsView(ctx: Context, private val road: RoadView) : View(ctx) {
     override fun onDraw(c: Canvas) { c.save(); if (road.clipTop > 0f) c.clipRect(0f, road.clipTop, width.toFloat(), height.toFloat()); road.clipBox?.let { c.clipRect(it) }; road.drawObjects(c); c.restore() }
 }
 
+
+/** A roof to pick for the 3D car: a dark pane, with the lines of the [solar] one or plain. */
+class RoofTile(private val solar: Boolean) : android.graphics.drawable.Drawable() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun draw(c: Canvas) {
+        val w = bounds.width().toFloat(); val r = RectF(bounds).apply { inset(w * .2f, w * .08f) }
+        p.style = Paint.Style.FILL; p.color = Color.parseColor("#0C0F12"); c.drawRoundRect(r, w * .06f, w * .06f, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = w * .015f
+        if (solar) {
+            p.color = Color.parseColor("#2B8396")
+            for (k in 1..3) { val m = w * .075f * k; c.drawRect(r.left + m, r.top + m, r.right - m, r.bottom - m, p) }
+        }
+        p.color = Color.parseColor("#4B6277"); c.drawRoundRect(r, w * .06f, w * .06f, p)
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(filter: android.graphics.ColorFilter?) {}
+    @Deprecated("Deprecated in Java") override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+}
 
 /** The ring that fills around the 3D car while it is held (p = 0..1). */
 class HoldRing(ctx: Context) : View(ctx) {

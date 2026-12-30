@@ -272,6 +272,13 @@ fun SettingsScreen() {
         // Stock has it beside the theme, as the car's own page does; it is the same choice as Map's colours
         if (Stock.on) Group("Appearance") { StockDayNight() }
 
+        // the roof of the car in our pictures of it (ui/CarPaint.kt)
+        Group("Roof") {
+            val glass by CarPaint.glass(context).collectAsState()
+            if (!Stock.on) SettingNote("The roof your car has, for the pictures of it: plain dark glass or the solar roof.")
+            SettingPick("Roof", listOf("Glass", "Solar"), if (glass) 0 else 1, line = "The roof your car has, for the pictures of it", stockOnly = true) { CarPaint.setGlass(context, it == 0) }
+        }
+
         if (shows("Motion effects")) Group("Motion effects") {
             val motion by Motion.flow(context, default = false).collectAsState()
             SettingSwitch("Moving background and animations", "Off keeps Driftwood fastest on this car: the background, wheels, equalizer and art stay still. " +
