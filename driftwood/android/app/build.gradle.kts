@@ -42,6 +42,11 @@ val ownTrial: File? = (findProperty("driftwoodOwnTrial") as String?)?.trim()?.ta
 // iccFast only: whether this build switches remote diagnostics on by itself, once (icc/RemoteDiag.kt).
 val ownSwitches: Boolean = (findProperty("driftwoodOwnSwitches") as String?)?.trim() == "on"
 
+// The car-data bridge payload (bridge/bridge.dex), bundled into the public and tester builds so they inject the bridge
+// themselves like the owner build (which gets it from driftwoodOwnTrial). The property names a folder holding bridge/bridge.dex;
+// the dex is never committed. Without it those builds fall back to the separate bridge app.
+val bridgeAssets: File? = (findProperty("driftwoodBridgeAssets") as String?)?.trim()?.takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }
+
 android {
     namespace = "org.oceanlive.nova"
     compileSdk = 35
@@ -150,6 +155,8 @@ android {
     buildTypes.forEach { type ->
         sourceSets.getByName(type.name).java.srcDir(ownDrawings?.takeIf { type.name == "iccFast" } ?: "src/noBackup/java")
         if (type.name == "iccFast" && ownTrial != null) sourceSets.getByName(type.name).apply { java.srcDir(File(ownTrial, "java")); assets.srcDir(File(ownTrial, "assets")) }
+        // public and tester get only the bridge payload (iccFast already has it from the owner overlay above).
+        if (bridgeAssets != null && (type.name == "iccPublic" || type.name == "iccTester")) sourceSets.getByName(type.name).assets.srcDir(bridgeAssets)
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -234,11 +241,11 @@ fun iccOnly(buildType: String?): Boolean = buildType == "iccFast" || buildType =
 // 2.1.1 for a round of fixes, 2.2.0 for new features or screens, 3.0.0 for a redesign or a big rework. The build
 // counts go on; they don't start again. Its notes go into src/main/assets/help/whats_new.txt ("What's new" in Settings;
 // StockFirstTest fails while they are missing).
-val driftwoodVersion = "2.13.4"
+val driftwoodVersion = "2.21.1"
 
 // The owner's car is one version ahead while something is tried there first (now the Phone page, which has no notes yet).
 // When it goes to everybody, raise driftwoodVersion to this, with its notes.
-val ownerVersion = "2.20.2"
+val ownerVersion = "2.21.1"
 
 // The owner's test build shows its own; its versionCode keeps the 0.1.1 count above, so the owner's car (and the
 // app-icc channel's ordering) carries on unchanged.

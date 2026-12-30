@@ -68,6 +68,9 @@ class NovaService : Service() {
         // Park only (icc/HomeRecovery.kt). Nothing once the tour is done; ICC only (the head unit's own launcher elsewhere).
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.HomeRecovery.atServiceStart(this) { running } }
+        // Pulse Companion restart counter: after N restarts, Driftwood re-enables itself (icc/PulseCompanion.kt).
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.PulseCompanion.atServiceStart(this) }
         // Settings, "Start with the car": the owner's apps, in order, once per car start (icc/StartWithCar.kt).
         // Nothing unless the owner switched an app on; ICC only.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)

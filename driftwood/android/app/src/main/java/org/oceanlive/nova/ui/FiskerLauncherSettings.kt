@@ -2,6 +2,8 @@ package org.oceanlive.nova.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -97,6 +99,73 @@ fun FiskerLauncherSettings() {
     }
     // back from Android's list of home apps: the button above follows the choice
     WhileShown { while (true) { kotlinx.coroutines.delay(2_000); isHome = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.Setup.novaIsHome(context) } } }
+    // ---- Pulse Companion: step Driftwood back so a companion app can take over for a while ----
+    var pulseActive by remember { mutableStateOf(org.oceanlive.nova.icc.PulseCompanion.active(context)) }
+    var pulseStatus by remember { mutableStateOf(org.oceanlive.nova.icc.PulseCompanion.statusText(context)) }
+    var pulseConfirm by remember { mutableStateOf(false) }
+
+    Spacer(Modifier.height(16.dp))
+    SettingNote("Gives the screen to Fisker's launcher so a companion app (like Pulse) can run as the home. " +
+        "Driftwood comes back automatically after ${org.oceanlive.nova.icc.PulseCompanion.DEFAULT_RESTARTS} car restarts.",
+        line = "Allow Pulse Companion")
+    if (pulseStatus.isNotEmpty()) SettingStatus(pulseStatus, Modifier.padding(top = 4.dp))
+    if (!pulseActive) {
+        val pulseWhy = when {
+            !parked -> "Needs Park"
+            !bridge -> "Needs the vehicle data bridge"
+            else -> null
+        }
+        OutlinedButton(enabled = pulseWhy == null && !busy, onClick = { pulseConfirm = true }, modifier = Modifier.padding(top = 6.dp)) {
+            Text("Allow Pulse Companion")
+        }
+        if (pulseWhy != null) SettingStatus(pulseWhy)
+    } else {
+        OutlinedButton(enabled = parked && !busy, onClick = {
+            busy = true; msg = ""
+            scope.launch {
+                withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                    org.oceanlive.nova.icc.PulseCompanion.disable(context)
+                }
+                pulseActive = org.oceanlive.nova.icc.PulseCompanion.active(context)
+                pulseStatus = org.oceanlive.nova.icc.PulseCompanion.statusText(context)
+                refresh()
+                busy = false
+                msg = "Driftwood is back"
+            }
+        }, modifier = Modifier.padding(top = 6.dp)) {
+            Text("Bring Driftwood back now")
+        }
+    }
+    if (pulseConfirm) {
+        NovaAlertDialog(onDismissRequest = { pulseConfirm = false },
+            title = { Text("Allow Pulse Companion") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("This will:\n" +
+                        "\u2022 Bring back Fisker's launcher as the home screen\n" +
+                        "\u2022 Turn off the bridge's auto-start\n" +
+                        "\u2022 Step Driftwood back\n\n" +
+                        "Driftwood comes back automatically after ${org.oceanlive.nova.icc.PulseCompanion.DEFAULT_RESTARTS} car restarts, " +
+                        "or you can bring it back from Settings.", fontSize = NovaType.Secondary)
+                }
+            },
+            confirmButton = { Button(onClick = {
+                pulseConfirm = false
+                busy = true; msg = ""
+                scope.launch {
+                    val err = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                        org.oceanlive.nova.icc.PulseCompanion.enable(context)
+                    }
+                    msg = err ?: "Pulse Companion mode is on"
+                    pulseActive = org.oceanlive.nova.icc.PulseCompanion.active(context)
+                    pulseStatus = org.oceanlive.nova.icc.PulseCompanion.statusText(context)
+                    refresh()
+                    busy = false
+                }
+            }) { Text("Allow") } },
+            dismissButton = { TextButton(onClick = { pulseConfirm = false }) { Text("Cancel") } })
+    }
+
     // The commands themselves, to run by hand (bridge SH, ADB from a computer, or a shell app): always shown, both ways.
     // On Stock behind a button: words for a computer have no place on that page.
     var commands by remember { mutableStateOf(false) }
