@@ -38,9 +38,19 @@ class MediaPickTest {
         assertEquals("and stays when paused", 1, Media.insteadOf(nothing, listOf(nothing, paused), 1))
         assertEquals("nothing has a song: the choice", null, Media.insteadOf(nothing, listOf(nothing, Candidate(true, false)), null))
         assertEquals("alone", null, Media.insteadOf(nothing, emptyList(), null))
-        // Bluetooth has a song, or plays or is paused without one: the driver's choice, whatever else plays
-        assertEquals(null, Media.insteadOf(paused, listOf(coast), null))
-        assertEquals(null, Media.insteadOf(Candidate(playing = false, hasTitle = false, idle = false), listOf(coast), 0))
+        // Bluetooth is paused, with a song or without: what plays is what is heard, and it stays when paused
+        for (p in listOf(paused, Candidate(playing = false, hasTitle = false, idle = false))) {
+            assertEquals(0, Media.insteadOf(p, listOf(coast), null))
+            assertEquals(0, Media.insteadOf(p, listOf(paused), 0))
+            assertEquals("the choice, while nothing else was heard", null, Media.insteadOf(p, listOf(paused), null))
+        }
+        // Bluetooth plays: the driver's choice, whatever else says it does
+        for (title in listOf(true, false)) assertEquals(null, Media.insteadOf(Candidate(playing = true, hasTitle = title), listOf(coast), 0))
+    }
+
+    @Test fun thePlaceholderOfTheCarsBluetoothIsNoSong() {
+        for (t in listOf(null, "", " ", "Not Provided", "not provided ")) assertEquals(false, Media.realTitle(t))
+        assertEquals(true, Media.realTitle("Daft Punk"))
     }
 
     @Test fun staysOnTheSessionShownUntilAnotherReallyPlays() {

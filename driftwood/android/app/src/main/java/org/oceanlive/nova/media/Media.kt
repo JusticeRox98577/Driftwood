@@ -92,7 +92,10 @@ object Media {
         val s = c.playbackState
         return lastPlayer.isNow(c.packageName, s?.state, s?.actions ?: 0L, watched = manager != null) { titled(c) }
     }
-    private fun titled(c: MediaController) = !c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank()
+    private fun titled(c: MediaController) = realTitle(c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE))
+
+    /** Pure: whether [title] is a song's: the car's Bluetooth writes "Not Provided" for a phone that sent none (seen on a car, 2026-12-29). */
+    fun realTitle(title: String?): Boolean = !title.isNullOrBlank() && !title.trim().equals("Not Provided", ignoreCase = true)
     /** Driftwood's own player ([pkg]: Driftwood) was sent one. Main thread. */
     fun lastIsOwn(pkg: String) = lastPlayer.isOwn(pkg)
 
@@ -245,11 +248,16 @@ object Media {
 
     /**
      * Pure: which of [others] is shown instead of the [pinned] session (the driver's own choice, Bluetooth); null: the
-     * pinned one. Only while that has nothing at all (no song, not playing nor paused) and another has a song: the phone
-     * plays through CoastPlay, say, in a profile that is still set to Bluetooth. [current]: the one of them shown now.
+     * pinned one. It stays while it plays. Otherwise another that really plays a song is what is heard (the phone plays
+     * through CoastPlay, say, in a profile that is still set to Bluetooth), and it stays when paused, so Play goes on with it.
+     * While the pinned one has nothing at all (no song, not paused either), any other that has a song. [current]: the one of
+     * them shown now.
      */
-    fun insteadOf(pinned: Candidate, others: List<Candidate>, current: Int?): Int? =
-        if (pinned.hasTitle || !pinned.idle) null else choose(others, current)?.takeIf { others[it].hasTitle }
+    fun insteadOf(pinned: Candidate, others: List<Candidate>, current: Int?): Int? {
+        if (pinned.playing) return null
+        val next = choose(others, current)?.takeIf { others[it].hasTitle } ?: return null
+        return next.takeIf { others[it].playing || it == current || !pinned.hasTitle && pinned.idle }
+    }
 
     /** Pure: [best], but the session shown now ([current]) stays while no other one really plays (so a pause keeps it). */
     fun choose(list: List<Candidate>, current: Int?): Int? {
@@ -294,7 +302,7 @@ object Media {
         val pm = appContext?.packageManager
         val app = pinnedLabel?.takeIf { isPinned(c) } ?: runCatching { pm!!.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0)).toString() }.getOrDefault(c.packageName)
         val next = NowPlaying(
-            title = md?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
+            title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf(::realTitle).orEmpty(),
             artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty(),
             app = app,
             packageName = c.packageName,
