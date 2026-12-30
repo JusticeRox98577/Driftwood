@@ -1,0 +1,123 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Ocean Lab · ICC simulator</title>
+<style>
+*{box-sizing:border-box}body{background:#0a1018;color:#edf5ff;margin:auto;max-width:1230px;padding:24px 3.4%;font:15px -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums}header,nav,.row,.line,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.line{justify-content:space-between}h1,h2,h3,p{margin:0}h1{font-size:24px;letter-spacing:-.7px}h2{font-size:18px;margin-bottom:14px}h3{font-size:14px;color:#a1b5cb;font-weight:500}p,small,.sub{color:#a2b4c9;line-height:1.5}header svg{width:39px}.pill{font-size:13px;color:#76e6d3;background:#10322f;padding:7px 12px;border-radius:20px}.warn,#error{color:#ffbc80}#error{position:sticky;top:6px;background:#352515;z-index:10;border-radius:10px}#error:not(:empty){padding:12px;margin:10px 0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.panel,.stats{background:#121d2b;border:1px solid #26384c;border-radius:17px;padding:20px}.panel{min-width:0}.wide{grid-column:1/-1}.stats{display:grid;grid-template-columns:1.2fr 1fr 1fr 1.2fr;gap:14px;margin:23px 0 15px;background:linear-gradient(108deg,#162c40,#11212f)}.metric b{display:inline-block;font-size:clamp(23px,3.2vw,39px);font-weight:590;letter-spacing:-1px;margin:5px 4px 0 0}.metric small{font-size:15px}.metric:first-child b,.accent,.val{color:#7ce4d7}.val{font-weight:600}nav{margin:12px 0 18px;gap:3px;border-bottom:1px solid #26384c}button,select,.file,a{font:inherit;color:inherit;background:#223448;border:1px solid #30455d;padding:10px 14px;border-radius:10px;cursor:pointer;text-decoration:none;font-weight:500}button:hover,.file:hover,a:hover{background:#2d475d}button:active{transform:translateY(1px)}.on,button.on:hover,.primary{background:#7ce4d7;color:#072825;border-color:#7ce4d7}nav button{background:none;border:0;border-radius:0;padding:13px 16px;color:#a6b8cf}nav button.selected{color:#7ce4d7;border-bottom:2px solid #7ce4d7}.gear{flex:1;font-size:23px}.control{margin:17px 0}.control input{width:100%;margin:11px 0 0;accent-color:#72dece}.actions{margin-top:12px;gap:7px}button.mini{padding:7px 11px;font-size:14px}button.stop{color:#ffc9a2;border-color:#654734;background:#30251f}canvas{display:block;width:100%;height:195px;margin-top:12px}.trace{height:48px;margin:18px 0 6px;padding:0 12px;border-radius:10px;background:#101925;color:#b4c7de;display:flex;align-items:center;justify-content:space-between}.legend{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#acbed1}.legend i{display:inline-block;width:11px;height:3px;border-radius:2px}.section{border-top:1px solid #263b50;margin-top:15px;padding-top:15px}.scenario{width:100%;display:flex;align-items:center;justify-content:space-between;margin:8px 0;text-align:left}.events{line-height:1.9;color:#c0cfdf;white-space:pre-wrap;font:14px/1.9 ui-monospace,monospace}.hide{display:none!important}.controls{display:grid;grid-template-columns:1fr 1fr;gap:0 17px}.controls .control{margin:10px 0}.big{font-size:24px}details{margin-top:17px}summary{cursor:pointer}footer{margin-top:16px;color:#8d9fb5;font-size:13px}.file input{display:none}table{width:100%;font-size:14px;text-align:left;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #293a4f}th{color:#a2b4c9}#dump{max-height:350px;overflow:auto}button:disabled{opacity:.52;cursor:default}
+@media(max-width:790px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.panel{padding:15px}body{padding:14px}nav button{padding:10px}.trace{height:auto;padding:9px;flex-wrap:wrap;gap:7px}.controls{grid-template-columns:1fr 1fr}}
+</style>
+<header><div class="row"><svg viewBox="0 0 40 40" fill="none" stroke="#7ce4d7" stroke-width="3" stroke-linecap="round"><circle cx="20" cy="11" r="6" fill="#ffcb83" stroke="none"/><path d="M3 23Q8 19 14 22T26 22T37 22M3 30Q8 26 14 29T26 29T37 29"/></svg><div><h1>Ocean Lab</h1><small>Android 8.1 · ICC simulator</small></div></div><div class="row"><span id="connection" class="pill">Connecting</span><button id="units">mi · °F</button><button class="stop" onclick="act('stop')">Stop & park</button></div></header>
+<div id="error"></div><div class="stats" id="stats"></div>
+<div class="trace"><span id="mode">Manual</span><span id="odo"></span><span id="capture"></span></div>
+<nav id="nav"></nav><main id="body" class="grid"></main>
+<footer>Simulator only · 1080 × 1920 · Local data stays on this computer and emulator</footer>
+<script>
+const $=id=>document.getElementById(id),tabs=['Drive','Energy','Cabin','Scenarios','Recorder','Trips'],gear=['—','P','N','R','D']
+let state={},data={},metric=false,tab='Drive',drag=null,lastMsg=0,plot='pack'
+const fmt=(n,p=0)=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:p,maximumFractionDigits:p}):'—'
+const dist=n=>n/(metric?1:1.609344),temp=n=>metric?n:n*1.8+32,du=()=>metric?'km':'mi',su=()=>metric?'km/h':'mph',tu=()=>metric?'°C':'°F'
+function msg(t){$('error').textContent=t;lastMsg=Date.now()}
+async function act(k,v=0){
+ try{let r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':'__TOKEN__'},body:JSON.stringify({k,v})}),res=await r.json()
+ if(!r.ok)throw Error(res.error)
+ if(k==='audit')audit(res)
+ if(k==='load')msg('Trace loaded. Select Play to start.')
+ await poll()
+ }catch(e){msg(e.message)}
+}
+function card(name,body,wide=false){return '<section class="panel '+(wide?'wide':'')+'"><h2>'+name+'</h2>'+body+'</section>'}
+function button(k,v,label,cls=''){return '<button class="'+cls+'" data-k="'+k+'" data-v="'+v+'" onclick="act(\''+k+'\','+(typeof v==='string'?"'"+v+"'":v)+')">'+label+'</button>'}
+function row(b){return '<div class="actions">'+b+'</div>'}
+const ranges={}
+function slider(k,name,min,max,step=1,unit='',convert=''){
+ ranges[k]={min,max,step,unit,convert}
+ return '<div class="control"><div class="line"><label for="'+k+'">'+name+'</label><span class="val" id="'+k+'Val"></span></div><input id="'+k+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" oninput="preview(this)" onchange="commit(this)" onpointercancel="drag=null"></div>'
+}
+function display(k,n){let r=ranges[k];return fmt(n,r.step<1?1:0)+' '+r.unit}
+function preview(i){drag=i.id;$(i.id+'Val').textContent=display(i.id,+i.value)}
+function commit(i){let k=i.id,n=+i.value,c=ranges[k].convert;drag=null;act(k,!metric&&c==='temp'?(n-32)/1.8:!metric&&c==='speed'?n*1.609344:n)}
+function chart(){return card('Last 60 seconds','<div class="row">'+['pack','speed','soc'].map((k,i)=>'<button class="mini '+(k===plot?'on':'')+'" onclick="plot=\''+k+'\';render()">'+['Pack power','Speed','Battery'][i]+'</button>').join('')+'</div><canvas id="chart"></canvas><small>Positive power enters the pack. Negative power is draw.</small>')}
+function draw(){
+ let c=$('chart');if(!c)return
+ let w=c.clientWidth,h=195;c.width=w*2;c.height=h*2;let g=c.getContext('2d');g.scale(2,2)
+ let vals=(state.history||[]).map(a=>a[['speed','pack','soc'].indexOf(plot)]).map(x=>x==null?null:plot==='speed'?dist(x):x)
+ let max=plot==='soc'?100:Math.max(20,Math.ceil(Math.max(0,...vals.map(Math.abs))/10)*10),min=plot==='pack'?-max:0
+ g.font='12px -apple-system, sans-serif';g.fillStyle='#a5b9cb';g.fillText(plot==='pack'?'kW':plot==='speed'?su():'%',2,12)
+ for(let i=0;i<=4;i++){let y=24+36*i;g.fillText(fmt(max-(max-min)*i/4),0,y+4);g.strokeStyle='#2a4056';g.beginPath();g.moveTo(37,y);g.lineTo(w-12,y);g.stroke()}
+ for(let i=0;i<5;i++)g.fillText(i===4?'Now':(60-15*i)+'s ago',30+(w-61)*i/4,190)
+ g.lineWidth=2.6;g.strokeStyle='#79e4d6';g.beginPath();let prev=false
+ vals.forEach((v,i)=>{if(v==null){prev=false;return}g[prev?'lineTo':'moveTo'](w-12-(vals.length-i-1)*(w-49)/120,24+144*(max-v)/(max-min));prev=true});g.stroke()
+}
+function render(){
+ $('nav').innerHTML=tabs.map(t=>'<button class="'+(tab===t?'selected':'')+'" onclick="tab=\''+t+'\';render()">'+t+'</button>').join('')
+ let s='',celsius=(k,l)=>slider(k,l,metric?-25:-13,metric?55:131,1,tu(),'temp')
+ const power=()=>slider('pack','Pack power',-120,100,1,'kW')+row(button('pack','auto','Use model')+button('pack',-35,'Draw 35 kW')+button('pack',22,'Regen 22 kW'))
+ if(tab==='Drive'){
+ s=card('Transmission',row(['P','R','N','D'].map(g=>button('gear',g,g,'gear')).join(''))+
+ slider('speed','Target speed',0,metric?200:120,1,su(),'speed')+row([0,30,55,70].map(x=>button('speed',metric?Math.round(x*1.6/10)*10:x*1.609344,(metric?Math.round(x*1.6/10)*10:x)+' '+su(),'mini')).join(''))+
+ '<div class="section">Road view'+row(button('road',1,'Traffic on')+button('road',0,'Clear road'))+'</div>')+chart()+
+ card('Power & environment',power()+celsius('outside','Outside')+slider('lux','Ambient light',0,25400,1,'lux')+row(button('lux',0,'Night')+button('lux',250,'Dusk')+button('lux',12000,'Day')))+
+ card('Quick tests','<p>Run a short drive or interrupt the simulated bridge. Start with the simulator in Park.</p>'+row(button('scenario','City loop','City loop')+button('scenario','Highway','Highway'))+row(button('outage',10,'Drop data · 10 s')+button('outage',0,'Reconnect'))+'<div class="section events" id="events"></div>')
+ s+=card('Driver display',row(button('face',0,'Fisker Ocean')+button('face',1,'SuperNova'))+
+ '<p>Fisker Ocean simulation · use Cockpit under Scenarios to show the display.</p>'+
+ row(button('mode',0,'Earth')+button('mode',1,'Fun')+button('mode',2,'Hyper'))+
+ row(button('blink',0,'Signals off')+button('blink',1,'← Left')+button('blink',2,'Right →')+button('blink',3,'Hazards'))+
+ row(button('lamp',16,'Lights')+button('lamp',128,'Cruise & Fi-Pilot')+button('lamp',256,'Seat belt')+button('lamp',8,'Sample turn')+button('lamp',4,'Lamp check')+button('clearLamps',0,'Clear inputs'))+
+ '<p>These previews affect the Ocean gauges only. Actual navigation takes priority over the sample turn.</p>',true)
+ }else if(tab==='Energy'){
+ s=card('Battery',slider('soc','State of charge',0,100,0.1,'%')+celsius('temp','Pack temperature')+slider('v12','12 V supply',9,16,.1,'V')+power())+
+ card('Charging',row(button('plug',1,'Plug in')+button('plug',0,'Unplug'))+slider('rate','Charge rate',1,200,1,'kW')+row(button('rate',7.2,'AC · 7.2')+button('rate',11,'AC · 11')+button('rate',100,'DC · 100'))+slider('limit','Charge limit',50,100,1,'%')+row(button('charge',1,'Start charge')+button('charge',0,'Stop charge'))+'<p id="chargeLine" class="section"></p>')+
+ card('SolarSky',slider('sun','Roof output',0,500,1,'W')+row(button('sun',0,'Dark')+button('sun',92,'92 W')+button('sun',265,'265 W'))+'<div class="section big" id="solarLine"></div>')+chart()
+ }else if(tab==='Cabin'){
+ s=card('Climate','<div class="controls">'+['driver','passenger'].map(k=>slider(k,k==='driver'?'Driver':'Passenger',metric?16:61,metric?30:86,1,tu(),'temp')).join('')+'</div>'+slider('fan','Fan level',0,7)+['ac','auto','wheel'].map((k,i)=>row('<span>'+['A/C','Auto','Wheel heat'][i]+'</span>'+button(k,1,'On')+button(k,0,'Off'))).join('')+['leftSeat','rightSeat'].map((k,i)=>row((i?'Right':'Left')+' seat '+[4,3,2,1].map((v,j)=>button(k,v,['Off','Low','Mid','High'][j],'mini')).join(''))).join(''))+
+ card('Vent feedback','<p>Test the question marks at startup. Zero represents an unknown position, 6 is center and 12 is closed.</p>'+[0,1,2,3].map((i)=>row(['Left','Center left','Center right','Right'][i]+[0,6,12].map((v,j)=>button('vent'+i,v,['?','Center','Closed'][j],'mini')).join(''))).join('')+'<div class="section"><h3>Android media buttons · may control connected audio</h3>'+row(['back','play','next','softer','mute','louder'].map((k,i)=>button('key',k,['Prev','Play / pause','Next','−','Mute','+'][i],'mini')).join(''))+'</div>')+
+ card('Doors & liftgate',row(button('lock',1,'Lock')+button('lock',0,'Unlock'))+['fl','fr','rl','rr','trunk'].map((k,i)=>row(['Front left','Front right','Rear left','Rear right','Liftgate'][i]+button(k,1,'Open','mini')+button(k,0,'Shut','mini'))).join('')+row(button('body',1,'Enable body requests')+button('body',0,'Ignore')))+
+ card('Windows',row(button('quarter',1,'Your Ocean · 0 → 92.5')+button('quarter',0,'Reversed · 127.5 → 0'))+'<div class="controls">'+['fl','fr','rl','rr','ql','qr','tailgate'].map((k,i)=>slider(k+'pos',['Front left','Front right','Rear left','Rear right','Doggy left','Doggy right','Rear glass'][i],0,100,1,'%')).join('')+'</div>')
+ }else if(tab==='Scenarios'){
+ s=card('Run a scenario',Object.entries(state.profiles||{}).map(([k,v])=>button('scenario',k,k+'<small>'+v+' s</small>','scenario')).join('')+'<p>Trip boundary includes a short stop and a second stop longer than Driftwood’s three-minute cutoff. Restart Driftwood during a stop to test recovery.</p>')+
+ card('Faults & recovery',row(button('outage',5,'5 s outage')+button('outage',30,'30 s outage')+button('outage',0,'Restore'))+row('<button onclick="if(confirm(\'Restart Driftwood in the emulator?\'))act(\'restart\')">Restart Driftwood</button><button onclick="if(confirm(\'Reset simulated inputs, including the odometer?\'))act(\'reset\')">Reset model</button>')+'<p class="section">Restart keeps the vehicle simulator running. Reset changes simulated inputs only. Both can affect emulator trip history.</p><div id="events" class="events section"></div>')
+ s+=card('Emulator layout','<p>Keep the live driver display above Driftwood and the climate controls below, or give the center screen the entire window.</p>'+row(button('displays',1,'Cockpit')+button('displays',0,'Center only')),true)
+ }else if(tab==='Recorder'){
+ s=card('Record telemetry','<p>Capture numeric emulator signals to this computer, about once per second. No audio, location or screen capture.</p>'+row(button('record',0,'Record','primary')+button('save',0,'Stop & save'))+row('<a href="/trace.jsonl" download="ocean-trace.jsonl">Export JSONL</a><label class="file">Load file<input type="file" accept=".jsonl,.json" onchange="loadTrace(this)"></label>')+'<p id="recordLine" class="section"></p>')+
+ card('Replay','<p>Playback changes sensor readings. Driftwood’s timers still use wall time. Use 1× for trip and energy checks.</p>'+row('<select id="ratePick">'+[.5,1,2,5,10].map(v=>'<option '+(v===1?'selected':'')+'>'+v+'</option>').join('')+'</select> × <button onclick="act(\'play\',+$('+"'ratePick'"+').value)">Play</button>'+button('pause',0,'Pause / resume')+button('stop',0,'Stop'))+'<input id="seek" type="range" style="width:100%;margin:22px 0" min="0" step=".1" oninput="drag=this.id" onchange="drag=null;act(\'seek\',+this.value)"><p id="position"></p>')+
+ card('Live bridge readings','<div id="dump"></div>',true)
+ }else s=card('Trip audit','<p>Inspect completed drives stored by this emulator. Check which drives fall after the latest recorded charge and look for duplicates, overlaps or impossible averages.</p>'+row(button('audit',0,'Read Driftwood trips','primary'))+'<div id="report" class="section"></div>',true)
+ $('body').innerHTML=s;update()
+}
+function audit(a){
+ const date=t=>new Date(t).toLocaleString()
+ $('report').innerHTML='<div class="big">'+(a.chargeEnd?fmt(dist(a.total),2)+' '+du()+' since charge':'Waiting for a charge')+'</div><p>'+(a.chargeEnd?date(a.chargeEnd):'')+'</p><table><tr><th>Start</th><th>Duration</th><th>Distance</th><th>Input</th><th>Since charge</th><th>Checks</th></tr>'+a.rows.map(x=>'<tr><td>'+date(x.start)+'</td><td>'+fmt((x.end-x.start)/60000,1)+' min</td><td>'+fmt(dist(x.km),2)+' '+du()+'</td><td>'+x.source+'</td><td>'+(x.included?'Yes':'—')+'</td><td class="warn">'+(x.flags.join(', ')||'—')+'</td></tr>').join('')+'</table>'
+}
+async function loadTrace(i){try{let f=i.files[0];if(f.size>30000000)throw Error('File too large');await act('load',(await f.text()).trim().split(/\r?\n/).map(x=>JSON.parse(x)))}catch(e){msg(e.message)}}
+function update(){
+ let d=data,s=state,t=(k,v)=>{if($(k))$(k).textContent=v}
+ t('connection',s.error?'Offline':s.offline?'Data interrupted':'Simulator connected')
+ $('connection').classList.toggle('warn',!!(s.error||s.offline))
+ t('units',du()+' · '+tu())
+ t('mode',s.error|| (s.offline?'Signal loss · '+s.offline+' s':s.playing?(s.paused?'Paused':'Replaying'):s.profile?s.profile+' · '+s.elapsed+' s':'Manual inputs'))
+ t('odo','Odometer  '+fmt(dist(d.odo),2)+' '+du())
+ t('capture',s.recording?'● Recording · '+s.count:'Trace · '+(s.count||0)+' frames')
+ $('stats').innerHTML=[['Gear',gear[d.gear]||'—',''],['Speed',fmt(dist(d.speed)),su()],['Battery',fmt(d.soc,1),'%'],['Pack power',fmt(d.pack,1),'kW']].map(([k,n,u])=>'<div class="metric"><h3>'+k+'</h3><b>'+n+'</b><small>'+u+'</small></div>').join('')
+ t('events',(s.events||[]).slice(0,6).join('\n'))
+ t('recordLine',(s.count||0)+' samples · '+fmt(s.duration,1)+' s')
+ t('position',fmt(s.time,1)+' / '+fmt(s.duration,1)+' seconds')
+ t('chargeLine',(['Unplugged','Plugged in','AC charging','DC charging','Complete'][d.charge]||'—')+' · '+fmt(d.rate,1)+' kW · '+fmt(d.charged,2)+' kWh delivered')
+ t('solarLine',fmt(d.solarWh/1000,3)+' kWh lifetime')
+ if($('seek')&&drag!=='seek'){$('seek').max=s.duration||1;$('seek').value=s.time||0}
+ if($('dump'))$('dump').innerHTML='<table>'+Object.entries(d).map(([k,v])=>'<tr><td>'+k+'</td><td>'+fmt(v,3)+'</td></tr>').join('')+'</table>'
+ let attrs={...d,face:s.face,mode:(s.indicators>>5)&3,blink:s.indicators&3,gear:gear[d.gear],charge:+(d.charge>=2),plug:+(d.plug===2),speed:s.target,pack:s.pack,road:+s.road,body:+s.body,quarter:+s.quarter,displays:+s.displays,rate:s.rate}
+ document.querySelectorAll('button[data-k]').forEach(b=>{let k=b.dataset.k;b.classList.toggle('on',k==='lamp'?!!(s.indicators&Number(b.dataset.v)):String(attrs[k])===b.dataset.v);b.disabled=(k==='record'&&s.recording)||(k==='save'&&!s.recording)||(k==='pause'&&!s.playing)})
+ for(let [k,r] of Object.entries(ranges)){
+ let i=$(k);if(!i||drag===k)continue
+ let n=attrs[k]
+ if(k==='pack'&&n==='auto')n=d.pack
+ if(k.endsWith('pos'))n=k.startsWith('q')?(s.quarter?100*n/92.5:100*(1-n/127.5)):100*n/96.5
+ if(r.convert==='temp')n=temp(n)
+ if(r.convert==='speed')n=dist(n)
+ if(Number.isFinite(n))i.value=n
+ t(k+'Val',display(k,n))
+ }
+ draw()
+}
+$('units').onclick=()=>{metric=!metric;render()}
+async function poll(){try{let r=await fetch('/status');let first=!state.profiles;state=await r.json();data=state.values;if(first)render();else update();if(Date.now()-lastMsg>5000)$('error').textContent=''}catch(e){$('connection').textContent='Console offline';msg(e.message)}}
+render();poll();setInterval(poll,650)
+</script></html>

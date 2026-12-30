@@ -30,6 +30,8 @@ class BridgeProtocol(
     /** Writes one line to the system log under [tag] (Log.i on Android). */
     private val log: (tag: String, line: String) -> Unit,
 ) {
+    @Volatile private var outageUntil = 0L
+    @Volatile private var replay: Map<Int, String> = emptyMap()
     private val cat = store.catalog
     private val watched = HashSet<Int>()
     @Volatile private var watchAll = false
@@ -57,6 +59,7 @@ class BridgeProtocol(
         val w = line.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (w.isEmpty()) err("empty command")
         val cmd = w[0].uppercase()
+        if (cmd != "SIM" && System.nanoTime() < outageUntil) return "ERR simulated bridge offline"
         return when (cmd) {
             "GETI" -> get(w, 1, PType.INT32)
             "GETF" -> get(w, 1, PType.FLOAT)
@@ -109,7 +112,7 @@ class BridgeProtocol(
         val area = areaWord?.let { parseInt(it) } ?: 0
         checkType(p, type)
         if (!p.access.readable) err("java.lang.reflect.InvocationTargetException (${p.name} is write-only)")
-        val text = store.get(p, area).text()
+        val text = replay[p.id] ?: store.get(p, area).text()
         return if (text.isEmpty()) "OK" else "OK $text"
     }
 
@@ -170,7 +173,28 @@ class BridgeProtocol(
             "LOCK" -> sim.setLocked(flag(2))
             "BODY" -> sim.bodyRequestsAct = flag(2)
             "ROAD" -> sim.setRoadDemo(flag(2))
-            "RESET" -> sim.reset()
+            "LAB" -> return "OK ocean-lab-1"
+            "OUTAGE" -> outageUntil = System.nanoTime() + (num(2).coerceIn(0.0,120.0)*1e9).toLong()
+            "QUARTER" -> sim.oceanWindows(flag(2))
+            "RATE" -> sim.labRate(num(2))
+            "PACK" -> sim.labPack(if (word(w,2) == "auto") null else num(2))
+            "VELOCITY" -> sim.labSpeed(num(2))
+            "ODO" -> sim.labOdo(num(2).coerceIn(0.0, 2e6))
+            "SOLARWH" -> sim.labSolar(num(2).coerceIn(0.0, 1.6e7))
+            "VALUE" -> {
+                val p = prop(word(w,2))
+                if (!p.access.readable || p.type !in listOf(PType.FLOAT,PType.INT32)) err("numeric sensors only")
+                store.setNumber(p.name, num(3))
+            }
+            "FRAME" -> {
+                replay = w.drop(2).associate { part ->
+                    val p = prop(part.substringBefore(':'))
+                    val n = part.substringAfter(':').toDoubleOrNull()?.takeIf { it.isFinite() } ?: err("bad sample")
+                    if (!p.access.readable || p.type !in listOf(PType.FLOAT,PType.INT32)) err("numeric sensors only")
+                    p.id to Value.of(p.type,n).text()
+                }
+            }
+            "RESET" -> { replay = emptyMap(); outageUntil = 0L; sim.labReset() }
             else -> err("unknown SIM command $what")
         }
         return "OK"
