@@ -534,6 +534,15 @@ a Driftwood Harbor's own check-ins. Trips you send to the car from your phone go
 Live's server too. If you turn on sharing with CoastPlay (next), its phone app can show your history
 outside the car.
 
+**Energy history and optional exports.** The car keeps completed trips, charges, hourly
+solar generation, parked observations and 12 V wake readings until you clear history
+or remove the app. Detailed 12 V lows cover up to a year. In Settings → Trips you can
+export a CSV or choose a folder for automatic backups. Files can include timestamps,
+custom trip names, costs and readings. They exclude GPS routes and account credentials.
+Anyone with access to that folder can read these files. A storage provider you select
+may sync them elsewhere. Clear history and uninstall leave these files in place.
+Remove them separately in Files.
+
 **Sharing your trips with CoastPlay and CoastPilot (only if you turn it on).** CoastPlay is a
 separate app in the car by another developer; CoastPilot is its phone app. When CoastPlay is
 installed, Driftwood asks on its own screen, in Park, whether to share your trips with it. Until you
@@ -542,7 +551,7 @@ CoastPlay/CoastPilot" (Settings, Trips; off by default, and only there while Coa
 installed), none of your trip, charging or 12 V history is shared and no route is recorded.
 
 While it is on, Driftwood records the GPS route (positions with times) of each new trip, and
-CoastPlay can read the trips Driftwood has kept, also from before you turned it on (times, distance,
+CoastPlay can read the latest 500 drives and 200 charging sessions, also from before you turned it on (times, distance,
 battery %, energy, and where a trip with a route started and ended), their routes, your charging
 sessions (times, battery %, energy and power; not where) and the 12 V battery readings. Other apps
 in the car can't read them. CoastPilot can show them on phones you allow in CoastPlay. This sharing
@@ -552,8 +561,8 @@ developer.
 To stop, turn the switch off or remove CoastPlay. Either one ends the sharing and deletes the saved
 routes (if Driftwood isn't running when CoastPlay is removed, at its next start). Your trips and
 charging sessions stay in Driftwood as before; Clear history (Settings, Trips) deletes them, with
-their routes. 12 V battery readings are kept for up to 60 days. A route is kept at most as long as
-its trip is in the history (the last 500 trips) and is never in a backup. If you had turned the
+their routes. The 12 V readings shared with CoastPlay cover up to 60 days. A route is kept at most
+while its trip is among the last 500 drives and is never in a backup. If you had turned the
 sharing on, it is on again when CoastPlay is installed again. Copies that CoastPlay or CoastPilot
 already have are not deleted by any of this: delete them there.
 

@@ -9,15 +9,17 @@ internal data class CapacityEstimate(val usable: Double, val rated: Double, val 
     val percent get() = usable * 100 / rated
 }
 
+internal fun measuredCapacity(charge: ChargeSession): Double? {
+    if (!charge.complete) return null
+    val start = charge.socStart ?: return null
+    val end = charge.socEnd ?: return null
+    if (start !in 0.0..100.0 || end !in 0.0..100.0 || end - start < 20) return null
+    return (charge.addedKwh / ((end - start) / 100)).takeIf { it in 40.0..140.0 }
+}
+
 internal fun capacityEstimate(charges: List<ChargeSession>, rated: Double): CapacityEstimate? {
     if (!rated.isFinite() || rated <= 0) return null
-    val values = charges.mapNotNull { charge ->
-        if (!charge.complete) return@mapNotNull null
-        val start = charge.socStart ?: return@mapNotNull null
-        val end = charge.socEnd ?: return@mapNotNull null
-        if (start !in 0.0..100.0 || end !in 0.0..100.0 || end - start < 20) return@mapNotNull null
-        (charge.addedKwh / ((end - start) / 100)).takeIf { it in 40.0..140.0 }
-    }.sorted()
+    val values = charges.mapNotNull(::measuredCapacity).sorted()
     // Match Ocean Live's upper median for even sample counts.
     return if (values.size < 2) null else CapacityEstimate(values[values.size / 2], rated, values.size)
 }

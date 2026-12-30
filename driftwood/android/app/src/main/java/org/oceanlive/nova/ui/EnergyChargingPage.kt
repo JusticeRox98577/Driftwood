@@ -50,7 +50,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
     var metric by remember { mutableStateOf(example?.metric ?: "Energy") }
     var rates by remember { mutableStateOf(example?.rates ?: ChargeRates.read(context)) }
     val fallback by TripLog.pricePerKwh.collectAsState()
-    val kept = remember(history) { keptSince(history.map { it.start },TripStore.MAX_CHARGES,zone) }
+    val kept = remember(history,zone) { history.minOfOrNull { it.start }?.tripDay(zone) }
     val (first, rows) = remember(history,period,today,kept) { chargeDays(history,period,today,zone,kept) }
     val stats = remember(rows) { ChargingStats(rows) }
     if (view != ChargeView.Main) {
@@ -137,7 +137,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
                     Metric("Cost",TripText.money(stats.cost),stats.meanRate?.let { if(stats.allPriced) "%.3f / kWh".format(it) else "${stats.priced.size} of ${rows.size} priced" }),
                     Metric("Sessions",rows.size.toString(),"≈ $ac AC · $dc DC"+(if(stats.estimated>0) " · ${stats.estimated} est." else "")),stable=true)
                 EnergyTabs(listOf("Energy","Cost","Efficiency"),metric) { metric=it }
-                if (kept != null && kept == first) TripLine("Driftwood keeps the last ${TripStore.MAX_CHARGES} sessions, so this starts ${kept.format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy"))}")
+                if (kept != null && kept == first) TripLine("First recorded charge ${kept.format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy"))}")
                 val monthly = period == "365 days" || period == "All recorded"
                 val bins = remember(rows,first,today,metric,monthly) { chargingBins(first,today,zone,rows,monthly,metric) }
                 if (bins.any { it.value != null }) ChargingBars(bins,monthly,metric,full)

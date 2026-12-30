@@ -25,7 +25,7 @@ import java.io.File
 import kotlin.math.roundToInt
 
 // Trips and charging history: recorded in the background from what the car reports (Hub: the supervisor, the ICC's
-// own car data or the OBD adapter; the OBD snapshot directly as a fallback), kept in a small JSON file. Read-only: it
+// own car data or the OBD adapter; the OBD snapshot directly as a fallback), kept in private SQLite storage. Read-only: it
 // only looks at values other parts of Nova already read, and never talks to the car itself.
 
 /** A finished drive. Times are wall clock (ms). Energy is at the battery: [usedKwh] out of the pack, [regenKwh] back in. */
@@ -605,7 +605,7 @@ class TripDetector(
 
 private fun JSONObject.optD(k: String): Double? = if (has(k) && !isNull(k)) optDouble(k).takeIf { it.isFinite() } else null
 
-/** The history file: JSON, newest first, the last [MAX_TRIPS] trips and [MAX_CHARGES] sessions. */
+/** Legacy file codec. Only used for individual archive rows and old-format transfers. */
 object TripStore {
     const val MAX_TRIPS = 500
     const val MAX_CHARGES = 200
@@ -699,7 +699,7 @@ object TripStore {
 
 /**
  * The recorder. [start] once (NovaService or app start); the screens collect [trips], [charges] and [live].
- * It looks at the car every [POLL_MS] on a background thread. The history file is written only when a trip or session
+ * It looks at the car every [POLL_MS] on a background thread. Finished records are written only when a trip or session
  * finishes (or is cleared); what's open is checkpointed every minute to its own small file, so a restart picks it up
  * without rewriting the whole history on the ICC's eMMC.
  */
@@ -725,17 +725,25 @@ object TripLog {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     @Volatile private var started = false
-    /** [trips] and [charges] hold what the file had (before that they are empty). */
+    /** Recent records have been loaded. */
     @Volatile var loaded = false
         private set
     private lateinit var app: Context
+    internal val archiveRevision = MutableStateFlow(0L)
+    internal lateinit var archive: EnergyArchive
+        private set
+    internal val restored = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /**
      * The finished trips and sessions, newest first, for a reader outside the screens (icc/HistoryProvider.kt); not on
      * the main thread. From memory once the recorder has them, else from the file (which is only ever replaced whole).
      */
     fun history(context: Context): TripStore.Data =
-        if (loaded) TripStore.Data(_trips.value, _charges.value) else TripStore.load(File(context.applicationContext.filesDir, FILE))
+        if (loaded) TripStore.Data(_trips.value, _charges.value) else runCatching {
+            EnergyArchive(context.applicationContext).closing { db ->
+                if (File(context.filesDir, FILE).exists()) TripStore.load(File(context.filesDir, FILE)) else db.history()
+            }
+        }.getOrDefault(TripStore.Data())
 
     fun start(context: Context) {
         if (started) return
@@ -748,7 +756,16 @@ object TripLog {
         scope.launch {
             val file = File(app.filesDir, FILE)
             val openFile = File(app.filesDir, OPEN_FILE)
-            val data = withContext(Dispatchers.IO) { TripStore.load(file) }
+            archive = EnergyArchive(app)
+            val data = withContext(Dispatchers.IO) {
+                try {
+                    archive.migrate(file, openFile)
+                    archive.history()
+                } catch (failure: Exception) {
+                    EnergyBackup.status.value = "Energy storage unavailable. Previous records were kept. Check free space and restart Driftwood."
+                    return@withContext null
+                }
+            } ?: return@launch
             val savedOpen = withContext(Dispatchers.IO) { TripStore.loadOpen(openFile) } ?: data.open
             val sp = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             fun restoreEnergy(history: EnergyHistory) {
@@ -767,23 +784,55 @@ object TripLog {
             val prefs = Prefs(app)
             fun capacity() = try { Battery.of(prefs.obdBattery).usableKwh } catch (e: Exception) { Battery.BIG.usableKwh }
             _trips.value = data.trips; _charges.value = data.charges
+            val drives = linkedMapOf<Long, Trip>()
+            val sessions = linkedMapOf<Long, ChargeSession>()
+            var clearing = false
             var dirty = false
+            fun charge(c: ChargeSession, previous: ChargeSession? = null) {
+                val finished = ChargeRates.read(app).recorded(c)
+                sessions[c.start] = finished
+                _charges.value = (listOf(finished) + _charges.value.filter { it.start != previous?.start && it.start != c.start }).take(TripStore.MAX_CHARGES)
+                dirty = true
+            }
             val det = TripDetector(capacity()).apply {
                 pricePerKwh = _price.value
-                onTrip = { t -> _trips.value = (listOf(t) + _trips.value.filterNot { it == t }).take(TripStore.MAX_TRIPS); dirty = true }
-                onCharge = { c -> _charges.value = (listOf(ChargeRates.read(app).recorded(c)) + _charges.value).take(TripStore.MAX_CHARGES); dirty = true }
-                onChargeGrown = { old, c -> _charges.value = (listOf(ChargeRates.read(app).recorded(c)) + _charges.value.filter { it.start != old.start }).take(TripStore.MAX_CHARGES); dirty = true }
+                onTrip = { t ->
+                    drives[t.start] = t
+                    _trips.value = (listOf(t) + _trips.value.filter { it.start != t.start }).take(TripStore.MAX_TRIPS)
+                    dirty = true
+                }
+                onCharge = { charge(it) }
+                onChargeGrown = { old, c -> charge(c, old) }
                 lastCharge = data.charges.firstOrNull()
                 // a record already in the history (written just before a crash) isn't reopened
                 restoreOpen(TripStore.withoutFinished(savedOpen, data), System.currentTimeMillis())
             }
             loaded = true      // only now: the last drive, cut off when the car went to sleep, is back too (TripRoutes deletes routes without a trip)
+            archiveRevision.value++
             var lastCheckpoint = SystemClock.elapsedRealtime()
             var hadOpen = det.live() != null
             var legacyOpen = data.open != null   // an older history file kept the open state inside: rewrite it once
             var retryAt = 0L                     // after a failed write (storage full): not before this
             while (true) {
+                if (restored.getAndSet(false) && !clearAsked && !clearing) {
+                    val merged = withContext(Dispatchers.IO) { runCatching { archive.history() }.getOrNull() }
+                    if (merged == null) {
+                        EnergyBackup.status.value = "Could not reload the restored records. Restart Driftwood."
+                        continue
+                    }
+                    _trips.value = (drives.values + merged.trips).distinctBy { it.start }.sortedByDescending { it.start }
+                    _charges.value = (sessions.values + merged.charges).distinctBy { it.start }.sortedByDescending { it.start }
+                    det.lastCharge = _charges.value.firstOrNull()
+                    _price.value = sp.getFloat("price", -1f).takeIf { it >= 0f }?.toDouble()
+                    if (!demo) energyHistory = EnergyHistory().also(::restoreEnergy)
+                    auxHistory.restore(auxPrefs.getString("history", null))
+                    archiveRevision.value++
+                }
                 if (clearAsked) {
+                    clearing = true
+                    drives.clear()
+                    sessions.clear()
+                    edits.clear()
                     energyHistory = EnergyHistory()
                     sp.edit().remove("cruise").remove("recentEnergy").remove("energyParking").apply()
                     auxHistory = AuxHistory()
@@ -791,8 +840,10 @@ object TripLog {
                     clearAsked = false; _trips.value = emptyList(); _charges.value = emptyList(); det.lastCharge = null; dirty = true }
                 while (true) {
                     val update = edits.poll() ?: break
-                    val old = _charges.value.firstOrNull { it.start == update.start } ?: continue
+                    val old = sessions[update.start] ?: _charges.value.firstOrNull { it.start == update.start }
+                        ?: runCatching { archive.charge(update.start) }.getOrNull() ?: continue
                     val edited = old.withEdit(update)     // it may have grown since the driver opened it
+                    sessions[edited.start] = edited
                     _charges.value = _charges.value.map { if (it == old) edited else it }
                     if (det.lastCharge?.start == old.start) det.lastCharge = edited
                     dirty = true
@@ -831,15 +882,32 @@ object TripLog {
                 val history = dirty || legacyOpen
                 if (now >= retryAt && (history || (live != null && now - lastCheckpoint >= CHECKPOINT_MS) || (hadOpen && live == null))) {
                     val open = det.openToJson()
-                    val d = TripStore.Data(_trips.value, _charges.value)
+                    if (!demo && history) saveRecent(now, force = true)
                     val saved = withContext(Dispatchers.IO) {
                         // the finished record first, then the open state without it (a crash between, or a history that
                         // couldn't be written: no record lost)
-                        (!history || TripStore.save(file, d)) && TripStore.saveOpen(openFile, open)
+                        runCatching {
+                            if (history) archive.save(drives.values, sessions.values, clearing)
+                            TripStore.saveOpen(openFile, open)
+                        }.getOrDefault(false)
                     }
-                    if (saved) { lastCheckpoint = now; hadOpen = live != null; dirty = false; legacyOpen = false }
-                    else retryAt = now + CHECKPOINT_MS
+                    if (saved) {
+                        if (history) archiveRevision.value++
+                        if (clearing) EnergyBackup.cleared(app)
+                        else if (history) EnergyBackup.changed()
+                        drives.clear()
+                        sessions.clear()
+                        clearing = false
+                        lastCheckpoint = now
+                        hadOpen = live != null
+                        dirty = false
+                        legacyOpen = false
+                    } else {
+                        EnergyBackup.status.value = "History write failed. Retrying in one minute."
+                        retryAt = now + CHECKPOINT_MS
+                    }
                 }
+                if (!clearing && !demo) EnergyBackup.tick(app, now)
                 if (live != null) hadOpen = true
                 delay(POLL_MS)
             }
@@ -860,7 +928,11 @@ object TripLog {
         context.getSharedPreferences("energyAux", Context.MODE_PRIVATE).edit().remove("history").apply()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("cruise").remove("recentEnergy").remove("energyParking").apply()
         val f = File(context.applicationContext.filesDir, FILE)
-        scope.launch(Dispatchers.IO) { runCatching { f.delete() } }
+        scope.launch(Dispatchers.IO) {
+            EnergyArchive(context.applicationContext).closing { it.save(emptyList(), emptyList(), true) }
+            f.delete()
+            EnergyBackup.cleared(context)
+        }
     }
 
     fun setPricePerKwh(price: Double?) {
