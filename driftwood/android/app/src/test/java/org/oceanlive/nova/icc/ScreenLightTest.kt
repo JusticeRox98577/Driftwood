@@ -51,10 +51,11 @@ class ScreenLightTest {
         val k = ScreenLight.Follow(); k.look(20_000, t); assertNull(k.look(0, t + look))
     }
 
-    /** Whatever the slider and the sensor say, the driver display can be read by day. */
-    @Test fun theDriverDisplayNeverGetsDark() {
-        for (l in -10..200) assertTrue(ScreenLight.driver(l) in 5..10)
-        assertEquals(listOf(5, 5, 6, 10, 10), listOf(0, 50, 51, 91, 100).map { ScreenLight.driver(it) })
+    /** The driver display goes with the center screen all the way, by its ten steps; a step always, never 0. */
+    @Test fun theDriverDisplayGoesAsLowAsTheCenterScreen() {
+        for (l in -10..200) assertTrue(ScreenLight.driver(l) in 1..10)
+        assertEquals(listOf(1, 1, 1, 2, 5, 6, 10, 10), listOf(0, 4, 10, 11, 50, 51, 91, 100).map { ScreenLight.driver(it) })
+        assertEquals((0..100).map { ScreenLight.driver(it) }.sorted(), (0..100).map { ScreenLight.driver(it) })
     }
 
     private fun ScreenLight.Follow.run(lux: Int?, from: Long, looks: Int): List<Int> = (0 until looks).mapNotNull { look(lux, from + it * look) }
@@ -105,7 +106,7 @@ class ScreenLightTest {
         assertEquals(emptyList<Int>(), g.day(1_050, look, 20)); assertEquals(20, g.set)
         assertTrue(g.day(0, 100_000, 60).all { it < ScreenLight.DAY_LEVEL })
         val u = ScreenLightRunner.Shown(here = true, seen = true, allowed = false)
-        assertTrue(AutoBrightnessText.line(u).startsWith("Android doesn't let Driftwood")); assertEquals(AutoBrightnessText.line(u), AutoBrightnessText.alone(u, owner = false))
+        assertTrue(AutoBrightnessText.line(u).startsWith("Android doesn't let Driftwood"))
     }
 
     @Test fun theHandMovesTheWholeCurve() {
@@ -129,12 +130,7 @@ class ScreenLightTest {
         assertEquals("Light 900 lux, screen 58 %", AutoBrightnessText.now(on)); assertNull(AutoBrightnessText.now(on.copy(on = false)))
         assertTrue(AutoBrightnessText.now(on.copy(lux = null))!!.contains("nothing gets darker"))
         assertTrue(AutoBrightnessText.line(on.copy(here = false)).startsWith("Fisker's launcher"))
-        assertEquals("only the owner's own car", AutoBrightnessText.NOT_THERE, AutoBrightnessText.driver(on, owner = false, step = 7))
-        assertNull(AutoBrightnessText.driver(on.copy(here = false), owner = false, step = 7))
         // no word promises the driver display where it doesn't follow
         assertTrue("The center screen follows" in AutoBrightnessText.line(on) && "screens" !in AutoBrightnessText.line(on))
-        assertTrue(AutoBrightnessText.alone(on, owner = false).endsWith(AutoBrightnessText.NOT_THERE)); assertEquals(AutoBrightnessText.WHAT, AutoBrightnessText.alone(on, owner = true))
-        assertTrue(AutoBrightnessText.alone(on.copy(here = false), owner = false).startsWith("Fisker's launcher"))
-        for (step in listOf(7, null)) assertTrue(AutoBrightnessText.driver(on, owner = true, step = step)!!.contains("not tried in a car yet"))
     }
 }

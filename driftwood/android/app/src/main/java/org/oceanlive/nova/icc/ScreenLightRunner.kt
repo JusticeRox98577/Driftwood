@@ -54,6 +54,7 @@ object ScreenLightRunner {
         val c = context.applicationContext
         val p = prefs(c)
         savedShift = p.getInt(K_SHIFT, 0)
+        DriverDisplaySettings.load(c)
         synchronized(lock) { follow = ScreenLight.Follow(savedShift) }
         state.value = Shown(on = p.getBoolean(K_ON, true), seen = p.getBoolean(K_SEEN, false))
         checkedAt = Long.MIN_VALUE / 2
@@ -79,6 +80,13 @@ object ScreenLightRunner {
         synchronized(wake) { wake.notifyAll() }
     }
 
+    /** The driver display's own switch: it takes the center screen's level at once. */
+    fun setDriverFollows(c: Context, on: Boolean) {
+        DriverDisplaySettings.setFollows(c, on)
+        log(if (on) "driver display follows" else "driver display left alone")
+        synchronized(wake) { wake.notifyAll() }
+    }
+
     /** The slider set the center screen to [level] percent: the curve moves there, and the driver display follows. Off the main thread. */
     fun byHand(level: Int) {
         handAt = SystemClock.elapsedRealtime()
@@ -91,7 +99,13 @@ object ScreenLightRunner {
         state.value = state.value.copy(level = level)
     }
 
-    private fun driver(level: Int) { if (DriverDisplaySettings.here()) DriverDisplaySettings.send(DriverDisplaySettings.Setting.BRIGHTNESS, ScreenLight.driver(level)) }
+    /** On a thread of its own, only the newest level: the car's service may take its time, and the sliders and this runner don't wait for it. */
+    private val driverWriter by lazy {
+        org.oceanlive.nova.ui.LatestWriter<Int>(java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "driver-display").apply { isDaemon = true } }, {}) {
+            DriverDisplaySettings.send(DriverDisplaySettings.Setting.BRIGHTNESS, ScreenLight.driver(it))
+        }
+    }
+    private fun driver(level: Int) { if (DriverDisplaySettings.here()) driverWriter.set(level) }
 
     @Volatile private var savedShift = 0
     /** The screens were dark at the last look. */
@@ -115,7 +129,7 @@ object ScreenLightRunner {
             DriverDisplaySettings.connect(c)
             val now = SystemClock.elapsedRealtime()
             // Driftwood's own day and night, as its pages have it
-            if (now - lookAt >= 60_000) { Themes.nightNow(c)?.let { if (DriverDisplaySettings.send(DriverDisplaySettings.Setting.LOOK, if (it) 1 else 0) == null) lookAt = now } }
+            if (DriverDisplaySettings.here(DriverDisplaySettings.Setting.LOOK) && now - lookAt >= 60_000) { Themes.nightNow(c)?.let { if (DriverDisplaySettings.send(DriverDisplaySettings.Setting.LOOK, if (it) 1 else 0) == null) lookAt = now } }
         }
         val checkTime = SystemClock.elapsedRealtime()
         if (checkTime - checkedAt >= FAR_MS) {
