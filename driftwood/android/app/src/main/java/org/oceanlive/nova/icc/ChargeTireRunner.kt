@@ -32,7 +32,7 @@ class ChargeTireEngine(
     private val armRestore: (String, Int?) -> Unit = { _, _ -> },
     /** The charging power, kW, signed (ChargeStartStop.POWER); null: not read. */
     private val readPower: () -> Double? = { null },
-    /** Remembers the rate code last sent (the car's own status isn't read). */
+    /** Legacy preference, separate from the live status. */
     private val markRate: (Rate) -> Unit = {},
 ) {
     private val busy = AtomicBoolean(false)
@@ -45,9 +45,7 @@ class ChargeTireEngine(
     }
 
     /**
-     * One rate choice: the code ([Rate.code], 1..3) sent once. The rate's status isn't read, so nothing is checked or
-     * written back; when the car was charging (power at least ChargeStartStop.CHARGING_KW), the power is watched for up
-     * to [ChargeTire.RATE_WATCH_MS] and the change logged as a hint.
+     * Send one code, then check the limit in amps. A power change alone cannot confirm a setting.
      */
     fun setRate(r: Rate): RateOutcome {
         gate()?.let { log("Charge rate refused: $it"); return RateOutcome.Refused(it) }
@@ -61,17 +59,16 @@ class ChargeTireEngine(
                 return RateOutcome.WriteFailed("the car's bridge refused ${r.label}")
             }
             markRate(r)
-            if (before == null || before < ChargeStartStop.CHARGING_KW) {
-                log("Charge rate: ${r.label} sent; not charging, so nothing to compare (not confirmed on this car yet)")
-                return RateOutcome.Set(r, before, null)
-            }
+            val charging = before != null && before >= ChargeStartStop.CHARGING_KW
             var after: Double? = null
             val until = now() + ChargeTire.RATE_WATCH_MS
             while (now() < until) {
                 sleep(ChargeTire.POLL_MS)
-                val v = readPower() ?: continue
-                after = v
-                if (kotlin.math.abs(v - before) >= ChargeTire.RATE_CHANGE_KW) break
+                if (read(ChargeTire.RATE_STATUS) == r.amps) {
+                    log("AC limit confirmed at ${r.label}")
+                    return RateOutcome.Set(r, before, after, verified = true)
+                }
+                if (charging && after == null) after = readPower()
             }
             ChargeTire.rateHint(r, before, after)?.let(log)
             return RateOutcome.Set(r, before, after)
@@ -254,7 +251,9 @@ object ChargeTireRunner {
      */
     fun readStatus(name: String): Int? {
         val p = VhalProps.byName[name] ?: return null
-        return ChargeTire.parseStatus(VhalBridge.read(p))
+        val result = VhalBridge.read(p)
+        if (name == ChargeTire.RATE_STATUS) return (result as? VhalBridge.Result.Ok)?.value?.trim()?.toIntOrNull()
+        return ChargeTire.parseStatus(result)
     }
 
     /** Whether the head unit reads Park now (its own gear, speed 0, never Demo; unknown is not Park). */
@@ -283,9 +282,12 @@ object ChargeTireRunner {
 
     /** What the Charging and Tires sections show, read once (off the main thread). */
     data class Snapshot(val limit: Int?, val powerLimit: Int?, val lamps: List<Int?>,
-                        val cal: Int?, val calPrev: Int?, val parked: Boolean, val demo: Boolean)
+                        val cal: Int?, val calPrev: Int?, val parked: Boolean, val demo: Boolean,
+                        val sampledAt: Long = 0L, val rate: Rate? = null)
 
     fun snapshot(): Snapshot = Snapshot(
+        sampledAt = System.nanoTime(),
+        rate = Rate.ofAmps(readStatus(ChargeTire.RATE_STATUS)),
         limit = readStatus(ChargeTire.LIMIT_STATUS),
         powerLimit = readStatus(ChargeTire.POWER_LIMIT),
         lamps = ChargeTire.TPMS_LAMPS.map { readStatus(it.second) },

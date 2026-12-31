@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.Hub
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.icc.ChargeStartStop
 import org.oceanlive.nova.icc.ChargeStartStopRunner
@@ -81,30 +80,28 @@ internal fun OffPeakControls(c: ChargeStartStop.State?) {
     if (h.s.open && !h.s.busy) OutlinedButton(onClick = { OffPeakRunner.again(context, ::told) }, enabled = parked, modifier = Modifier.padding(top = 12.dp)) { Text("Send again") }
     StepRow("Starts at", OffPeak.clock(want.start, h.h24), "When your night rate begins", canLess = parked, canMore = parked) { set(OffPeak.start(want, it)) }
     StepRow("Ends at", OffPeak.clock(want.end, h.h24), "The car stops charging then", canLess = parked, canMore = parked) { set(OffPeak.end(want, it)) }
-    DayBar(h)
-    val new = if (OffPeak.CONFIRMED) "" else "${OwnerPreview.NEW}: look whether it waits, and whether it is charged in the morning"
-    if (new.isNotEmpty() || !parked) SettingNote("In Park only. $new".trim(), Modifier.padding(top = 12.dp), line = if (parked) new else "In Park only")
+    DayBar(want, h.h24, h.minute)
+    if (!parked) SettingNote("In Park only", Modifier.padding(top = 12.dp), line = "In Park only")
 }
 
-/** A day from midnight to midnight with the cheap hours lit, and a mark where it is now. */
+/** One timeline for both scheduling and pricing. Only scheduling shows the current time. */
 @Composable
-private fun DayBar(h: CheapHours) {
+internal fun DayBar(s: OffPeak.Settings, h24: Boolean, minute: Int? = null) {
     val stock = Stock.on
     val track = if (stock) Stock.colours.track else NovaColors.haze(0x26)
-    val lit = if (stock) (if (h.s.want.on) Stock.colours.on else Stock.colours.faint) else if (h.s.want.on) NovaColors.Cyan else NovaColors.Dim
+    val lit = if (stock) (if (s.on) Stock.colours.on else Stock.colours.faint) else if (s.on) NovaColors.Cyan else NovaColors.Dim
     val ink = if (stock) Stock.colours.ink else NovaColors.Ink
-    val s = h.s.want
-    Column(Modifier.fillMaxWidth().padding(start = if (stock) 10.dp else 0.dp, top = 30.dp).semantics { contentDescription = "From ${OffPeak.clock(s.start, h.h24)} to ${OffPeak.clock(s.end, h.h24)}, ${TripText.duration(OffPeak.lasts(s) * 60_000L)}" }) {
+    Column(Modifier.fillMaxWidth().padding(start = if (stock) 10.dp else 0.dp, top = 30.dp).semantics { contentDescription = "From ${OffPeak.clock(s.start, h24)} to ${OffPeak.clock(s.end, h24)}, ${TripText.duration(OffPeak.lasts(s) * 60_000L)}" }) {
         Canvas(Modifier.fillMaxWidth().height(34.dp)) {
             val y = 9.dp.toPx(); val high = 16.dp.toPx(); val r = CornerRadius(high / 2)
             drawRoundRect(track, Offset(0f, y), Size(size.width, high), r)
             fun part(from: Int, to: Int) = drawRoundRect(lit, Offset(size.width * from / 1440f, y), Size(size.width * (to - from) / 1440f, high), r)
             if (s.start < s.end) part(s.start, s.end) else { part(s.start, 1440); if (s.end > 0) part(0, s.end) }
             val w = 4.dp.toPx()
-            drawRoundRect(ink, Offset((size.width * h.minute / 1440f - w / 2).coerceIn(0f, size.width - w), 0f), Size(w, size.height), CornerRadius(w / 2))
+            if (minute != null) drawRoundRect(ink, Offset((size.width * minute / 1440f - w / 2).coerceIn(0f, size.width - w), 0f), Size(w, size.height), CornerRadius(w / 2))
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            for (at in listOf(0, 360, 720, 1080, 1440)) Text(OffPeak.clock(at % 1440, h.h24), color = NovaColors.Muted, fontFamily = Body, fontSize = if (stock) StockType.Small else NovaType.Label)
+            for (at in listOf(0, 360, 720, 1080, 1440)) Text(OffPeak.clock(at % 1440, h24), color = NovaColors.Muted, fontFamily = Body, fontSize = if (stock) StockType.Small else NovaType.Label)
         }
     }
 }

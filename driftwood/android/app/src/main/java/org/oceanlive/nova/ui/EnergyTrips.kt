@@ -143,7 +143,7 @@ private val options = listOf("This drive","Since charge","7 days","30 days","365
             }
             Metrics(Metric("Driving insights",projection?.let { "%.0f $unit".format(units.distance(it)) } ?: "—",
                 if (projection == null) "Needs 90 days" else "Projected per year",onClick={open(TripSection.Insights)}),
-                Metric("Driving costs",TripText.money(cost),per?.let { "%.3f / $unit".format(it) } ?: "Estimated",onClick={open(TripSection.Costs)}),
+                Metric("Driving costs",energyMoney.money(cost),per?.let { energyMoney.money(it, 3) + "/$unit" } ?: "Estimated",onClick={open(TripSection.Costs)}),
                 Metric("Drive history",stats.drives.size.toString(),if (current) "Active drive" else "Drives in selection",onClick={open(TripSection.History)}),
                 cards=true)
             ElectricityRateButton(price,ink) { editRate=true }
@@ -211,10 +211,10 @@ private val options = listOf("This drive","Since charge","7 days","30 days","365
             }
         }
         TripSection.Costs -> {
-            TripHero("Estimated electricity cost", TripText.money(cost), coverage ?: "At your current rate, excluding charging losses")
+            TripHero("Estimated electricity cost", energyMoney.money(cost), coverage ?: "At your current rate, excluding charging losses")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                TripTile("Cost per $unit", per?.let { "%.3f".format(it) } ?: "—", distance(stats.km.takeIf { stats.drives.isNotEmpty() }, units) + " driven")
-                TripTile("Net energy", energy(stats.net), price?.let { "%.3f / kWh".format(it) } ?: "Set your electricity rate")
+                TripTile("Cost per $unit", energyMoney.money(per, 3), distance(stats.km.takeIf { stats.drives.isNotEmpty() }, units) + " driven")
+                TripTile("Net energy", energy(stats.net), price?.let { energyMoney.rate(it) } ?: "Set your electricity rate")
             }
             ElectricityRateButton(price, ink) { editRate = true }
             fuel?.let { f ->
@@ -225,10 +225,10 @@ private val options = listOf("This drive","Since charge","7 days","30 days","365
                     val high = max(gas ?: 0.0, cost ?: 0.0)
                     CostBar("Electricity", cost, high, energyAccent)
                     CostBar("Gasoline", gas, high, energyQuiet)
-                    TripLine("%.1f mpg  ·  %.2f / US gal".format(f.mpg, f.pricePerGallon))
+                    TripLine("%.1f mpg  ·  ".format(f.mpg) + energyMoney.money(f.pricePerGallon) + "/US gal")
                 }
                 TripHero(if (delta != null && delta < 0) "Additional EV cost" else "Estimated savings",
-                    TripText.money(delta?.let { abs(it) }), "Compared with gasoline", if (delta != null && delta > 0) mint else ink)
+                    energyMoney.money(delta?.let { abs(it) }), "Compared with gasoline", if (delta != null && delta > 0) mint else ink)
             }
             EnergyLink(if (fuel == null) "Compare with gasoline" else "Edit gasoline comparison", ink) { fuelEditor = true }
         }
@@ -375,7 +375,7 @@ private fun TripMeter.range(zone:ZoneId) = (if(start==0L) "First recorded drive"
         "Distance" to distance(t.distanceKm, units), "Duration" to TripText.duration(t.durationMs),
         "Efficiency" to efficiency(t.whPerKm?.div(1000), units), "Battery" to TripText.socs(t.socStart,t.socEnd),
         "Energy drawn" to energy(t.usedKwh.takeIf { t.hasPower }), "Recovered" to energy(t.regenKwh.takeIf { t.hasPower }),
-        "Net energy" to energy(t.netKwh.takeIf { t.hasPower }), "Estimated cost" to TripText.money(price?.times(t.netKwh)?.takeIf { t.hasPower && it >= 0 }),
+        "Net energy" to energy(t.netKwh.takeIf { t.hasPower }), "Estimated cost" to energyMoney.money(price?.times(t.netKwh)?.takeIf { t.hasPower && it >= 0 }),
         "Average speed" to (t.avgKmh?.let { "%.1f %s".format(units.speed(it),units.speed) } ?: "—"),
         "Outside temperature" to (t.outsideC?.let { energyTemperature(it,units) } ?: "—")
     )
@@ -599,7 +599,7 @@ internal fun drivePositions(points: List<Pair<Double, Double>>): List<Float> {
 @Composable private fun CostBar(label: String, amount: Double?, high: Double, tint: Color) {
     Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
         TripLine(label)
-        TripValue(TripText.money(amount), 32)
+        TripValue(energyMoney.money(amount), 32)
         val ratio = if (amount != null && high > 0) (amount / high).toFloat().coerceIn(0f, 1f) else 0f
         val shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
         Box(Modifier.fillMaxWidth().height(14.dp).background(energyQuiet.copy(alpha = .16f), shape)) {

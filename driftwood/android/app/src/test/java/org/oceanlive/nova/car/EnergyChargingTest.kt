@@ -6,6 +6,28 @@ import org.oceanlive.nova.icc.VhalProps
 import java.time.*
 
 class EnergyChargingTest {
+    @Test fun chargingCodesOverridePowerAndPersistWithoutChangingManualPrices() {
+        assertEquals(ChargeInput.AC, ChargeInput.reported(2,4))
+        assertEquals(ChargeInput.DC, ChargeInput.reported(3,1))
+        assertEquals(ChargeInput.AC, ChargeInput.reported(null,4))
+        assertNull(ChargeInput.reported(2,1))
+        assertNull(ChargeInput.reported(null,2))
+        val recorder = ChargeRecorder()
+        recorder.add(TripSample(0,chargeStatus=3))
+        recorder.add(TripSample(1000))
+        val restored = ChargeRecorder().apply { restore(recorder.checkpoint()) }
+        val dc = ChargeSession(0,3600000,5.0,peakKw=6.0,detail=restored.snapshot())
+        val saved = TripStore.decode(TripStore.encode(TripStore.Data(charges=listOf(dc)))).charges.single()
+        assertTrue(saved.dc)
+        val ac = saved.copy(peakKw=14.0,detail=ChargeDetail(input=ChargeInput.AC))
+        assertFalse(ac.dc)
+        val rates=ChargeRates(publicAc=.2,fast=.5,ac=ChargeSource.Public)
+        assertEquals(2.5,rates.recorded(saved).cost)
+        assertEquals(1.0,rates.recorded(ac).cost)
+        val paid=dc.copy(cost=7.0,detail=dc.detail.copy(paid=true))
+        assertEquals(paid,rates.recorded(paid))
+        assertTrue(ac.copy(detail=ChargeDetail()).dc)
+    }
     @Test fun savedPricingAndCorrectionsSurviveReload() {
         val charge=ChargeSession(0L,3600000L,9.0,takenKwh=10.0,peakKw=7.5)
         val rates=ChargeRates(.3,.15,.4,.5,ac=ChargeSource.Public)
