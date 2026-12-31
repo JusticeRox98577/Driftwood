@@ -83,23 +83,26 @@ private fun OpenList() {
 
 /** OV Oops: behind "More" on Media's page. [onSound]: opens the car's sound; null: it can't be set here. */
 @Composable
-internal fun StockMediaMore(modifier: Modifier = Modifier, onSound: (() -> Unit)? = null, onBack: () -> Unit) {
+internal fun StockMediaMore(modifier: Modifier = Modifier, onSound: (() -> Unit)? = null, listStars: Boolean? = null, onBack: () -> Unit) {
     OpenList()
     val context = LocalContext.current
     val allowed by Media.allowed.collectAsState()
     val sleep by SleepTimer.flow.collectAsState()
     val n by Media.now.collectAsState()
-    var stars by rememberSaveable { mutableStateOf(false) }
+    var stars by rememberSaveable(listStars) { mutableStateOf(listStars ?: false) }
     val songs = rememberSongs(stars)
+    val coast = Played.coast(n?.packageName)     // its songs aren't kept: no list beside them
     val pick = sleepTap()
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 800.dp
         val tall = maxHeight >= 560.dp
         val side = if (wide) 50.dp else 20.dp
         Column(Modifier.fillMaxSize()) {
-            StockBackHeader("More", tall = tall, onBack = onBack)
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = side, end = side, top = if (tall) 40.dp else 20.dp, bottom = 30.dp)) {
-                item("sleep") {
+            StockBackHeader(if (listStars == null) "More" else if (stars) "Favorites" else "Last played", tall = tall, onBack = onBack)
+            val space = if (songs.isEmpty() && wide && this@BoxWithConstraints.maxHeight >= 1200.dp) 70.dp else 0.dp
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(space),
+                contentPadding = PaddingValues(start = side, end = side, top = if (tall) 40.dp else 20.dp, bottom = 30.dp)) {
+                if (listStars == null) item("sleep") {
                     StockOption("Sleep timer", sleepLine(sleep)) {
                         val names = SleepTimer.Choice.entries.map { it.label }
                         if (wide) StockSegments(names, sleep.choice.ordinal, Modifier.fillMaxWidth(), onPick = pick) else StockChoices(names, setOf(sleep.choice.ordinal), onPick = pick)
@@ -111,15 +114,16 @@ internal fun StockMediaMore(modifier: Modifier = Modifier, onSound: (() -> Unit)
                         StockButton("Adjust", onClick = onSound)
                     }
                 }
-                item("which") {
+                val list = listStars != null || !coast
+                if (listStars == null && list) item("which") {
                     StockHeading("Songs and stations", Modifier.padding(start = 10.dp).semantics { heading() })
                     StockSegments(listOf("Last played", "Favorites"), if (stars) 1 else 0, Modifier.padding(top = 18.dp, bottom = 18.dp), minTab = 200.dp) { stars = it == 1 }
                 }
-                if (songs.isEmpty()) item("none") {
+                if (!list) Unit else if (songs.isEmpty()) item("none") {
                     if (!allowed) StockToCome("Driftwood can't see the music yet", "With Android's notification access it shows what plays", TO_COME, StockPic.MUSIC, "Allow") { Media.askForAccess(context) }
                     else StockToCome(if (stars) "No favorites yet" else "Nothing played yet", if (stars) "Tap the star beside a song or a station" else "Start a music app, and what you hear is kept here", TO_COME, StockPic.MUSIC)
                 } else songs(songs, n)
-                if (!stars && songs.any { !it.starred }) item("clear") { Clear { t, tap -> StockButton(t, Modifier.padding(top = 30.dp), filled = false, onClick = tap) } }
+                if (list && !stars && songs.any { !it.starred }) item("clear") { Clear { t, tap -> StockButton(t, Modifier.padding(top = 30.dp), filled = false, onClick = tap) } }
             }
         }
     }
@@ -174,6 +178,7 @@ internal fun PlayedPage(onBack: () -> Unit) {
     val n by Media.now.collectAsState()
     var stars by rememberSaveable { mutableStateOf(false) }
     val songs = rememberSongs(stars)
+    val coast = Played.coast(n?.packageName)     // its songs aren't kept: no list beside them
     val pick = sleepTap()
     LazyColumn(Modifier.fillMaxSize().glass(), contentPadding = PaddingValues(horizontal = 26.dp, vertical = 22.dp)) {
         item("sleep") {
@@ -184,19 +189,19 @@ internal fun PlayedPage(onBack: () -> Unit) {
                 for (c in SleepTimer.Choice.entries) ChoiceChip(c.label, c == sleep.choice, role = Role.RadioButton) { pick(c.ordinal) }
             }
         }
-        item("which") {
+        if (!coast) item("which") {
             Text("Songs and stations", Modifier.padding(top = 30.dp).semantics { heading() }, color = NovaColors.Ink, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead)
             Row(Modifier.padding(top = 12.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ChoiceChip("Last played", !stars, role = Role.Tab) { stars = false }
                 ChoiceChip("Favorites", stars, role = Role.Tab) { stars = true }
             }
         }
-        if (songs.isEmpty()) item("none") {
+        if (coast) Unit else if (songs.isEmpty()) item("none") {
             Text(when { !allowed -> "Driftwood can't see the music yet. Allow Android's notification access, and what plays is kept here."
                 stars -> "No favorites yet. Tap the star beside a song or a station."
                 else -> "Nothing played yet. Start a music app, and what you hear is kept here." }, Modifier.padding(vertical = 20.dp), color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Body)
             if (!allowed) BigButton("Allow", filled = true, height = 56.dp) { Media.askForAccess(context) }
         } else songs(songs, n)
-        if (!stars && songs.any { !it.starred }) item("clear") { Clear { t, tap -> ChoiceChip(t, on = false, Modifier.padding(top = 20.dp), onClick = tap) } }
+        if (!coast && !stars && songs.any { !it.starred }) item("clear") { Clear { t, tap -> ChoiceChip(t, on = false, Modifier.padding(top = 20.dp), onClick = tap) } }
     }
 }

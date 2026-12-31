@@ -11,6 +11,7 @@ import android.media.session.PlaybackState
 import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import android.view.KeyEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -345,7 +346,38 @@ object Media {
 
     /** Play on [c], from the car's own play button: the chosen Bluetooth source starts as with the button on the screen ([playPause]). Main thread. */
     fun playOn(c: MediaController) {
-        if (isPinned(c)) BluetoothAudio.play() else c.transportControls.play()
+        if (isPinned(c)) return BluetoothAudio.play()
+        playRequest(c.packageName, c.playbackState?.state, titled(c), key = {
+            // Address the displayed session only. A global media key can start the car's Bluetooth player.
+            val at = SystemClock.uptimeMillis()
+            val down = KeyEvent(at, at, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0)
+            val accepted = c.dispatchMediaButtonEvent(down)
+            if (accepted) runCatching { c.dispatchMediaButtonEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP)) }
+            accepted
+        }, transport = { c.transportControls.play() })
+    }
+
+    /** Ask an idle projection session to start the phone's queue, never to toggle or choose a track. */
+    internal fun playRequest(pkg: String, state: Int?, hasTitle: Boolean, key: () -> Boolean, transport: () -> Unit) {
+        val idle = state == null || state == PlaybackState.STATE_NONE || state == PlaybackState.STATE_STOPPED ||
+            (state == PlaybackState.STATE_PAUSED && !hasTitle)
+        if (idle && pkg in org.oceanlive.nova.icc.CoastPlaySwap.PACKAGES && runCatching(key).getOrDefault(false)) return
+        transport()
+    }
+
+    /** A source tap selects its existing session without toggling playback or pinning it over other apps. */
+    internal fun selectSession(pkg: String) {
+        if (pinned != null) return
+        val next = watches.firstOrNull { it.c.packageName == pkg }?.c ?: return
+        controller = next
+        publish()
+    }
+
+    internal fun seekFraction(track: NowPlaying, fraction: Float) {
+        val c = controller ?: return
+        if (_now.value !== track || track.durationMs <= 0L || track.packageName != c.packageName) return
+        if (((c.playbackState?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO) == 0L) return
+        c.transportControls.seekTo((track.durationMs * fraction.coerceIn(0f, 1f).toDouble()).toLong())
     }
 
     fun playPause() {

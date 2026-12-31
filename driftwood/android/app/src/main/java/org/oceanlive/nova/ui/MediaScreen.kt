@@ -291,7 +291,7 @@ fun MediaScreen() {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 KaraokeButton(karaoke) { Karaoke.set(context, !karaoke) }
                 val sleep by org.oceanlive.nova.media.SleepTimer.flow.collectAsState()
-                ChoiceChip("Last played", on = false) { more = true }
+                if (!org.oceanlive.nova.media.Played.coast(n?.packageName)) ChoiceChip("Last played", on = false) { more = true }
                 ChoiceChip("Sleep timer", on = sleep.choice != org.oceanlive.nova.media.SleepTimer.Choice.OFF) { more = true }
             }
             MusicAppsRow()
@@ -411,15 +411,16 @@ private fun KaraokeButton(on: Boolean, onClick: () -> Unit) {
 
 /** The words of the song: the line being sung big and bright, the ones around it dimmer, scrolling along. */
 @Composable
-internal fun LyricsPanel(n: NowPlaying?, modifier: Modifier) {
+internal fun LyricsPanel(n: NowPlaying?, modifier: Modifier, featured: Boolean = false) {
     // (a station of the car's radio has a name, but that is no song)
     val song = n?.takeIf { it.packageName != org.oceanlive.nova.media.CarRadio.PACKAGE }
     val artist = song?.artist.orEmpty(); val title = song?.title.orEmpty(); val length = n?.durationMs ?: 0
     // (again when the length arrives after the title: it is what tells two versions of a song apart)
+    val preview = androidx.compose.ui.platform.LocalInspectionMode.current
     val lyrics by androidx.compose.runtime.produceState<org.oceanlive.nova.media.Lyrics.Result?>(null, artist, title, length / 1000) {
         value = null
         var tries = 0
-        while (title.isNotBlank()) {
+        while (!preview && title.isNotBlank()) {
             val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { org.oceanlive.nova.media.Lyrics.get(artist, title, "", length) }
             value = r
             // no answer (a dead spot, the hotspot just starting): asked again a few times, then every 30 s
@@ -431,10 +432,10 @@ internal fun LyricsPanel(n: NowPlaying?, modifier: Modifier) {
         when (val l = lyrics) {
             null -> Text(if (title.isBlank()) "Play a song to sing along" else "Finding the words…", fontSize = 22.sp, color = NovaColors.Muted)
             org.oceanlive.nova.media.Lyrics.Result.Failed -> Text("Couldn't get the words. Trying again…", fontSize = 22.sp, color = NovaColors.Muted)
-            is org.oceanlive.nova.media.Lyrics.Result.Timed -> TimedLyrics(n, l.lines)
+            is org.oceanlive.nova.media.Lyrics.Result.Timed -> TimedLyrics(n, l.lines, featured)
             is org.oceanlive.nova.media.Lyrics.Result.Plain -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 28.dp)) {
                 Text("These words aren't timed, so scroll along.", fontSize = NovaType.Secondary, color = NovaColors.Dim, modifier = Modifier.padding(bottom = 14.dp))
-                Text(l.text, fontSize = 24.sp, lineHeight = 34.sp, color = NovaColors.Ink)
+                Text(l.text, fontSize = if (featured) 36.sp else 24.sp, lineHeight = if (featured) 48.sp else 34.sp, color = NovaColors.Ink)
             }
             org.oceanlive.nova.media.Lyrics.Result.Instrumental -> Text("Instrumental: no words to sing.", fontSize = 22.sp, color = NovaColors.Muted)
             org.oceanlive.nova.media.Lyrics.Result.None -> Text("No words found for this song.", fontSize = 22.sp, color = NovaColors.Muted)
@@ -443,13 +444,13 @@ internal fun LyricsPanel(n: NowPlaying?, modifier: Modifier) {
 }
 
 @Composable
-private fun TimedLyrics(n: NowPlaying?, lines: List<org.oceanlive.nova.media.Lyrics.Line>) {
+private fun TimedLyrics(n: NowPlaying?, lines: List<org.oceanlive.nova.media.Lyrics.Line>, featured: Boolean) {
     // A quicker tick than the bar's, so each line lights up on the beat.
     val pos = rememberPosition(n, everyMs = 200)
     val current = org.oceanlive.nova.media.Lyrics.lineAt(lines, pos + 150)
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val lift = with(androidx.compose.ui.platform.LocalDensity.current) { 28.dp.roundToPx() }
+        val lift = with(androidx.compose.ui.platform.LocalDensity.current) { (if (featured) 42.dp else 28.dp).roundToPx() }
         LaunchedEffect(current) {
             // Keep the sung line in the middle (the top padding is half the panel, so item 0 offset 0 is the middle).
             list.animateScrollToItem(current.coerceAtLeast(0), lift)
@@ -459,9 +460,12 @@ private fun TimedLyrics(n: NowPlaying?, lines: List<org.oceanlive.nova.media.Lyr
             items(lines.size) { i ->
                 val now = i == current
                 val color by androidx.compose.animation.animateColorAsState(
-                    when { now -> NovaColors.Cyan; i < current -> NovaColors.Dim; else -> NovaColors.Muted }, tween(250), label = "lyric")
+                    when { now && featured -> NovaColors.Ink; now -> NovaColors.Cyan; i < current -> NovaColors.Dim; else -> NovaColors.Muted }, tween(250), label = "lyric")
                 Text(lines[i].text.ifEmpty { "♪" }, fontFamily = Display, fontWeight = if (now) FontWeight.SemiBold else FontWeight.Normal,
-                    fontSize = if (now) 34.sp else 26.sp, lineHeight = if (now) 40.sp else 32.sp, color = color,
+                    fontSize = if (featured) (if (now) 54.sp else 36.sp) else if (now) 34.sp else 26.sp,
+                    lineHeight = if (featured) (if (now) 66.sp else 48.sp) else if (now) 40.sp else 32.sp,
+                    textAlign = if (featured) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
+                    color = color,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
             }
         }

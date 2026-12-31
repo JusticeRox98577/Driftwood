@@ -11,6 +11,22 @@ import org.oceanlive.nova.ui.StockSizes.Slot
 
 /** The Stock look's frame: its sizes on the car's screen, and nothing over anything else on any screen. */
 class StockSizesTest {
+    @Test fun musicReclaimsOnlyItsOwnDuplicatePlayer() {
+        for ((width, height) in listOf(1350f to 2400f, 2400f to 1350f, 780f to 960f)) {
+            val base = StockSizes.of(width, height, 8, Slot.UNDER_MAP)
+            val music = base.forPage(Tab.MEDIA)
+            assertNull(music.media)
+            assertEquals(base, base.forPage(Tab.CLIMATE))
+            assertEquals(base.media!!.bottom, if (music.kind == Kind.TURNED) music.map!!.bottom else music.page.bottom, .01f)
+            if (music.kind == Kind.UPRIGHT) {
+                val home = StockSizes.of(width, height, 8, Slot.HOME).withProjection(8, true)!!
+                val panel = music.projectedPage(Tab.MEDIA, home)!!
+                assertEquals(home.map, panel.map)
+                assertNull(panel.media)
+                assertEquals(base.media.bottom, panel.page.bottom, .01f)
+            }
+        }
+    }
     @Test fun portraitThemesKeepTheSameVideoRectangle() {
         val panel = portraitPanel(1350f, 2400f)!!
         assertEquals(64f, panel.y * .8f, .5f)
