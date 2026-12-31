@@ -235,6 +235,53 @@ class OreoPanelTest {
         mCurrentFocus=Window{5098df1 u0 $name}
     """.trimIndent()
 
+    private val panelArea = "[0,64][1080,864]"
+    private val overflow = captionDump.replace(player.area, panelArea).replace("1080,753", "1080,800")
+        .substringBefore("android.widget.LinearLayout") + """
+          android.view.SurfaceView{abc123 V.E...... ........ 0,0-1080,1856}
+          Window #4 Window{7f66b29 u0 org.oceanlive.nova/org.oceanlive.nova.ui.MainActivity}:
+            mAttrs=WM.LayoutParams{(0,0)(fillxfill) sim=#10 ty=1 surfaceInsets=Rect(32, 32 - 32, 32) (manual)
+          Window #5 Window{5098df1 u0 $name}:
+            mAttrs=WM.LayoutParams{(0,0)(fillxfill) sim=#30 ty=1 surfaceInsets=Rect(60, 60 - 60, 60) (manual)
+        mCurrentFocus=Window{5098df1 u0 $name}
+        TouchStates: <no displays touched>
+        PendingEvent: <none>
+        InboundQueue: <empty>
+    """.trimIndent()
+
+    @Test fun onlyRecoverAnIdlePlayerWithTheFullHeightVideoInTheShortPanel() {
+        assertTrue(OreoPanel.overhang(overflow, 440, panelArea))
+        assertFalse(OreoPanel.overhang(overflow, 441, panelArea))
+        assertFalse(OreoPanel.overhang(overflow, 440, player.area))
+        val full = "[0,64][1080,1920]"
+        assertFalse(OreoPanel.overhang(overflow.replace(panelArea, full).replace("1080,800", "1080,1856"), 440, full))
+        for (other in listOf(
+            "1080,1856" to "1080,800", "1080,1856" to "1080,810",
+            "1080,800" to "1080,736", "1080,1856" to "900,1856",
+            "V.E......" to "G.E......", "visible=true" to "visible=false",
+            "ACTIVITY $name" to "ACTIVITY other/app", "u0 $name}" to "u0 other/app}",
+            "t429}" to "t430}", "displayId=0" to "displayId=1", "userId=0" to "userId=1",
+            "no displays touched" to "touch active", "PendingEvent: <none>" to "PendingEvent: touch",
+            "InboundQueue: <empty>" to "InboundQueue: 1", "TouchStates:" to "unknown:"
+        )) assertFalse(other.toString(), OreoPanel.overhang(overflow.replace(other.first, other.second), 440, panelArea))
+        for (row in listOf("ACTIVITY ", "SurfaceView", "id/content", "mCurrentFocus", "TouchStates")) {
+            val duplicate = overflow.lines().single { row in it }
+            assertFalse(row, OreoPanel.overhang(overflow + "\n" + duplicate, 440, panelArea))
+        }
+    }
+
+    @Test fun aPlayerWithoutAShadowKeepsTheFocusHoweverTallItsVideoIs() {
+        val shadow = "surfaceInsets=Rect(60, 60 - 60, 60)"
+        // still there on Driftwood's own window: only the player's counts
+        for (gone in listOf("surfaceInsets=Rect(0, 0 - 0, 0)", "")) {
+            val fixed = overflow.replace(shadow, gone)
+            assertTrue("1080,1856" in fixed && "Rect(32, 32 - 32, 32)" in fixed)
+            assertFalse(gone, OreoPanel.overhang(fixed, 440, panelArea))
+        }
+        assertFalse(OreoPanel.overhang(overflow.replace("Window #5 Window{5098df1", "Window #5 Window{0000001"), 440, panelArea))
+        assertEquals(60, OreoPanel.shadowBelow(overflow.lines().map { it.trim() }))
+    }
+
     @Test fun refreshOnlyOnReturnAndOnceAfterValidation() {
         val hidden = captionDump.replace("31c651 V", "31c651 G")
         val refresh = OreoPanel.ReturnRefresh(true)
