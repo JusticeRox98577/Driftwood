@@ -90,7 +90,8 @@ Options of `start.sh`: `--tz <zone>` (default UTC), `--no-boot` (set up an emula
 Overlay displays are what Android 8.1 offers for extra screens (Developer options > Simulate secondary displays).
 They appear as floating windows over the main screen, their ids are given in the order they are created (1, then 2),
 and their names start with "Overlay". You can change them with
-`adb shell settings put global overlay_display_devices "1280x400/128\;1280x400/128"`.
+`adb shell settings put global overlay_display_devices "1280x400/128\;1280x400/128"`. They cover part of the main screen and take its
+touches there: `scripts/screens.sh off` hides them, `climate` leaves the climate strip's, `all` brings both back.
 
 ## The bridge (127.0.0.1:8899)
 
