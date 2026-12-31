@@ -573,7 +573,7 @@ class BackButtonService : AccessibilityService() {
                 return
             }
             chooseCoast()
-            stepAsideFor(pkg)
+            stepAsideFor(pkg, whole = true)
         } else if (!canDrive(pkg)) {
             // the button itself says so: a toast would be hidden under Nova's Drive overlay
             buttons.firstOrNull { it.tag == "swap_" }?.let { b ->
@@ -806,18 +806,30 @@ class BackButtonService : AccessibilityService() {
 
     /**
      * CoastPlay was opened as an app in Park, under Nova's floating window. That goes with the event of CoastPlay's screen,
-     * which Android brings a second late (back_button_service.xml): asked here instead, so the driver doesn't look at Nova
-     * for that second. Never while driving: there CoastPlay's own window says when it is up ([coastWindow]).
+     * which Android brings a second late (back_button_service.xml), and one that ran already only says that some view of its
+     * has the focus, which ends nothing: asked here instead. Never while driving: there CoastPlay's own window says when it
+     * is up ([coastWindow]). [whole]: chosen by the driver, so one that stands in Home's panel gets the whole screen.
      */
-    private fun stepAsideFor(pkg: String) {
-        if (!floating() || !DriveOverlay.showing) return
+    private fun stepAsideFor(pkg: String, whole: Boolean = false) {
+        val panel = whole && org.oceanlive.nova.ui.HomeProjection.localPanel()
+        if (!CoastPlaySwap.stepsAside(DriveOverlay.showing, coastChosen, parked()) && !panel) return
+        // the event of the screen that a press waits for changes nothing
+        if (!whole && android.os.SystemClock.elapsedRealtime() < asideUntil) return
+        val turn = ++asideTurn
+        asideUntil = android.os.SystemClock.elapsedRealtime() + COAST_LOOKS_MS
+        if (panel) org.oceanlive.nova.ui.HomeProjection.placing?.cancel()   // one still being placed would take it back
         kotlin.concurrent.thread(isDaemon = true, name = "coast-front") {
-            Thread.sleep(COAST_FIRST_MS)                          // CoastPlay's first screen only starts its CarPlay one
-            repeat(COAST_LOOKS) {
-                if (destroyed || !DriveOverlay.showing) return@thread
+            fun mine() = !destroyed && turn == asideTurn && coastChosen
+            val enlarged = panel && mine() && kotlinx.coroutines.runBlocking { org.oceanlive.nova.ui.OreoPanel.enlarge() }
+            if (!enlarged) Thread.sleep(COAST_FIRST_MS)           // CoastPlay's first screen only starts its CarPlay one
+            val until = android.os.SystemClock.elapsedRealtime() + COAST_LOOKS_MS
+            while (mine() && (enlarged || DriveOverlay.showing) && android.os.SystemClock.elapsedRealtime() < until) {
                 if (appInFront() == pkg) {
                     main.post {
-                        if (destroyed || !coastChosen || !parked() || !DriveOverlay.showing) return@post
+                        if (!mine() || !parked()) return@post
+                        asideUntil = 0L
+                        if (enlarged) org.oceanlive.nova.ui.HomeProjection.full = true   // the panel comes back with Home
+                        if (!DriveOverlay.showing) return@post
                         frontAllowsNova(false)                    // else the floating window is put back at its next look
                         DriveLog.add("CoastPlay is in front: the floating Nova steps aside")
                         DriveOverlay.hide(this)
@@ -826,8 +838,12 @@ class BackButtonService : AccessibilityService() {
                 }
                 Thread.sleep(COAST_LOOK_MS)
             }
+            if (mine() && DriveOverlay.showing) DriveLog.add("CoastPlay didn't come to the front: the floating Nova stays")
         }
     }
+    /** The newest [stepAsideFor]: an older one stops. */
+    @Volatile private var asideTurn = 0
+    private var asideUntil = 0L
 
     /** Whether what is in front may have the floating Nova over it, kept for the next start of the service. */
     private fun frontAllowsNova(ok: Boolean) {
@@ -1335,6 +1351,9 @@ class BackButtonService : AccessibilityService() {
         } else if (DriveOverlay.showing && (if (floating()) alwaysFront == false else askedUnderSettings || DriveOverlay.endsOverlay(pkg, cls, imes, type))) {
             // a real app is in front: Nova in Park, Fisker's home; floating, any other screen (also Nova's own video screens)
             DriveOverlay.hide(this)
+        } else if (pkg != null && pkg == coastPkg && CoastPlaySwap.stepsAside(DriveOverlay.showing, coastChosen, parked)) {
+            // a CoastPlay that ran already came to the front: only a view of it says so, no Activity
+            stepAsideFor(pkg)
         }
         if (settings) askedInReverse = null
         if (askedUnderSettings && settings) leaveCoastPlay()
@@ -1745,10 +1764,10 @@ class BackButtonService : AccessibilityService() {
         /** How long CoastPlay may take to answer a SHOW before Nova's own window covers the driving lock. */
         private const val COVER_AFTER_MS = 1_000L
         private const val ALWAYS_RETRY_MS = 30_000L
-        /** [stepAsideFor]: the first look, the time between two, and how many (after that the event has come). */
+        /** [stepAsideFor]: the first look, the time between two, and for how long (a car that just started is slow). */
         private const val COAST_FIRST_MS = 250L
         private const val COAST_LOOK_MS = 80L
-        private const val COAST_LOOKS = 12
+        private const val COAST_LOOKS_MS = 8_000L
         /** How long Nova's window stays off a question of Android's Settings (a pairing code), if its end isn't seen. */
         private const val SETTINGS_ASKS_MS = 30_000L
         /** How long an opening of Nova on purpose counts (a cold start of its screen takes several seconds here). */
