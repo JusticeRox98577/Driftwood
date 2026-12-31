@@ -85,6 +85,26 @@ class AppsScreensTest {
         on = apps.filter { !AppOrder.stays(it.info.activityInfo.packageName) }; shot("all-hidden", content = page())
     }
 
+    /** "Running" leaves out what is turned off and what the driver hid; "All" has both, and what is turned off can't be hidden from it. */
+    @Test fun runningOrAll() {
+        val off = AppsList.Entry(ResolveInfo().apply { activityInfo = ActivityInfo().apply { packageName = org.oceanlive.nova.icc.PulseCompanionOff.PKG; name = "Main" } }, "Pulse Companion", off = true)
+        on = (apps + off).sortedBy { it.label.lowercase() }; AppsList.setForPreview(on)
+        fun names(all: Boolean, query: String = "") = AppsList.shown(query, mine, all).map { it.label }
+        org.junit.Assert.assertEquals(listOf("Waze", "Spotify", "CoastPlay"), names(false).take(3))
+        org.junit.Assert.assertEquals(setOf("Camera", "Notes", "Pulse Companion"), names(true).toSet() - names(false).toSet())
+        org.junit.Assert.assertEquals(on.size, names(true).size)
+        org.junit.Assert.assertEquals(emptyList<String>(), names(false, "pulse")); org.junit.Assert.assertEquals(listOf("Pulse Companion"), names(true, "pulse"))
+        val said = mutableListOf<String>()
+        AppsList.tellOff(off, { said += it.name }) { said += it }
+        AppsList.tellOff(AppsList.Entry(apps[3].info, "Calendar", off = true), { said += it.name }) { said += it }
+        org.junit.Assert.assertEquals(listOf("SETTINGS", "Calendar is turned off"), said)
+        AppsList.showAllForPreview = true
+        try {
+            shot("all", content = page()); shot("all", night = false, content = page())
+            shot("all-Driftwood", NovaLooks.Driftwood, night = false, content = page())
+        } finally { AppsList.showAllForPreview = false }
+    }
+
     @Test fun arrange() {
         shot("arrange", content = page("arrange")); shot("arrange", night = false, content = page("arrange"))
         paparazzi.unsafeUpdateConfig(screen(800, 480, 160)); shot("arrange-small", content = page("arrange"))

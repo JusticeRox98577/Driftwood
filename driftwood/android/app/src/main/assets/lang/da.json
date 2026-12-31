@@ -1,4 +1,5 @@
 {
+ "Running": "Aktive",
  "The words on Driftwood's screens": "Teksterne på Driftwoods skærme",
  "  (Driftwood uses this)": "  (Driftwood bruger denne)",
  "  (driving)": "  (kører)",
@@ -3966,6 +3967,7 @@
  "{0} is available. Switch on Automatic updates to get it": "{0} er tilgængelig. Slå Automatiske opdateringer til for at få den",
  "{0} is driving": "{0} kører",
  "{0} is missing from this build.": "{0} mangler i denne build.",
+ "{0} is turned off": "{0} er slået fra",
  "{0} kW": "{0} kW",
  "{0} kWh": "{0} kWh",
  "{0} km": "{0} km",

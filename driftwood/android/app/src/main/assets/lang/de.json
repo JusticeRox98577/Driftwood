@@ -1,4 +1,5 @@
 {
+ "Running": "Aktiv",
  "The words on Driftwood's screens": "Die Texte auf den Bildschirmen von Driftwood",
  "  (Driftwood uses this)": "  (Driftwood nutzt dies)",
  "  (driving)": "  (Fahrt)",
@@ -3966,6 +3967,7 @@
  "{0} is available. Switch on Automatic updates to get it": "{0} ist verfügbar. Zum Erhalten „Automatische Updates“ einschalten",
  "{0} is driving": "{0} fährt",
  "{0} is missing from this build.": "{0} fehlt in diesem Build.",
+ "{0} is turned off": "{0} ist ausgeschaltet",
  "{0} kW": "{0} kW",
  "{0} kWh": "{0} kWh",
  "{0} km": "{0} km",

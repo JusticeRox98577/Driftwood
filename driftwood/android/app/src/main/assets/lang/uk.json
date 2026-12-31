@@ -1,4 +1,5 @@
 {
+ "Running": "Активні",
  "The words on Driftwood's screens": "Слова на екранах Driftwood",
  "  (Driftwood uses this)": "  (це використовує Driftwood)",
  "  (driving)": "  (їде)",
@@ -3967,6 +3968,7 @@
  "{0} is available. Switch on Automatic updates to get it": "Доступна версія {0}. Увімкніть автоматичні оновлення, щоб її отримати",
  "{0} is driving": "{0} за кермом",
  "{0} is missing from this build.": "{0} немає в цій збірці.",
+ "{0} is turned off": "{0} вимкнено",
  "{0} kW": "{0} кВт",
  "{0} kWh": "{0} кВт·год",
  "{0} km": "{0} км",

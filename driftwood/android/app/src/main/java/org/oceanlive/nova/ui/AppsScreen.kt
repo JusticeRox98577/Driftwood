@@ -57,7 +57,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.Driving
 
@@ -84,7 +83,9 @@ fun AppsScreen() {
     var query by rememberSaveable { mutableStateOf("") }
     val arranged by AppsArranged.flow(context).collectAsState()
     // the search looks through all of them, the hidden ones too
-    val shown = remember(apps, query, arranged) { if (query.isBlank()) AppOrder.grid(apps, arranged) { it.info.activityInfo.packageName } else apps.filter { AppSearch.matches(it.label, query) } }
+    var all by rememberSaveable { mutableStateOf(AppsList.showAllForPreview) }
+    val openTab = LocalOpenTab.current
+    val shown = remember(apps, query, arranged, all) { AppsList.shown(query, arranged, all) }
     var arranging by rememberSaveable { mutableStateOf(false) }
     // asked for from the settings search; OV Oops has a page of its own for it (ui/StockMore.kt)
     val asked by org.oceanlive.nova.voice.VoiceNav.pending.collectAsState()
@@ -104,7 +105,9 @@ fun AppsScreen() {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (named) Text(if (arranging) "Arrange your apps" else "Apps", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 34.sp, color = NovaColors.Ink,
                         modifier = Modifier.semantics { heading() })
+                    if (named && !arranging && apps.isNotEmpty()) AppsList.WHICH.forEachIndexed { i, text -> SegmentChip(text, all == (i == 1)) { all = i == 1 } }
                     if (named) Spacer(Modifier.weight(1f))
+                    if (!named && apps.isNotEmpty()) ChoiceChip(AppsList.WHICH[1], on = all) { all = !all }
                     if (apps.isNotEmpty()) ChoiceChip(if (arranging) "Done" else "Arrange", on = arranging) { arranging = !arranging }
                     if (arranging) Unit
                     else OutlinedTextField(query, { query = it.take(40) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = !named),
@@ -122,8 +125,9 @@ fun AppsScreen() {
                         val pkg = app.activityInfo.packageName
                         val at = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
                         AppTile(entry.label, AppsList.icon(pm, app),
-                            NovaColors.Tiles.let { it[i % it.size] }, Driving.mayOpen(pkg, s.vehicle), i, Modifier.onGloballyPositioned { at[0] = it },
-                            onHold = { held = places.held(entry, at[0]) }) {
+                            NovaColors.Tiles.let { it[i % it.size] }, Driving.mayOpen(pkg, s.vehicle), i, Modifier.onGloballyPositioned { at[0] = it }, faded = entry.off,
+                            onHold = { if (!entry.off) held = places.held(entry, at[0]) }) {
+                            if (entry.off) { AppsList.tellOff(entry, openTab, toast); return@AppTile }
                             // CoastPlay comes up like Nova does while driving (its drive window, CoastPlaySwap.openFromNova);
                             // any other tile opens its own screen (an app may have two icons)
                             OpenApp.launch(context, pkg, entry.label, android.content.ComponentName(pkg, app.activityInfo.name))?.let(toast)
@@ -150,24 +154,53 @@ fun AppsScreen() {
  * unit), kept for the process so a later visit shows the last list at once.
  */
 object AppsList {
-    class Entry(val info: ResolveInfo, val label: String)
+    /** [off]: Android has the app turned off; it can't open, and only "All" shows it. */
+    class Entry(val info: ResolveInfo, val label: String, val off: Boolean = false)
+
+    /** What the page shows: the apps that can open, or also the ones turned off and the ones hidden in Arrange. */
+    val WHICH = listOf("Running", "All")
 
     /** The last list read (null: not read yet this process). */
     @Volatile var last: List<Entry>? = null
         private set
+    /** The same with the ones that are turned off. */
+    @Volatile private var whole: List<Entry> = emptyList()
+
+    /** The tiles for the page: [all] of them, or the driver's own; the search looks through the hidden ones too. */
+    internal fun shown(query: String, arranged: AppOrder.Arranged, all: Boolean): List<Entry> {
+        val from = if (all) whole else last.orEmpty()
+        if (query.isNotBlank()) return from.filter { AppSearch.matches(it.label, query) }
+        val pkg = { e: Entry -> e.info.activityInfo.packageName }
+        return if (all) AppOrder.all(from, arranged, pkg) else AppOrder.grid(from, arranged, pkg)
+    }
+
+    /** A tap on an app that is turned off: Pulse Companion's switch is in Settings; of the others it is said. */
+    internal fun tellOff(e: Entry, openTab: (Tab) -> Unit, toast: (String) -> Unit) {
+        if (e.info.activityInfo.packageName == org.oceanlive.nova.icc.PulseCompanionOff.PKG) { SettingsFocus.request("Updates"); openTab(Tab.SETTINGS) }
+        else toast("${e.label} is turned off")
+    }
+
+    /** For the picture tests: the page opens on "All". */
+    internal var showAllForPreview = false
 
     /** For the picture tests; [drawn]: the apps' pictures, by package. */
-    internal fun setForPreview(list: List<Entry>?, drawn: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap()) { last = list; previews = drawn }
+    internal fun setForPreview(list: List<Entry>?, drawn: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap()) { last = list?.filter { !it.off }; whole = list.orEmpty(); previews = drawn }
     private var previews: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap()
     internal fun preview(pkg: String): androidx.compose.ui.graphics.ImageBitmap? = previews[pkg]
 
     /** Blocking: call off the main thread. [c]: what is gone from the car also leaves the driver's own order (ui/AppOrder.kt) and their music apps (ui/MusicRow.kt). */
     fun load(pm: android.content.pm.PackageManager, self: String, c: android.content.Context): List<Entry> = runCatching {
-        pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val on = pm.queryIntentActivities(launcher, 0)
+        // Android leaves out what is turned off, unless it is asked for
+        val off = runCatching { pm.queryIntentActivities(launcher, android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS) }.getOrDefault(emptyList())
+            .filter { !it.activityInfo.applicationInfo.enabled }
+        (on + off)
             .filter { it.activityInfo.packageName != self && !org.oceanlive.nova.icc.WorkshopTools.isOne(it.activityInfo.packageName) }
             .also { found -> found.map { it.activityInfo.packageName }.toSet().let { AppsArranged.installed(c, it); MusicRowKept.installed(c, it) } }
-            .map { Entry(it, it.loadLabel(pm).toString()) }
+            .map { Entry(it, it.loadLabel(pm).toString(), it in off) }
             .sortedBy { it.label.lowercase() }
+            .also { whole = it }.filter { !it.off }
     }.getOrElse { last ?: emptyList() }.also { last = it }
 
     private val icons = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(96)
@@ -181,7 +214,7 @@ object AppsList {
         if (cached != null) return cached
         val loaded by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, key) {
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { app.loadIcon(pm).toBitmap(144, 144).asImageBitmap() }.getOrNull()?.also { icons.put(key, it) }
+                runCatching { org.oceanlive.nova.icc.SwapIcon.plain(app.loadIcon(pm), 144).asImageBitmap() }.getOrNull()?.also { icons.put(key, it) }
             }
         }
         return loaded
@@ -276,13 +309,13 @@ private fun SettingsColumn(modifier: Modifier) {
 }
 
 @Composable
-fun AppTile(name: String, icon: androidx.compose.ui.graphics.ImageBitmap?, tint: Pair<Color, Color>, enabled: Boolean, index: Int, modifier: Modifier = Modifier, holds: String = "Close, show first or hide", onHold: () -> Unit = {}, onOpen: () -> Unit) {
+fun AppTile(name: String, icon: androidx.compose.ui.graphics.ImageBitmap?, tint: Pair<Color, Color>, enabled: Boolean, index: Int, modifier: Modifier = Modifier, holds: String = "Close, show first or hide", faded: Boolean = false, onHold: () -> Unit = {}, onOpen: () -> Unit) {
     val motion = LocalMotion.current
     val inn = remember { Animatable(if (motion) 0f else 1f) }
     LaunchedEffect(Unit) { if (motion) inn.animateTo(1f, tween(600, delayMillis = (index * 40).coerceAtMost(600), easing = Ease)) }
     Column(
         modifier.graphicsLayer { alpha = inn.value; translationY = (1 - inn.value) * 16.dp.toPx(); scaleX = .96f + .04f * inn.value; scaleY = scaleX }
-            .alpha(if (enabled) 1f else .38f).pressHold(enabled, holds, onHold, onOpen),
+            .alpha(if (enabled && !faded) 1f else .38f).pressHold(enabled, holds, onHold, onOpen),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val shape = rounded(32.dp)

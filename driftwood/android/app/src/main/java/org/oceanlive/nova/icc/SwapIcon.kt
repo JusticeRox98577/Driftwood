@@ -68,6 +68,27 @@ internal object SwapIcon {
     private fun layers(icon: Drawable, own: Boolean): List<Drawable> =
         if (icon is AdaptiveIconDrawable) listOfNotNull(icon.background.takeUnless { own && icon.foreground != null }, icon.foreground) else listOf(icon)
 
+    /**
+     * [icon] as a picture [n] px wide, with nothing behind it that isn't its own: Android 8 itself paints black under an adaptive
+     * icon, so CoastPlay's, which has no ground, stood on a black square. One with a ground gets round corners.
+     */
+    fun plain(icon: Drawable, n: Int): Bitmap {
+        fun picture(paint: Canvas.() -> Unit) = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888).also { Canvas(it).paint() }
+        if (icon !is AdaptiveIconDrawable) return picture { icon.setBounds(0, 0, n, n); icon.draw(this) }
+        val layers = layers(icon, false); val inset = AdaptiveIconDrawable.getExtraInsetFraction()
+        fun Canvas.at(x: Float, y: Float, w: Float) = layers.forEach { l ->
+            l.setBounds(Math.round(x - w * inset), Math.round(y - w * inset), Math.round(x + w + w * inset), Math.round(y + w + w * inset)); l.draw(this)
+        }
+        val whole = picture { at(0f, 0f, n.toFloat()) }
+        val px = IntArray(n * n).also { whole.getPixels(it, 0, n, 0, 0, n, n) }
+        if (grounded(px) { true }) return picture {
+            clipPath(android.graphics.Path().apply { addRoundRect(0f, 0f, n.toFloat(), n.toFloat(), n * .22f, n * .22f, android.graphics.Path.Direction.CW) }); drawBitmap(whole, 0f, 0f, null)
+        }
+        val (l, t, r, b) = reach(px, n) ?: return whole
+        val more = n.toFloat() / maxOf(r - l, b - t)
+        return picture { at((n - (l + r) * more) / 2, (n - (t + b) * more) / 2, n * more) }
+    }
+
     /** [icon] as a picture for a button of [size] px in [look]. */
     fun draw(icon: Drawable, look: NovaLook, size: Int, density: Float): Bitmap? =
         draw(layers(icon, false), icon is AdaptiveIconDrawable, look, size, density)

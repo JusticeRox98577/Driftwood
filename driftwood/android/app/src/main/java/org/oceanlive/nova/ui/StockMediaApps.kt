@@ -184,7 +184,8 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
     var query by rememberSaveable { mutableStateOf("") }
     val arranged by AppsArranged.flow(context).collectAsState()
     // the search looks through all of them, the hidden ones too
-    val shown = remember(apps, query, arranged) { if (query.isBlank()) AppOrder.grid(apps, arranged) { it.info.activityInfo.packageName } else apps.filter { AppSearch.matches(it.label, query) } }
+    var all by rememberSaveable { mutableStateOf(AppsList.showAllForPreview) }
+    val shown = remember(apps, query, arranged, all) { AppsList.shown(query, arranged, all) }
     var held by remember { mutableStateOf<HeldApp?>(null) }
     val places = remember { HoldPlaces() }
     fun settings(group: String) { SettingsFocus.request(group); openTab(Tab.SETTINGS) }
@@ -207,14 +208,16 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = side)) {
             Row(Modifier.fillMaxWidth().height(head), verticalAlignment = Alignment.CenterVertically) {
                 StockHeading("Apps", Modifier.weight(1f).padding(start = 10.dp), page = wide)
-                StockSearch(query, { query = it.take(40) }, "Search", Modifier.width(if (wide) 380.dp else 240.dp))
+                if (apps.isNotEmpty()) StockSegments(AppsList.WHICH, if (all) 1 else 0, Modifier.padding(end = 16.dp), height = 56.dp, minTab = 90.dp) { all = it == 1 }
+                StockSearch(query, { query = it.take(40) }, "Search", Modifier.width(if (wide) 380.dp else 200.dp))
             }
             Column(Modifier.fillMaxWidth().heightIn(min = room), verticalArrangement = Arrangement.Center) {
                 if (shown.isEmpty()) StockBlank(StockPic.APPS, when { loaded == null -> "Finding your apps"; apps.isEmpty() -> "No apps installed yet"; query.isBlank() -> "All your apps are hidden"; else -> "No app called \"$query\"" },
                     if (apps.isEmpty() && loaded != null) "The Store has apps that run on this screen" else if (apps.isNotEmpty() && query.isBlank()) "Arrange shows them again" else null,
                     button = if (apps.isEmpty() && loaded != null && Tab.STORE in tabs) "Open the Store" else null) { openTab(Tab.STORE) }
                 for (row in shown.chunked(lay.across)) Row(Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
-                    for (e in row) StockAppTile(e, lay.icon.dp, Driving.mayOpen(e.info.activityInfo.packageName, vehicle), Modifier.weight(1f), onHold = { at -> held = places.held(e, at) }) {
+                    for (e in row) StockAppTile(e, lay.icon.dp, Driving.mayOpen(e.info.activityInfo.packageName, vehicle), Modifier.weight(1f), faded = e.off, onHold = { at -> if (!e.off) held = places.held(e, at) }) {
+                        if (e.off) { AppsList.tellOff(e, openTab, toast); return@StockAppTile }
                         val a = e.info.activityInfo
                         OpenApp.launch(context, a.packageName, e.label, android.content.ComponentName(a.packageName, a.name))?.let(toast)
                     }
@@ -246,11 +249,11 @@ internal fun StockNoStore(says: Pair<String, String?>, button: String?, onClick:
 
 /** One app: its picture on a square key as the stock ones are, its name under it; dim while it may not open on the move. */
 @Composable
-internal fun StockAppTile(e: AppsList.Entry, size: Dp, may: Boolean, modifier: Modifier, holds: String = "Close, show first or hide", ground: Color = Stock.colours.control, onHold: (LayoutCoordinates?) -> Unit, onOpen: () -> Unit) {
+internal fun StockAppTile(e: AppsList.Entry, size: Dp, may: Boolean, modifier: Modifier, holds: String = "Close, show first or hide", ground: Color = Stock.colours.control, faded: Boolean = false, onHold: (LayoutCoordinates?) -> Unit, onOpen: () -> Unit) {
     val c = Stock.colours
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val icon = AppsList.icon(LocalContext.current.packageManager, e.info)
-    Column(modifier.onGloballyPositioned { at[0] = it }.pressHold(may, holds, { onHold(at[0]) }, onOpen).alpha(if (may) 1f else .38f), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.onGloballyPositioned { at[0] = it }.pressHold(may, holds, { onHold(at[0]) }, onOpen).alpha(if (may && !faded) 1f else .38f), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(size).background(ground, RoundedCornerShape(size / 4)), contentAlignment = Alignment.Center) {
             if (icon != null) Image(icon, contentDescription = null, modifier = Modifier.size(size * .62f))
             else Text(e.label.take(1).uppercase(), color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = StockType.Page)

@@ -1,4 +1,5 @@
 {
+ "Running": "사용 중",
  "The words on Driftwood's screens": "Driftwood 화면의 글",
  "  (Driftwood uses this)": "  (Driftwood에서 사용)",
  "  (driving)": "  (주행 중)",
@@ -3966,6 +3967,7 @@
  "{0} is available. Switch on Automatic updates to get it": "{0} 사용 가능. 받으려면 자동 업데이트를 켜세요",
  "{0} is driving": "{0} 운전 중",
  "{0} is missing from this build.": "이 빌드에 {0}이(가) 없습니다.",
+ "{0} is turned off": "{0}이(가) 꺼져 있습니다",
  "{0} kW": "{0} kW",
  "{0} kWh": "{0} kWh",
  "{0} km": "{0} km",

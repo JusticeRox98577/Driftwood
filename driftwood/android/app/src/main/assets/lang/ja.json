@@ -1,4 +1,5 @@
 {
+ "Running": "有効",
  "The words on Driftwood's screens": "Driftwoodの画面の言葉",
  "  (Driftwood uses this)": "  (Driftwoodが使用中)",
  "  (driving)": "  (走行中)",
@@ -3966,6 +3967,7 @@
  "{0} is available. Switch on Automatic updates to get it": "{0}があります。取得するには自動更新をオンに",
  "{0} is driving": "{0}が運転中",
  "{0} is missing from this build.": "{0}はこのビルドにありません。",
+ "{0} is turned off": "{0}はオフです",
  "{0} kW": "{0} kW",
  "{0} kWh": "{0} kWh",
  "{0} km": "{0} km",
