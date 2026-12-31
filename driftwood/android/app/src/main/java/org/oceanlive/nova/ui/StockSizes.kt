@@ -28,6 +28,8 @@ data class StockSizes(
     val road: FrameBox?,
     val page: FrameBox,
     val media: FrameBox?,
+    /** The keys stand in the middle of a column that is much higher than they are ([panelLayout]). */
+    val menuCentered: Boolean = false,
 ) {
     /** UPRIGHT and TURNED: the Ocean's own screen; SMALL: every other one (an AI box, down to 800 x 480). */
     enum class Kind { UPRIGHT, TURNED, SMALL }
@@ -264,5 +266,6 @@ internal fun StockSizes.panelLayout(target: StockSizes?, tab: Tab, more: Boolean
     if (tab == Tab.HOME || !tab.supportsPanel()) return this
     val top = status.bottom + StockSizes.GAP
     return copy(car = null, map = null, road = null, page = page.copy(y = top, h = page.bottom - top),
-        menu = menu.copy(y = top, h = menu.bottom - top))
+        // the column is as high as the page now; its keys stay in the middle of it instead of going up with its top
+        menu = menu.copy(y = top, h = menu.bottom - top), menuCentered = true)
 }
