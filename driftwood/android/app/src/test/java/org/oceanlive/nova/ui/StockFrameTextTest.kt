@@ -64,6 +64,8 @@ class StockFrameTextTest {
         // a player that says nothing about its song (as the stock bar puts it)
         assertEquals("Playing from AutoKit", StockSong.title(song("", "", "AutoKit"), true))
         assertEquals("", StockSong.line(song("", "", "AutoKit"), true))
+        // Bluetooth is the chosen source and nothing plays: its name, not "Playing from"
+        assertEquals("Bluetooth", StockSong.title(song("", "", "Bluetooth").copy(playing = false), true))
         assertEquals("Nothing is playing", StockSong.title(null, allowed = true))
         assertTrue("access" in StockSong.line(null, allowed = false))
     }

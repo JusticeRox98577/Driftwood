@@ -57,7 +57,7 @@ internal object StockSong {
     fun shown(n: NowPlaying?, words: String): String = if (n == null) Lang.t(words) else words
 
     fun title(n: NowPlaying?, allowed: Boolean): String = when {
-        n != null -> n.title.ifBlank { null } ?: if (n.app.isBlank()) "Music" else "Playing from ${n.app}"
+        n != null -> n.title.ifBlank { null } ?: if (n.app.isBlank()) "Music" else if (n.playing) "Playing from ${n.app}" else n.app
         allowed -> "Nothing is playing"
         else -> "Music"
     }
