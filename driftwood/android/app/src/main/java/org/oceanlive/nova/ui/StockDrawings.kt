@@ -83,7 +83,8 @@ private inline fun DrawScope.stripIcon(ink: Color, weight: Float = LINE, draw: S
  */
 fun DrawScope.stockFallback(pic: StockPic, on: Boolean, c: StockColours, tint: Color? = null) {
     if (songKey(pic, c.ink)) return
-    if (BackupDrawings.own?.run { picture(pic, on, c, tint) } == true) return
+    // the heated wheel is always the Ocean's own
+    if (pic != StockPic.WHEEL_HEAT && BackupDrawings.own?.run { picture(pic, on, c, tint) } == true) return
     val day = c.ground.luminance() > .5f
     // an icon of the menu: white, black by day, and white again on the lit key
     val ink = if (on) c.onKey else c.ink
@@ -317,12 +318,18 @@ private fun DrawScope.carTop() = dp(137.5f, 307.5f) {
     drawArc(Color.White, 290f, 50f, false, Rect(14f, 6f, 124f, 76f).topLeft, Size(110f, 70f), style = line(2f))
 }
 
-/** Draws what stands in for a picture of the lower screen's strip, in white: one of its own ([StripPic.own]), or one the page on the center screen has too. */
+/** Draws what stands in for a picture of the lower screen's strip, in white: one that is always ours, or one the page on the center screen has too. */
 internal fun DrawScope.stripDrawing(pic: StripPic) {
-    if (pic.own && BackupDrawings.own?.run { strip(pic) } == true) return
+    fun air(mode: Int?) = dp(68f, 68f) { stripIcon(Color.White) { a, p -> airflow(a, p, 34f, 35f, 62f, mode, false) } }
     when (pic) {
-        StripPic.WHEEL -> dp(40f, 42f) { stripIcon(Color.White) { a, p -> wheelHeat(a, p, 20f, 21f, 36f) } }
-        StripPic.AIR_NONE -> air(null, Color.White)
+        StripPic.WHEEL -> dp(68f, 68f) { stripIcon(Color.White) { a, p -> wheelHeat(a, p, 34f, 35f, 62f) } }
+        StripPic.RECIRC -> dp(68f, 68f) { stripIcon(Color.White) { a, p -> recirc(a, p, 34f, 34f, 60f, 4f) } }
+        StripPic.AIR_FACE -> air(1)
+        StripPic.AIR_FACE_FLOOR -> air(2)
+        StripPic.AIR_FLOOR -> air(3)
+        StripPic.AIR_FLOOR_WINDOW -> air(4)
+        StripPic.AIR_WINDOW -> air(5)
+        StripPic.AIR_NONE -> air(null)
         // the strip is black by day too
         else -> stockFallback(pic.car!!, pic.on, Stock.Night)
     }
