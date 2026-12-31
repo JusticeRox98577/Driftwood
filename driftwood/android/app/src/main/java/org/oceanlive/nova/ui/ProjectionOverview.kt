@@ -1,6 +1,8 @@
 package org.oceanlive.nova.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -40,10 +42,7 @@ internal fun ProjectionOverview(
             stateDescription = if (pager.currentPage == 0) "Car overview, 1 of 2" else "Road view, 2 of 2"
         }, pageSpacing = 16.dp) { page ->
             if (page == 0) {
-                Box(Modifier.fillMaxSize()) {
-                    StockCarArea(Modifier.fillMaxSize())
-                    StockNotes(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 16.dp))
-                }
+                CompactCarOverview(Modifier.fillMaxSize(), paged = true)
             } else RoadCard(Modifier.fillMaxSize())
         }
         Row(Modifier.align(Alignment.BottomStart).padding(16.dp)
@@ -54,6 +53,20 @@ internal fun ProjectionOverview(
                 Spacer(Modifier.size(if (selected) 26.dp else 10.dp, 10.dp)
                     .background(if (selected) c.ink else c.quiet.copy(alpha = .45f), CircleShape))
             }
+        }
+    }
+}
+
+/** Keep camera targets and the status pill in separate rows, including with a raised dock. */
+@Composable
+internal fun CompactCarOverview(modifier: Modifier, paged: Boolean = false) {
+    BoxWithConstraints(modifier) {
+        val limit = (maxHeight - 160.dp).coerceAtLeast(0.dp)
+        Column(Modifier.fillMaxSize()) {
+            StockCarArea(Modifier.weight(1f).fillMaxWidth())
+            // The pager dots occupy the lower left corner. Keep the pill centred.
+            StockNotes(Modifier.fillMaxWidth().padding(horizontal = if (paged) 100.dp else 0.dp)
+                .heightIn(max = limit).verticalScroll(rememberScrollState()))
         }
     }
 }

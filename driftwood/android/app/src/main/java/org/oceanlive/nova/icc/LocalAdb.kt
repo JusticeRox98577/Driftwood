@@ -194,7 +194,7 @@ object LocalAdb {
      * [limit] ends the command. A car known to have no adbd ([knownAbsent]) fails at once.
      */
     fun exec(command: String, timeoutMs: Int = 60_000, limit: Int = 8 * 1024 * 1024, waitMs: Long = 15_000, retry: Boolean = true,
-             totalMs: Long = timeoutMs * 2L): String = execOn(shared, command, timeoutMs, limit, waitMs, retry, totalMs)
+             totalMs: Long = timeoutMs * 2L, before: () -> Unit = {}): String = execOn(shared, command, timeoutMs, limit, waitMs, retry, totalMs, before)
 
     /** Runs [block] while no other caller's [exec] or [push] can run (they wait); [exec] inside it is fine. */
     fun <T> locked(block: () -> T): T = synchronized(shared) { block() }
@@ -260,7 +260,9 @@ object LocalAdb {
     /** How long adbd may take to start [follow]'s command, and to finish a packet it began. */
     private const val FOLLOW_ANSWER_MS = 10_000L
 
-    private fun execOn(l: Link, command: String, timeoutMs: Int, limit: Int, waitMs: Long, retry: Boolean, totalMs: Long): String = synchronized(l) {
+    private fun execOn(l: Link, command: String, timeoutMs: Int, limit: Int, waitMs: Long, retry: Boolean, totalMs: Long,
+                       before: () -> Unit = {}): String = synchronized(l) {
+        before()                                                 // it may have waited its turn: throws where it isn't wanted any more
         for (attempt in 0..1) {
             if (knownAbsent()) throw java.net.ConnectException("this car's ADB isn't answering")
             val kept = l.sock?.isClosed == false

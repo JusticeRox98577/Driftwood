@@ -84,6 +84,13 @@ object CarButtonsRunner {
         e.apply()
     }
 
+    /** Whether the car's Home button opens Driftwood right now: it is heard, and nobody gave it another meaning. */
+    fun homeWorks(c: Context): Boolean = statusState.value == LISTENING && enabled(c) && SystemClock.elapsedRealtime() - homeReadAt <= HOME_READ_MS &&
+        config.action(CarButtons.Button.HOME, CarButtons.UP) == CarButtons.Action.HOME
+    /** When the Home button's own value was last read: a bridge may answer everything else. */
+    @Volatile private var homeReadAt = Long.MIN_VALUE / 2
+    private const val HOME_READ_MS = 8_000L
+
     /** The owner's saved choices. */
     fun load(c: Context): CarButtons.Config {
         val all = prefs(c).all
@@ -326,6 +333,7 @@ object CarButtonsRunner {
                 }
                 if (failures != 0) { failures = 0 }
                 if (statusState.value != LISTENING) statusState.value = LISTENING
+                if (raw[CarButtons.Button.HOME.ordinal] != CarButtons.UNREAD) homeReadAt = t0
                 engine.tick(raw, t0, config, sink)
                 var bits = 0
                 for (i in 0 until n) {
