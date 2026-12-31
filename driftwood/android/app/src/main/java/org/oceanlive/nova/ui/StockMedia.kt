@@ -189,10 +189,11 @@ internal fun StockSongKeys(n: NowPlaying?, side: Dp, middle: Dp) {
 private fun SongKey(pic: StockPic, label: String, field: Dp, onClick: () -> Unit) =
     Box(Modifier.size(field).press(onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) { StockPicture(pic, 48.dp, 48.dp) }
 
-/** The song's cover, or the stock's grey box with a note. */
+/** The song's cover, or the stock's grey box with a note; for a station of the car's radio, with a radio. */
 @Composable
 internal fun StockCover(n: NowPlaying?, size: Dp, corner: Dp) {
     val art = n?.art
+    if (n?.radio == true) { val c = Stock.colours; androidx.compose.foundation.Canvas(Modifier.size(size)) { radioTile(c) }; return }
     if (art == null) { StockPicture(StockPic.ART_EMPTY, size, size); return }
     // the cover at the size it is drawn at: players hand out pictures of up to a megapixel. Made off the main thread; the
     // last song's stays until it is there

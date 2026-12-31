@@ -65,4 +65,10 @@ class CarRadioTest {
         radio.answered(harbor, Result.failure(IllegalStateException())); assertEquals("Harbor 98.7", radio.of(harbor, true)!!.name)
         assertEquals(3, asked.size)
     }
+
+    @Test fun `only a station of the car's radio without a logo has the sign of a radio`() {
+        val n = NowPlaying("Harbor FM", "", "Radio", CarRadio.PACKAGE, true, 0, 0, 1f, 0, null)
+        assertTrue(n.radio)
+        assertFalse(n.copy(packageName = "com.spotify.music").radio)
+    }
 }

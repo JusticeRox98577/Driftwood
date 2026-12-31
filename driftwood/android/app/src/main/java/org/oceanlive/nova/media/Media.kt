@@ -30,6 +30,9 @@ data class NowPlaying(
     val durationMs: Long,
     val art: Bitmap?,
 ) {
+    /** A station of the car's radio nobody has a logo of: it is shown with the sign of a radio. */
+    val radio: Boolean get() = art == null && packageName == CarRadio.PACKAGE
+
     fun positionNow(now: Long = SystemClock.elapsedRealtime()): Long {
         val p = if (playing) positionMs + ((now - at) * speed).toLong() else positionMs
         return if (durationMs > 0) p.coerceIn(0, durationMs) else p.coerceAtLeast(0)

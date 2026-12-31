@@ -64,7 +64,7 @@ import org.oceanlive.nova.media.Media
 import org.oceanlive.nova.media.NowPlaying
 import kotlin.random.Random
 
-/** Album art, or (no art) a slowly turning colour swirl in the Ocean Live palette. */
+/** Album art, or (no art) a slowly turning colour swirl in the Ocean Live palette, with a radio on it for a station of the car's. */
 @Composable
 fun Artwork(n: NowPlaying?, size: Dp, corner: Dp, modifier: Modifier = Modifier) {
     val shape = rounded(corner)   // scaled with the look, like the card around it
@@ -89,6 +89,7 @@ fun Artwork(n: NowPlaying?, size: Dp, corner: Dp, modifier: Modifier = Modifier)
             )
         }
         drawRect(Brush.radialGradient(listOf(Color(0x73FFFFFF), Color.Transparent), center = Offset(this.size.width * .3f, this.size.height * .25f), radius = this.size.width * .55f))
+        if (n?.radio == true) radio(Color.White, .5f)
     }
 }
 

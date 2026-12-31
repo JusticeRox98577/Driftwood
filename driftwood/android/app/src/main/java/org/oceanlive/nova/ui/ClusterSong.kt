@@ -137,12 +137,13 @@ private fun SongTimes(n: NowPlaying, ink: BoardInk, flat: Boolean = false) {
     }
 }
 
-/** The song's own cover. Without one: the centre screen's quiet tile in OV Oops, else a small note drawn by us. */
+/** The song's own cover. Without one: the centre screen's quiet tile in OV Oops, else a small note drawn by us, or a radio for a station of the car's. */
 @Composable
 private fun SongCover(n: NowPlaying, size: Dp, corner: Dp) {
     if (n.art != null || Stock.on) { StockCover(n, size, corner); return }
     val c = LocalBoardInk.current
     Box(Modifier.size(size).background(c.track, RoundedCornerShape(corner)).drawBehind {
+        if (n.radio) { radio(c.quiet, .56f); return@drawBehind }
         // as thin and as quiet as the rest of the card: the title is what is to be read
         val u = this.size.minDimension * .6f / 24f; val o = this.size.minDimension * .2f; val w = u
         fun at(x: Float, y: Float) = Offset(o + x * u, o + y * u)

@@ -261,6 +261,18 @@ private fun DrawScope.airbag(isOn: Boolean, c: StockColours) = dp(126f, 30f) {
     word(if (isOn) "ON" else "OFF", word("AIRBAG ", 41f, 27.6f, c.ink), 27.6f, sign)
 }
 
+/** The grey box for a cover that isn't there, with a radio in place of the note. */
+internal fun DrawScope.radioTile(c: StockColours) {
+    drawRoundRect(EMPTY_TILE, cornerRadius = CornerRadius(size.minDimension / 11))
+    radio(if (c.day) c.faint else c.knobRing, .56f)
+}
+
+/** The sign of a radio in the middle, [part] of the size. */
+internal fun DrawScope.radio(ink: Color, part: Float) {
+    val s = size.minDimension * part
+    translate((size.width - s) / 2, (size.height - s) / 2) { drawPath(atSize(NovaIcon.RADIO.path, s / 24f), ink) }
+}
+
 /** Bluetooth's rune, between two dots while a phone is [connected]. */
 internal fun DrawScope.bluetooth(connected: Boolean, ink: Color) = dp(24f, 38f) {
     drawPath(RUNE.path, ink, style = line(2.6f))

@@ -16,9 +16,9 @@ import androidx.compose.ui.unit.Dp
 
 /**
  * Line icons on a 24-unit grid, drawn with round 1.8-unit strokes (the same set as the launcher mock-up).
- * [filled] icons (media buttons) are drawn solid.
+ * [filled] icons (media buttons) are drawn solid; [wound]: their parts may lie over each other, and the openings run the other way round.
  */
-enum class NovaIcon(d: String, val filled: Boolean = false) {
+enum class NovaIcon(d: String, val filled: Boolean = false, private val wound: Boolean = false) {
     HOME("M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8M10 20v-5.5h4V20"),
     NAVIGATE("M12 2.8 19.5 21 12 16.8 4.5 21z"),
     MUSIC("M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0"),
@@ -137,12 +137,14 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     CHAT("M5.5 4.5H18.5A2 2 0 0 1 20.5 6.5V14.5A2 2 0 0 1 18.5 16.5H11L6.5 20.5V16.5H5.5A2 2 0 0 1 3.5 14.5V6.5A2 2 0 0 1 5.5 4.5z"),
     SPARK("M12 3Q12.9 11.1 21 12Q12.9 12.9 12 21Q11.1 12.9 3 12Q11.1 11.1 12 3z"),
     FLASK("M9.3 3.5H14.7M10.3 3.5V9.5L5 18.7a1.4 1.4 0 0 0 1.2 2.1H17.8A1.4 1.4 0 0 0 19 18.7L13.7 9.5V3.5M7.8 15.3H16.2"),
+    /** The car's radio, and only that: a station without a logo. */
+    RADIO("M4.95,7.83L17.35,2.33A0.625,0.625 0 0 1 17.85,3.47L5.45,8.97A0.625,0.625 0 0 1 4.95,7.83ZM3.9,8H18.9A2.5,2.5 0 0 1 21.4,10.5V19.1A2.5,2.5 0 0 1 18.9,21.6H3.9A2.5,2.5 0 0 1 1.4,19.1V10.5A2.5,2.5 0 0 1 3.9,8ZM21.4,10.4A1.2,1.2 0 0 1 22.6,11.6V13.6A1.2,1.2 0 0 1 21.4,14.8ZM7.1,11.7A1.5,1.5 0 0 0 4.1,11.7A1.5,1.5 0 0 0 7.1,11.7ZM10.4,10.3A1.4,1.4 0 0 0 10.4,13.1H13.4V10.3ZM14.6,10.3V13.1H18.2A1.4,1.4 0 0 0 18.2,10.3ZM4.8,15A0.7,0.7 0 0 0 4.1,15.7V18.7A0.7,0.7 0 0 0 4.8,19.4H4.8A0.7,0.7 0 0 0 5.5,18.7V15.7A0.7,0.7 0 0 0 4.8,15ZM7.5,15A0.7,0.7 0 0 0 6.8,15.7V18.7A0.7,0.7 0 0 0 7.5,19.4H7.5A0.7,0.7 0 0 0 8.2,18.7V15.7A0.7,0.7 0 0 0 7.5,15ZM10.2,15A0.7,0.7 0 0 0 9.5,15.7V18.7A0.7,0.7 0 0 0 10.2,19.4H10.2A0.7,0.7 0 0 0 10.9,18.7V15.7A0.7,0.7 0 0 0 10.2,15ZM18.9,17.2A2.5,2.5 0 0 0 13.9,17.2A2.5,2.5 0 0 0 18.9,17.2Z", filled = true, wound = true),
     ;
 
     /** Made when it is first drawn: the plain unit tests name icons and tabs without Android's graphics. */
     val path: Path by lazy(LazyThreadSafetyMode.PUBLICATION) {
         PathParser().parsePathString(d).toPath().also {
-            if (filled) it.fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+            if (filled && !wound) it.fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
             // the Ocean is long and low: a little larger than the others, or it looks small beside them
             if (d == CarIcons.CAR) it.asAndroidPath().transform(android.graphics.Matrix().apply { setScale(1.22f, 1.22f, 12f, 12f) })
         }
