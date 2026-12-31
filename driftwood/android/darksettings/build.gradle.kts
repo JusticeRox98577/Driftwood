@@ -12,8 +12,8 @@ android {
         minSdk = 26
         targetSdk = 27      // the Ocean's ICC runs Android 8.1
         // Raise it with every change of the colours: a car only takes a higher one.
-        versionCode = 2
-        versionName = "2"
+        versionCode = 3
+        versionName = "3"
     }
     flavorDimensions += "target"
     productFlavors {
@@ -28,6 +28,10 @@ android {
         create("files") {
             applicationId = "org.oceanlive.nova.darkfiles"
             manifestPlaceholders += mapOf("colours" to "com.android.documentsui", "label" to "Driftwood dark Files")
+        }
+        create("fileslight") {
+            applicationId = "org.oceanlive.nova.lightfiles"
+            manifestPlaceholders += mapOf("colours" to "com.android.documentsui", "label" to "Driftwood Files keys")
         }
         create("installerdark") {
             applicationId = "org.oceanlive.nova.installerdark"

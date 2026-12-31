@@ -7,7 +7,8 @@ its installer (install, uninstall and permission questions) a popup with large k
 |---|---|---|
 | `settings` | `org.oceanlive.nova.darksettings` | `com.android.settings` |
 | `carsettings` | `org.oceanlive.nova.darkcarsettings` | `com.android.car.settings`, the car's own first page |
-| `files` | `org.oceanlive.nova.darkfiles` | `com.android.documentsui`, Files |
+| `files` | `org.oceanlive.nova.darkfiles` | `com.android.documentsui`, Files: dark, with large keys above the lowest edge |
+| `fileslight` | `org.oceanlive.nova.lightfiles` | Files as Android has it, with those keys |
 | `installerdark`, `installerlight` | `org.oceanlive.nova.installerdark`, `….installerlight` | `com.android.packageinstaller`, with a dark and with a light look |
 
 One overlay can change only one app. The colours are written for these apps; nothing of either app is

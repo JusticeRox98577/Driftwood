@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files, choosing a folder: large keys in a high bar, in place of small ones on the lowest edge of the screen. A
+     number of this add-on would mean something else in the Files app: everything is a plain value, Android's own, or
+     (0x7f...) the number that app has for its own word (icc/DarkSettings.kt FILES_IDS). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:theme="@android:style/ThemeOverlay.Material.Dark"
+    android:background="#ff101112"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:baselineAligned="false"
+    android:gravity="center_vertical|end"
+    android:orientation="horizontal"
+    android:paddingTop="24dp"
+    android:paddingBottom="160dp"
+    android:paddingStart="32dp"
+    android:paddingEnd="32dp">
+    <TextView
+        android:id="@android:id/button2"
+        style="@android:style/Widget.Material.Button"
+        android:layout_width="wrap_content"
+        android:layout_height="96dp"
+        android:gravity="center"
+        android:minWidth="260dp"
+        android:text="@android:string/cancel"
+        android:textAllCaps="false"
+        android:textSize="28sp" />
+    <TextView
+        android:id="@android:id/button1"
+        style="@android:style/Widget.Material.Button.Colored"
+        android:layout_width="wrap_content"
+        android:layout_height="96dp"
+        android:layout_marginStart="16dp"
+        android:gravity="center"
+        android:minWidth="260dp"
+        android:textAllCaps="false"
+        android:textSize="28sp" />
+</LinearLayout>

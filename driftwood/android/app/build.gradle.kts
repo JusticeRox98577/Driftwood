@@ -338,7 +338,7 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         val bundle = tasks.register<BundleDarkSettings>("bundleDarkSettings" + variant.name.replaceFirstChar { it.uppercase() }) {
             dependsOn(":darksettings:assembleRelease")
-            flavors.set(listOf("settings", "carsettings", "files", "installerdark", "installerlight"))
+            flavors.set(listOf("settings", "carsettings", "files", "fileslight", "installerdark", "installerlight"))
             apks.from(flavors.get().map { project(":darksettings").layout.buildDirectory.dir("outputs/apk/$it") })
         }
         variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleDarkSettings::outputDir)
