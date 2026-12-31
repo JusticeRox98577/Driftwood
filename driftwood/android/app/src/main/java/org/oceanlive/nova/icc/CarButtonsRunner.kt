@@ -877,6 +877,10 @@ object CarButtonsRunner {
         else ClimateOverlay.flash("${first.label} temperature: $err", app, refresh = !repeat)
     }
 
+    /** The temperature of [driverSide] and the fan as just sent, while the car's readings may still be the old ones; null: nothing lately. */
+    fun sentTemp(driverSide: Boolean): Double? = pendingTemp?.takeIf { (pendingTempSide ?: driverSide) == driverSide && SystemClock.elapsedRealtime() - pendingTempAt in 0..CarButtons.PENDING_MS }
+    fun sentFan(): Int? = pendingFan?.takeIf { SystemClock.elapsedRealtime() - pendingFanAt in 0..CarButtons.PENDING_MS }
+
     /** One fan step ([dir] +1 faster, -1 slower), shared by the fan rocker and the climate strip's Air page. */
     fun fan(dir: Int, repeat: Boolean = false) = task(air, repeat) {
         val now = SystemClock.elapsedRealtime()

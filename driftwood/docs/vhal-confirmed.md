@@ -634,6 +634,22 @@ Values, for a place from -100 % (the left or top end) to 100 %: 1 up to -91, 2 u
 alone; any direction opens the vent again. The readings use the same codes. The `*DAMPRMOTACT*` commands exist; Driftwood
 doesn't send them.
 
+#### The rear passengers' panel
+
+`icc/RearPanel.kt` and `icc/RearPanelRunner.kt`, only while Fisker's launcher is gone. The panel tells its presses and shows what the
+head unit sends. Without Fisker's launcher it stood at 00 °C and fan 00, and its buttons did nothing.
+
+Seen on one Ocean on December 30, 2026, parked: `ICC_REARTSETSYNC` (559940987) = 24.5 and `ICC_REARAIRVOLSETSYNC` (557843846) = 2
+were shown as 24 °C and fan 2, the climate stayed as it was, and both were still there after the panel had been switched off and on.
+Every button was read as 1 while pressed (0.2 to 0.5 s for a tap) and 2 from about half a second on: 557843030 / 031 temperature
+up / down, 032 / 033 fan up / down, 034 / 035 air left / right, 036 / 037 seat left / right, 027 / 028 volume up / down. The power
+button (023) switches the panel itself (024). Its volume is the amplifier's own reading.
+
+Also sent: the seats' picture (557843837, 557843841), °F (`ICC_TEMPUNIT` 557843854 = 1) and the rear air direction
+(`ICC_BACKROWAIROUTLMODREQ` 557843896: 1 face, 2 face and feet, 3 feet; read back in 557842702 as 0, 1, 2). The owner of that Ocean
+has since tested the panel in the car and reports that it works. A quick tap can still be missed: the car itself passed on only 9 of 20 very
+short ones.
+
 Passenger airbag mark, read only: `ACU_PASS_AIRBAG_LED` (557847233). 1 = "off" lit, 2 = "on" lit; everything else (0 neither,
 3 both: the start-up check, 4 to 6 not used, 7 invalid) shows nothing, and so does a reading older than 25 s. Until it is
 confirmed (`AIRBAG_CONFIRMED`) "unconfirmed" stands beside it in every build but the owner's, whose car it is being compared in.
