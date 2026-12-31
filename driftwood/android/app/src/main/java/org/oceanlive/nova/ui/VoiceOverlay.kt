@@ -542,7 +542,7 @@ internal fun VoicePanelContent(modifier: Modifier = Modifier) {
     val state by voiceStateWithoutLevel()
     AnimatedVisibility(panel.open, modifier.fillMaxSize(), enter = fadeIn(tween(160)), exit = fadeOut(tween(220))) {
         Box(
-            Modifier.fillMaxSize()
+            Modifier.fillMaxSize().overPanel()
                 .background(Color.Black.copy(alpha = .55f))
                 .clickable(remember { MutableInteractionSource() }, indication = null) { VoiceUi.backgroundTapped() },
             contentAlignment = Alignment.TopCenter,
