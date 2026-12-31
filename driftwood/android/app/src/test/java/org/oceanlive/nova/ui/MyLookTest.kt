@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.luminance
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -59,6 +60,22 @@ class MyLookTest {
     @Test fun theAccentIsTheOneThatWasPicked() {
         for (b in bases) for (c in colours) mine(b.name).copy(accent = c).look().let { l -> assertEquals(c, l.palette.primary.rgb()); l.nightPalette?.let { assertEquals(c, it.primary.rgb()) } }
         assertEquals(SurfaceStyle.FROSTED, mine().copy(cards = SurfaceStyle.FROSTED, art = MyArt.PICTURE, picture = "a-b.jpg").look().surfaces.style)
+    }
+
+    @Test fun aColourForTheDayLeavesTheNight() {
+        val m = mine("Driftwood")
+        // the report of 2026-12-31: with a background of one's own the look no longer turned dark
+        val day = m.withGround(false, 0xF4E9D8)
+        assertEquals(m.start().nightPalette!!.deep, day.look().after(true).palette.deep); assertNotEquals(day.look().palette.deep, day.look().after(true).palette.deep)
+        // a theme from before keeps its background at night until that is changed
+        val old = m.copy(ground = 0x050F22).withGround(false, 0xF4E9D8)
+        assertEquals(0x050F22, old.nightGround); assertEquals(0xF4E9D8, old.ground)
+        assertEquals(m.start().nightPalette!!.deep, old.withGround(true, null).look().after(true).palette.deep)
+        // night alone, and all put back
+        val night = m.withAccent(true, 0xFF4343)
+        assertNull(night.accent); assertEquals(0xFF4343, night.look().after(true).palette.primary.rgb())
+        assertEquals(m, night.withAccent(true, null)); assertEquals(m, day.withGround(false, null))
+        assertEquals(day, MyLook.fromJson(day.toJson()))
     }
 
     @Test fun nightHasItsOwnColours() {

@@ -4284,6 +4284,7 @@
  "Theme name": "테마 이름",
  "Accent color": "강조 색상",
  "Close to the color Driftwood uses for {0}. Another one is easier to tell apart at a glance.": "Driftwood가 {0}에 쓰는 색과 비슷합니다. 다른 색이 한눈에 구분하기 쉽습니다.",
+ "Colors for": "색상 적용 시간",
  "Background color": "배경 색상",
  "Cards": "카드",
  "Round corners": "둥근 모서리",

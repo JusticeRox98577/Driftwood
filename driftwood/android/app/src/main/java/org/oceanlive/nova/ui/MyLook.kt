@@ -100,6 +100,20 @@ data class MyLook(
     /** The look it starts from. OV Oops is a screen of its own and not a theme to change: Driftwood stands in for it. */
     fun start(): NovaLook = NovaLooks.byName(base).let { if (it.stock) NovaLooks.Driftwood else it }
 
+    /**
+     * With [colour] as the accent, by day or at [atNight] alone (null: as the look has it). An accent picked by day is there at night too
+     * until night has one of its own.
+     */
+    fun withAccent(atNight: Boolean, colour: Int?): MyLook = (if (atNight) split().copy(nightAccent = colour) else copy(accent = colour)).tidy()
+
+    /** The same for the background. The other half keeps the one it has, so the screen still turns dark, or doesn't, as before. */
+    fun withGround(atNight: Boolean, colour: Int?): MyLook = split().let { if (atNight) it.copy(nightGround = colour) else it.copy(ground = colour) }.tidy()
+
+    /** Day and night each with their own from now on. Until then one background was there at every hour, and it stays at night until that is changed. */
+    private fun split(): MyLook = if (night) this else copy(night = true, nightGround = ground)
+    /** Nothing of night's own, and no background by day that night could take over: as before the first pick. */
+    private fun tidy(): MyLook = if (night && nightAccent == null && nightGround == null && ground == null) copy(night = false) else this
+
     /** Only the colours or what lies behind them make the palette be worked out again. */
     private val repaint: Boolean get() = accent != null || ground != null || night || art != null || cards != null
 

@@ -4284,6 +4284,7 @@
  "Theme name": "主题名称",
  "Accent color": "强调色",
  "Close to the color Driftwood uses for {0}. Another one is easier to tell apart at a glance.": "与 Driftwood 用于{0}的颜色相近。换一种颜色更容易一眼分辨。",
+ "Colors for": "颜色适用于",
  "Background color": "背景颜色",
  "Cards": "卡片",
  "Round corners": "圆角",

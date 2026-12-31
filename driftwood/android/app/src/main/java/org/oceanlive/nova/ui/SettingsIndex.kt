@@ -274,6 +274,7 @@ object SettingsIndex {
             row("Galaxy theme", "Deep space and drifting stars, for May 4 or any day", "may 4 stars space", line = "Deep space and drifting stars, for May 4 or any day", within = StockFirst.THEME)
             // the page of a theme of one's own (ui/MyLookEditor.kt)
             row("Theme name", words = "rename custom", only = { mine })
+            row("Colors for", words = "day night dark light own custom", within = StockFirst.THEME, only = { mine || oops })
             row("Accent color", words = "colour custom my own colors personal", within = StockFirst.THEME, only = { mine || oops })
             row("Background color", words = "colour custom my own colors personal", within = StockFirst.THEME, only = { mine || oops })
             row("Background picture", words = "photo usb stick wallpaper image custom", only = { mine })

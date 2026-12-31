@@ -4284,6 +4284,7 @@
  "Theme name": "テーマ名",
  "Accent color": "アクセントカラー",
  "Close to the color Driftwood uses for {0}. Another one is easier to tell apart at a glance.": "Driftwoodが{0}に使う色に似ています。別の色の方がひと目で見分けやすくなります。",
+ "Colors for": "色を設定する時間帯",
  "Background color": "背景色",
  "Cards": "カード",
  "Round corners": "角の丸み",

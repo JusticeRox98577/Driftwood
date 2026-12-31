@@ -951,7 +951,7 @@ object Themes {
     /** Set by the previews: the date no longer decides (the screenshot tests run on any day). */
     private var galaxyPinned = false
 
-    private fun resolved(): NovaLook = if (galaxy) NovaLooks.Galaxy else chosen.at(hour).after(night).let { if (it.stock) MyColors.on(it) else it }
+    private fun resolved(): NovaLook = if (galaxy) NovaLooks.Galaxy else chosen.at(hour).after(night).let { if (it.stock) MyColors.on(it, night) else it }
 
     /** The chosen look was changed (a theme of the driver's own, or Stock's colours): drawn again, with no new choice made. Galaxy stays over it. */
     internal fun changed(look: NovaLook = chosen) { chosen = look; show(resolved()) }

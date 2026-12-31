@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.oceanlive.nova.icc.ClimateColours
@@ -15,7 +16,7 @@ class MyColorsTest {
 
     @Test fun offItIsTheCarsOwn() {
         MyColors.setForPreview()
-        for (l in stocks) { assertSame(l, MyColors.on(l)); assertNull(l.stockColours) }
+        for (l in stocks) for (n in listOf(false, true)) { assertSame(l, MyColors.on(l, n)); assertNull(l.stockColours) }
     }
 
     /** The accent is the picked one wherever it fills something; every word reads, on every ground there is. */
@@ -49,5 +50,19 @@ class MyColorsTest {
     @Test fun anAccentAloneLeavesTheGreys() {
         for (l in stocks) { val was = Stock.colours(l); val c = MyColors.paint(l, 0xFF4343, null).stockColours!!
             assertEquals(was.copy(on = c.on, homeOn = c.homeOn, key = c.key, onKey = c.onKey), c) }
+    }
+
+    @Test fun dayAndNightEachHaveTheirOwn() {
+        val day = NovaLooks.Stock; val night = day.after(true)
+        try {
+            // a background for the day: the screen still turns dark, in the theme's own night
+            MyColors.setForPreview(ground = 0xF4E9D8, nightGround = null)
+            assertNotNull(MyColors.on(day, false).stockColours); assertSame(night, MyColors.on(night, true))
+            // an accent of the day is there at night too, until night has one
+            MyColors.setForPreview(accent = 0xFF4343)
+            assertEquals(0xFF4343, MyColors.on(night, true).palette.primary.rgb())
+            MyColors.setForPreview(accent = 0xFF4343, nightAccent = 0x5CE1E6)
+            assertEquals(0xFF4343, MyColors.on(day, false).palette.primary.rgb()); assertEquals(0x5CE1E6, MyColors.on(night, true).palette.primary.rgb())
+        } finally { MyColors.setForPreview() }
     }
 }

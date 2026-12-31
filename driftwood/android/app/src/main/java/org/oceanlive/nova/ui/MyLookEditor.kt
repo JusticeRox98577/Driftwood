@@ -123,8 +123,16 @@ private fun MyLookEditor(saved: MyLook) {
     var draft by remember(saved) { mutableStateOf(saved) }
     val change: (MyLook) -> Unit = { draft = it; MyLooks.change(context, it) }
     val whole = remember(draft) { draft.look() }
-    val look = whole.after(Themes.night)
+    // the half of the day whose colours are picked: the one that is on, until the other is chosen
+    var atNight by remember(saved.id) { mutableStateOf(Themes.night) }
+    val look = whole.after(atNight)
     val start = remember(draft.base) { draft.start() }
+    val plain = start.after(atNight).palette
+    val accent = if (atNight) draft.nightAccent else draft.accent
+    val ground = if (atNight && draft.night) draft.nightGround else draft.ground
+    // what is there without one of its own: at night the accent of the day, where one was picked
+    val noAccent = draft.accent?.takeIf { atNight } ?: plain.accent.rgb()
+    val noGround = draft.ground?.takeIf { atNight && start.nightPalette == null } ?: plain.deep.rgb()
     val shape = rounded(24.dp)
     Column(Modifier.fillMaxWidth().padding(top = 14.dp).background(NovaColors.haze(0x0D), shape).edge(1.dp, NovaColors.Edge, shape).padding(20.dp)) {
         val frame = rounded(18.dp)
@@ -142,9 +150,10 @@ private fun MyLookEditor(saved: MyLook) {
             val spoken = Lang.t("Theme name")
             OutlinedTextField(value = name, onValueChange = { name = MyLook.title(it) }, singleLine = true, modifier = Modifier.width(380.dp).semantics { contentDescription = spoken })
         }
-        ColorLine("Accent color", draft.accent ?: start.palette.accent.rgb(), start.palette.accent.rgb(), draft.accent == null, ACCENTS, { draft.copy(accent = it).look().after(Themes.night) }, gap, { draft = draft.copy(accent = it) }) { change(draft.copy(accent = it)) }
+        DayOrNight(atNight, gap) { atNight = it }
+        ColorLine("Accent color", accent ?: noAccent, noAccent, accent == null, ACCENTS, { draft.withAccent(atNight, it).look().after(atNight) }, gap, { draft = draft.withAccent(atNight, it) }) { change(draft.withAccent(atNight, it)) }
         MyPalette.mistaken(look.palette)?.let { SettingStatus("Close to the color Driftwood uses for $it. Another one is easier to tell apart at a glance.", Modifier.padding(top = 6.dp), NovaColors.Warn) }
-        ColorLine("Background color", draft.ground ?: start.palette.deep.rgb(), start.palette.deep.rgb(), draft.ground == null, GROUNDS, { draft.copy(ground = it).look().after(Themes.night) }, gap, { draft = draft.copy(ground = it) }) { change(draft.copy(ground = it)) }
+        ColorLine("Background color", ground ?: noGround, noGround, ground == null, GROUNDS, { draft.withGround(atNight, it).look().after(atNight) }, gap, { draft = draft.withGround(atNight, it) }) { change(draft.withGround(atNight, it)) }
         PictureEdit(draft, gap, { draft = it }, change) { change(draft) }
         SettingDrop("Cards", SurfaceStyle.entries.map { it.label }, look.surfaces.style.ordinal, gap) { change(draft.copy(cards = SurfaceStyle.entries[it])) }
         SlideLine("Round corners", look.cornerScale, 0f..MyLook.MAX_CORNERS, gap, { draft = draft.copy(corners = it) }) { change(draft) }
@@ -167,6 +176,11 @@ private fun MyLookEditor(saved: MyLook) {
         }
     }
 }
+
+/** Whose colours the lines under it are: those of the day, or those after dark. */
+@Composable
+internal fun DayOrNight(night: Boolean, modifier: Modifier = Modifier, page: Boolean = false, onPick: (Boolean) -> Unit) =
+    OneLine("Colors for", modifier, page = page) { DropButton("Colors for", listOf("Day", "Night"), if (night) 1 else 0) { onPick(it == 1) } }
 
 private val PREVIEW = 116.dp
 
