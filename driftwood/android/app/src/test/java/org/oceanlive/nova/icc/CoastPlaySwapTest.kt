@@ -26,6 +26,33 @@ class CoastPlaySwapTest {
         Front.values().forEach { assertEquals(Front.COASTPLAY, CoastPlaySwap.target(it, inPanel = true)) }
     }
 
+    /** The swap button follows the screen, whichever way the app came there. */
+    @Test fun theSwapButtonFollowsTheScreen() {
+        val nova = "org.oceanlive.nova"; val coast = "com.coastplay"; val now = 100_000L
+        fun look(app: String?, window: Boolean = false, whole: Boolean = true, at: Long = now) = CoastPlaySwap.Look(app, window, whole, at)
+        fun shown(l: CoastPlaySwap.Look?, chosen: Front, chosenAt: Long = 0L, novaWindow: Boolean = false, coastShowing: Boolean = false) =
+            CoastPlaySwap.shown(l, chosen, chosenAt, now, novaWindow, coastShowing, nova)
+        // opened some way Driftwood didn't notice
+        assertEquals(Front.COASTPLAY, shown(look(coast), Front.NOVA))
+        assertEquals(Front.NOVA, shown(look(nova), Front.COASTPLAY))
+        assertEquals(Front.FISKER, shown(look("com.spotify.music"), Front.COASTPLAY))
+        assertEquals(Front.COASTPLAY, shown(look(nova, window = true), Front.NOVA))
+        // the windows for driving, whatever app is under them; CoastPlay still asked for: Driftwood is what shows
+        assertEquals(Front.NOVA, shown(look(coast), Front.COASTPLAY, novaWindow = true))
+        assertEquals(Front.COASTPLAY, shown(look(nova), Front.NOVA, coastShowing = true))
+        // just tapped: the old screen is still there
+        assertEquals(Front.COASTPLAY, shown(look(nova), Front.COASTPLAY, chosenAt = now - 1_000))
+        assertEquals(Front.NOVA, shown(look(nova), Front.COASTPLAY, chosenAt = now - CoastPlaySwap.CHOICE_HOLDS_MS))
+        // Android doesn't say, or not any more
+        for (l in listOf(null, look(null), look(nova, at = now - CoastPlaySwap.LOOK_COUNTS_MS - 1))) assertEquals(Front.COASTPLAY, shown(l, Front.COASTPLAY))
+        // CoastPlay over the whole height isn't in Home's panel, whatever Home thinks
+        assertFalse(CoastPlaySwap.inPanel(look(coast), now, panel = true))
+        assertTrue(CoastPlaySwap.inPanel(look(coast, whole = false), now, panel = true))
+        assertFalse("its window for driving", CoastPlaySwap.inPanel(look(coast, whole = false), now, panel = true, coastShowing = true))
+        assertFalse(CoastPlaySwap.inPanel(look(nova, window = true), now, panel = true))
+        assertTrue(CoastPlaySwap.inPanel(null, now, panel = true)); assertFalse(CoastPlaySwap.inPanel(look(coast, whole = false), now, panel = false))
+    }
+
     /** Android tells a second late which screen came up. */
     @Test fun aHomeFromBeforeThePressDoesNotEndCoastPlay() {
         assertFalse(CoastPlaySwap.homeEndsCoast(homeAt = 9_000, pressedAt = 9_800))

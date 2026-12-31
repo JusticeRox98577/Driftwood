@@ -388,6 +388,7 @@ class BackButtonService : AccessibilityService() {
         // also for a window CoastPlay put up without being asked, which Driftwood doesn't know of (leaveCoastPlay sends no
         // HIDE then): Fisker's screen would open under it
         if (askedBy != null) sendHide(askedBy)
+        asked()
         fiskerChosen = true
         novaAsked = false
         DriveOverlay.hide(this)
@@ -512,6 +513,7 @@ class BackButtonService : AccessibilityService() {
     private fun prepareNova(reason: String) {
         android.util.Log.i("NovaFront", "Nova to the front: $reason (last in front: $lastPkg)")
         DriveLog.add("-> Nova to the front: $reason")
+        asked()
         leaveCoastPlay()
         fiskerChosen = false
         novaAsked = true
@@ -548,11 +550,75 @@ class BackButtonService : AccessibilityService() {
     }
 
     /** Where a tap on the swap button leads. A CoastPlay in Home's panel, touched or not, gets the whole screen. */
-    private fun toDriftwood() = CoastPlaySwap.target(front, org.oceanlive.nova.ui.HomeProjection.inPanel) == CoastPlaySwap.Front.NOVA
+    private fun toDriftwood(): Boolean {
+        val inPanel = CoastPlaySwap.inPanel(look, android.os.SystemClock.elapsedRealtime(), org.oceanlive.nova.ui.HomeProjection.inPanel, coastShowing)
+        return CoastPlaySwap.target(shown(), inPanel) == CoastPlaySwap.Front.NOVA
+    }
+
+    /** What the driver sees now ([CoastPlaySwap.shown]). */
+    private fun shown() = CoastPlaySwap.shown(look, front, askedAt, android.os.SystemClock.elapsedRealtime(), DriveOverlay.showing, coastShowing, packageName)
+    /** CoastPlay is the choice, or it is what is on the screen. */
+    private fun onCoast() = coastChosen || shown() == CoastPlaySwap.Front.COASTPLAY
+    /** When one of the two (or Fisker's screen) was last opened from here. */
+    @Volatile private var askedAt = 0L
+    private fun asked() { askedAt = android.os.SystemClock.elapsedRealtime() }
+
+    /** What Android last said is on the screen. */
+    @Volatile private var look: CoastPlaySwap.Look? = null
+    private var lookSaid: String? = null
+    private val looking = java.util.concurrent.atomic.AtomicBoolean()
+    private val looker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "swap-look").apply { isDaemon = true } }
+    /** Whose each window is, by its number: that is asked of the app itself, so once per window only. Used in [looker] alone. */
+    private val owners = HashMap<Int, String>()
+
+    /** Asks Android what is on the screen (never on the main thread: an app may be slow to answer); the swap button follows. */
+    private fun lookAgain() {
+        if (destroyed || buttons.none { it.tag == "swap_" } || !looking.compareAndSet(false, true)) return
+        runCatching {
+            looker.execute {
+                val got = runCatching { lookNow() }.getOrNull()
+                looking.set(false)
+                if (got != null) main.post {
+                    if (destroyed) return@post
+                    look = got; swapLabel()
+                    // for the kept log: where what is on the screen isn't what was opened from here
+                    val word = "${shown()} (chosen $front, uppermost ${got.app}${if (got.coastWindow) ", CoastPlay's window" else ""})"
+                    if (shown() != front && word != lookSaid) DriveLog.add("on the screen: $word")
+                    lookSaid = if (shown() != front) word else null
+                }
+            }
+        }.onFailure { looking.set(false) }
+    }
+
+    private fun lookNow(): CoastPlaySwap.Look {
+        val at = android.os.SystemClock.elapsedRealtime()
+        val all = windows
+        try {
+            val high = resources.displayMetrics.heightPixels
+            val ids = HashSet<Int>()
+            val seen = all.mapNotNull { w ->
+                val app = w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
+                if (!app && w.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM) return@mapNotNull null
+                val tall = android.graphics.Rect().also { w.getBoundsInScreen(it) }.height()
+                if (!app && tall < high / 2) return@mapNotNull null          // bars and notices
+                ids += w.id
+                val owner = owners[w.id] ?: w.root?.let { r -> try { r.packageName?.toString() } finally { r.recycle() } }?.also { owners[w.id] = it }
+                Triple(w.type, w.layer, owner) to tall
+            }
+            owners.keys.retainAll(ids)
+            val app = DriveOverlay.frontOf(seen.map { it.first })
+            return CoastPlaySwap.Look(app,
+                coastWindow = seen.any { it.first.first != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && it.first.third in CoastPlaySwap.PACKAGES },
+                whole = (seen.filter { it.first.third == app }.maxByOrNull { it.first.second }?.second ?: 0) >= high * 9 / 10, at = at)
+        } finally { all.forEach { runCatching { it.recycle() } } }
+    }
 
     /** Back to Nova from CoastPlay. While driving the lock is already in front, so Nova's window comes up at once. */
     private fun novaFromCoast() {
         if (!onlyWindowsShow()) { openNova("swap button"); return }
+        // a window CoastPlay put up without being asked: leaveCoastPlay knows of none and sends no HIDE
+        if (!coastChosen && look?.coastWindow == true) sendHide()
+        asked()
         leaveCoastPlay()
         fiskerChosen = false
         novaAsked = true
@@ -570,10 +636,12 @@ class BackButtonService : AccessibilityService() {
         coastPkg = pkg
         askedInReverse = null
         coastUnreadApp = unreadAsPark && !parked() && !windowOnly()
+        asked()
         if (parked() || coastUnreadApp) {
             val i = packageManager.getLaunchIntentForPackage(pkg)
             if (i == null || runCatching { startMain(i) }.isFailure) {
                 DriveLog.add("-> CoastPlay ($pkg) didn't open")   // the plain launch would fail the same way
+                askedAt = 0L
                 return
             }
             chooseCoast()
@@ -892,7 +960,7 @@ class BackButtonService : AccessibilityService() {
 
     /** CoastPlay's own "back to Nova", from a CoastPlay that doesn't call "show_nova" yet ([novaFromCoastPlay]). */
     private val fromCoastPlay = object : android.content.BroadcastReceiver() {
-        override fun onReceive(c: android.content.Context, i: android.content.Intent) { if (coastChosen) novaFromCoast() }
+        override fun onReceive(c: android.content.Context, i: android.content.Intent) { if (onCoast()) novaFromCoast() }
     }
 
     /** Adds the swap button while CoastPlay is installed (and the button is on), removes it otherwise. */
@@ -995,7 +1063,7 @@ class BackButtonService : AccessibilityService() {
         val tags = views.map { it.tag as? String ?: "" }
         org.oceanlive.nova.ui.Themes.load(this)
         hintsOnce.shown()
-        val v = ButtonHintsView(this, at, tags.map { ButtonHints.word(it, coastChosen).orEmpty() }, ButtonHints.holds(tags, fiskerOpenable(this)), area(),
+        val v = ButtonHintsView(this, at, tags.map { ButtonHints.word(it, toDriftwood()).orEmpty() }, ButtonHints.holds(tags, fiskerOpenable(this)), area(),
             shown = { hintsSeen = true; getSharedPreferences("back_button", MODE_PRIVATE).edit().putBoolean(ButtonHints.SEEN, true).apply() },
             touched = { endHints() })
         val lp = WindowManager.LayoutParams(
@@ -1292,6 +1360,7 @@ class BackButtonService : AccessibilityService() {
         DriveLog.add("window $pkg/${DriveLog.short(cls)} gear=${org.oceanlive.nova.Hub.state.value.vehicle?.gear ?: "none"} " +
             "front=$front overlay=${DriveOverlay.showing} coast=${if (coastChosen) "chosen" else "-"}${if (coastShowing) ",showing" else ""}" +
             if (keyboard) " keyboard (ignored)" else "")
+        lookAgain()
         // the keyboard coming up (typing in the floating Nova, a Settings field) says nothing about what's in front: it
         // must never hide or end the overlay (each hide used to start the floating Nova again on Home)
         if (keyboard) return
@@ -1612,6 +1681,7 @@ class BackButtonService : AccessibilityService() {
             if (!reverse) { reversedAway = false; coastAfterReverse = false; hiddenThisReverse = false }
             projectionKeys()
             besideMenu()
+            lookAgain()
             runCatching { watchHints() }.onFailure { android.util.Log.w("NovaHints", "the words beside the buttons", it) }
             main.postDelayed(this, 500)
         }
@@ -1823,8 +1893,8 @@ class BackButtonService : AccessibilityService() {
          * CoastPlay's own "back to Nova" (UpdateBridge, which checked that it is CoastPlay): the swap button's way.
          * False when the service isn't running or CoastPlay isn't the chosen app.
          */
-        fun novaFromCoastPlay(): Boolean = running?.get()?.takeIf { it.coastChosen }?.let { s ->
-            s.main.post { if (!s.destroyed && s.coastChosen) s.novaFromCoast() }; true } ?: false
+        fun novaFromCoastPlay(): Boolean = running?.get()?.takeIf { it.onCoast() }?.let { s ->
+            s.main.post { if (!s.destroyed && s.onCoast()) s.novaFromCoast() }; true } ?: false
 
         /**
          * Nova back in front of whatever is there, as a tap on the swap button does it. Outside Park when Nova's window can't
@@ -1984,6 +2054,7 @@ class BackButtonService : AccessibilityService() {
         main.removeCallbacks(watchPark)
         main.removeCallbacks(rotationWatch)
         main.removeCallbacks(alwaysWatch)
+        looker.shutdown()
         main.removeCallbacks(lockSettled)
         DriveOverlay.needsActivity = null
         ProjectionKeys.onOwnerBack = null
