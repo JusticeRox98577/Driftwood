@@ -1937,6 +1937,10 @@ class BackButtonService : AccessibilityService() {
         fun showNovaAnywhere(reason: String): Boolean = running?.get()?.let { s ->
             s.main.post { if (!s.destroyed) { if (s.drivingKnown()) s.showOverlay() else s.openNova(reason) } }; true } ?: false
 
+        /** Whether a floating button that leads back from the full-screen CoastPlay is on the screen: Home, or the swap button. */
+        internal fun buttonsLeadBack(): Boolean = running?.get()?.let { s ->
+            !s.destroyed && s.buttons.any { it.tag in setOf("home_", "swap_") && it.isAttachedToWindow && it.visibility == android.view.View.VISIBLE } } ?: false
+
         /** Safe start ended (the home screen's Resume, CrashGuard.kt): the voice panel and quick settings strip come back. */
         fun resumeAfterSafeStart() {
             val s = running?.get() ?: return

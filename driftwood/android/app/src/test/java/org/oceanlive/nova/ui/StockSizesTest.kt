@@ -260,4 +260,15 @@ class StockSizesTest {
             }
         }
     }
+
+    /** Settings without CoastPlay's window: the page and the menu's column go up to the status bar, the keys stay in the middle of it. */
+    @org.junit.Test fun theMenuStaysInTheMiddleOfAFullPage() {
+        val keys = StockMenu.keys(Tab.entries, true); val divider = keys.any { StockMenu.dividerOver(it, keys) }
+        val base = StockSizes.of(1350f, 2400f, keys.size, StockSizes.slot(Tab.SETTINGS), 44f, divider = divider)
+        val target = StockSizes.of(1350f, 2400f, keys.size, StockSizes.Slot.HOME, 44f, divider = divider).withProjection(keys.size, divider)!!
+            .let { base.projectedPage(Tab.SETTINGS, it)!! }
+        val z = base.panelLayout(target, Tab.SETTINGS, false, false, false)
+        org.junit.Assert.assertTrue(z.menuCentered); org.junit.Assert.assertFalse(z.scrolls(keys.size, divider))
+        org.junit.Assert.assertFalse(base.panelLayout(target, Tab.SETTINGS, false, false, true).menuCentered)
+    }
 }

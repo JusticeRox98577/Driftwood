@@ -368,6 +368,8 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                 var expanded by remember(shown, stock, host) { mutableStateOf(false) }
                 if (!stock && expanded && host != null && region != null) {
                     ExpandedCoastPlay(host, region, region.y) { restore ->
+                        if (restore == true) HomeProjection.returnTo?.takeIf { it in tabs }?.let { tab = it }
+                        HomeProjection.returnTo = null
                         if (restore != null) restorePanel = restore
                         expanded = false
                     }

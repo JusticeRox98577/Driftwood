@@ -34,4 +34,19 @@ class PanelShortcutTest {
         assertFalse(shortcut.tap(false))
         assertFalse(shortcut.tap(true))
     }
+
+    /** In the expanded view CoastPlay only got another size, so Driftwood still counts as the app in front. */
+    @org.junit.Test fun driftwoodsScreenWithCoastPlayInItIsOurs() {
+        val nova = "org.oceanlive.nova"
+        org.junit.Assert.assertTrue(PanelShortcut.ours(true, nova, nova)); org.junit.Assert.assertTrue(PanelShortcut.ours(true, org.oceanlive.nova.icc.CoastPlaySwap.PACKAGES.first(), nova))
+        org.junit.Assert.assertTrue("without the buttons service", PanelShortcut.ours(true, null, nova))
+        for (other in listOf("com.google.android.apps.maps", "com.android.settings")) org.junit.Assert.assertFalse(other, PanelShortcut.ours(true, other, nova))
+        org.junit.Assert.assertFalse("no window of CoastPlay's", PanelShortcut.ours(false, nova, nova))
+    }
+
+    /** The car's Home button leaves the expanded view before anything else. */
+    @org.junit.Test fun theCarsHomeButtonLeavesTheExpandedView() {
+        val open = java.io.File("src/main/java/org/oceanlive/nova/ui/DockStrip.kt").readText().substringAfter("internal fun openDriftwoodAt(").substringBefore("\n}")
+        org.junit.Assert.assertTrue(open.indexOf("PanelShortcut.current.tap(returnOnly = true)) return") in 0 until open.indexOf("OpenTab.flow.value = tab"))
+    }
 }

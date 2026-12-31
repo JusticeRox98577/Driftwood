@@ -103,8 +103,10 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
             ExpandedCoastPlay(host, homeSlot, base.status.bottom) { restore ->
                 if (restore == true) {
                     frame.homeMore = false
-                    if (!shown.supportsPanel()) onPick(Tab.HOME)
+                    val to = HomeProjection.returnTo?.takeIf { it in tabs }
+                    if (to != null) onPick(to) else if (!shown.supportsPanel()) onPick(Tab.HOME)
                 }
+                HomeProjection.returnTo = null
                 if (restore != null) onRestore(restore)
                 expanded = false
             }

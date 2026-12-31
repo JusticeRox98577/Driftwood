@@ -497,6 +497,12 @@ internal fun openFiskerApp(c: Context): Boolean = openApp(c, BackButtonService.F
 internal fun openDriftwoodAt(c: Context, tab: Tab, focus: String?) {
     LiveCamera.leave()                                          // the Cameras page lies over every tab
     if (focus != null) SettingsFocus.request(focus)
+    // Driftwood is in front already, but CoastPlay fills it: first back into its place, then the page (the car's Home button did nothing there)
+    if (PanelShortcut.current.expanded() == true) {
+        HomeProjection.returnTo = tab
+        if (PanelShortcut.current.tap(returnOnly = true)) return
+        HomeProjection.returnTo = null
+    }
     OpenTab.flow.value = tab
     if (BackButtonService.showNovaAnywhere("climate display strip")) return
     val i = c.packageManager.getLaunchIntentForPackage(c.packageName) ?: return

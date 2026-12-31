@@ -24,6 +24,14 @@ import kotlin.math.roundToInt
 
 /** The local ICC build never turns on freeform or falls back to split screen in the car. */
 internal object HomeProjection {
+    /**
+     * Whether the expanded CoastPlay can be left without a button of Driftwood's own above it: by the floating buttons, or by the car's
+     * Home button while Driftwood hears it and it means Home. Then CoastPlay gets that strip too, and with it the whole width.
+     */
+    fun wayBack(c: Context): Boolean = org.oceanlive.nova.icc.BackButtonService.buttonsLeadBack() || org.oceanlive.nova.icc.CarButtonsRunner.homeWorks(c)
+    /** The page to go to from there, once CoastPlay is back in its place (the car's Home button; null: the page it was on). */
+    var returnTo: Tab? = null
+
     val emulator get() = Build.HARDWARE in setOf("ranchu", "goldfish")
     fun available(context: Context) = Platform.isIcc(context) &&
         ((BuildConfig.DEBUG && emulator) || CoastPlayWindowSetting.active(context))
@@ -401,7 +409,17 @@ internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float
     val destination = remember { ProjectionPanel(Rect(), false) {} }
     Box(Modifier.fillMaxSize()) {
         if (home != null) ProjectionSlot(Modifier.absoluteOffset(home.x.dp, home.y.dp).size(home.w.dp, home.h.dp), destination) {}
-        Box(Modifier.fillMaxWidth().height(header.dp), contentAlignment = Alignment.Center) {
+        var strip by remember { mutableStateOf(!HomeProjection.wayBack(context)) }
+        // The way back that was there can go while CoastPlay fills the screen (the buttons service ends, Home isn't heard any more).
+        LaunchedEffect(Unit) {
+            var none = 0
+            while (!strip) {
+                kotlinx.coroutines.delay(1500)
+                none = if (HomeProjection.wayBack(context)) 0 else none + 1
+                if (none >= 3) { strip = true; repeat(3) { withFrameNanos { } }; full.open() }
+            }
+        }
+        Box(if (strip) Modifier.fillMaxWidth().height(header.dp) else Modifier, contentAlignment = Alignment.Center) {
             val returnToPage: () -> Unit = {
                 when {
                     returning -> Unit
@@ -424,7 +442,7 @@ internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float
                         scope.launch {
                             try {
                                 val result = OreoPanel.fit(host.homeId, windowed = true, returning = true) { Rect(destination.bounds) }
-                                if (result.bounds == null) toast("CoastPlay · ${result.reason}")
+                                if (result.bounds == null) { HomeProjection.returnTo = null; toast("CoastPlay · ${result.reason}") }
                                 else {
                                     host.returned = result.bounds
                                     host.requestPageFocus()
@@ -436,8 +454,8 @@ internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float
                 }
             }
             BindPanelShortcut(host, expanded = true, onTap = returnToPage)
-            PanelReturnButton(if (returning) "Returning…" else "Return to Driftwood", onClick = returnToPage)
+            if (strip) PanelReturnButton(if (returning) "Returning…" else "Return to Driftwood", onClick = returnToPage)
         }
-        ProjectionSlot(Modifier.fillMaxSize().padding(top = header.dp, bottom = bottom), full) {}
+        ProjectionSlot(Modifier.fillMaxSize().padding(top = if (strip) header.dp else 0.dp, bottom = bottom), full) {}
     }
 }
