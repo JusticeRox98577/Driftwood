@@ -110,7 +110,11 @@ fun FiskerLauncherSettings() {
         line = "Allow Pulse Companion", whole = true)
     if (pulseStatus.isNotEmpty()) SettingStatus(pulseStatus, Modifier.padding(top = 4.dp))
     if (!pulseActive) {
+        // with the companion here the bridge is off, and the gear may not be told: not known to drive is enough, as for the way back
+        val here = remember { org.oceanlive.nova.icc.BridgeSetup.companionHere(context) }
+        val drives = org.oceanlive.nova.car.Driving.knownDriving(org.oceanlive.nova.Hub.state.collectAsState().value.vehicle)
         val pulseWhy = when {
+            here && !demo && !drives -> null
             !parked -> "Needs Park"
             !bridge -> "Needs the vehicle data bridge"
             else -> null

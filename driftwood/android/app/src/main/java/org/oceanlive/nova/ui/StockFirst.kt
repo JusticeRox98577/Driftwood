@@ -553,6 +553,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
                 StockButton(b.button, filled = b.look?.installed == 0L, enabled = !b.busy) { b.update() }
                 if (b.canStart) StockButton("Start", enabled = !b.busy) { b.start() }
             } }
+            PulseCompanionSwitch()
         }
         StockFirst.HELP -> Opens(o, "Every page and setting explained", "Open") { org.oceanlive.nova.voice.VoiceNav.open(Tab.SETTINGS, "help") }
         StockFirst.TOUR -> Opens(o, "The first steps again", "Start") { Tour.replay(context) }

@@ -66,7 +66,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * The energy-aware route planner (route/RoutePlanner.kt): search a destination (typed only in Park; recents and
+ * The energy-aware route planner (route/RoutePlanner.kt): search a destination (in any gear; recents and
  * favourites work any time), then a result card with arrival battery, drive and charge time, the charging stops,
  * a battery-along-the-route strip, and Go (Driftwood's own navigation; the installed maps app, within the driving
  * allow-list, is the second button, or the only one where Navigate can't work: [RouteText.buttons]).
@@ -84,8 +84,6 @@ fun RouteScreen(modifier: Modifier = Modifier) {
     }
     val units = ClusterConfig.settings.collectAsState().value.units
     val st by RoutePlanner.state.collectAsState()
-    val vehicle = Hub.state.collectAsState().value.vehicle
-    val parked = Driving.parked(vehicle)
     val copilotReady = org.oceanlive.nova.copilot.Copilot.status.collectAsState().value.ready
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Place>>(emptyList()) }
@@ -111,21 +109,15 @@ fun RouteScreen(modifier: Modifier = Modifier) {
     var searchNote by remember { mutableStateOf<String?>(null) }
     // one address at more than one map point: the gateway's note over the list (the driver picks; nothing is chosen)
     var conflictNote by remember { mutableStateOf<String?>(null) }
-    // leaving Park: no result list while driving; a search still running is cancelled, and one that lands after the
-    // car left Park is dropped (favourites and recents stay, as before)
-    var searchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val parkedNow by rememberUpdatedState(parked)
-    LaunchedEffect(parked) { if (!parked) { searchJob?.cancel(); results = emptyList(); searchNote = null; conflictNote = null } }
 
     fun submit() {
         val q = query.trim()
         if (q.length < 2 || searching) return
         searching = true; searchError = null; searchNote = null; conflictNote = null; searchedFor = q; results = emptyList()
-        searchJob = scope.launch {
+        scope.launch {
             // the list only: the driver taps one (never the first result by itself)
             try {
                 val found = RoutePlanner.search(context, q)
-                if (!parkedNow) return@launch                    // the car moved off while it searched: no list
                 results = found.places
                 searchNote = org.oceanlive.nova.nav.PlaceList.note(found.smartUnavailable)
                 conflictNote = found.conflictNote
@@ -154,18 +146,13 @@ fun RouteScreen(modifier: Modifier = Modifier) {
             Spacer(Modifier.height(10.dp))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val hint = if (parked) (if (Stock.on) "A place, address or lat, lon" else "Destination: a place, address or lat, lon")
-                else if (copilotReady) "Type a destination in Park, or ask Driftwood" else "Type a destination in Park"
-            if (Stock.on) StockSearch(query, { query = it.take(200) }, hint, Modifier.weight(1f), enabled = parked) { submit() }
-            else OutlinedTextField(query, { query = it.take(200) }, Modifier.weight(1f), singleLine = true, enabled = parked,
+            val hint = if (Stock.on) "A place, address or lat, lon" else "Destination: a place, address or lat, lon"
+            if (Stock.on) StockSearch(query, { query = it.take(200) }, hint, Modifier.weight(1f)) { submit() }
+            else OutlinedTextField(query, { query = it.take(200) }, Modifier.weight(1f), singleLine = true,
                 label = { Text(hint) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { submit() }))
-            RouteButton(if (searching) org.oceanlive.nova.nav.PlaceList.searchingLabel(searchedFor, searchMs) else "Search", true) {
-                if (parked) submit()
-                else toast(if (copilotReady) "Type in Park, or tap the mic and ask \"plan a trip to…\""
-                           else "Pick a favourite or recent, or type in Park")
-            }
+            RouteButton(if (searching) org.oceanlive.nova.nav.PlaceList.searchingLabel(searchedFor, searchMs) else "Search", true) { submit() }
             if (Stock.on) stop()
         }
         if (searching && org.oceanlive.nova.nav.PlaceList.likelyWeb(searchedFor) && searchMs >= org.oceanlive.nova.nav.PlaceList.WEB_AFTER_MS)
@@ -225,7 +212,7 @@ fun RouteScreen(modifier: Modifier = Modifier) {
         }
         // Stock: nothing planned yet, so the choices a plan is made with stand here instead of an empty card
         if (Stock.on && results.isEmpty() && st is PlannerState.Idle) {
-            if (favs.isEmpty() && recents.isEmpty()) StockBlank(StockPic.NAV, "Where to?", "Type a place in Park, or say \"plan a trip to\" and its name. Places you go to stay here.",
+            if (favs.isEmpty() && recents.isEmpty()) StockBlank(StockPic.NAV, "Where to?", "Type a place, or say \"plan a trip to\" and its name. Places you go to stay here.",
                 Modifier.padding(top = 36.dp, bottom = 10.dp))
             RoutePlannerSettings()
         }

@@ -21,7 +21,9 @@
   {"find": "In Park, type your email and tap Email me a code.", "with": "Type your email and tap Email me a code."},
   {"find": "Video apps, games, photo galleries, web browsers and typing wait for Park.", "with": "Video apps, games, photo galleries and web browsers wait for Park."},
   {"find": "Turn CoastPlay off beside it (with the OV Oops look: Turn off under Connectivity), in Park: CoastPlay neither shows nor starts any more, its floating button goes, and it isn't installed again.", "with": "Turn CoastPlay off beside it (with the OV Oops look: Turn off under Connectivity), not while driving: CoastPlay neither shows nor starts any more, its floating button goes, and it isn't installed again."},
-  {"find": "In Park, go to Settings → Copilot and sign in with the emailed code.", "with": "Go to Settings → Copilot and sign in with the emailed code."}
+  {"find": "In Park, go to Settings → Copilot and sign in with the emailed code.", "with": "Go to Settings → Copilot and sign in with the emailed code."},
+  {"find": "Search for a place in Park, or pick a favourite, a recent place or a charger at any time.", "with": "Search for a place, or pick a favourite, a recent place or a charger at any time."},
+  {"find": "Typing works only in Park; while moving, use Favourites, Recent places or the copilot.", "with": "Or use Favourites, Recent places or the copilot."}
  ],
 
  "dropLines": [
@@ -34,6 +36,7 @@
  ],
 
  "dropEntries": [
+  {"section": "trouble", "entry": "The keyboard doesn't appear, or typing is blocked"},
   {"section": "drive", "entry": "Home and Work"}
  ],
 
@@ -64,7 +67,7 @@
      "• In Park, type a place, an address or a business and tap Search. Nothing is sent until you press Search.",
      "• Results come as a list with the distance to each; far-away ones are marked. Pick the one you mean: Driftwood never picks for you.",
      "• Business names (\"coffee\", a shop, a restaurant) are also looked up on the web, so you get real places to choose from.",
-     "• While driving, typing waits for Park: use Favourites and Recent places, or tap the mic and ask Driftwood. When it isn't sure, it asks which place you mean."],
+     "• Use Favourites and Recent places, or tap the mic and ask Driftwood. When it isn't sure, it asks which place you mean."],
      "actions": ["tab:NAVIGATE"]},
     {"title": "One address, two places", "lines": [
      "Sometimes the map has two different points for the same address. Driftwood shows both side by side so you can choose the right one, instead of guessing."]},
@@ -155,7 +158,7 @@
     "• Hold an app for its menu. Close ends that app right now, also while it plays or shows the way. You can also show it first or hide it. Apps the car needs, apps set to start with the car and the ones on your list in Settings → Close background apps stay open, and the menu says so."],
    "actions": ["tab:APPS", "settings:Close background apps"]},
   {"section": "apps", "entry": "Settings", "lines": [
-    "• Can't find something? Tap Search settings at the top, in Park, and type a word: heat, camera, dark. Each result says where it stands; tap it, and Settings opens there and lights it up for a moment. Developer tools has it too.",
+    "• Can't find something? Tap Search settings at the top and type a word: heat, camera, dark. Each result says where it stands; tap it, and Settings opens there and lights it up for a moment. Developer tools has it too.",
     "• Back closes the search first."]},
   {"section": "car", "entry": "Road (beta)", "lines": [
     "The way the car encodes these values hasn't been confirmed yet, so positions may be off in this beta. Long-press the title for the raw values and to record three minutes of them (saved on the head unit only)."],
@@ -184,6 +187,7 @@
  ],
 
  "addEntries": [
+  {"section": "trouble", "entries": [{"title": "The keyboard doesn't appear", "lines": ["Tap the field once more. If it still doesn't come, use Favourites, Recent or the copilot, and restart the screen when you can."]}]},
   {
    "section": "car",
    "entries": [

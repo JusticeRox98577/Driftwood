@@ -185,4 +185,18 @@ class DriverPictureScreensTest {
     }
     /** The same but for a look's own shading, which goes over a longer card. */
     private fun alike(a: Int, b: Int) = (0..16 step 8).all { kotlin.math.abs((a shr it and 0xFF) - (b shr it and 0xFF)) <= 12 }
+
+    /** Which app has the car's data, under the car data bridge: one or the other (icc/PulseCompanionOff.kt). */
+    @Test fun whoHasTheCarsData() {
+        for (look in listOf(NovaLooks.Stock, NovaLooks.Ocean)) {
+            fun pick(pulse: Boolean) = shot("car-data-${look.name.lowercase()}-${if (pulse) "pulse" else "driftwood"}", look, inspect = false) {
+                Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(30.dp)) {
+                    StockSettingAs("Car data bridge", "Car data bridge", if (pulse) org.oceanlive.nova.icc.BridgeSetup.COMPANION_HAS_IT else "Version 5, running", page = true) { StockButton("Update now") { } }
+                    CarDataPick(pulse) { }
+                }
+            }.let { looked.last!! }
+            val a = pick(true); val b = pick(false)
+            assertTrue(look.name, (60 until 500 step 3).any { y -> (60 until 1020 step 3).any { x -> !alike(a[x, y], b[x, y]) } })
+        }
+    }
 }

@@ -253,7 +253,7 @@ private fun HeroCard(places: Pair<List<NavPlace>, List<NavPlace>>, modifier: Mod
                 when {
                     guiding && dest != null -> "On the way to $dest."
                     trip != null -> "Head to ${trip.name}?" + (distanceAway(trip)?.let { " $it." } ?: "")
-                    canNav -> "Where to today? Search in Park, or just ask Driftwood."
+                    canNav -> "Where to today? Search, or just ask Driftwood."
                     else -> "Have a lovely drive."
                 },
                 fontFamily = Body, fontSize = if (small) NovaType.Body else 20.sp, lineHeight = if (small) 24.sp else 28.sp, color = NovaColors.Ink,
@@ -397,11 +397,14 @@ private fun NowPlayingCard(modifier: Modifier) {
     }
 }
 
-/** How far through the song [n] is, 0..1 (ticks once a second while it plays). */
+/** Pure: how often the line of a song of [durationMs] is redrawn: about a pixel at a time, never more than four times a second. */
+internal fun songStepMs(durationMs: Long): Long = (durationMs / 800).coerceIn(250, 1000)
+
+/** How far through the song [n] is, 0..1 (moves on by itself while it plays, see [songStepMs]). */
 @Composable
 fun songFraction(n: org.oceanlive.nova.media.NowPlaying?): Float {
     var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
-    if (n?.playing == true) LaunchedEffect(n) { while (true) { now = android.os.SystemClock.elapsedRealtime(); delay(1000) } }
+    if (n?.playing == true) LaunchedEffect(n) { while (true) { now = android.os.SystemClock.elapsedRealtime(); delay(songStepMs(n.durationMs)) } }
     return if (n != null && n.durationMs > 0) (n.positionNow(now).toFloat() / n.durationMs).coerceIn(0f, 1f) else 0f
 }
 

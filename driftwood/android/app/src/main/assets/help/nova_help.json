@@ -422,7 +422,7 @@
      "id": "navigate",
      "title": "Navigate",
      "lines": [
-      "Driftwood has its own navigation. It needs the internet, location access and a free Ocean Live sign-in, the same one as the copilot. Search for a place in Park, or pick a favourite, a recent place or a charger at any time.",
+      "Driftwood has its own navigation. It needs the internet, location access and a free Ocean Live sign-in, the same one as the copilot. Search for a place, or pick a favourite, a recent place or a charger at any time.",
       "To sign in: open Settings → Copilot, switch on Use the copilot, type your email, tap Email me a code, type the code and tap Sign in. You can switch the copilot off again afterwards; navigation keeps working.",
       "• Before you go, you see the route with Fastest and Eco side by side, each with its time and your battery on arrival. On open roads where the map knows the speed limit, a time that is far too long is corrected, never to more than the limit; Driftwood doesn't know about traffic. Eco saves energy and is offered only when it takes at most about 20% longer (or 10 minutes, on short trips). Tap Fastest or Eco, then Start. Trips you send from your phone or ask the copilot for start by themselves.",
       "• If you would arrive below your reserve, or close to it, Driftwood looks for charging stops along the way and adds them. It says so when no stop is needed, or why it found none.",
@@ -465,7 +465,7 @@
      "id": "route",
      "title": "Route",
      "lines": [
-      "• Type a place, address or \"lat, lon\" and tap Search. Typing works only in Park; while moving, use Favourites, Recent places or the copilot.",
+      "• Type a place, address or \"lat, lon\" and tap Search. Or use Favourites, Recent places or the copilot.",
       "• The result shows battery % on arrival, total time and distance, the numbered charging stops, and a strip of the battery along the route.",
       "• If the trip can't be done, it says why and offers Find a fast charger.",
       "• Go starts the way there with Driftwood's own directions, charging stops included; Navigate looks for the stops itself and shows them, so they may be other ones than the plan's. Open in Google Maps (or the maps app you have) is the second button. If you aren't signed in, you see Navigate for your maps app as before, or Sign in to navigate.",
@@ -576,7 +576,7 @@
       "• In Park, type a place, an address or a business and tap Search. Nothing is sent until you press Search.",
       "• Results come as a list with the distance to each; far-away ones are marked. Pick the one you mean: Driftwood never picks for you.",
       "• Business names (\"coffee\", a shop, a restaurant) are also looked up on the web, so you get real places to choose from.",
-      "• While driving, typing waits for Park: use Favourites and Recent places, or tap the mic and ask Driftwood. When it isn't sure, it asks which place you mean."
+      "• Use Favourites and Recent places, or tap the mic and ask Driftwood. When it isn't sure, it asks which place you mean."
      ],
      "actions": [
       {
@@ -1106,7 +1106,7 @@
      "title": "Settings",
      "lines": [
       "Settings is the third chip in Apps. In Park, type what you look for in the field at its top (\"dark\", \"home and work\", \"km\") and tap a result: its place opens, scrolls to it and lights up for a moment. Every setting is also listed in the Settings reference below.",
-      "• Can't find something? Tap Search settings at the top, in Park, and type a word: heat, camera, dark. Each result says where it stands; tap it, and Settings opens there and lights it up for a moment. Developer tools has it too.",
+      "• Can't find something? Tap Search settings at the top and type a word: heat, camera, dark. Each result says where it stands; tap it, and Settings opens there and lights it up for a moment. Developer tools has it too.",
       "• Back closes the search first."
      ],
      "actions": []
@@ -2387,14 +2387,6 @@
      "actions": []
     },
     {
-     "id": "the-keyboard-doesn-t-appear-or-typing-is-blocked",
-     "title": "The keyboard doesn't appear, or typing is blocked",
-     "lines": [
-      "Typing a Route destination works only in Park. While moving, use Favourites, Recent or the copilot."
-     ],
-     "actions": []
-    },
-    {
      "id": "copilot-asks-you-to-sign-in-again",
      "title": "Copilot asks you to sign in again",
      "lines": [
@@ -2471,6 +2463,14 @@
        "label": "Drive check"
       }
      ]
+    },
+    {
+     "id": "the-keyboard-doesn-t-appear",
+     "title": "The keyboard doesn't appear",
+     "lines": [
+      "Tap the field once more. If it still doesn't come, use Favourites, Recent or the copilot, and restart the screen when you can."
+     ],
+     "actions": []
     },
     {
      "id": "12-v-charge-or-health-looks-wrong",

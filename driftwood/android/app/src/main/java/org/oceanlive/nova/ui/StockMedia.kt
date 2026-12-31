@@ -219,7 +219,7 @@ private fun cover(art: Bitmap, px: Int): ImageBitmap {
 
 /**
  * How far the song is, as a line; without [round] the 5 dp line at the top of the bar, cut to the card's corners. On
- * its own, so the once-a-second step redraws nothing else.
+ * its own, so its small steps redraw nothing else.
  */
 @Composable
 internal fun StockSongLine(n: NowPlaying?, round: Dp? = null) {
