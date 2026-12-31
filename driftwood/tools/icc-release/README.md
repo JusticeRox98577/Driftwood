@@ -31,9 +31,10 @@ publish is refused.
 until the next public build. To take a bad beta back from every car, undo the change on `main` and publish again, as a
 beta or as a public build: it gets a higher number. "Retire" in /admin only stops more cars from getting it.
 
-**The car data bridge:** its payload (`bridge.dex`) isn't in this repository, so a build made on GitHub goes without it, and the
-run's page says so ("Car data bridge in this build: no"). A car without a downloaded copy then uses the separate
-bridge app, or needs the bridge set up again (which downloads it). A build made on a computer with the Gradle property `driftwoodBridgeAssets` has it.
+**The car data bridge:** its payload (`bridge.dex`) isn't in this repository and must not be. `publish.sh` gets it from the
+server's private signing store, after the approval, checks it against `BRIDGE_SHA256` and puts it in every public, beta and
+tester build. Without exactly that file it publishes nothing. For a new bridge, put the file in the store
+(`PUT /api/admin/signing?name=bridge.dex`) and its SHA-256 in `publish.sh`.
 
 **After retiring the newest build,** give the next one its number by hand (one past the retired one). The server no longer
 tells of a retired build, so its number would be used again and the cars that have it would skip the new one.

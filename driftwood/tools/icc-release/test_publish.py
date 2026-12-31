@@ -6,6 +6,7 @@ Nothing here reaches the real server or GitHub, and the keys are made up.
 
     python3 test_publish.py            (exit 0 = all passed; publish.sh itself only on Linux or a Mac)
 """
+import hashlib
 import json
 import os
 import re
@@ -26,23 +27,26 @@ import highest_build  # noqa: E402
 
 KEY = "k" * 40
 CAR = "0123456789abcdef" * 2
+DEX = b"dex\n038 made up"
 BASH = shutil.which("bash")
 CERT = dict(re.findall(r"^(OWNER|PUBLIC)_CERT=(\w+)$", open(os.path.join(HERE, "publish.sh"), encoding="utf-8").read(), re.M))
 
 GRADLEW = r"""#!/usr/bin/env bash
 # the made-up Gradle: an "APK" with its versionCode in it, and the note folder's file as Gradle would add it
-v=IccPublic; note=
-for a in "$@"; do case "$a" in :app:assemble*) v="${a#:app:assemble}";; -PdriftwoodBetaNote=*) note="${a#*=}";; esac; done
+v=IccPublic; note=; bridge=
+for a in "$@"; do case "$a" in :app:assemble*) v="${a#:app:assemble}";; -PdriftwoodBetaNote=*) note="${a#*=}";; -PdriftwoodBridgeAssets=*) bridge="${a#*=}";; esac; done
 [ -z "${RELEASE_KEY:-}" ] || { echo "the key reached Gradle"; exit 1; }
+[ ! -e "$FAKE/no-bridge" ] || bridge=
 [ ! -e "$FAKE/during-build" ] || { cp "$FAKE/during-build" "$FAKE/releases.json"; }
 d="app/build/outputs/apk/${v/Icc/icc}"; mkdir -p "$d"
-python3 - "$d/app-${v/Icc/icc}.apk" "$(cat "$FAKE/version")" "${BUILD_NUMBER:-$PUBLIC_BUILD_NUMBER}" "$note" <<'P'
+python3 - "$d/app-${v/Icc/icc}.apk" "$(cat "$FAKE/version")" "${BUILD_NUMBER:-$PUBLIC_BUILD_NUMBER}" "$note" "$bridge" <<'P'
 import sys, zipfile
-out, version, build, note = sys.argv[1:]
+out, version, build, note, bridge = sys.argv[1:]
 a, b, c = map(int, version.split("."))
 with zipfile.ZipFile(out, "w") as z:
     z.writestr("AndroidManifest.xml", f"versionCode='{(a * 10000 + b * 100 + c) * 1000 + int(build)}' versionName='{version}'")
     if note: z.write(note + "/help/beta_note.txt", "assets/help/beta_note.txt")
+    if bridge: z.write(bridge + "/bridge/bridge.dex", "assets/bridge/bridge.dex")
 P
 """
 AAPT2 = r"""#!/usr/bin/env bash
@@ -79,6 +83,8 @@ class Server(BaseHTTPRequestHandler):
             return self.answer(b"<html>busy</html>", t.broken[u.path])
         if u.path.startswith("/api/admin/") and self.headers["Authorization"] != f"Bearer {KEY}":
             return self.answer({"error": "Wrong key."}, 401)
+        if u.path == "/api/admin/signing" and q["name"] == "bridge.dex":
+            return self.answer(t.dex) if t.dex else self.answer({"error": "No such file."}, 404)
         if u.path == "/api/admin/signing":
             return self.answer({"storePassword": "s", "keyAlias": "a", "keyPassword": "p"})
         if u.path == "/api/admin/releases/cars":
@@ -107,6 +113,11 @@ class PublishTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir)
         tools = os.path.join(self.dir, "driftwood", "tools", "icc-release")
         shutil.copytree(HERE, tools, ignore=shutil.ignore_patterns("__pycache__"))
+        with open(os.path.join(tools, "publish.sh"), encoding="utf-8") as f:      # with the made-up bridge's checksum
+            script, n = re.subn(r"(?m)^BRIDGE_SHA256=\w{64}$", "BRIDGE_SHA256=" + hashlib.sha256(DEX).hexdigest(), f.read())
+        self.assertEqual(1, n)
+        self.write("driftwood/tools/icc-release/publish.sh", script)
+        self.dex = DEX
         self.write("driftwood/android/gradlew", GRADLEW)
         for path, text in (("36.0.0/apksigner", APKSIGNER), ("36.0.0/zipalign", ZIPALIGN), ("34.0.0/aapt2", AAPT2)):
             self.write("sdk/build-tools/" + path, text)
@@ -167,6 +178,7 @@ class PublishTest(unittest.TestCase):
             f.write(up["apk"])
         with zipfile.ZipFile(f.name) as z:
             self.assertEqual(up["notes"] + "\n", z.read("assets/help/beta_note.txt").decode())
+            self.assertEqual(DEX, z.read("assets/bridge/bridge.dex"))
         self.out(("stable", 22101097, "2.21.1 (build 97) a"), ("beta", 22101098, "2.21.1 (build 98) b"))
         up = self.published("public", "stable", 22101099)
         self.assertNotIn("notes", up)
@@ -206,6 +218,19 @@ class PublishTest(unittest.TestCase):
         self.published("beta", "beta", 22101105, BETA_TEST="All", PUBLIC_BUILD_NUMBER="105")
         self.refused("beta", "isn't above", BETA_TEST="All", PUBLIC_BUILD_NUMBER="97")
         self.refused("beta", "is not 1 to 999", BETA_TEST="All", PUBLIC_BUILD_NUMBER="1000")
+
+    def test_never_without_the_car_data_bridge(self):
+        for which in ("public", "beta", "tester", "both"):
+            self.dex = None
+            self.refused(which, "can't be read from the signing store", BETA_TEST="All")
+            self.dex = DEX + b"!"
+            self.refused(which, "isn't the one publish.sh names", BETA_TEST="All")
+        self.dex = DEX
+        self.write("no-bridge", "")
+        self.refused("public", "isn't in this build")
+        self.dex = None         # the owner's build has its own
+        r = self.publish("owner")
+        self.assertEqual((0, ["app-icc"]), (r.returncode, [u["target"] for u in self.uploads]), r.stdout)
 
     def test_only_beta(self):
         for which in ("public", "owner", "both", "tester"):
