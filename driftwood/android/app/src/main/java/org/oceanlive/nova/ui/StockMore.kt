@@ -74,7 +74,7 @@ object StockMore {
     /** The "More" of Home and of Media, asked for from elsewhere (Home and Work, the sleep timer: ui/SettingsIndex.kt). */
     const val MORE = "more"
 
-    /** Apps' "Arrange": in Park only, a page of its own (ui/AppsArrange.kt). */
+    /** Apps' "Arrange": a page of its own (ui/AppsArrange.kt). */
     val ARRANGE = StockExtra("Your apps first", "Star the ones you use, hide the rest", Tab.APPS, "arrange", "Arrange")
 
     /** Battery's cheap hours (ui/OffPeakPage.kt). */

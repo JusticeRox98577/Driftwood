@@ -7,6 +7,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.Hub
+import org.oceanlive.nova.icc.DriveLog
 import org.oceanlive.nova.icc.LocalAdb
 import org.oceanlive.nova.icc.LiveCamera
 import org.oceanlive.nova.link.Gear
@@ -29,6 +30,16 @@ internal object OreoPanel {
     internal fun acceptHandoff(ageMs: Long, entry: Entry) = ageMs in 0L..3500L && entry == Entry.PANEL
 
     fun parked() = entry() == Entry.PANEL
+
+    /** The gear can be unread for a moment. A known gear out of Park, or a camera, ends the placement. */
+    internal fun parkUnread(entry: Entry, gear: Gear?) =
+        entry == Entry.STANDARD && (gear == null || gear == Gear.UNKNOWN)
+
+    /** One line in the kept log. No task dump, only what was being done and why it ended. */
+    internal fun note(text: String) {
+        android.util.Log.w("DWPanel", text)
+        DriveLog.add("CoastPlay panel: $text")
+    }
 
     data class Task(val stack: Int, val id: Int, val area: String)
     private val stackPattern = Regex("""^Stack id=(\d+) bounds=\S+ displayId=(\d+) userId=(\d+)(?: |$)""")
@@ -101,11 +112,57 @@ internal object OreoPanel {
     // Only repair Oreo's centered half-width default for this activity and display.
     internal fun defaultHomeCommand(list: String, homeId: Int): String? {
         val home = task(list, HOME, taskId = homeId, stackId = 2) ?: return null
-        val match = Regex("""\[270,(\d+)\]\[810,(\d+)\]""").matchEntire(home.area) ?: return null
-        val top = match.groupValues[1].toIntOrNull() ?: return null
-        val bottom = match.groupValues[2].toIntOrNull() ?: return null
-        if (top !in 400..480 || bottom !in 1200..1440 || kotlin.math.abs(bottom - 3 * top) > 2) return null
-        return homeCommand(home)
+        return if (defaultArea(home.area)) homeCommand(home) else null
+    }
+
+    internal fun defaultArea(area: String): Boolean {
+        val match = Regex("""\[270,(\d+)\]\[810,(\d+)\]""").matchEntire(area) ?: return false
+        val top = match.groupValues[1].toIntOrNull() ?: return false
+        val bottom = match.groupValues[2].toIntOrNull() ?: return false
+        return top in 400..480 && bottom in 1200..1440 && kotlin.math.abs(bottom - 3 * top) <= 2
+    }
+
+    // "am stack list" shows the window's bounds, but Android 8.1 drops a resize equal to the
+    // bounds its activity manager holds, which can already be ours while the window has the
+    // default ones. One pixel short first, so that one of the two always moves the window.
+    internal fun sizeCommand(player: Task, left: Int, top: Int, right: Int, bottom: Int): String {
+        val resize = "am task resize ${player.id} $left $top $right"
+        return if (defaultArea(player.area)) "$resize ${bottom - 1} && $resize $bottom" else "$resize $bottom"
+    }
+
+    internal fun leftInDefault(list: String): Boolean =
+        runningPlayer(list, list)?.let { it.stack == 2 && defaultArea(it.area) } == true
+
+    /** Whether CoastPlay stands in Android's default window. Null: no answer. */
+    suspend fun leftInDefault(): Boolean? = withContext(Dispatchers.IO) {
+        try {
+            leftInDefault(LocalAdb.exec(INSPECT, timeoutMs = 1800, limit = 32768, waitMs = 200, retry = false))
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+    }
+
+    /** CoastPlay out of the panel, into Android's ordinary full-screen stack. Null: nothing of it stands in the panel's. */
+    internal fun fullCommand(list: String): String? =
+        runningPlayer(list, list)?.takeIf { it.stack == 2 }?.let { "am stack move-task ${it.id} 1 true" }
+
+    /** False: CoastPlay has no window to enlarge, so it is opened as an app. What went wrong is in the kept log. */
+    suspend fun enlarge(): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val list = LocalAdb.exec(INSPECT, timeoutMs = 3500, limit = 32768, waitMs = 500, retry = false)
+            val command = fullCommand(list) ?: return@withContext false
+            ensureActive()
+            if (parked()) LocalAdb.exec(command, timeoutMs = 3500, waitMs = 500, retry = false)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            note("full screen · ${e.javaClass.simpleName}")
+        }
+        true
+    }
+
+    /** Whether CoastPlay's player still runs. Null: no answer. */
+    suspend fun running(): Boolean? = withContext(Dispatchers.IO) {
+        try {
+            val list = LocalAdb.exec(INSPECT, timeoutMs = 1800, limit = 32768, waitMs = 200, retry = false)
+            if ("Stack id=" in list) playerRecord.containsMatchIn(list) else null
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     }
 
     suspend fun recoverDefault(homeId: Int) = withContext(Dispatchers.IO) {
@@ -121,6 +178,8 @@ internal object OreoPanel {
             android.util.Log.w("DWPanel", "Home resize failed: ${e.javaClass.simpleName}")
         }
     }
+
+    fun area(rect: Rect) = "[${rect.left},${rect.top}][${rect.right},${rect.bottom}]"
 
     private fun valid(rect: Rect) = rect.left >= 0 && rect.top >= 0 && rect.width() >= 400 &&
         rect.height() >= 200 && rect.right <= 1080 && rect.bottom <= 1920
@@ -258,8 +317,28 @@ internal object OreoPanel {
 
     // Oreo may reapply its default portrait bounds after a successful resize.
     // Retry a resize once on fresh task evidence, never repeat a stack transfer.
-    internal class FitAttempts {
-        private val sent = mutableMapOf<String, Int>()
+    // Kept for one launch, also when Home's screen is replaced before it is finished.
+    internal class FitAttempts(launched: String? = null) {
+        private val sent = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        private val areas = java.util.Collections.synchronizedSet(setOfNotNull(launched).toMutableSet())
+        @Volatile private var asked = false
+        /** CoastPlay was seen in the freeform stack: out of it again, somebody enlarged it. */
+        @Volatile var joined = false
+        @Volatile var resumed = false
+            private set
+
+        /** The one later try: its resizes count anew, stack moves never do. */
+        fun resume() {
+            resumed = true
+            sent.keys.removeAll { it.startsWith("am task resize ") }
+        }
+
+        /** Asked Android for [slot] while the window was at [from]. */
+        fun placing(from: String, slot: String) { asked = true; areas.add(from); areas.add(slot) }
+
+        /** Once a size was asked for, a window that is anywhere else was put there by hand. */
+        fun mayPlace(area: String): Boolean = defaultArea(area) || area in areas || !resumed && !asked
+
         fun allow(command: String): Boolean {
             val count = sent[command] ?: 0
             if (count >= (if (command.startsWith("am task resize ")) 2 else 1)) return false
@@ -289,10 +368,16 @@ internal object OreoPanel {
         }
     }
 
-    suspend fun fit(homeId: Int, windowed: Boolean, returning: Boolean = false, bounds: () -> Rect): Result = withContext(Dispatchers.IO) {
+    // A slow start or a slow answer gets more passes, all within FIT_MS.
+    private val FIT_WAITS = listOf(250L, 350L, 500L, 600L, 700L, 800L, 400L, 400L, 350L, 350L)
+    private const val FIT_MORE = 12
+    private const val FIT_MS = 12_000L
+
+    suspend fun fit(homeId: Int, windowed: Boolean, returning: Boolean = false, attempted: FitAttempts = FitAttempts(),
+                    bounds: () -> Rect): Result = withContext(Dispatchers.IO) {
         var stage = "checking the panel"
         fun failure(reason: String): Result {
-            android.util.Log.w("DWPanel", "$stage · $reason")
+            note("$stage · $reason")
             return Result(reason = reason)
         }
         if (homeId <= 0) return@withContext failure("No Driftwood task ID")
@@ -303,75 +388,98 @@ internal object OreoPanel {
             return LocalAdb.exec(cmd, timeoutMs = 3500, limit = 32768, waitMs = 500, retry = false)
         }
         var issue = "Window list unavailable"
-        val attempted = FitAttempts()
+        val until = android.os.SystemClock.elapsedRealtime() + FIT_MS
         var captionChecked = false
         val refresh = ReturnRefresh(windowed && returning)
         fun change(label: String, command: String) {
             stage = label
             issue = "Android did not finish $label"
+            // Not counted as sent if run() would refuse it.
+            ensureActive()
+            check(parked())
             if (!attempted.allow(command)) return
             val response = run(command)
             if (response.isNotBlank()) android.util.Log.w("DWPanel", "$label returned a message")
         }
         try {
-            for (wait in listOf(250L, 350L, 500L, 600L, 700L, 800L, 400L, 400L, 350L, 350L)) {
-                delay(wait)
-                stage = "reading windows"
-                val list = run(if (returning && captionChecked)
-                    "$INSPECT; dumpsys window windows | grep mCurrentFocus" else INSPECT)
-                val dw = task(list, HOME, taskId = homeId)
-                if (dw == null) {
-                    issue = if ("Stack id=" in list) "Driftwood task not found" else "Window list unavailable"
+            for (pass in 0 until FIT_WAITS.size + FIT_MORE) {
+                delay(FIT_WAITS.getOrElse(pass) { 500L })
+                if (android.os.SystemClock.elapsedRealtime() >= until) break
+                if (!parked()) {
+                    issue = "Check Park and close the camera"
+                    if (!parkUnread(entry(), Hub.state.value.vehicle?.gear)) break
                     continue
                 }
-                val restoreHome = homeCommand(dw)
-                if (dw.stack == 2 && restoreHome != null) {
-                    change("sizing Driftwood", restoreHome)
-                    continue
-                }
-                val cp = runningPlayer(list, list)
-                if (cp == null) {
-                    issue = "No unique running CoastPlay window"
-                    continue
-                }
-                android.util.Log.i("DWPanel", "Home $dw Player $cp")
-                if (cp.stack == 1) {
-                    change("moving CoastPlay", "am stack move-task ${cp.id} 2 true")
-                    continue
-                }
-                if (restoreHome != null) {
-                    change("moving and sizing Driftwood", restoreHome)
-                    continue
-                }
-                val rect = withContext(Dispatchers.Main) { bounds() }
-                if (!valid(rect)) return@withContext failure("Resized panel outside display")
-                val slot = "[${rect.left},${rect.top}][${rect.right},${rect.bottom}]"
-                if (cp.area == slot) {
-                    if (windowed && !captionChecked) {
-                        captionChecked = true
-                        clearCaption(homeId, cp, bounds, rect)
-                        issue = "CoastPlay bounds not confirmed after caption refresh"
+                try {
+                    stage = "reading windows"
+                    val list = run(if (returning && captionChecked)
+                        "$INSPECT; dumpsys window windows | grep mCurrentFocus" else INSPECT)
+                    val dw = task(list, HOME, taskId = homeId)
+                    if (dw == null) {
+                        issue = if ("Stack id=" in list) "Driftwood task not found" else "Window list unavailable"
                         continue
                     }
-                    val command = refresh.command(list, homeId, cp)
-                    if (command != null) {
-                        change("refreshing CoastPlay video", command)
-                        continue // verify Android restored the original rectangle
+                    val restoreHome = homeCommand(dw)
+                    if (dw.stack == 2 && restoreHome != null) {
+                        change("sizing Driftwood", restoreHome)
+                        continue
                     }
-                    return@withContext Result(rect)
+                    val cp = runningPlayer(list, list)
+                    if (cp == null) {
+                        issue = "No unique running CoastPlay window"
+                        if (pass >= FIT_WAITS.lastIndex) break
+                        continue
+                    }
+                    android.util.Log.i("DWPanel", "Home $dw Player $cp")
+                    if (cp.stack == 1) {
+                        if (!captionChecked && (attempted.joined || attempted.resumed))
+                            return@withContext failure("CoastPlay was enlarged")
+                        change("moving CoastPlay", "am stack move-task ${cp.id} 2 true")
+                        continue
+                    }
+                    attempted.joined = true
+                    if (restoreHome != null) {
+                        change("moving and sizing Driftwood", restoreHome)
+                        continue
+                    }
+                    val rect = withContext(Dispatchers.Main) { bounds() }
+                    if (!valid(rect)) return@withContext failure("Resized panel outside display")
+                    val slot = "[${rect.left},${rect.top}][${rect.right},${rect.bottom}]"
+                    if (cp.area == slot) {
+                        if (windowed && !captionChecked) {
+                            captionChecked = true
+                            clearCaption(homeId, cp, bounds, rect)
+                            issue = "CoastPlay bounds not confirmed after caption refresh"
+                            continue
+                        }
+                        val command = refresh.command(list, homeId, cp)
+                        if (command != null) {
+                            change("refreshing CoastPlay video", command)
+                            continue // verify Android restored the original rectangle
+                        }
+                        return@withContext Result(rect)
+                    }
+                    if (!attempted.mayPlace(cp.area)) return@withContext failure("CoastPlay was moved")
+                    attempted.placing(cp.area, slot)
+                    change("sizing CoastPlay", sizeCommand(cp, rect.left, rect.top, rect.right, rect.bottom))
+                } catch (e: java.io.IOException) {
+                    // Not final: the next pass reads the windows again before it sends anything.
+                    issue = when (e) {
+                        is LocalAdb.StreamTimeout, is java.net.SocketTimeoutException -> "Timeout $stage"
+                        is java.net.ConnectException -> "Local ADB unavailable"
+                        else -> "$stage · ${e.javaClass.simpleName}"
+                    }
+                } catch (e: IllegalStateException) {
+                    if (e is CancellationException || parked()) throw e
+                    issue = "Check Park and close the camera"
                 }
-                change("sizing CoastPlay", "am task resize ${cp.id} ${rect.left} ${rect.top} ${rect.right} ${rect.bottom}")
             }
             failure(issue)
         } catch (e: CancellationException) {
+            note("$stage · interrupted, Home's screen changed")
             throw e
         } catch (e: Exception) {
-            when {
-                !parked() -> failure("Check Park and close the camera")
-                e is LocalAdb.StreamTimeout || e is java.net.SocketTimeoutException -> failure("Timeout $stage")
-                e is java.net.ConnectException -> failure("Local ADB unavailable")
-                else -> failure("$stage · ${e.javaClass.simpleName}")
-            }
+            failure(if (!parked()) "Check Park and close the camera" else e.javaClass.simpleName)
         }
     }
 }

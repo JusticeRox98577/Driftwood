@@ -39,7 +39,6 @@ import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.Battery12VGuard
 import org.oceanlive.nova.car.CarHealth
 import org.oceanlive.nova.car.CarKeys
-import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.car.HealthWatch
 import org.oceanlive.nova.car.ServiceBook
 import org.oceanlive.nova.cluster.ClusterConfig
@@ -55,7 +54,7 @@ internal var healthPreview: HealthWatch.Round? by mutableStateOf(null)
 internal var lookPreview: HealthText.Look? = null
 
 /** What the page shows, read by the page itself while it is open. */
-private class HealthNow(val round: HealthWatch.Round?, val look: HealthText.Look, val v12: String, val odometer: String, val km: Double?, val parked: Boolean, val units: Units, val now: Long)
+private class HealthNow(val round: HealthWatch.Round?, val look: HealthText.Look, val v12: String, val odometer: String, val km: Double?, val units: Units, val now: Long)
 
 /** The page's readings; opening it asks the car for a round ([HealthWatch]). */
 @Composable
@@ -80,7 +79,7 @@ private fun rememberHealth(): HealthNow {
         LaunchedEffect(km != null, demo) { withContext(Dispatchers.IO) { ServiceBook.load(context.filesDir); if (!demo) ServiceBook.fill(context.filesDir, km) } }
     }
     return HealthNow(healthPreview ?: round, lookPreview ?: HealthText.look(asked, bridge), v12Headline(v12, s.status?.v12mV).removePrefix("12 V battery").trimStart(' ', '·', ':').replaceFirstChar { it.uppercase() },
-        HealthText.odometer(km, units), km, Driving.parked(s.vehicle), units, LocalNow.current?.time ?: System.currentTimeMillis())
+        HealthText.odometer(km, units), km, units, LocalNow.current?.time ?: System.currentTimeMillis())
 }
 
 /** So long "Looking" stands at most: three tries, ten seconds apart. */
@@ -153,7 +152,6 @@ private fun HealthContent(wide: Boolean, car: Dp = 0.dp) {
     if (wide) Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
         HealthFact("12 V battery", h.v12, Modifier.weight(1f)); HealthFact("Odometer", h.odometer, Modifier.weight(1f))
     } else { HealthFact("12 V battery", h.v12, Modifier.padding(top = 14.dp)); HealthFact("Odometer", h.odometer, Modifier.padding(vertical = 14.dp)) }
-    if (!h.parked) HealthWords("Set up and ticked off in Park only", Modifier.padding(start = 10.dp, bottom = 14.dp))
     for (row in ServiceBook.Job.entries.chunked(if (wide) 2 else 1)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
         for (j in row) Box(Modifier.weight(1f)) { ServiceJob(j, h) }
     }
@@ -214,7 +212,7 @@ private fun Findings(h: HealthNow, wide: Boolean) {
     else Column(Modifier.padding(bottom = 14.dp)) { words(Modifier); Box(Modifier.padding(top = 10.dp)) { again() } }
 }
 
-/** A job: when it is due, "Done today", and how often, in Park only. */
+/** A job: when it is due, "Done today", and how often. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ServiceJob(j: ServiceBook.Job, h: HealthNow) {
@@ -238,19 +236,19 @@ private fun ServiceJob(j: ServiceBook.Job, h: HealthNow) {
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (p.set && !open) {
                 val was = before
-                if (was != null) SecondButton(onClick = { set(was); before = null }, level, enabled = h.parked) { Text("Undo") }
+                if (was != null) SecondButton(onClick = { set(was); before = null }, level) { Text("Undo") }
                 // without an odometer the miles would have nothing to count from
                 else Button(onClick = { before = p; set(ServiceBook.done(p, h.km, h.now)) }, Modifier.semantics { contentDescription = "${j.title}: done today" },
-                    enabled = h.parked && (p.everyKm == null || h.km != null)) { Text("Done today") }
+                    enabled = p.everyKm == null || h.km != null) { Text("Done today") }
             }
-            if (!p.set && !open) Button(onClick = { open = true }, Modifier.semantics { contentDescription = "${j.title}: remind me" }, enabled = h.parked) { Text("Remind me") }
-            else SecondButton(onClick = { open = !open; before = null }, level.semantics { contentDescription = "${j.title}: " + if (open) "close" else "how often" }, enabled = h.parked || open) { Text(if (open) "Close" else "How often") }
+            if (!p.set && !open) Button(onClick = { open = true }, Modifier.semantics { contentDescription = "${j.title}: remind me" }) { Text("Remind me") }
+            else SecondButton(onClick = { open = !open; before = null }, level.semantics { contentDescription = "${j.title}: " + if (open) "close" else "how often" }) { Text(if (open) "Close" else "How often") }
         }
         if (open) {
-            JobStepper("Distance", p.everyKm?.let { ServiceBook.every(it, h.units) } ?: "Off", h.parked, p.everyKm != null) { up ->
+            JobStepper("Distance", p.everyKm?.let { ServiceBook.every(it, h.units) } ?: "Off", p.everyKm != null) { up ->
                 set(ServiceBook.change(p, ServiceBook.stepKm(p.everyKm, up, h.units), p.everyMonths, h.km, h.now))
             }
-            JobStepper("Time", p.everyMonths?.let { ServiceBook.months(it) } ?: "Off", h.parked, p.everyMonths != null) { up ->
+            JobStepper("Time", p.everyMonths?.let { ServiceBook.months(it) } ?: "Off", p.everyMonths != null) { up ->
                 set(ServiceBook.change(p, p.everyKm, ServiceBook.stepMonths(p.everyMonths, up), h.km, h.now))
             }
             HealthWords(if (p.done) "Counted from the last time it was done" else "Counted from the day you set it up", Modifier.padding(start = 10.dp, top = 12.dp))
@@ -262,14 +260,14 @@ private fun ServiceJob(j: ServiceBook.Job, h: HealthNow) {
 internal var healthOpenPreview: ServiceBook.Job? = null
 
 @Composable
-private fun JobStepper(name: String, value: String, can: Boolean, canLess: Boolean, onStep: (Boolean) -> Unit) {
+private fun JobStepper(name: String, value: String, canLess: Boolean, onStep: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 10.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         HealthWords(name, Modifier.weight(1f), quiet = false)
-        if (Stock.on) StockStepper(value, less = "$name: less", more = "$name: more", canLess = can && canLess, canMore = can, onStep = onStep)
+        if (Stock.on) StockStepper(value, less = "$name: less", more = "$name: more", canLess = canLess, canMore = true, onStep = onStep)
         else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SecondButton(onClick = { onStep(false) }, Modifier.semantics { contentDescription = "$name: less" }, enabled = can && canLess) { Text("−") }
+            SecondButton(onClick = { onStep(false) }, Modifier.semantics { contentDescription = "$name: less" }, enabled = canLess) { Text("−") }
             HealthWords(value, quiet = false)
-            SecondButton(onClick = { onStep(true) }, Modifier.semantics { contentDescription = "$name: more" }, enabled = can) { Text("+") }
+            SecondButton(onClick = { onStep(true) }, Modifier.semantics { contentDescription = "$name: more" }) { Text("+") }
         }
     }
 }

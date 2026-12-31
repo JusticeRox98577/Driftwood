@@ -360,7 +360,7 @@ fun GalaxyIntroCard(onDone: () -> Unit, onNotToday: () -> Unit, modifier: Modifi
     val p = look.palette
     val (lead, title, wish) = GalaxySchedule.INTRO_LINES
     // nearly opaque (Home must not show through the words); the scrim eats touches without being a button for TalkBack
-    Box(modifier.fillMaxSize().background(p.deep.copy(alpha = .97f)).pointerInput(Unit) {
+    Box(modifier.fillMaxSize().overPanel().background(p.deep.copy(alpha = .97f)).pointerInput(Unit) {
         awaitPointerEventScope { while (true) awaitPointerEvent() }
     }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) { drawGalaxyMoving(look, .2f, 1.dp.toPx()) }

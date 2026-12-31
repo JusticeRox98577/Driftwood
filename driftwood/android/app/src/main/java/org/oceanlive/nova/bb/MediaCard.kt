@@ -207,6 +207,7 @@ class MediaWatcher(private val ctx: Context, private val ui: Handler, private va
     private val ticker = object : Runnable { override fun run() { if (started) { refresh(); ui.postDelayed(this, 3000) } } }
 
     private fun readMeta(md: MediaMetadata?) {
+        org.oceanlive.nova.media.CarRadio.of(ctx, ctl?.packageName, md, playing)?.let { title = it.name; artist = it.line; art = it.logo; artUri = null; artSong = null; return }
         title = md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: md?.getString(MediaMetadata.METADATA_KEY_TITLE)
         artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
         val bmp = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)

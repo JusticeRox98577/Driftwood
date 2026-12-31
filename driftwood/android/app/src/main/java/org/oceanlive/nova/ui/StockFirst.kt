@@ -227,13 +227,13 @@ private fun Opens(o: StockFirst, line: String, button: String, onClick: () -> Un
 
 /** The driver's picture with "Change" beside it, and under the whole row what that opens. */
 @Composable
-internal fun StockYourPicture(p: Profile, line: String, parked: Boolean, opened: Boolean = false) {
+internal fun StockYourPicture(p: Profile, line: String, opened: Boolean = false) {
     var picking by remember(p.id) { mutableStateOf(opened) }
     val title = StockFirst.PICTURE.title
     StockSettingAs(title, title, line, page = true, under = { if (picking) Box(Modifier.padding(top = 14.dp)) { ProfilePictureDialog(p) { picking = false } } }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             ProfileInitial(p, 70.dp)
-            StockButton("Change", enabled = parked) { picking = true }
+            StockButton("Change") { picking = true }
         }
     }
 }
@@ -496,9 +496,8 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         }
         StockFirst.PICTURE -> {
             val p = Profiles.state.collectAsState().value.current
-            val parked by rememberParked()
-            val line = if (parked) "Letters, an icon or an emoji, in your color" else "Letters, an icon or an emoji. Change it in Park"
-            if (p == null) Opens(o, line, "Choose") { Profiles.showPicker() } else StockYourPicture(p, line, parked)
+            val line = "Letters, an icon or an emoji, in your color"
+            if (p == null) Opens(o, line, "Choose") { Profiles.showPicker() } else StockYourPicture(p, line)
         }
         StockFirst.ADD -> Opens(o, "Own theme, places and settings", "Add", more)
         StockFirst.MY_CLIMATE -> MyClimate(onAll = { StockClimateAsk.drivers = true; openTab(Tab.CLIMATE) }) { line, buttons -> Option(o, line) { StockPills { buttons() } } }
@@ -562,6 +561,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
                 StockButton(b.button, filled = b.look?.installed == 0L, enabled = !b.busy) { b.update() }
                 if (b.canStart) StockButton("Start", enabled = !b.busy) { b.start() }
             } }
+            PulseCompanionSwitch()
         }
         StockFirst.HELP -> Opens(o, "Every page and setting explained", "Open") { org.oceanlive.nova.voice.VoiceNav.open(Tab.SETTINGS, "help") }
         StockFirst.TOUR -> Opens(o, "The first steps again", "Start") { Tour.replay(context) }

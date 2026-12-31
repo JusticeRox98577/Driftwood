@@ -90,7 +90,7 @@ fun InstallProgressHost(
     if (jobs.isNotEmpty()) shown = jobs
     BoxWithConstraints(modifier.fillMaxSize()) {
         // an open list closes with a tap anywhere else (nothing behind it is pressed by that tap)
-        if (expanded) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) { expanded = false })
+        if (expanded) Box(Modifier.fillMaxSize().overPanel().clickable(remember { MutableInteractionSource() }, indication = null) { expanded = false })
         val landscape = maxWidth > maxHeight
         // the dock is 120 dp on the left in landscape; the content has a 28-32 dp margin
         val side = if (rhd) (if (landscape) 136.dp else 28.dp) else 28.dp
@@ -145,7 +145,7 @@ private fun InstallCard(
     val more = jobs.size - 1
     val shape = rounded(26.dp)
     Column(
-        Modifier.width(width).glass(shape, NovaColors.Toast)
+        Modifier.width(width).overPanel().glass(shape, NovaColors.Toast)
             .then(if (more > 0) Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClick = onToggle) else Modifier)
             .animateContentSize(spring(dampingRatio = .85f, stiffness = Spring.StiffnessMediumLow))
             .padding(18.dp),
@@ -250,7 +250,7 @@ private fun Bar(fraction: Float?, color: Color) {
     val track = NovaColors.haze(0x1F)
     if (fraction != null) {
         val shown by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(450), label = "install")
-        LinearProgressIndicator(progress = { shown }, modifier = m, color = color, trackColor = track, strokeCap = StrokeCap.Round)
+        LinearProgressIndicator(gapSize = 0.dp, drawStopIndicator = {}, progress = { shown }, modifier = m, color = color, trackColor = track, strokeCap = StrokeCap.Round)
     } else {
         LinearProgressIndicator(modifier = m, color = color, trackColor = track, strokeCap = StrokeCap.Round)
     }

@@ -1,3 +1,26 @@
+2.22.2
+• Sound: cars with ELS STUDIO 3D have all five tones, with deep bass and high treble.
+• The rear passengers' climate screen works again: it shows the temperature and the fan, and its buttons do what they say.
+• Quick taps on temperature and fan all count.
+• Driftwood's cards and menus can be tapped where they lie over CoastPlay's panel.
+• Dog mode: Hold to exit stands above the climate bar, and leads back to Driftwood.
+
+2.22.1
+• The car data bridge starts by itself again after a restart of the screen. It no longer gives up while the car hasn't told its speed yet.
+• Start with the car: the car data bridge has its own switch there, also without the old bridge app. If the switch was gone, the bridge is on again.
+• CoastPlay in Home's panel: the swap button makes it full screen, and Home comes back under it.
+• Radio: station names and logos.
+
+2.22.0
+• Settings: one line for each setting, with drop-downs and a color picker, and every theme in one list with its picture.
+• Make your own theme, for the launcher and the climate bar.
+• New icons for climate, seats and the car, and larger numbers in the climate bar.
+• Media: put the music apps in your own order.
+• More languages.
+• CoastPlay: its buttons are easier to hit, and the panel stays while you search in Settings.
+• Trips: a late odometer reading at the start no longer makes a drive look longer than it was.
+• Allow Pulse Companion: Driftwood now really comes back by itself after the restarts, and the car data bridge stops at once while the mode is on.
+
 2.21.1
 • The car data bridge is now built into Driftwood — the separate bridge app isn't needed anymore.
 • Allow Pulse Companion: hands the screen to Fisker's launcher so you can try a companion app. Driftwood comes back on its own after a few restarts, or bring it back from Settings.

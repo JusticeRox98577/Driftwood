@@ -250,7 +250,8 @@ private fun SendToCarScreen(
 ) {
     val files by ReceivedFiles.files.collectAsState()
     val state by Hub.state.collectAsState()
-    // Install only in a known Park and standing still (an unknown gear isn't Park here)
+    val driving = Driving.knownDriving(state.vehicle)
+    // pictures, films and web pages only in a known Park and standing still (an unknown gear isn't Park here)
     val parked = Driving.parked(state.vehicle) && (state.vehicle?.speedCentiKmh ?: 0) <= 0
     var confirm by remember { mutableStateOf<ReceivedFile?>(null) }
     var note by remember { mutableStateOf("") }
@@ -277,8 +278,8 @@ private fun SendToCarScreen(
             Text("Received", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = NovaColors.Ink,
                 modifier = Modifier.semantics { heading() })
             if (note.isNotEmpty()) Text(note, fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Warn)
-            if (!Driving.gearRead(state.vehicle) && files.any { it.apk || it.parkOnly })
-                Text("Apps, photos, films and web pages open in Park. ${Driving.NO_GEAR}", fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
+            if (!Driving.gearRead(state.vehicle) && files.any { it.parkOnly })
+                Text("Photos, films and web pages open in Park. ${Driving.NO_GEAR}", fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
             if (files.isEmpty()) Text("Nothing yet.", fontFamily = Body, fontSize = NovaType.Body, color = NovaColors.Muted)
             for (f in files) Row(
                 Modifier.fillMaxWidth().heightIn(min = 72.dp).glass(rounded(22.dp)).padding(horizontal = 22.dp, vertical = 10.dp),
@@ -291,7 +292,7 @@ private fun SendToCarScreen(
                         fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
                 }
                 if (f.apk) {
-                    SendButton(if (parked) "Install" else "Install in Park", primary = true, enabled = parked) {
+                    SendButton(if (driving) "Not while driving" else "Install", primary = true, enabled = !driving) {
                         note = ""
                         val uri = runCatching { ReceivedFiles.uri(context, f) }.getOrNull()
                         if (uri == null) note = "Can't read that file." else {

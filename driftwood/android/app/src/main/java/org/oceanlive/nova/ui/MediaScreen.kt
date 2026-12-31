@@ -412,7 +412,9 @@ private fun KaraokeButton(on: Boolean, onClick: () -> Unit) {
 /** The words of the song: the line being sung big and bright, the ones around it dimmer, scrolling along. */
 @Composable
 internal fun LyricsPanel(n: NowPlaying?, modifier: Modifier) {
-    val artist = n?.artist.orEmpty(); val title = n?.title.orEmpty(); val length = n?.durationMs ?: 0
+    // (a station of the car's radio has a name, but that is no song)
+    val song = n?.takeIf { it.packageName != org.oceanlive.nova.media.CarRadio.PACKAGE }
+    val artist = song?.artist.orEmpty(); val title = song?.title.orEmpty(); val length = n?.durationMs ?: 0
     // (again when the length arrives after the title: it is what tells two versions of a song apart)
     val lyrics by androidx.compose.runtime.produceState<org.oceanlive.nova.media.Lyrics.Result?>(null, artist, title, length / 1000) {
         value = null

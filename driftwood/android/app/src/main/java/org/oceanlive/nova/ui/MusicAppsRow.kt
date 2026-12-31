@@ -74,7 +74,7 @@ import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.Driving
 
 /*
- * Media's music apps, in every look: the driver's own row of tiles (ui/MusicRow.kt), as Apps has them. In Park, holding one arranges
+ * Media's music apps, in every look: the driver's own row of tiles (ui/MusicRow.kt), as Apps has them. Holding one arranges
  * them on the spot: they are dragged into place, an X takes one off the row (never off the car), and "+" adds any other app.
  */
 
@@ -112,11 +112,9 @@ private fun rememberMusicSeen(): MusicSeen? {
 @Composable
 internal fun MusicAppsPage(modifier: Modifier = Modifier, page: @Composable (Modifier) -> Unit) {
     val edit = LocalMusicEdit.current ?: remember { MusicEdit() }
-    val parked = Driving.parked(Hub.state.collectAsState().value.vehicle)
-    LaunchedEffect(parked) { if (!parked) edit.end() }
     val kept = rememberSaveableStateHolder()
     CompositionLocalProvider(LocalMusicEdit provides edit) {
-        if (edit.adding && parked) AddMusicApp(modifier) { edit.adding = false }
+        if (edit.adding) AddMusicApp(modifier) { edit.adding = false }
         else kept.SaveableStateProvider("page") { page(modifier) }
     }
 }
@@ -128,8 +126,7 @@ internal fun MusicAppsRow(modifier: Modifier = Modifier) {
     val toast = LocalToast.current
     val edit = LocalMusicEdit.current ?: remember { MusicEdit() }
     val vehicle = Hub.state.collectAsState().value.vehicle
-    val parked = Driving.parked(vehicle)
-    val editing = edit.on && parked
+    val editing = edit.on
     if (editing && LocalOnBackPressedDispatcherOwner.current != null) BackHandler { edit.end() }
     val seen = rememberMusicSeen()
     val own by MusicRowKept.flow(context).collectAsState()
@@ -144,10 +141,10 @@ internal fun MusicAppsRow(modifier: Modifier = Modifier) {
         }
         // the first look at the apps takes a moment: a line's room is there already
         if (seen == null) Spacer(Modifier.height(180.dp))
-        else MusicTiles(row, editing, add = parked && seen.installed.size > row.size, onAdd = { edit.on = true; edit.adding = true },
-            onHold = { if (parked) edit.on = true }, onRow = { MusicRowKept.save(context, it) }) { pkg, i, icon ->
+        else MusicTiles(row, editing, add = seen.installed.size > row.size, onAdd = { edit.on = true; edit.adding = true },
+            onHold = { edit.on = true }, onRow = { MusicRowKept.save(context, it) }) { pkg, i, icon ->
             val e = seen.apps.getValue(pkg)
-            MusicTile(e, i, seen.installed.indexOf(pkg), icon, Driving.mayOpen(pkg, vehicle), onHold = { if (parked) edit.on = true }) {
+            MusicTile(e, i, seen.installed.indexOf(pkg), icon, Driving.mayOpen(pkg, vehicle), onHold = { edit.on = true }) {
                 if (!editing) OpenApp.launch(context, pkg, e.label, ComponentName(pkg, e.info.activityInfo.name))?.let(toast)
             }
         }

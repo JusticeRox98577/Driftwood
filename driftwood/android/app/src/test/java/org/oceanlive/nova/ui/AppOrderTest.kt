@@ -53,14 +53,5 @@ class AppOrderTest {
     @Test fun savedAsText() {
         assertEquals(listOf("b", "a"), AppsArranged.first("b,a,,b")); assertTrue(AppsArranged.first(null).isEmpty() && AppsArranged.first("").isEmpty())
         assertEquals(AppOrder.MOST_FIRST, AppsArranged.first((1..20).joinToString(",")).size)
-        // closing works on the car's own screen in any gear, arranging in Park
-        assertTrue(holdDoes(icc = true, parked = false) && holdDoes(icc = false, parked = true)); assertFalse(holdDoes(icc = false, parked = false))
-    }
-
-    /** Only in Park: the page goes away with the gear, and the menu has no "Hide" on the road. */
-    @Test fun nothingArrangedWhileDriving() {
-        val code = java.io.File("src/main/java/org/oceanlive/nova/ui/AppsArrange.kt").readText()
-        assertTrue("LaunchedEffect(parked) { if (!parked) onAway() }" in code)
-        assertTrue(code.indexOf("if (parked) {") in 0 until code.indexOf("\"Show first\") {"))
     }
 }

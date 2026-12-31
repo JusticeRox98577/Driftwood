@@ -72,8 +72,15 @@ object CoastPlaySwap {
     fun canDrive(pm: PackageManager, pkg: String): Boolean =
         runCatching { pm.queryBroadcastReceivers(Intent(SHOW).setPackage(pkg), 0).isNotEmpty() }.getOrDefault(false)
 
-    /** Pure: what a tap on the swap button opens, from what is on screen now. */
-    fun target(front: Front): Front = if (front == Front.COASTPLAY) Front.NOVA else Front.COASTPLAY
+    /** Pure: what a tap on the swap button opens, from what is on screen now. [inPanel]: CoastPlay stands in Home's panel. */
+    fun target(front: Front, inPanel: Boolean = false): Front = if (front == Front.COASTPLAY && !inPanel) Front.NOVA else Front.COASTPLAY
+
+    /** Pure: whether Driftwood's screen, up at [homeAt], ends a CoastPlay pressed at [pressedAt]: only one that came up after it. */
+    fun homeEndsCoast(homeAt: Long, pressedAt: Long): Boolean = homeAt >= pressedAt
+
+    /** Pure: whether CoastPlay ([front], [height] high) stands alone in a window lower than the [screen], where Home belongs under it. */
+    fun homeMissing(parked: Boolean, front: String?, height: Int?, screen: Int): Boolean =
+        parked && front in PACKAGES && height != null && height < screen * 9 / 10
 
     /** Pure: whether a window coming to the front belongs to CoastPlay (its activities, not its small notices). */
     fun isCoastPlay(pkg: String?, className: String?): Boolean =
@@ -319,6 +326,9 @@ object CoastPlaySwap {
 
     /** How long after the driving lock came up a gear that reads P may still be the old reading (see [parkHeld]). */
     const val LOCK_SETTLE_MS = 1_500L
+
+    /** Pure: whether the floating Nova ([overlay]: it is up) has to go for a CoastPlay that is [chosen], in Park, once that is in front. */
+    fun stepsAside(overlay: Boolean, chosen: Boolean, parked: Boolean): Boolean = overlay && chosen && parked
 
     /**
      * Pure: whether P means back in Park for CoastPlay's drive window. The gear reading lags the lock ([lockStep]), so P

@@ -87,9 +87,9 @@ class OwnerPreviewGateTest {
     /** They stand in Settings, and the search and Help know them, in every build. */
     @Test fun foundInEveryBuild() {
         for (t in listOf("Screen sleep time", TurnCamera.TITLE, "Sound", "Charging")) assertTrue(t, SettingsSections.shown(t, hardware = false, icc = true, platformTabs = emptyList()))
-        // what the search asks of a build (SettingsSearchTest has what it finds): the driver display test, "Keep it on", and the side cameras while driving
+        // what the search asks of a build (SettingsSearchTest has what it finds): the driver display test, "Keep it on", the Spotify test, and the side cameras while driving
         val index = code("ui/SettingsIndex.kt")
-        assertEquals(2, Regex("only = \\{ OwnerPreview\\.untriedCommands }").findAll(index).count()); assertEquals(1, Regex("only = \\{ DrivingCameras\\.offeredHere }").findAll(index).count())
+        assertEquals(3, Regex("only = \\{ OwnerPreview\\.untriedCommands }").findAll(index).count()); assertEquals(1, Regex("only = \\{ DrivingCameras\\.offeredHere }").findAll(index).count())
         for (gone in listOf("ScreenSleep.", "TurnCamera.offered", "OffPeakRunner", "OwnerPreview.enabled")) assertTrue(gone, gone !in index)
         fun titles(owners: Boolean) = HelpContent.parse(asset("nova_help.json"), preview = false, owners = owners).sections.flatMap { s -> s.entries.map { it.title } }
         for (t in listOf("Turn signal camera", "Screen sleep time", "Sound: equalizer, and where it plays", "Charge in the cheap hours", "Climate power, SYNC and the rear seats")) assertTrue(t, t in titles(owners = false))
@@ -146,7 +146,7 @@ class OwnerPreviewGateTest {
         assertTrue("if (on && org.oceanlive.nova.OwnerPreview.untriedCommands) SettingSwitch(\"Keep it on\"" in code("ui/AdbScreen.kt"))
         // nobody else asks for the owner's car: each of these has the one question of its own
         val asks = everything.filter { (n, t) -> n != "OwnerPreview.kt" && "OwnerPreview.untriedCommands" in t }.keys
-        assertEquals(setOf("HelpContent.kt", "StockFirst.kt", "AutoBrightnessSettings.kt", "AdbScreen.kt", "SettingsIndex.kt", "VhalBridge.kt", "GatedWrites.kt", "RemoteDiag.kt", "InlayTest.kt", "DriverDisplaySettings.kt", "DrivingCameras.kt", "OpenParts.kt", "Calls.kt", "CarWifi.kt"), asks)
+        assertEquals(setOf("HelpContent.kt", "StockFirst.kt", "AutoBrightnessSettings.kt", "AdbScreen.kt", "SettingsIndex.kt", "VhalBridge.kt", "GatedWrites.kt", "RemoteDiag.kt", "InlayTest.kt", "DriverDisplaySettings.kt", "DrivingCameras.kt", "OpenParts.kt", "Calls.kt", "CarWifi.kt", "CarProbeScreen.kt"), asks)
     }
 
     /** Remote diagnostics never goes on by itself on anybody else's car: only the owner's kind of build, once, and only where the build says so. */

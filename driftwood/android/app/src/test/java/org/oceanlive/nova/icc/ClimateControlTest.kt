@@ -278,4 +278,24 @@ class ClimateControlTest {
         assertTrue(VhalBridge.writeClimate(Control.AIRFLOW, 4).isOk)
         assertEquals(listOf("SETI 557843899 4"), sent.filter { it.startsWith("SET") })
     }
+
+    /** Quick taps on the temperature: each counts, also those that came while the one before was being sent (seen in the car: five moved it by one). */
+    @Test fun quickTapsAddUp() {
+        assertEquals(24.5, ClimateControl.stepsTempShown(22.0, +1, 5, false)!!, .0); assertEquals(21.0, ClimateControl.stepsTempShown(22.0, -1, 2, false)!!, .0)
+        assertEquals("as far as it goes", 32.0, ClimateControl.stepsTempShown(31.5, +1, 6, false)!!, .0); assertNull(ClimateControl.stepsTempShown(32.0, +1, 3, false))
+        fun f(c: Double) = Math.round(c * 9 / 5 + 32)
+        for (n in 1..5) { val c = ClimateControl.stepsTempShown(22.0, +1, n, true)!!; assertTrue("$n taps: ${f(c)}", f(c) - f(22.0) >= n) }
+        val r = AmpVolume.Roll(8); assertTrue(r.press(1)); repeat(5) { assertFalse(r.press(1)) }; assertEquals(6, r.take()); assertTrue(r.press(-1)); assertEquals(-1, r.take())
+    }
+
+    /** Quick taps that were gathered: the end they reach is sent, and only a press at 1 turns the A/C off (2026-12-30). */
+    @Test fun quickFanTaps() {
+        fun plan(level: Int?, dir: Int, n: Int) = ClimateControl.fanPlan(ClimateControl.fanBase(level, dir, n), dir, true)
+        assertEquals(ClimateControl.FanPlan.Send(1), plan(2, -1, 2)); assertEquals(ClimateControl.FanPlan.Send(1), plan(4, -1, 9))
+        assertEquals(ClimateControl.FanPlan.Send(7), plan(6, +1, 2)); assertEquals(ClimateControl.FanPlan.Send(5), plan(2, +1, 3))
+        assertEquals(ClimateControl.FanPlan.AcOff, plan(1, -1, 1)); assertEquals(ClimateControl.FanPlan.AcOff, plan(1, -1, 3))
+        assertTrue(plan(7, +1, 2) is ClimateControl.FanPlan.Shown); assertTrue(plan(null, +1, 2) is ClimateControl.FanPlan.Shown)
+        assertEquals(ClimateControl.FanPlan.Send(1), plan(0, +1, 1)); assertEquals(ClimateControl.FanPlan.Send(3), plan(0, +1, 3))
+        for (l in 0..7) for (d in listOf(-1, 1)) assertEquals("one press as ever", ClimateControl.fanPlan(l, d, true), plan(l, d, 1))
+    }
 }

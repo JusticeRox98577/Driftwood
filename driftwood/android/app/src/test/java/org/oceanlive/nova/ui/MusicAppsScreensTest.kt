@@ -173,7 +173,7 @@ class MusicAppsScreensTest {
             val edit = MusicEdit()
             frames("musicapps-wiggle-${look.name}", edit, ScrollState(0), look, *settle, *moves("as they stand", false),
                 { edit.on = true }, *settle, *moves("arranged", true), { down(tile("Done").center) }, { up() }, *settle, *moves("done", false),
-                { edit.on = true }, *settle, *moves("arranged again", true), { gear(Gear.D) }, *settle, *moves("out of Park", false), motion = true)
+                { edit.on = true }, *settle, *moves("arranged again", true), motion = true)
             gear(Gear.P); edit.on = true
             frames("musicapps-still-${look.name}", edit, ScrollState(0), look, *settle, { assertTrue(there("Remove")) }, *moves("Motion effects off", false), motion = false)
         }
@@ -191,10 +191,9 @@ class MusicAppsScreensTest {
             { down(tile("CoastPlay").center) }, { up() }, {}, {}, { assertEquals(listOf(apple, podcasts, spotify, tune, tube, "com.coastplay"), own()); assertTrue("to be dragged into place", edit.on); assertFalse(edit.adding) })
     }
 
-    @Test fun onlyInPark() {
+    @Test fun inAnyGear() {
         gear(Gear.D)
         val edit = MusicEdit()
-        frames("musicapps-moving", edit, ScrollState(0), NovaLooks.Stock, {}, { assertFalse(there("Add an app")); down(tile("Spotify").center) }, *wait, { up() }, {}, { assertFalse(edit.on) },
-            { gear(Gear.P); edit.on = true }, {}, {}, { assertTrue(there("Remove")); gear(Gear.D) }, {}, {}, { assertFalse(there("Remove")); assertFalse("leaving Park ends it", edit.on) })
+        frames("musicapps-moving", edit, ScrollState(0), NovaLooks.Stock, {}, { assertTrue(there("Add an app")); down(tile("Spotify").center) }, *wait, { up() }, {}, { assertTrue(edit.on); assertTrue(there("Remove")) })
     }
 }

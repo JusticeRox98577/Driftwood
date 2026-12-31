@@ -161,7 +161,7 @@ internal fun StockDropdown(bar: StockBar, small: Boolean, rhd: Boolean, modifier
     val c = Stock.colours
     val edge = if (small) 12.dp else 19.dp
     Box(modifier.padding(start = edge, end = edge, bottom = edge), contentAlignment = if (rhd) Alignment.TopStart else Alignment.TopEnd) {
-        Column(Modifier.widthIn(max = 700.dp).fillMaxWidth().semantics { paneTitle = if (open == StockDrop.BLUETOOTH) "Bluetooth" else "Wi-Fi" }
+        Column(Modifier.widthIn(max = 700.dp).fillMaxWidth().overPanel(page = true).semantics { paneTitle = if (open == StockDrop.BLUETOOTH) "Bluetooth" else "Wi-Fi" }
             .background(if (!c.day) c.control else c.body, RoundedCornerShape(if (small) 14.dp else 20.dp))
             .pointerInput(Unit) {}                                   // a tap on it isn't one beside it
             .verticalScroll(rememberScrollState()).padding(if (small) 16.dp else 26.dp), verticalArrangement = Arrangement.spacedBy(if (small) 10.dp else 18.dp)) {
@@ -229,7 +229,9 @@ private fun Phones(bar: StockBar) {
             androidx.compose.material3.Text(BtWords.line(about?.label, Lang.t(BtWords.state(d))), fontFamily = Body, fontSize = StockType.Small, lineHeight = StockType.Body, color = NovaColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         BtUses(d, 26.dp)
-        StockButton(if (here) "Disconnect" else "Connect", filled = !here, slim = true) { if (here) BtDevices.disconnect(d.address) else BtDevices.connect(d.address) }
+        AsWideAs({ StockButton("Disconnect", slim = true) {} }) {
+            StockButton(if (here) "Disconnect" else "Connect", filled = !here, slim = true) { if (here) BtDevices.disconnect(d.address) else BtDevices.connect(d.address) }
+        }
     }
     if (status.isNotEmpty()) StockLine(status, color = NovaColors.Muted, small = true)
     StockButton("Pair a new phone") { BtDevices.openPairing(context) }

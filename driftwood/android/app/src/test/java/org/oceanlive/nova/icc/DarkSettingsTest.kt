@@ -10,7 +10,7 @@ import org.oceanlive.nova.icc.DarkSettings.Step
 class DarkSettingsTest {
     private val settings = Part.SETTINGS.pkg
     private val car = Part.CAR.pkg
-    private val dark = setOf(Part.SETTINGS, Part.CAR, Part.INSTALLER_DARK)
+    private val dark = setOf(Part.SETTINGS, Part.CAR, Part.FILES, Part.INSTALLER_DARK)
     private val none = emptySet<Part>()
 
     /** As Android 8.1 prints it. */
@@ -91,11 +91,11 @@ class DarkSettingsTest {
         assertFalse(DarkSettings.settingsInFront(""))
     }
 
-    @Test fun installsOnceInParkOnly() {
-        assertTrue(DarkSettings.mayInstall(match = true, tried = false, parked = true))
-        assertFalse("not in Park", DarkSettings.mayInstall(match = true, tried = false, parked = false))
-        assertFalse("one attempt per start", DarkSettings.mayInstall(match = true, tried = true, parked = true))
-        assertFalse("switched off", DarkSettings.mayInstall(match = false, tried = false, parked = true))
+    @Test fun installsOnceAndNotWhileDriving() {
+        assertTrue(DarkSettings.mayInstall(match = true, tried = false, drives = false))
+        assertFalse("while driving", DarkSettings.mayInstall(match = true, tried = false, drives = true))
+        assertFalse("one attempt per start", DarkSettings.mayInstall(match = true, tried = true, drives = false))
+        assertFalse("switched off", DarkSettings.mayInstall(match = false, tried = false, drives = false))
     }
 
     @Test fun installsWhatIsMissingOrOlder() {
@@ -130,7 +130,7 @@ class DarkSettingsTest {
     @Test fun theAddOnsHaveTheseNames() {
         val dir = java.io.File("../darksettings")
         val build = java.io.File(dir, "build.gradle.kts").readText()
-        for ((p, flavor) in listOf(Part.SETTINGS to "settings", Part.CAR to "carsettings", Part.INSTALLER_DARK to "installerdark", Part.INSTALLER_LIGHT to "installerlight")) {
+        for ((p, flavor) in listOf(Part.SETTINGS to "settings", Part.CAR to "carsettings", Part.FILES to "files", Part.INSTALLER_DARK to "installerdark", Part.INSTALLER_LIGHT to "installerlight")) {
             val own = build.substringAfter("create(\"$flavor\") {").substringBefore("\n        }")
             assertTrue(p.name, "applicationId = \"${p.pkg}\"" in own); assertTrue(p.name, "\"colours\" to \"${p.target}\"" in own)
             assertEquals("darksettings/$flavor.apk", p.asset)

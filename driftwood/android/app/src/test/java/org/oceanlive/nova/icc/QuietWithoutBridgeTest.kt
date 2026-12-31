@@ -68,11 +68,11 @@ class QuietWithoutBridgeTest {
     }
 
     @Test fun removeSaysItNeedsTheBridgeBeforeTheDialog() {
-        assertEquals(FiskerLauncher.NEEDS_BRIDGE, FiskerLauncher.gate(FiskerLauncher.Command.REMOVE, icc = true, parked = true, driftwoodIsHome = true, bridge = false))
-        assertEquals(FiskerLauncher.NEEDS_BRIDGE, FiskerLauncher.gate(FiskerLauncher.Command.BRING_BACK, icc = true, parked = true, driftwoodIsHome = true, bridge = false))
-        assertNull(FiskerLauncher.gate(FiskerLauncher.Command.REMOVE, icc = true, parked = true, driftwoodIsHome = true, bridge = true))
+        assertEquals(FiskerLauncher.NEEDS_BRIDGE, FiskerLauncher.gate(FiskerLauncher.Command.REMOVE, icc = true, demo = false, driftwoodIsHome = true, bridge = false))
+        assertEquals(FiskerLauncher.NEEDS_BRIDGE, FiskerLauncher.gate(FiskerLauncher.Command.BRING_BACK, icc = true, demo = false, driftwoodIsHome = true, bridge = false))
+        assertNull(FiskerLauncher.gate(FiskerLauncher.Command.REMOVE, icc = true, demo = false, driftwoodIsHome = true, bridge = true))
         // Park still comes before it (unchanged order for the other reasons)
-        assertEquals("Only on the car's own screen", FiskerLauncher.gate(FiskerLauncher.Command.REMOVE, icc = false, parked = true, driftwoodIsHome = true, bridge = false))
+        assertEquals("Only on the car's own screen", FiskerLauncher.gate(FiskerLauncher.Command.REMOVE, icc = false, demo = false, driftwoodIsHome = true, bridge = false))
     }
 
     @Test fun volumeKeysAreLeftAloneWithoutTheBridge() {

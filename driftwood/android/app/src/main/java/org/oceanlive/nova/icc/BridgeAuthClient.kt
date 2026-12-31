@@ -15,10 +15,26 @@ import java.security.spec.PKCS8EncodedKeySpec
 object BridgeAuthClient {
     private var privateKey: PrivateKey? = null
     private var rawPub: ByteArray? = null
+    @Volatile private var where: File? = null
 
-    fun init(ctx: Context) {
+    /**
+     * Says where the key is kept, as the process starts, before anything asks the bridge; the key is read (or made, once) on a
+     * thread of its own. Whoever signs in sooner reads it there ([key]).
+     */
+    fun init(ctx: Context) = init(File(ctx.filesDir, "bridge"))
+    internal fun init(dir: File) {
+        where = dir
+        Thread({ key() }, "bridge-key").apply { isDaemon = true; start() }
+    }
+
+    /** The key and its public half, null without one. Reads files until there is one: never on the main thread. */
+    @Synchronized private fun key(): Pair<PrivateKey, ByteArray>? {
+        if (privateKey == null) where?.let(::load)
+        return (privateKey ?: return null) to (rawPub ?: return null)
+    }
+
+    private fun load(dir: File) {
         try {
-            val dir = File(ctx.filesDir, "bridge")
             val p8File = File(dir, "key.p8")
             val pubFile = File(dir, "key.pub")
 
@@ -61,9 +77,8 @@ object BridgeAuthClient {
 
     /** Answers the bridge's [greeting] (its first line, [GREETING] and the challenge). True: this key is approved. */
     fun handshake(greeting: String, inp: BufferedReader, out: OutputStream): Boolean {
-        val pk = privateKey ?: return false
-        val pub = rawPub ?: return false
         if (!greeting.startsWith(GREETING)) return false
+        val (pk, pub) = key() ?: return false
         val challengeHex = greeting.substring(GREETING.length).trim()
         val challenge = fromHex(challengeHex)
         val sig = Ecdsa.sign(pk, challenge)

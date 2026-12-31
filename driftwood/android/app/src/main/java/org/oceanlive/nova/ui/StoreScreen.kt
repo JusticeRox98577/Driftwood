@@ -100,7 +100,7 @@ fun StoreScreen() {
     var status by remember { mutableStateOf("") }
     var installedTick by remember { mutableIntStateOf(0) }        // bump to re-read installed versions
     val nova by Hub.state.collectAsState()
-    val parked = Driving.parked(nova.vehicle)
+    val driving = Driving.knownDriving(nova.vehicle)
     var picked by remember { mutableStateOf<ApkFile.Picked?>(null) }  // an APK or app bundle from a file, waiting for the owner's OK
     var reading by remember { mutableStateOf(false) }
     val left = remember { java.util.concurrent.atomic.AtomicBoolean() }
@@ -198,13 +198,13 @@ fun StoreScreen() {
     }
 
     val fromFile: @Composable () -> Unit = {
-        if (parked) {
+        if (!driving) {
             SecondButton(enabled = busy == null && !reading && picked == null,
                 onClick = { runCatching { pickApk.launch(ApkFile.PICK_TYPES) }.onFailure { status = "Couldn't open the file picker: ${it.message}" } }) {
                 Text(if (reading) "Reading…" else "Install from file")
             }
         } else {
-            Text("Install from file: available in Park", if (Stock.on) Modifier.padding(vertical = 22.dp) else Modifier, color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            Text("Install from file: not while driving", if (Stock.on) Modifier.padding(vertical = 22.dp) else Modifier, color = NovaColors.Muted, fontSize = NovaType.Secondary)
         }
     }
     val refresh: @Composable () -> Unit = { SecondButton(enabled = busy == null && !loading, onClick = { load(true) }) { Text("Refresh") } }
@@ -221,7 +221,7 @@ fun StoreScreen() {
             refresh()
         }
         picked?.let { p ->
-            ApkConfirm(p, parked = parked, busy = busy != null,
+            ApkConfirm(p, driving = driving, busy = busy != null,
                 install = { installPicked(p) }, cancel = { ApkFile.discard(p.files); picked = null })
         }
         if (!Stock.on) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -313,7 +313,7 @@ private fun RowProgress(job: InstallJob) {
         val fraction = InstallText.fraction(phase)
         if (fraction != null) {
             val shown by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(450), label = "storeRow")
-            LinearProgressIndicator(progress = { shown }, modifier = m, color = tone, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round)
+            LinearProgressIndicator(gapSize = 0.dp, drawStopIndicator = {}, progress = { shown }, modifier = m, color = tone, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round)
         } else {
             LinearProgressIndicator(modifier = m, color = tone, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round)
         }
@@ -353,9 +353,9 @@ internal fun storeAction(job: InstallJob?, have: Long?, version: Long): StoreAct
     }
 }
 
-/** The short confirmation before Android's install screen: name, version, size, new install or update. Park only. */
+/** The short confirmation before Android's install screen: name, version, size, new install or update. Not while driving. */
 @Composable
-private fun ApkConfirm(p: ApkFile.Picked, parked: Boolean, busy: Boolean, install: () -> Unit, cancel: () -> Unit) {
+private fun ApkConfirm(p: ApkFile.Picked, driving: Boolean, busy: Boolean, install: () -> Unit, cancel: () -> Unit) {
     val kind = ApkFile.kind(p.installed?.first, p.info.versionCode)
     Column(Modifier.fillMaxWidth().padding(top = 10.dp).background(NovaColors.Panel, rounded(18.dp)).padding(14.dp)) {
         Text(p.info.label, fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -365,10 +365,10 @@ private fun ApkConfirm(p: ApkFile.Picked, parked: Boolean, busy: Boolean, instal
             modifier = Modifier.padding(top = 4.dp))
         p.note?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp)) }
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(enabled = parked && !busy, onClick = install) { Text(ApkFile.actionText(kind)) }
+            Button(enabled = !driving && !busy, onClick = install) { Text(ApkFile.actionText(kind)) }
             Spacer(Modifier.width(8.dp))
             SecondButton(onClick = cancel) { Text("Cancel") }
-            if (!parked) Text("Available in Park", color = NovaColors.Warn, fontSize = NovaType.Label, modifier = Modifier.padding(start = 10.dp))
+            if (driving) Text("Not while driving", color = NovaColors.Warn, fontSize = NovaType.Label, modifier = Modifier.padding(start = 10.dp))
         }
     }
 }

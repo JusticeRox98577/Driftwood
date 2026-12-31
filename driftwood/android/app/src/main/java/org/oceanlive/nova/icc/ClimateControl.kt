@@ -312,6 +312,22 @@ object ClimateControl {
         data class Shown(val note: String) : FanPlan
     }
 
+    /** Pure: [n] quick taps as one change: that many steps of [stepTempShown], as far as the range goes; null: none. */
+    fun stepsTempShown(base: Double, dir: Int, n: Int, fahrenheit: Boolean): Double? {
+        var at: Double? = null
+        repeat(n) { at = stepTempShown(at ?: base, dir, fahrenheit) ?: return at }
+        return at
+    }
+
+    /**
+     * Pure: where the last of [presses] quick steps from [level] starts. They stop at the end of the range, so that the end itself is
+     * sent; the A/C is only turned off by a press at a fan that stands at 1 already.
+     */
+    fun fanBase(level: Int?, dir: Int, presses: Int): Int? {
+        val end = (1..presses).fold(level ?: return null) { l, _ -> stepFan(l, dir) ?: l }
+        return if (end == level) level else end - Integer.signum(dir)
+    }
+
     /** Pure: the plan for a fan step from [level] (0..7, null not read) for [dir]; [acOn] the A/C reading (null unknown). */
     fun fanPlan(level: Int?, dir: Int, acOn: Boolean?, offByStrip: Boolean = false): FanPlan {
         val d = Integer.signum(dir)

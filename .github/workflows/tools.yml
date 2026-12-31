@@ -29,6 +29,8 @@ jobs:
       - name: Shell key's MTP code, on this computer
         working-directory: driftwood/tools/nova-key
         run: cc -Wall -Ifirmware firmware/mtp_core.c test/test_mtp.c -o "$RUNNER_TEMP/test_mtp" && "$RUNNER_TEMP/test_mtp"
+      - name: Publishing Driftwood, with a made-up server, Gradle and keys
+        run: python3 driftwood/tools/icc-release/test_publish.py
       - name: Shell and Python scripts read without errors
         run: |
           git ls-files -z 'emulator/*.sh' 'driftwood/tools/*.sh' | xargs -0 -n 1 bash -n

@@ -171,17 +171,18 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
             }
         }
         z.media?.let { StockMediaBar(Modifier.at(it)) }
+        val fullScreen = rememberFullScreen { expanded = true }
         StockMenuColumn(keys, StockMenu.of(shown), z, Modifier.at(z.menu)) { k ->
             if (k == StockKey.COASTPLAY && handleDrivingTap()) return@StockMenuColumn
             if (k == StockKey.COASTPLAY && host != null) {
-                expanded = true
+                fullScreen()
             } else if (k == StockKey.COASTPLAY && target != null) {
                 if (panel == null) onRestore(true) else panel.open()
             } else if (k == StockKey.COASTPLAY) coastPlay?.let { CoastPlayKey.tap(context, it, here) }
             else StockMenu.entry(k, tabs)?.let { t -> if (t == shown) { frame.homeMore = false; again++ } else onPick(t) }
         }
         // under the bar, so that its other signs can be tapped at once
-        if (bar.open != null) Box(Modifier.fillMaxSize().stockTap(label = "Close") { bar.open = null })
+        if (bar.open != null) Box(Modifier.fillMaxSize().overPanel().stockTap(label = "Close") { bar.open = null })
         StockStatusBar(z.small, rhd, Modifier.at(z.status), bar = bar,
             onHideCoastPlay = if (host != null && panel != null) ({ host.dismiss(onRestore) }) else null)
         // under the status bar, as wide as the cards

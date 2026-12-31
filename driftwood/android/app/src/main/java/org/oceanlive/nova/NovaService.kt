@@ -16,6 +16,8 @@ import org.oceanlive.nova.car.Signals
 import org.oceanlive.nova.link.Build
 import org.oceanlive.nova.link.Msg
 import org.oceanlive.nova.link.Session
+import org.oceanlive.nova.perf.StagedStart
+import org.oceanlive.nova.perf.StagedStart.Step
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -57,120 +59,138 @@ class NovaService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        startInForeground()    // first: Android kills the app when this takes more than a few seconds on a busy start
+        up = true
+        startInForeground()    // first: Android may be counting the seconds (ServiceStart.kt)
         org.oceanlive.nova.car.Driving.load(this)
         CarSource.init(this)   // the saved car data source, also when the service starts Nova before MainActivity
-        runCatching { org.oceanlive.nova.icc.BridgeAuthClient.init(this) }
         runCatching { registerReceiver(shutdownReceiver, IntentFilter(Intent.ACTION_SHUTDOWN)) }
         Hub.sink = { events.offer(Event.Cmd(it)) }
         loop = Thread(::run, "nova-link").apply { start() }
-        // Setup tour not finished and Driftwood isn't the home screen: Driftwood to the front once this car start, in
-        // Park only (icc/HomeRecovery.kt). Nothing once the tour is done; ICC only (the head unit's own launcher elsewhere).
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.HomeRecovery.atServiceStart(this) { running } }
-        // Pulse Companion restart counter: after N restarts, Driftwood re-enables itself (icc/PulseCompanion.kt).
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.PulseCompanion.atServiceStart(this) }
-        // Settings, "Start with the car": the owner's apps, in order, once per car start (icc/StartWithCar.kt).
-        // Nothing unless the owner switched an app on; ICC only.
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.StartWithCar.atServiceStart(this) { running } }
-        // Regen braking level: the chosen one again at every car start, in Park (icc/RegenLevel.kt).
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.RegenLevel.start(this) }
-        // the floating-buttons service (CoastPlay's SHOW/HIDE, the driving lock): back if Android didn't bind it again
-        // after this process was restarted (an update, a crash or ANR kill); nothing when it runs or is switched off
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.ButtonsGuard.check(this, "Driftwood started") }
-        // What this car's update flag reads when idle (icc/VhalBridge.kt), before anything below may write; and a side
-        // camera view that was open when Driftwood was stopped is closed (icc/SideCamera.kt). ICC only.
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC) {
+        starting.begin(atOnce(), later())
+        org.oceanlive.nova.perf.Perf.afterFirstFrame { starting.open() }
+    }
+
+    /** Everything the service starts, and stops again when it ends: in two stages, off the main thread (perf/StagedStart.kt). */
+    private val starting = StagedStart.onItsThread { line -> Log.i(TAG, line); org.oceanlive.nova.icc.DriveLog.add(line) }
+
+    /**
+     * Needed at once, in this order: the car's own parts that only Driftwood handles now, and what a run that was cut off
+     * left behind in the car. ICC only. Also in a safe start (CrashGuard.kt), but for the strip.
+     */
+    private fun atOnce(): List<Step> {
+        if (Platform.get(this) != Platform.ICC) return emptyList()
+        val c = applicationContext
+        val paused = SafeStart.paused
+        return listOf(
             // Android can defer the Home activity until Park. Start an already
             // authorized strip from the service too, without asking for access.
-            if (!SafeStart.paused && android.provider.Settings.canDrawOverlays(this)) {
-                runCatching { org.oceanlive.nova.icc.ClimateOverlay.start(this) }
-                    .onFailure { android.util.Log.w("NovaService", "Climate strip startup failed", it) }
-            }
-            runCatching { org.oceanlive.nova.icc.VhalBridge.keepFlashIdle(this) }
-            runCatching { org.oceanlive.nova.icc.StockClimate.ventMemory.attach(this) }
-            runCatching { org.oceanlive.nova.icc.SideCamera.atServiceStart(this) }
-            runCatching { org.oceanlive.nova.icc.CameraBridge.giveBackLeft(this) }     // and the camera an older Driftwood held
-            runCatching { org.oceanlive.nova.icc.CameraCrossRunner.start(this) }       // the X in the car's own camera picture
-            runCatching { org.oceanlive.nova.icc.TurnCamera.start(this) }              // Settings, off by default (icc/TurnCamera.kt)
+            Step("climate strip") { if (!paused && android.provider.Settings.canDrawOverlays(c)) org.oceanlive.nova.icc.ClimateOverlay.start(c) },
+            // What this car's update flag reads when idle (icc/VhalBridge.kt), before anything below may write
+            Step("update flag") { org.oceanlive.nova.icc.VhalBridge.keepFlashIdle(c) },
+            // where the vents last stood, kept over a restart (icc/VentMemory.kt); read only, nothing sent to the car
+            Step("vent memory") { org.oceanlive.nova.icc.StockClimate.ventMemory.attach(c) },
+            // a side camera view that was open when Driftwood was stopped is closed (icc/SideCamera.kt)
+            Step("side camera") { org.oceanlive.nova.icc.SideCamera.atServiceStart(c) },
+            // and the camera an older Driftwood held
+            Step("camera back") { org.oceanlive.nova.icc.CameraBridge.giveBackLeft(c) },
+            // The car's hardware buttons (temperature, fan, volume, home, steering-wheel pads), now that Fisker's home app
+            // that handled them is disabled (icc/CarButtonsRunner.kt): read-only polling through the VHAL bridge, nothing
+            // without the bridge; Settings, Car buttons switches it off or changes what each button does.
+            Step("car buttons", { org.oceanlive.nova.icc.CarButtonsRunner.stop() }) { org.oceanlive.nova.icc.CarButtonsRunner.start(c) },
+            // The rear passengers' climate panel, which only Fisker's launcher answered (icc/RearPanelRunner.kt)
+            Step("rear panel", { org.oceanlive.nova.icc.RearPanelRunner.stop() }) { org.oceanlive.nova.icc.RearPanelRunner.start(c) },
+            // Car, Steering wheel: a move left running because Driftwood was stopped during it gets its 0 now
+            // (icc/SteeringAdjust.kt); nothing sent otherwise.
+            Step("steering wheel") { org.oceanlive.nova.icc.SteeringAdjustRunner.atServiceStart(c) },
+            // "Warm me up" and "Clear the windows" (icc/ClimatePrograms.kt): one that was running goes on, or gives the climate
+            // back after a restart of the car's screen. Nothing read or sent when none was.
+            Step("climate programs") { org.oceanlive.nova.icc.ClimatePrograms.atServiceStart(c) },
+            // Settings, "Camping mode" (icc/CampingMode.kt): nothing starts here; what a run cut off by a restart had changed is
+            // put back, and the owner is asked about a Workshop Mode that is still on.
+            Step("camping mode") { org.oceanlive.nova.icc.CampingMode.atServiceStart(c) },
+            // Settings, "Automatic heated seats": once per car start, seat heat on when it's cold outside (icc/AutoSeatHeat.kt).
+            // Off by default (nothing read or sent then); only through VhalBridge.writeClimate. Here, as it has to hear the
+            // driver's own seat presses from the first one on.
+            Step("heated seats") { org.oceanlive.nova.icc.AutoSeatHeatRunner.atServiceStart(c) },
+        )
+    }
+
+    /** None of these is needed for the first screen. */
+    private fun later(): List<Step> {
+        val c = applicationContext
+        val paused = SafeStart.paused
+        val icc = Platform.get(this) == Platform.ICC
+        val steps = ArrayList<Step>()
+        // The screen of a parked car starts many times a day: how long it is up and why it woke (a code of the car's own), to
+        // tell the car's own wakes from others
+        val up = android.os.SystemClock.elapsedRealtime()
+        steps += Step("log") {
+            org.oceanlive.nova.icc.DriveLog.init(c)
+            org.oceanlive.nova.icc.DriveLog.add(org.oceanlive.nova.icc.DriveLog.startLine(up, Platform.sysProp("persist.sys.vps.wkreason")))
         }
-        // The car's hardware buttons (temperature, fan, volume, home, steering-wheel pads), now that Fisker's home app
-        // that handled them is disabled (icc/CarButtonsRunner.kt): read-only polling through the VHAL bridge, nothing
-        // without the bridge; Settings, Car buttons switches it off or changes what each button does.
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.CarButtonsRunner.start(this) }   // (also in a safe start: the car's only button handling, CrashGuard.kt)
-        // Car, Steering wheel: a move left running because Driftwood was stopped during it gets its 0 now
-        // (icc/SteeringAdjust.kt); nothing sent otherwise. ICC only.
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.SteeringAdjustRunner.atServiceStart(this) }
-        // Settings, "Automatic heated seats": once per car start, seat heat on when it's cold outside (icc/AutoSeatHeat.kt).
-        // Off by default (nothing read or sent then); ICC only; only through VhalBridge.writeClimate.
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.AutoSeatHeatRunner.atServiceStart(this) }
-        // "Warm me up" and "Clear the windows" (icc/ClimatePrograms.kt): one that was running goes on, or gives the climate
-        // back after a restart of the car's screen. Nothing read or sent when none was. ICC only.
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.ClimatePrograms.atServiceStart(this) }
-        // Settings, "Sound" (media/CarSound.kt): the equalizer and where it plays, once, if the driver ever chose something. Only
-        // while Fisker's launcher is hidden.
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.media.CarSound.atServiceStart(this) }
-        // Settings, Car buttons, "Button lights": the floating buttons' backlight level (icc/ButtonLightsRunner.kt), on
-        // by default at 255; once the bridge answers, on change, after sleep and every 5 min. ICC only; never Demo.
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.ButtonLightsRunner.start(this) }
-        // Settings, Car buttons, "Ambient lighting": the cabin's ambient lamps (icc/AmbientLightRunner.kt), on by default
-        // at brightness 4 (0..15); sent and read back like the button lights. ICC only; never Demo.
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.AmbientLightRunner.start(this) }
-        // Settings, "Open the vents again when the car starts" (icc/VentsAtStart.kt): off by default, nothing sent then. ICC only.
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.VentsAtStartRunner.start(this) }
-        // "Automatic brightness" (icc/ScreenLight.kt): the screens by the car's light sensor, where Fisker's launcher is gone,
-        // which did it before; on by default. ICC only; never Demo.
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.ScreenLightRunner.start(this) }
-        // "Theme Android Settings" (icc/DarkSettings.kt): Android's own Settings dark with a dark look, by two add-ons
-        // installed in Park; on by default. Not in a safe start; ICC only.
-        if (!SafeStart.paused && org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.DarkSettingsRunner.start(this) }
-        // Settings, "Camping mode" (icc/CampingMode.kt): nothing starts here; what a run cut off by a restart had changed is
-        // put back, and the owner is asked about a Workshop Mode that is still on. ICC only.
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.CampingMode.atServiceStart(this) }
-        // Settings, Car buttons, "Screen orientation": the centre screen turned to the owner's orientation after every start
-        // and wake (icc/ScreenAtStart.kt), Park only. "Leave as is" by default (nothing sent then); ICC only; never Demo.
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.ScreenAtStartRunner.start(this) }
-        // None of these is needed for the first screen: they start once it is drawn and the main thread is idle
-        // (perf/Perf.kt; at most 15 s after the process started when Nova's window isn't drawn).
-        val svc = this
-        org.oceanlive.nova.perf.Perf.afterFirstFrame {
-            if (!running) return@afterFirstFrame                                   // the service already ended
-            runCatching { org.oceanlive.nova.icc.CoastPlayUsb.start(svc) }    // phones plugged in: USB access for CoastPlay
-            runCatching { org.oceanlive.nova.icc.ReverseAuto.start(svc) }     // the reverse bridge on known Wi-Fi
-            // the car-data bridge has no start of its own: brought up here and kept up while it's installed and on in "Start with
-            // the car", with Driftwood or the car's home in front and not on the road (its start presses Home)
-            if (org.oceanlive.nova.Platform.get(svc) == org.oceanlive.nova.Platform.ICC)
-                kotlin.concurrent.thread(name = "bridge-start", isDaemon = true) {
-                    runCatching { org.oceanlive.nova.icc.BridgeSetup.keepRunning(svc) { running } }
-                }
-            // Read-only recorders on background threads (they only read Hub/Obd, never send to the car); once per process.
-            runCatching { org.oceanlive.nova.ui.WhatsNew.start(svc) }         // one line on Home after an update
-            runCatching { org.oceanlive.nova.car.Battery12VGuard.start(svc) } // the 12 V battery guard
-            runCatching { org.oceanlive.nova.car.TripLog.start(svc) }         // trips and charging history
-            runCatching { org.oceanlive.nova.network.OceanNetwork.start(svc) }   // how chargers worked for other Oceans (test builds, off until switched on)
-            runCatching { org.oceanlive.nova.car.TripRoutes.start(svc) }      // their routes, only while the owner shares them
-            // What was left open as the driver gets out, and the car's health once per start
-            if (org.oceanlive.nova.Platform.get(svc) == org.oceanlive.nova.Platform.ICC) {
-                runCatching { org.oceanlive.nova.icc.OpenWatch.start(svc) }
-                runCatching { org.oceanlive.nova.car.HealthWatch.start(svc) }
+        // the car-data bridge has no start of its own: brought up here and kept up while it's installed and on in "Start with
+        // the car", with Driftwood or the car's home in front and not on the road (its start presses Home)
+        if (icc) steps += Step("bridge") {
+            kotlin.concurrent.thread(name = "bridge-start", isDaemon = true) {
+                runCatching { org.oceanlive.nova.icc.BridgeSetup.keepRunning(c) { running } }
             }
         }
+        // phones plugged in: USB access for CoastPlay
+        steps += Step("phones", { org.oceanlive.nova.icc.CoastPlayUsb.stop(c) }) { org.oceanlive.nova.icc.CoastPlayUsb.start(c) }
+        if (icc) steps += listOf(
+            // Setup tour not finished and Driftwood isn't the home screen: Driftwood to the front once this car start, in
+            // Park only (icc/HomeRecovery.kt). Nothing once the tour is done; ICC only (the head unit's own launcher elsewhere).
+            Step("home") { org.oceanlive.nova.icc.HomeRecovery.atServiceStart(c) { running } },
+            // Pulse Companion restart counter: after N restarts, Driftwood re-enables itself (icc/PulseCompanion.kt).
+            Step("companion") { org.oceanlive.nova.icc.PulseCompanion.atServiceStart(c) { running } },
+            // Settings, "Start with the car": the owner's apps, in order, once per car start (icc/StartWithCar.kt).
+            // Nothing unless the owner switched an app on.
+            Step("start with the car") { org.oceanlive.nova.icc.StartWithCar.atServiceStart(c) { running } },
+            // Regen braking level: the chosen one again at every car start, in Park (icc/RegenLevel.kt).
+            Step("regen") { org.oceanlive.nova.icc.RegenLevel.start(c) },
+            // the floating-buttons service (CoastPlay's SHOW/HIDE, the driving lock): back if Android didn't bind it again
+            // after this process was restarted (an update, a crash or ANR kill); nothing when it runs or is switched off
+            Step("buttons guard") { org.oceanlive.nova.icc.ButtonsGuard.check(c, "Driftwood started") },
+            // the X in the car's own camera picture
+            Step("camera cross", { org.oceanlive.nova.icc.CameraCrossRunner.stop() }) { org.oceanlive.nova.icc.CameraCrossRunner.start(c) },
+            Step("turn camera") { org.oceanlive.nova.icc.TurnCamera.start(c) },     // Settings, off by default (icc/TurnCamera.kt)
+            // Settings, "Sound" (media/CarSound.kt): the equalizer and where it plays, once, if the driver ever chose something. Only
+            // while Fisker's launcher is hidden.
+            Step("sound") { org.oceanlive.nova.media.CarSound.atServiceStart(c) },
+            // Settings, Car buttons, "Button lights": the floating buttons' backlight level (icc/ButtonLightsRunner.kt), on
+            // by default at 255; once the bridge answers, on change, after sleep and every 5 min. Never Demo.
+            Step("button lights", { org.oceanlive.nova.icc.ButtonLightsRunner.stop() }) { org.oceanlive.nova.icc.ButtonLightsRunner.start(c) },
+            // Settings, Car buttons, "Ambient lighting": the cabin's ambient lamps (icc/AmbientLightRunner.kt), on by default
+            // at brightness 4 (0..15); sent and read back like the button lights. Never Demo.
+            Step("ambient light", { org.oceanlive.nova.icc.AmbientLightRunner.stop() }) { org.oceanlive.nova.icc.AmbientLightRunner.start(c) },
+            // Settings, "Open the vents again when the car starts" (icc/VentsAtStart.kt): off by default, nothing sent then.
+            Step("vents", { org.oceanlive.nova.icc.VentsAtStartRunner.stop() }) { org.oceanlive.nova.icc.VentsAtStartRunner.start(c) },
+            // "Automatic brightness" (icc/ScreenLight.kt): the screens by the car's light sensor, where Fisker's launcher is gone,
+            // which did it before; on by default. Never Demo.
+            Step("brightness", { org.oceanlive.nova.icc.ScreenLightRunner.stop() }) { org.oceanlive.nova.icc.ScreenLightRunner.start(c) },
+            // "Theme Android Settings" (icc/DarkSettings.kt): Android's own Settings dark with a dark look, by two add-ons
+            // installed in Park; on by default. Not in a safe start.
+            Step("dark settings", { org.oceanlive.nova.icc.DarkSettingsRunner.stop() }) { if (!paused) org.oceanlive.nova.icc.DarkSettingsRunner.start(c) },
+            // Settings, Car buttons, "Screen orientation": the centre screen turned to the owner's orientation after every start
+            // and wake (icc/ScreenAtStart.kt), Park only. "Leave as is" by default (nothing sent then); never Demo.
+            Step("screen orientation", { org.oceanlive.nova.icc.ScreenAtStartRunner.stop() }) { org.oceanlive.nova.icc.ScreenAtStartRunner.start(c) },
+        )
+        // the reverse bridge on known Wi-Fi
+        steps += Step("reverse bridge", { org.oceanlive.nova.icc.ReverseAuto.stop(c) }) { org.oceanlive.nova.icc.ReverseAuto.start(c) }
+        // Read-only recorders on background threads (they only read Hub/Obd, never send to the car); once per process.
+        steps += listOf(
+            Step("what's new") { org.oceanlive.nova.ui.WhatsNew.start(c) },          // one line on Home after an update
+            Step("12 V guard") { org.oceanlive.nova.car.Battery12VGuard.start(c) },  // the 12 V battery guard
+            Step("trips") { org.oceanlive.nova.car.TripLog.start(c) },               // trips and charging history
+            Step("chargers") { org.oceanlive.nova.network.OceanNetwork.start(c) },   // how chargers worked for other Oceans (test builds, off until switched on)
+            Step("routes") { org.oceanlive.nova.car.TripRoutes.start(c) },           // their routes, only while the owner shares them
+        )
+        // What was left open as the driver gets out, and the car's health once per start
+        if (icc) steps += listOf(
+            Step("left open") { org.oceanlive.nova.icc.OpenWatch.start(c) },
+            Step("car health") { org.oceanlive.nova.car.HealthWatch.start(c) },
+        )
+        return steps
     }
 
     private val shutdownReceiver = object : BroadcastReceiver() {
@@ -181,17 +201,9 @@ class NovaService : Service() {
 
     override fun onDestroy() {
         running = false
+        up = false
         runCatching { unregisterReceiver(shutdownReceiver) }
-        org.oceanlive.nova.icc.CoastPlayUsb.stop(this)
-        org.oceanlive.nova.icc.ReverseAuto.stop(this)
-        runCatching { org.oceanlive.nova.icc.CarButtonsRunner.stop() }
-        runCatching { org.oceanlive.nova.icc.ButtonLightsRunner.stop() }
-        runCatching { org.oceanlive.nova.icc.AmbientLightRunner.stop() }
-        runCatching { org.oceanlive.nova.icc.ScreenLightRunner.stop() }
-        runCatching { org.oceanlive.nova.icc.DarkSettingsRunner.stop() }
-        runCatching { org.oceanlive.nova.icc.CameraCrossRunner.stop() }
-        runCatching { org.oceanlive.nova.icc.VentsAtStartRunner.stop() }
-        runCatching { org.oceanlive.nova.icc.ScreenAtStartRunner.stop() }
+        starting.stop()
         loop?.interrupt()
         Hub.sink = null
         super.onDestroy()
@@ -416,8 +428,11 @@ class NovaService : Service() {
         private const val TAG = "NovaService"
         private const val CHANNEL = "link"
 
+        /** It runs already: MainActivity and the boot receiver both ask for it at a car start. */
+        @Volatile private var up = false
+
         fun start(context: Context) {
-            context.startForegroundService(Intent(context, NovaService::class.java))
+            if (!up) ServiceStart.start(context, Intent(context, NovaService::class.java))
         }
     }
 }

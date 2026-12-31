@@ -35,10 +35,10 @@ class StoreRowTest {
     @Test fun aHeldInstallScreenCanBeOpenedFromTheRow() {
         val job = board.start("App", InstallKind.STORE_APP, id = "store:a.b", phase = InstallPhase.Installing)
         var opened = 0
-        job.detail("Android's install screen opens in Park")
+        job.detail("Not while driving")
         board.ready("store:a.b") { opened++ }
         for (have in listOf(null, 4L)) { assertEquals(StoreAction.OPEN_INSTALLER, action(have)); assertTrue(action(have).enabled) }
-        assertEquals("Ready – tap to install · Android's install screen opens in Park", storeProgressText(board.job("store:a.b")!!))
+        assertEquals("Ready – tap to install · Not while driving", storeProgressText(board.job("store:a.b")!!))
         board.retry("store:a.b")                                        // the row's tap
         assertEquals(1, opened)
         assertEquals("the second tap finds nothing to do", StoreAction.INSTALLING, action())

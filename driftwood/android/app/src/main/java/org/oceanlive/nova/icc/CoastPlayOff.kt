@@ -7,10 +7,11 @@ import org.oceanlive.nova.car.Driving
 /**
  * Turns CoastPlay off altogether, and on again: Android's own "disabled", set over the car's ADB. Android then doesn't start it, not when a
  * phone is plugged in either, and its data stays. (Hiding it isn't allowed to ADB on this car.) Everything of Driftwood's that belongs to it goes with it: its key in the menu, the
- * floating swap button, and its updates ([CoastPlaySwap.genuine] and [CoastPlayInstall.isOff]). In Park only, from a tap.
+ * floating swap button, and its updates ([CoastPlaySwap.genuine] and [CoastPlayInstall.isOff]). Only from a tap, and off
+ * not while driving: its directions and music would go with it.
  */
 object CoastPlayOff {
-    const val PARK = "Only in Park"
+    const val DRIVING = "Not while driving"
     const val NO_ADB = "Driftwood can't reach this car's ADB. Settings, Developer options, ADB says why"
     const val OFF = "CoastPlay is off on this car"
     const val ON = "CoastPlay is on again"
@@ -31,7 +32,7 @@ object CoastPlayOff {
     /** Off or on; returns what to tell the driver. Blocking. */
     fun set(context: Context, off: Boolean): String {
         val app = context.applicationContext ?: context
-        if (!Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)) return PARK
+        if (off && Driving.knownDriving(org.oceanlive.nova.Hub.state.value.vehicle)) return DRIVING
         val pm = app.packageManager
         val pkg = CoastPlaySwap.present(pm) ?: return "CoastPlay isn't on this car"
         if (!LocalAdb.available()) return NO_ADB

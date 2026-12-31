@@ -7,6 +7,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BridgeSetupTest {
+    @Test fun onlyRetiresTheStandaloneBridgeAfterSuccessfulStartupWithAnIntegratedBridge() {
+        for (up in listOf(false, true)) for (integrated in listOf(false, true)) {
+            var removals = 0
+            val result = BridgeSetup.finishStartup(up, { integrated }) { removals++ }
+            assertEquals(up, result)
+            assertEquals(if (up && integrated) 1 else 0, removals)
+        }
+    }
+
+    @Test fun aFailedCleanupDoesNotChangeSuccessfulStartup() {
+        assertTrue(BridgeSetup.finishStartup(true, { true }) { error("uninstall denied") })
+    }
+
     @Test fun parsesTheServersUpdateReply() {
         val info = BridgeSetup.parse(
             """{"update":{"id":7,"target":"app-bridge","version":2,"label":"x","size":945342,
@@ -90,6 +103,37 @@ class BridgeSetupTest {
         assertTrue(starts.last() > from + 3 * 3600_000L)
         // switched off in the list
         starts.clear(); on = false; run(clock + 3600_000); assertTrue(starts.isEmpty())
+    }
+
+    /** The driving lock is on until the first speed is read: 205 s on 2026-12-31, Driftwood's screen new every 0.2 s. It starts right after. */
+    @Test fun theDrivingLockAtTheStartUsesUpNoTry() {
+        val front = org.oceanlive.nova.update.NovaFront
+        var clock = 0L; var up = false; val starts = ArrayList<Long>(); val lockEnds = 205_000L; val adbFrom = 230_000L
+        fun resumedSince() = if (clock < lockEnds) clock - clock % 200 else lockEnds
+        BridgeSetup.keepRunning(wanted = { clock < 600_000 }, on = { true }, up = { up },
+            may = { BridgeSetup.mayTry(front.steady(true, resumedSince(), clock), { false }, { clock >= adbFrom }) },
+            start = { starts += clock; up = true; true }, sleep = { clock += it })
+        assertEquals("one start, no try before", 1, starts.size)
+        assertTrue("${starts.single()}", starts.single() in adbFrom..adbFrom + 2 * BridgeSetup.LOOK_MS)
+        assertFalse("not in front", front.steady(false, 0, 60_000))
+        assertTrue("over the car's own home", BridgeSetup.mayTry(false, { true }, { true }))
+        assertFalse("ADB isn't asked for nothing", BridgeSetup.mayTry(false, { false }, { error("asked") }))
+    }
+
+    /** Set up in the tour, it starts by itself again, also where it was switched off. */
+    @Test fun theTourSwitchesItOnAgain() {
+        val off = StartWithCar.Config(listOf(StartWithCar.Entry(StartWithCar.BRIDGE, on = false)), null)
+        assertFalse(StartWithCar.bridgeOn(off)); assertTrue(StartWithCar.bridgeOn(StartWithCar.setOn(off, StartWithCar.BRIDGE, true)))
+        val src = java.io.File("src/main/java/org/oceanlive/nova/icc/BridgeSetup.kt").readText()
+        assertTrue("if (said == null && !PulseCompanion.active(app)) runCatching { StartWithCar.bridgeOnAgain(app) }" in src)
+    }
+
+    /** Pulse's companion app has its bridge in the same updater: two that start themselves end each other for ever. */
+    @Test fun itLeavesTheUpdaterToPulseCompanion() {
+        val src = java.io.File("src/main/java/org/oceanlive/nova/icc/BridgeSetup.kt").readText()
+        assertTrue("StartWithCar.bridgeOn(StartWithCar.load(app)) && !leftToCompanion(app)" in src)
+        assertTrue("no other way starts it either", "if (!installed(app) || companionHere(app)) return false" in src)
+        assertTrue("read before it goes", org.oceanlive.nova.message.MessageRules.showMs(BridgeSetup.COMPANION_WHY) >= 8_000)
     }
 
     /** Download, the driver's one tap, start: without a second press. */

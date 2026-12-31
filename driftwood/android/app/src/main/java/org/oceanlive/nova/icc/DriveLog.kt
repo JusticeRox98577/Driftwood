@@ -21,13 +21,15 @@ object DriveLog {
     @Volatile var lockSeenAt = 0L; private set
     @Volatile var lastOverlayError: String? = null
 
-    fun init(context: Context) {
+    /** Reads what was kept, once. Any thread: the service and the floating buttons' one both ask for it at a start. */
+    @Synchronized fun init(context: Context) {
         if (file != null) return
         val f = File(context.filesDir, "drive-log.txt")
-        file = f
-        synchronized(lines) {
-            runCatching { f.readLines().takeLast(MAX).forEach { lines.addLast(it) } }
+        val old = runCatching { f.readLines() }.getOrDefault(emptyList())
+        synchronized(lines) {                          // before what this run already said
+            for (l in old.takeLast(MAX - lines.size).asReversed()) lines.addFirst(l)
         }
+        file = f
         val p = context.getSharedPreferences("drive_log", Context.MODE_PRIVATE)
         lockClass = p.getString("lockClass", null); lockSeenAt = p.getLong("lockSeenAt", 0)
     }
@@ -49,6 +51,13 @@ object DriveLog {
     private val writeQueued = java.util.concurrent.atomic.AtomicBoolean(false)
     private val writer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "DriveLog").apply { isDaemon = true }
+    }
+
+    /** Pure: one line per start of the service: how long the car's screen has been up, and why it woke, as the car says it (its code, null: it doesn't). */
+    fun startLine(upMs: Long, wakeReason: String?): String {
+        val s = upMs / 1000
+        return "service started, screen up ${if (s < 120) "${s}s" else if (s < 7200) "${s / 60}min" else "${s / 3600}h"}" +
+            (wakeReason?.takeIf { it.isNotBlank() }?.let { ", wake reason ${it.trim()}" } ?: "")
     }
 
     fun lockSeen(context: Context, className: String) {
