@@ -55,7 +55,7 @@ import org.oceanlive.nova.ui.kit.OutlinedButton
 
 /*
  * Every driver's own phone, key and climate (profile/WhoDrives.kt, icc/CarProfiles.kt): the line that says who got in, the
- * section "Knows you by your phone" in Settings, Profiles, and "My climate". Chosen in Park; the phone's address never shows.
+ * section "Knows you by your phone" in Settings, Profiles, and "My climate". The phone's address never shows.
  */
 
 /** How long the line about who got in stays. */
@@ -101,9 +101,9 @@ internal fun KnownLine(p: Profile, by: WhoDrives.By, modifier: Modifier = Modifi
 internal fun knownWords(p: Profile, key: Int?): String =
     listOfNotNull(p.phoneName?.takeIf { p.phone != null } ?: p.phone?.let { Lang.t("A phone") }, key?.let { Lang.t("Key $it") }).joinToString(" · ").ifEmpty { Lang.t("Not yet") }
 
-/** Settings, Profiles: the phone or key of each driver; picking one is for Park. */
+/** Settings, Profiles: the phone or key of each driver. */
 @Composable
-internal fun KnowsYou(profiles: List<Profile>, parked: Boolean) {
+internal fun KnowsYou(profiles: List<Profile>) {
     val context = LocalContext.current
     val preview = LocalInspectionMode.current
     val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC
@@ -115,14 +115,13 @@ internal fun KnowsYou(profiles: List<Profile>, parked: Boolean) {
         "their look and places, and their own climate if they saved one. Two of you at once: Driftwood asks, as before. Which phone it is stays in this car.")
     for (p in profiles) {
         val words = knownWords(p, p.climate?.let { id -> climates.firstOrNull { it.id == id }?.fobSlot })
-        val button = @Composable { OutlinedButton(enabled = parked, onClick = { open = p.id }) { Text(if (parked) "Choose" else "In Park only") } }
+        val button = @Composable { OutlinedButton(onClick = { open = p.id }) { Text("Choose") } }
         if (Stock.on) StockListRow(p.name, words, air = 22.dp) { button() }
         else Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { androidx.compose.material3.Text(p.name, fontSize = NovaType.Body, color = NovaColors.Ink); Text(words, fontSize = NovaType.Secondary, color = NovaColors.Muted) }
             button()
         }
     }
-    LaunchedEffect(parked) { if (!parked) open = null }
     profiles.firstOrNull { it.id == open }?.let { p ->
         LaunchedEffect(Unit) { BtDevices.start(context) }
         val phones by BtDevices.paired.collectAsState()

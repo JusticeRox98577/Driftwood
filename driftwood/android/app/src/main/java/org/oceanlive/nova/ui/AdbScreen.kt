@@ -519,7 +519,7 @@ fun AdbSettings() {
     }
 
     Group("Install an app") {
-        Text("From an https download link (the APK itself, not the web page) or a file on a USB stick. Android's install screen opens in Park: tap Install.",
+        Text("From an https download link (the APK itself, not the web page) or a file on a USB stick. Android's install screen doesn't open while driving: tap Install.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         var link by remember { mutableStateOf("") }
         OutlinedTextField(value = link, onValueChange = { link = it.trim() }, label = { Text("Download link") }, singleLine = true,

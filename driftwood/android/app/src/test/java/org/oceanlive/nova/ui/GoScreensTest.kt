@@ -90,20 +90,19 @@ class GoScreensTest {
             homeWorkForPreview = state
             shot("home-more-$name", night = night) { CompositionLocalProvider(LocalStockFrame provides StockFrameState().apply { homeMore = true }) { NovaApp(hardware = false) } }
         }
-        more("saved", HomeWork.of(both, here, parked = false)); more("saved", HomeWork.of(both, here, parked = false), night = false)
-        more("one", HomeWork.of(both.take(1), here, parked = true)); more("none", HomeWork.of(emptyList(), here, parked = true))
-        gear(Gear.D); more("driving", HomeWork.of(emptyList(), here, parked = false)); gear(Gear.P)
-        goWaysForPreview = own.copy(signedIn = false, maps = null); more("signed-out", HomeWork.of(both, here, parked = false)); more("signed-out-none", HomeWork.of(emptyList(), here, parked = true)); goWaysForPreview = own
-        (DriveSide.flow(paparazzi.context) as MutableStateFlow<Boolean?>).value = true; more("rhd", HomeWork.of(both, here, parked = false)); (DriveSide.flow(paparazzi.context) as MutableStateFlow<Boolean?>).value = false
-        paparazzi.unsafeUpdateConfig(screen(1920, 964)); more("turned", HomeWork.of(both.take(1), here, parked = true))
-        paparazzi.unsafeUpdateConfig(screen(800, 480, 160)); more("small", HomeWork.of(emptyList(), here, parked = true))
+        more("saved", HomeWork.of(both, here)); more("saved", HomeWork.of(both, here), night = false)
+        more("one", HomeWork.of(both.take(1), here)); more("none", HomeWork.of(emptyList(), here))
+        goWaysForPreview = own.copy(signedIn = false, maps = null); more("signed-out", HomeWork.of(both, here)); more("signed-out-none", HomeWork.of(emptyList(), here)); goWaysForPreview = own
+        (DriveSide.flow(paparazzi.context) as MutableStateFlow<Boolean?>).value = true; more("rhd", HomeWork.of(both, here)); (DriveSide.flow(paparazzi.context) as MutableStateFlow<Boolean?>).value = false
+        paparazzi.unsafeUpdateConfig(screen(1920, 964)); more("turned", HomeWork.of(both.take(1), here))
+        paparazzi.unsafeUpdateConfig(screen(800, 480, 160)); more("small", HomeWork.of(emptyList(), here))
     }
 
     /** The other looks: what isn't saved yet of the two, on Navigate. */
     @Test fun saveOnNavigate() {
         org.oceanlive.nova.copilot.Copilot.setForPreview(org.oceanlive.nova.copilot.Copilot.Status(signedIn = true))
         try {
-            homeWorkForPreview = HomeWork.of(both.take(1), here, parked = true)
+            homeWorkForPreview = HomeWork.of(both.take(1), here)
             for (look in listOf(NovaLooks.Driftwood, NovaLooks.Ocean)) shot("navigate-${look.name}", look, night = false) { Box(Modifier.fillMaxSize()) { Backdrop(); org.oceanlive.nova.nav.ui.NavigateScreen() } }
         } finally { org.oceanlive.nova.copilot.Copilot.setForPreview(org.oceanlive.nova.copilot.Copilot.Status()) }
     }
@@ -136,7 +135,7 @@ class GoScreensTest {
         for ((name, ways) in listOf("own" to own, "maps" to own.copy(signedIn = false))) {
             goWaysForPreview = ways
             for (look in listOf(NovaLooks.Stock, NovaLooks.Ocean)) shot("plan-$name-${look.name}", look) {
-                Column(Modifier.fillMaxSize().background(NovaColors.Panel).padding(30.dp)) { ResultCard(plan(true, stops = true), Units.MI, parked = true); Box(Modifier.padding(top = 20.dp)) { ResultCard(plan(false, stops = false), Units.MI, parked = false) } }
+                Column(Modifier.fillMaxSize().background(NovaColors.Panel).padding(30.dp)) { ResultCard(plan(true, stops = true), Units.MI); Box(Modifier.padding(top = 20.dp)) { ResultCard(plan(false, stops = false), Units.MI) } }
             }
         }
     }

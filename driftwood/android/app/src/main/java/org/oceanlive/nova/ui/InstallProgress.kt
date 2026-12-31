@@ -250,7 +250,7 @@ private fun Bar(fraction: Float?, color: Color) {
     val track = NovaColors.haze(0x1F)
     if (fraction != null) {
         val shown by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(450), label = "install")
-        LinearProgressIndicator(progress = { shown }, modifier = m, color = color, trackColor = track, strokeCap = StrokeCap.Round)
+        LinearProgressIndicator(gapSize = 0.dp, drawStopIndicator = {}, progress = { shown }, modifier = m, color = color, trackColor = track, strokeCap = StrokeCap.Round)
     } else {
         LinearProgressIndicator(modifier = m, color = color, trackColor = track, strokeCap = StrokeCap.Round)
     }

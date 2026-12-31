@@ -22,6 +22,26 @@ class CoastPlaySwapTest {
         assertEquals(Front.NOVA, CoastPlaySwap.target(Front.COASTPLAY))
     }
 
+    @Test fun aCoastPlayInHomesPanelGetsTheWholeScreenEvenWhenTouchedLast() {
+        Front.values().forEach { assertEquals(Front.COASTPLAY, CoastPlaySwap.target(it, inPanel = true)) }
+    }
+
+    /** Android tells a second late which screen came up. */
+    @Test fun aHomeFromBeforeThePressDoesNotEndCoastPlay() {
+        assertFalse(CoastPlaySwap.homeEndsCoast(homeAt = 9_000, pressedAt = 9_800))
+        assertTrue(CoastPlaySwap.homeEndsCoast(homeAt = 10_400, pressedAt = 9_800))
+        assertTrue("never pressed", CoastPlaySwap.homeEndsCoast(homeAt = 10_400, pressedAt = 0))
+    }
+
+    @Test fun homeComesBackUnderACoastPlayLeftAloneInItsWindow() {
+        assertTrue(CoastPlaySwap.homeMissing(true, "com.coastplay", 800, 1920))
+        assertTrue("Android's default window", CoastPlaySwap.homeMissing(true, "com.coastplay", 902, 1920))
+        assertFalse("on the whole screen", CoastPlaySwap.homeMissing(true, "com.coastplay", 1920, 1920))
+        assertFalse("not in Park", CoastPlaySwap.homeMissing(false, "com.coastplay", 800, 1920))
+        assertFalse("another app", CoastPlaySwap.homeMissing(true, "com.fisker.example", 800, 1920))
+        assertFalse("nothing known", CoastPlaySwap.homeMissing(true, "com.coastplay", null, 1920))
+    }
+
     @Test fun novaOverlayOnlyWhenNovaChosen() {
         assertTrue(CoastPlaySwap.novaOverlayOnLock(Front.NOVA, true))
         assertFalse(CoastPlaySwap.novaOverlayOnLock(Front.COASTPLAY, true))
@@ -897,6 +917,17 @@ class CoastPlaySwapTest {
         for (f in listOf("ui/StockFrame.kt", "ui/StockFirst.kt")) { assertTrue(f, "CoastPlayKey.tap(context, " in src(f)); assertFalse(f, "openFromNova(" in src(f)) }
         val asks = java.io.File("src/main/java").walkTopDown().filter { it.extension == "kt" && "unreadAsPark = true" in it.readText() }.map { it.name }.toList()
         assertEquals(listOf("CoastPlayKey.kt"), asks)
+    }
+
+    /** The ICC, 2026-12-30: the swap button brought a running CoastPlay to the front, and the floating Nova stayed over it. */
+    @Test fun theFloatingNovaGoesForTheChosenCoastPlay() {
+        assertTrue(CoastPlaySwap.stepsAside(overlay = true, chosen = true, parked = true))
+        assertFalse(CoastPlaySwap.stepsAside(overlay = false, chosen = true, parked = true))
+        assertFalse(CoastPlaySwap.stepsAside(overlay = true, chosen = false, parked = true))
+        assertFalse("its drive window says when it is up", CoastPlaySwap.stepsAside(overlay = true, chosen = true, parked = false))
+        val aside = service.substringAfter("private fun stepAsideFor(").substringBefore("\n    }\n")
+        assertFalse("\"floating\" is never true once CoastPlay is chosen", "floating()" in aside)
+        assertTrue("one that ran already sends no Activity's event", "pkg == coastPkg && CoastPlaySwap.stepsAside(" in service)
     }
 
     private companion object {

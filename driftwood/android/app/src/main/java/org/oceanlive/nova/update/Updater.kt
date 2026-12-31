@@ -1088,7 +1088,7 @@ class Updater(private val context: Context, private val role: String = "box", pr
         /** The held ones, by card id. */
         private val held = java.util.concurrent.ConcurrentHashMap<String, Held>()
         /** The second line of a card whose install screen is held because the car left Park. */
-        private const val OPENS_IN_PARK = "Android's install screen opens in Park"
+        private const val NOT_DRIVING = "Not while driving"
 
         /** Whether the install screen for card [job] may not open now, see [screenWaitsForPark]. */
         private fun waitsForPark(context: Context, job: String?, tapped: Boolean): Boolean {
@@ -1116,10 +1116,10 @@ class Updater(private val context: Context, private val role: String = "box", pr
         /** The Install tap on card [job] with the held screen [h]: opens it; out of Park the card goes on waiting for the next tap. */
         private fun openHeld(context: Context, job: String, h: Held) {
             if (waitsForPark(context, job, tapped = true)) {
-                InstallCenter.detail(job, OPENS_IN_PARK)
+                InstallCenter.detail(job, NOT_DRIVING)
                 InstallCenter.ready(job) { openHeld(context, job, h) }
             } else if (held.remove(job, h)) {
-                if (InstallCenter.job(job)?.detail == OPENS_IN_PARK) InstallCenter.detail(job, h.detail)
+                if (InstallCenter.job(job)?.detail == NOT_DRIVING) InstallCenter.detail(job, h.detail)
                 openConfirm(context, h.confirm, job, h.retry)
             } else InstallCenter.fail(job, "This install can't open any more", h.retry)
         }
@@ -1199,7 +1199,7 @@ class Updater(private val context: Context, private val role: String = "box", pr
                                 val card = InstallCenter.job(job)
                                 val h = Held(session, confirm, card?.retry, card?.detail)
                                 held[job] = h
-                                if (parkWait) InstallCenter.detail(job, OPENS_IN_PARK)
+                                if (parkWait) InstallCenter.detail(job, NOT_DRIVING)
                                 InstallCenter.ready(job) { openHeld(context, job, h) }
                             }
                             return
@@ -1498,8 +1498,8 @@ fun afterCheckStatus(app: CheckResult?, coast: CheckResult?, retryInMs: Long, co
     val how = "it installs in Park: tap Install on Android's screen"
     val button = if (coastUpdate) "Update CoastPlay now" else "Install CoastPlay now"
     val coastWaiting = when (coast) {
-        is CheckResult.Downloaded -> "CoastPlay ${coast.label} is downloaded: $button installs it in Park"
-        is CheckResult.AlreadyWaiting -> "CoastPlay ${coast.label} is downloaded: $button installs it in Park"
+        is CheckResult.Downloaded -> "CoastPlay ${coast.label} is downloaded: $button installs it"
+        is CheckResult.AlreadyWaiting -> "CoastPlay ${coast.label} is downloaded: $button installs it"
         is CheckResult.Failed -> "CoastPlay check failed: ${coast.why}. Trying again in ${waitText(retryInMs)}"
         CheckResult.Cancelled -> "CoastPlay download cancelled; next try in ${waitText(retryInMs)}"
         else -> null

@@ -32,11 +32,21 @@ class FiPilotShortcutTest {
         assertEquals(FiPilotShortcut.Start.SKIP, check(gearKnown = false, parked = false, waited = ClimateAutoOnStart.GEAR_WAIT_MS))
     }
 
-    @Test fun stopsAsSoonAsTheCarLeavesPark() {
-        assertEquals(FiPilotShortcut.Tick.GO, FiPilotShortcut.tick(parked = true, timedOut = false))
-        // shifted out of Park mid-run (or the gear became unknown): stop, before any tap or scroll
-        assertEquals(FiPilotShortcut.Tick.STOP_NOT_PARKED, FiPilotShortcut.tick(parked = false, timedOut = false))
-        assertEquals(FiPilotShortcut.Tick.STOP_NOT_PARKED, FiPilotShortcut.tick(parked = false, timedOut = true))
-        assertEquals(FiPilotShortcut.Tick.STOP_TIMED_OUT, FiPilotShortcut.tick(parked = true, timedOut = true))
+    @Test fun stopsAsSoonAsTheGearIsWrong() {
+        assertEquals(FiPilotShortcut.Tick.GO, FiPilotShortcut.tick(gearOk = true, timedOut = false))
+        // Reverse, or at the car's start any gear but Park: stop, before any tap or scroll
+        assertEquals(FiPilotShortcut.Tick.STOP_GEAR, FiPilotShortcut.tick(gearOk = false, timedOut = false))
+        assertEquals(FiPilotShortcut.Tick.STOP_GEAR, FiPilotShortcut.tick(gearOk = false, timedOut = true))
+        assertEquals(FiPilotShortcut.Tick.STOP_TIMED_OUT, FiPilotShortcut.tick(gearOk = true, timedOut = true))
+    }
+
+    /** The driver's tap opens the page in any gear but Reverse; the run at the car's start keeps its Park rule. */
+    @Test fun onlyTheRunAtTheStartAsksForPark() {
+        fun code(f: String) = java.io.File("src/main/java/org/oceanlive/nova/icc/$f").readText()
+        val own = code("FiPilotShortcut.kt")
+        assertTrue("if (asked) !Driving.reversing(it) else Driving.parked(it)" in own)
+        assertTrue("run(svc, asked = false, open)" in own.substringAfter("fun atStart(").substringBefore("fun run("))
+        val tap = code("BackButtonService.kt").substringAfter("fun openFiPilot()").substringBefore("?: false")
+        assertTrue("s.reversing()" in tap && "asked = true" in tap && "parked" !in tap)
     }
 }

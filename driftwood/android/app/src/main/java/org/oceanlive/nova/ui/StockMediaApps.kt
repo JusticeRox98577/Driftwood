@@ -70,7 +70,7 @@ internal object StockTiles {
 }
 
 /**
- * Apps: every installed app on a tile, as large as they fit, with a search in Park; under them the Store and the two or
+ * Apps: every installed app on a tile, as large as they fit, with a search; under them the Store and the two or
  * three settings that are about apps.
  */
 @Composable
@@ -80,7 +80,6 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
     val toast = LocalToast.current
     val openTab = LocalOpenTab.current
     val vehicle = Hub.state.collectAsState().value.vehicle
-    val parked = Driving.parked(vehicle)
     val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current
     val tabs = LocalTabs.current
     val storeHidden = DockTabs.isHidden(Tab.STORE, DockTabs.platformTabs(LocalHardware.current, LocalPlatform.current), tabs)
@@ -89,7 +88,6 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
     val loaded: List<AppsList.Entry>? by produceState(AppsList.last) { if (!preview) value = withContext(Dispatchers.IO) { AppsList.load(pm, context.packageName, context) } }
     val apps = loaded.orEmpty()
     var query by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(parked) { if (!parked) query = "" }          // no typing while moving
     val arranged by AppsArranged.flow(context).collectAsState()
     // the search looks through all of them, the hidden ones too
     val shown = remember(apps, query, arranged) { if (query.isBlank()) AppOrder.grid(apps, arranged) { it.info.activityInfo.packageName } else apps.filter { AppSearch.matches(it.label, query) } }
@@ -97,7 +95,7 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
     val places = remember { HoldPlaces() }
     fun settings(group: String) { SettingsFocus.request(group); openTab(Tab.SETTINGS) }
     val under = extras.filter { it == StockMore.ARRANGE }.map<StockExtra, @Composable () -> Unit> { e -> { StockOption(e.title, e.line) {
-        StockButton(if (parked) e.button else "In Park only", filled = parked) { if (parked) onExtra(e) else toast("You can arrange your apps when you are in Park") }
+        StockButton(e.button) { onExtra(e) }
     } } } + stockExtraOptions(extras - StockMore.ARRANGE, onExtra) + listOfNotNull<@Composable () -> Unit>(
         if (!storeHidden) null else { { StockOption("Store", "Hidden in Settings, Pages") { StockButton("Show it") { DockTabs.setShown(context, Tab.STORE, true) } } } },
         { StockOption("Files from your phone", "Sends a file to this screen") { StockButton("Open") { SendToCarActivity.open(context) } } },
@@ -115,15 +113,14 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = side)) {
             Row(Modifier.fillMaxWidth().height(head), verticalAlignment = Alignment.CenterVertically) {
                 StockHeading("Apps", Modifier.weight(1f).padding(start = 10.dp), page = wide)
-                if (parked) StockSearch(query, { query = it.take(40) }, "Search", Modifier.width(if (wide) 380.dp else 240.dp))
-                else StockLine(Driving.PARK_ONLY, color = NovaColors.Muted)
+                StockSearch(query, { query = it.take(40) }, "Search", Modifier.width(if (wide) 380.dp else 240.dp))
             }
             Column(Modifier.fillMaxWidth().heightIn(min = room), verticalArrangement = Arrangement.Center) {
                 if (shown.isEmpty()) StockBlank(StockPic.APPS, when { loaded == null -> "Finding your apps"; apps.isEmpty() -> "No apps installed yet"; query.isBlank() -> "All your apps are hidden"; else -> "No app called \"$query\"" },
                     if (apps.isEmpty() && loaded != null) "The Store has apps that run on this screen" else if (apps.isNotEmpty() && query.isBlank()) "Arrange shows them again" else null,
                     button = if (apps.isEmpty() && loaded != null && Tab.STORE in tabs) "Open the Store" else null) { openTab(Tab.STORE) }
                 for (row in shown.chunked(lay.across)) Row(Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
-                    for (e in row) StockAppTile(e, lay.icon.dp, Driving.mayOpen(e.info.activityInfo.packageName, vehicle), Modifier.weight(1f), onHold = { at -> if (holdDoes(icc, parked)) held = places.held(e, at) }) {
+                    for (e in row) StockAppTile(e, lay.icon.dp, Driving.mayOpen(e.info.activityInfo.packageName, vehicle), Modifier.weight(1f), onHold = { at -> held = places.held(e, at) }) {
                         val a = e.info.activityInfo
                         OpenApp.launch(context, a.packageName, e.label, android.content.ComponentName(a.packageName, a.name))?.let(toast)
                     }
@@ -132,7 +129,7 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
             }
             StockGrid(under)
         }
-        held?.let { h -> AppMenu(h, parked, icc) { held = null } }
+        held?.let { h -> AppMenu(h, icc) { held = null } }
     }
 }
 

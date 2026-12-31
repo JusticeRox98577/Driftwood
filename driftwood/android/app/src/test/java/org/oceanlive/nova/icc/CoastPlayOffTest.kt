@@ -18,10 +18,10 @@ class CoastPlayOffTest {
         assertEquals("That didn't work: Error: no permission", CoastPlayOff.said(off = true, isOff = false, answer = "\nError: no permission\nat x")); assertEquals("That didn't work", CoastPlayOff.said(off = false, isOff = true, answer = " "))
     }
 
-    /** In Park only, looked at before anything is sent; and the floating button follows at once. */
-    @Test fun parkFirstAndTheButtonFollows() {
+    /** Not off while driving, looked at before anything is sent; and the floating button follows at once. */
+    @Test fun notWhileDrivingAndTheButtonFollows() {
         val code = File("src/main/java/org/oceanlive/nova/icc/CoastPlayOff.kt").readText().substringAfter("fun set(")
-        assertTrue(code.indexOf("Driving.parked(") in 0 until code.indexOf("LocalAdb.exec(")); assertTrue("BackButtonService.coastPlayChanged()" in code)
+        assertTrue(code.indexOf("if (off && Driving.knownDriving(") in 0 until code.indexOf("LocalAdb.exec(")); assertTrue("BackButtonService.coastPlayChanged()" in code)
         val service = File("src/main/java/org/oceanlive/nova/icc/BackButtonService.kt").readText()
         assertTrue("s.refreshSwapButton()" in service.substringAfter("fun coastPlayChanged()").substringBefore("\n"))
         assertTrue("ACTION_PACKAGE_CHANGED" in service); assertTrue("takeIf { it.enabled }" in File("src/main/java/org/oceanlive/nova/icc/CoastPlaySwap.kt").readText().substringAfter("fun genuine("))

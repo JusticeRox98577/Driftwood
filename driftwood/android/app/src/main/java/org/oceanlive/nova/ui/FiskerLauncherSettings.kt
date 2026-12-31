@@ -35,7 +35,7 @@ internal const val SLEEP_WARNING = "Before a factory reset, a Fisker update or b
 /**
  * Settings, Fisker's launcher (the ICC only): whether Fisker's home app is installed or hidden, and one button for the other
  * state (Hide / Bring back), each behind a confirmation. The work is in icc/FiskerLauncher.kt; the state is read
- * off the main thread, the command is sent off it, and both buttons need the car known to be in Park.
+ * off the main thread, the command is sent off it.
  */
 @Composable
 fun FiskerLauncherSettings() {
@@ -63,12 +63,12 @@ fun FiskerLauncherSettings() {
     LaunchedEffect(Unit) { refresh() }
 
     SettingNote("Hides Fisker's own home app for this profile, so only Driftwood is left, or brings it back. Reversible: " +
-        "nothing on the screen's system changes. Needs the vehicle data bridge with SH, Park, and Driftwood as the home screen.",
-        line = "Reversible. Needs Park and Driftwood as the home screen")
+        "nothing on the screen's system changes. Needs the vehicle data bridge with SH, and Driftwood as the home screen.",
+        line = "Reversible. Needs Driftwood as the home screen")
     SettingStatus(state?.let { FiskerLauncher.stateText(it) } ?: "Fisker's launcher: checking…", Modifier.padding(top = 8.dp), NovaColors.Ink, NovaType.Body)
     val cmd = state?.let { FiskerLauncher.commandFor(it) }
     if (cmd != null) {
-        val why = FiskerLauncher.gate(cmd, icc = true, parked = parked, driftwoodIsHome = isHome, bridge = bridge)
+        val why = FiskerLauncher.gate(cmd, icc = true, demo = demo, driftwoodIsHome = isHome, bridge = bridge)
         if (cmd == FiskerLauncher.Command.REMOVE) {
             for (w in FiskerLauncher.warnings(isHome, org.oceanlive.nova.icc.CarButtonsRunner.enabled(context)))
                 SettingStatus(w, Modifier.padding(top = 4.dp), NovaColors.Warn)
@@ -79,7 +79,7 @@ fun FiskerLauncherSettings() {
         if (why != null) SettingStatus(why)
         // hiding needs Driftwood as the home screen: both ways to make it that, right here
         if (cmd == FiskerLauncher.Command.REMOVE && !isHome) Row(Modifier.padding(top = 6.dp)) {
-            OutlinedButton(enabled = parked && !busy, onClick = {
+            OutlinedButton(enabled = !demo && !busy, onClick = {
                 busy = true; msg = ""
                 scope.launch {
                     val app = context.applicationContext
@@ -92,7 +92,7 @@ fun FiskerLauncherSettings() {
                     busy = false
                 }
             }) { Text("Make Driftwood the home screen") }
-            OutlinedButton(enabled = parked && !busy, modifier = Modifier.padding(start = 8.dp), onClick = {
+            OutlinedButton(enabled = !demo && !busy, modifier = Modifier.padding(start = 8.dp), onClick = {
                 if (!org.oceanlive.nova.icc.Setup.homeSettings(context)) msg = "Android's list of home apps didn't open"
             }) { Text("Pick it myself") }
         }
@@ -110,7 +110,11 @@ fun FiskerLauncherSettings() {
         line = "Allow Pulse Companion", whole = true)
     if (pulseStatus.isNotEmpty()) SettingStatus(pulseStatus, Modifier.padding(top = 4.dp))
     if (!pulseActive) {
+        // with the companion here the bridge is off, and the gear may not be told: not known to drive is enough, as for the way back
+        val here = remember { org.oceanlive.nova.icc.BridgeSetup.companionHere(context) }
+        val drives = org.oceanlive.nova.car.Driving.knownDriving(org.oceanlive.nova.Hub.state.collectAsState().value.vehicle)
         val pulseWhy = when {
+            here && !demo && !drives -> null
             !parked -> "Needs Park"
             !bridge -> "Needs the vehicle data bridge"
             else -> null
@@ -120,17 +124,19 @@ fun FiskerLauncherSettings() {
         }
         if (pulseWhy != null) SettingStatus(pulseWhy)
     } else {
-        OutlinedButton(enabled = parked && !busy, onClick = {
+        // not only in a known Park: without the bridge, which this mode stops, the gear may not be told
+        val driving = org.oceanlive.nova.car.Driving.knownDriving(org.oceanlive.nova.Hub.state.collectAsState().value.vehicle)
+        OutlinedButton(enabled = !driving && !demo && !busy, onClick = {
             busy = true; msg = ""
             scope.launch {
-                withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                val why = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
                     org.oceanlive.nova.icc.PulseCompanion.disable(context)
                 }
                 pulseActive = org.oceanlive.nova.icc.PulseCompanion.active(context)
                 pulseStatus = org.oceanlive.nova.icc.PulseCompanion.statusText(context)
                 refresh()
                 busy = false
-                msg = "Driftwood is back"
+                msg = why ?: "Driftwood is back"
             }
         }, modifier = Modifier.padding(top = 6.dp)) {
             Text("Bring Driftwood back now")

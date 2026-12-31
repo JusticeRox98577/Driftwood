@@ -183,10 +183,11 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
             }
         }
         z.media?.let { StockMediaBar(Modifier.at(it)) }
+        val fullScreen = rememberFullScreen { expanded = true }
         StockMenuColumn(keys, StockMenu.of(shown), z, Modifier.at(z.menu)) { k ->
             if (k == StockKey.COASTPLAY && handleDrivingTap()) return@StockMenuColumn
             if (k == StockKey.COASTPLAY && host != null) {
-                expanded = true
+                fullScreen()
             } else if (k == StockKey.COASTPLAY && target != null) {
                 if (panel == null) onRestore(true) else panel.open()
             } else if (k == StockKey.COASTPLAY) coastPlay?.let { CoastPlayKey.tap(context, it, here) }
