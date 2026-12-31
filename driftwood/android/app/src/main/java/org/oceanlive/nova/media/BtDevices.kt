@@ -150,7 +150,7 @@ object BtDevices {
             val uuids = runCatching { d.uuids }.getOrNull().orEmpty().map { it.uuid.toString() }
             Device(d.address, d.name ?: d.address, sink?.let { runCatching { it.getConnectionState(d) }.getOrNull() } == BluetoothProfile.STATE_CONNECTED, true,
                 playsAudio(major, uuids),
-                calls = handsFree?.let { runCatching { it.getConnectionState(d) }.getOrNull() } == BluetoothProfile.STATE_CONNECTED, kind = BtKind.of(d.name.orEmpty(), major, uuids),
+                calls = handsFree?.let { runCatching { it.getConnectionState(d) }.getOrNull() } == BluetoothProfile.STATE_CONNECTED, kind = BtKind.of(d.name.orEmpty(), major, uuids, d.address.orEmpty()),
                 canPlay = offers(uuids, MUSIC), canCall = offers(uuids, CALLS))
         }.sortedWith(compareByDescending<Device> { it.audio }.thenBy { it.name.lowercase() })
     }

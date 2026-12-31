@@ -132,7 +132,7 @@ class StockScreensTest {
     }
     private val known = mapOf("1" to CoastPlayPhones.Known(BtKind.IPHONE, "iPhone 17 Pro · iOS 27.2"))
     private val phones = listOf(BtDevices.Device("1", "Sam's phone with quite a long name of its own", audio = true, paired = true, calls = true), BtDevices.Device("2", "Pixel 9", false, true, calls = true, kind = BtKind.ANDROID),
-        BtDevices.Device("3", "Pulse 21", false, true, kind = BtKind.UNIT, canCall = false), BtDevices.Device("4", "Old phone", false, true))
+        BtDevices.Device("3", "Pulse 21", false, true, kind = BtKind.PULSE, canCall = false), BtDevices.Device("4", "Old phone", false, true))
 
     @Test fun underTheStatusBar() {
         BtDevices.setForPreview(phones)

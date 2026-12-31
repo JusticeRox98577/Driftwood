@@ -2,10 +2,13 @@ package org.oceanlive.nova.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,7 +19,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -49,7 +54,7 @@ fun BluetoothPanel(modifier: Modifier = Modifier, forgetInPark: Boolean = false)
                 androidx.compose.material3.Text(BtWords.line(known[d.address]?.label, Lang.t(BtWords.state(d))), fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
             }
             BtUses(d, 22.dp)
-            BtPill(if (d.audio) "Disconnect" else "Connect", on = !d.audio) { if (d.audio) BtDevices.disconnect(d.address) else BtDevices.connect(d.address) }
+            AsWideAs({ BtPill("Disconnect", on = false) {} }) { BtPill(if (d.audio) "Disconnect" else "Connect", on = !d.audio) { if (d.audio) BtDevices.disconnect(d.address) else BtDevices.connect(d.address) } }
             if (forgetInPark) Text("Forget in Park", fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted, maxLines = 1)
             else BtPill("Forget", on = false) { BtDevices.forget(d.address) }
         }
@@ -104,15 +109,32 @@ internal fun BtIcon(d: BtDevices.Device, known: CoastPlayPhones.Known?, color: C
         BtKind.IPHONE -> NovaIcon.MOBILE_IPHONE
         BtKind.ANDROID -> NovaIcon.MOBILE_ANDROID
         BtKind.PHONE -> NovaIcon.MOBILE
+        BtKind.PULSE -> NovaIcon.PULSE_UNIT
         BtKind.UNIT -> NovaIcon.CAR_UNIT
-    }, color, size, Modifier.semantics { contentDescription = kind.words })
+    }, if (kind == BtKind.PULSE) PulseYellow else color, size, Modifier.semantics { contentDescription = kind.words })
 }
 
-/** Calls and music: lit while [d] is connected for them, faint while it could be, absent where it has none. */
+/** The color of Pulse's own sign, whatever the theme. */
+private val PulseYellow = Color(0xFFF2B417)
+
+/**
+ * Calls and music: lit while [d] is connected for them, faint while it could be, absent where it has none. Each keeps its
+ * place, so the signs of all the phones stand under each other.
+ */
 @Composable
 internal fun BtUses(d: BtDevices.Device, size: Dp) = Row(horizontalArrangement = Arrangement.spacedBy(size * .45f)) {
-    for (u in BtWords.uses(d)) Icon(u.icon, if (u.on) NovaColors.Cyan else NovaColors.Dim.copy(alpha = .45f), size, Modifier.semantics { contentDescription = u.words })
+    val uses = BtWords.uses(d)
+    for (place in listOf(NovaIcon.PHONE, NovaIcon.MUSIC)) uses.find { it.icon == place }.let { u -> if (u == null) Spacer(Modifier.size(size)) else Icon(u.icon, if (u.on) NovaColors.Cyan else NovaColors.Dim.copy(alpha = .45f), size, Modifier.semantics { contentDescription = u.words }) }
 }
+
+/** [content] at least as wide as [widest], which is only measured: "Connect" and "Disconnect" under each other, in any language. */
+@Composable
+internal fun AsWideAs(widest: @Composable () -> Unit, content: @Composable () -> Unit) =
+    Layout({ content(); Box(Modifier.clearAndSetSemantics {}) { widest() } }) { m, c ->
+        val least = m[1].maxIntrinsicWidth(c.maxHeight).coerceIn(c.minWidth, c.maxWidth)
+        val p = m[0].measure(c.copy(minWidth = least))
+        layout(p.width, p.height) { p.place(0, 0) }
+    }
 
 @Composable
 private fun BtPill(text: String, on: Boolean, onClick: () -> Unit) = ChoiceChip(text, on, onClick = onClick)
