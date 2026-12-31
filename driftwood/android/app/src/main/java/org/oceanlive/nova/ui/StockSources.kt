@@ -116,7 +116,7 @@ internal fun StockSources(n: NowPlaying?, close: () -> Unit) {
                 StockButton("Done", slim = true) { done() }
             }
             when {
-                phones -> BluetoothPanel(forgetInPark = !parked)
+                phones -> BluetoothPanel()
                 showApps -> {
                     MusicAppsRow { launch(it) }
                     StockLine("Choose a player for each source")

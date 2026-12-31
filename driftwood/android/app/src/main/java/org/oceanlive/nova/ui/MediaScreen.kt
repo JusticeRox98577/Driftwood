@@ -291,7 +291,7 @@ fun MediaScreen() {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 KaraokeButton(karaoke) { Karaoke.set(context, !karaoke) }
                 val sleep by org.oceanlive.nova.media.SleepTimer.flow.collectAsState()
-                ChoiceChip("Last played", on = false) { more = true }
+                if (!org.oceanlive.nova.media.Played.coast(n?.packageName)) ChoiceChip("Last played", on = false) { more = true }
                 ChoiceChip("Sleep timer", on = sleep.choice != org.oceanlive.nova.media.SleepTimer.Choice.OFF) { more = true }
             }
             MusicAppsRow()

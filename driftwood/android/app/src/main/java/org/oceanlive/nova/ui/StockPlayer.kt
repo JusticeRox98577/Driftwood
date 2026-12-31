@@ -31,6 +31,7 @@ import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.media.Media
 import org.oceanlive.nova.media.NowPlaying
+import org.oceanlive.nova.media.Played
 import org.oceanlive.nova.media.SleepTimer
 import kotlin.math.roundToInt
 
@@ -48,7 +49,10 @@ internal fun StockMediaPage(modifier: Modifier = Modifier, extras: List<StockExt
     val watch = extras.firstOrNull { it.tab == Tab.WATCH }
     val parked = Driving.parked(Hub.state.collectAsState().value.vehicle)
     if (menu != null && LocalOnBackPressedDispatcherOwner.current != null) BackHandler { menu = null }
-    if (menu == PlayerMenu.RECENT || menu == PlayerMenu.FAVORITES) {
+    val lists = !Played.coast(n?.packageName)         // the phone's songs can't be played from a list
+    val listed = menu == PlayerMenu.RECENT || menu == PlayerMenu.FAVORITES
+    LaunchedEffect(lists, listed) { if (!lists && listed) menu = null }
+    if (lists && listed) {
         StockMediaMore(modifier, listStars = menu == PlayerMenu.FAVORITES) { menu = null }
         return
     }
@@ -84,13 +88,13 @@ internal fun StockMediaPage(modifier: Modifier = Modifier, extras: List<StockExt
             PlayerTimeline(n, compact)
             if (timerOn && !tall) StockLine(sleepLine(sleep), small = compact)
             Spacer(Modifier.height(if (compact) gap else 42.dp))
-            val count = if (watch != null) 6 else 5
+            val count = 3 + (if (watch != null) 1 else 0) + (if (lists) 2 else 0)
             val button = ((this@BoxWithConstraints.maxWidth - side * 2 - gap * (count - 1)) / count).coerceAtLeast(116.dp)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 val m = Modifier.width(button).height(if (compact) 80.dp else 132.dp)
                 MusicAction("Source", null, m) { menu = PlayerMenu.SOURCE }
-                MusicAction("Last played", null, m) { menu = PlayerMenu.RECENT }
-                MusicAction("Favorites", NovaIcon.STAR, m) { menu = PlayerMenu.FAVORITES }
+                if (lists) MusicAction("Last played", null, m) { menu = PlayerMenu.RECENT }
+                if (lists) MusicAction("Favorites", NovaIcon.STAR, m) { menu = PlayerMenu.FAVORITES }
                 MusicAction("Karaoke", NovaIcon.MIC, m, karaoke) { Karaoke.set(context, !karaoke) }
                 if (watch != null) MusicAction(watch.title, NovaIcon.TV, m.alpha(if (parked) 1f else .5f)) {
                     if (parked) onExtra(watch) else toast("Video opens when you are in Park")

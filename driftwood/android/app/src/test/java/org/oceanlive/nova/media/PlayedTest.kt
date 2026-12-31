@@ -28,6 +28,23 @@ class PlayedTest {
         assertEquals(listOf("ONE", "Three", "Two"), last()); assertEquals(phone, s.last.first().pkg)
     }
 
+    /** CarPlay and Android Auto take no song by name: theirs are in neither list, also those kept before. */
+    @Test fun nothingFromCoastPlayIsListed() {
+        val coast = "com.coastplay"
+        hear(song("One")); hear(song("Theirs", pkg = coast), 60_000); hear(song("One", pkg = coast), 60_000)
+        assertEquals(listOf("One"), last()); assertEquals("it stays the app's own", spotify, s.last.single().pkg)
+        // what it said while the phone played isn't time spent with the song before
+        hear(song("Two"), 60_000); hear(song("Theirs", pkg = coast), 5_000); hear(song("Three"), 3_600_000)
+        assertEquals(listOf("Three", "One"), last())
+        val old = State(listOf(Song("Old", "", "CoastPlay", coast, 5L, star = 6L), Song("Mine", "", "Spotify", spotify, 4L, star = 3L)))
+        assertEquals(listOf("Mine"), old.last.map { it.title }); assertEquals(listOf("Mine"), old.stars.map { it.title })
+        // what isn't shown gives neither its star nor its app's own name for the song to another app, and takes no room from the others
+        s = State(listOf(Song("Old", "Band", "CoastPlay", coast, 5L, star = 6L, id = "77"))); hear(song("Old"), 60_000)
+        assertFalse(s.last.single().starred); assertNull(s.last.single().id)
+        s = State((1..60).map { Song("C$it", "", "CoastPlay", coast, 1_000L + it) }); repeat(Played.MOST) { hear(song("S$it"), 60_000) }
+        assertEquals(Played.MOST, s.last.size)
+    }
+
     @Test fun aSkippedOneIsNotKept() {
         hear(song("One")); hear(song("Skipped"), 60_000); hear(song("Two"), 9_000)
         assertEquals(listOf("Two", "One"), last())

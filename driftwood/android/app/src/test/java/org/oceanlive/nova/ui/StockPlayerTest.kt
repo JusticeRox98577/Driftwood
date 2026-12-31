@@ -43,7 +43,21 @@ class StockPlayerTest {
         }
     }
 
+    /** CoastPlay's songs can't be played from a list: none is offered beside them, and the other buttons take the room. */
+    @Test fun noListsBesideCoastPlay() {
+        val finger = Fingers(screen)
+        finger.frames("music-coastplay", {}, {
+            for (name in listOf("Source", "Karaoke", "More")) Assert.assertTrue(finger.part(name).width > 0)
+            for (name in listOf("Last played", "Favorites")) Assert.assertTrue(name, runCatching { finger.part(name) }.isFailure)
+        }, {}) {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                NovaTheme { Box(Modifier.fillMaxSize().background(Stock.colours.card)) { StockMediaPage(Modifier.fillMaxSize()) } }
+            }
+        }
+    }
+
     @Test fun sourceAndHistoryReturnToTheSamePlayer() {
+        Media.setForPreview(track.copy(app = "Spotify", packageName = "com.spotify.music"))
         val finger = Fingers(screen)
         fun tap(name: String) {
             val p = finger.part(name).center
