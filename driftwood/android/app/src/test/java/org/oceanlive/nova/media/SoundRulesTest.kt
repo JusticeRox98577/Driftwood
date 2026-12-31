@@ -140,4 +140,10 @@ class SoundRulesTest {
         assertTrue(SoundRules.unmoved(was, was.copy(tones = Tones(sub = 3)), heard(sub = 10), heard(sub = 10)))
         for (want in listOf(true, false)) { assertNull(SoundRules.surroundKept(want, want)); assertEquals("The car kept surround ${if (want) "off" else "on"}", SoundRules.surroundKept(want, !want)); assertTrue("doesn't say" in SoundRules.surroundKept(want, null)!!) }
     }
+
+    /** Fisker's own settings name it so on the biggest of the three sound systems, and only there. */
+    @Test fun elsStudioIsNamedWhereTheCarHasIt() {
+        assertTrue("ELS STUDIO 3D" in SoundRules.surroundLine(SoundRules.biggest("2") == true))
+        for (size in listOf("0", "1", "", null)) assertTrue("$size", "ELS" !in SoundRules.surroundLine(SoundRules.biggest(size) == true))
+    }
 }

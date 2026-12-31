@@ -25,6 +25,9 @@ object SoundRules {
     /** The sliders a car has: all [five], or the middle three. */
     fun sliders(five: Boolean): List<Tone> = Tone.entries.filter { five || !it.outer }
 
+    /** Pure: what stands under Surround. The biggest sound system ([els]) is ELS STUDIO 3D, whose surround has a name of its own, as in the car's own settings. */
+    fun surroundLine(els: Boolean): String = if (els) "ELS STUDIO 3D with DJX 3D Surround. In Park only" else "Sound from all around you. In Park only"
+
     /** Whether the car says it has the biggest of its three sound systems: 0, 1 or 2 is its size. Anything else says nothing. */
     fun biggest(size: String?): Boolean? = when (size?.trim()) { "2" -> true; "0", "1" -> false; else -> null }
 
