@@ -228,6 +228,12 @@ object StartWithCar {
     /** Pure: whether the bridge starts by itself ([BridgeSetup.keepRunning] does it, not [plan]: its start has rules of its own). */
     fun bridgeOn(config: Config): Boolean = config.entries.firstOrNull { it.pkg == BRIDGE }?.on ?: true
 
+    /** Switches the bridge on in the list, if it was off. */
+    fun bridgeOnAgain(c: Context) {
+        val config = load(c)
+        if (!bridgeOn(config)) save(c, setOn(config, BRIDGE, true))
+    }
+
     /** Pure: [config] without the maker's test tools ([WorkshopTools]), also where one was picked before. */
     fun withoutTools(config: Config): Config =
         Config(config.entries.filterNot { WorkshopTools.isOne(it.pkg) }, config.front?.takeUnless { WorkshopTools.isOne(it) })
