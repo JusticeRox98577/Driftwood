@@ -60,6 +60,12 @@ internal object HomeProjection {
     /** The placement that runs now. */
     var placing: kotlinx.coroutines.Job? = null
 
+    /** CoastPlay is about to get the whole screen: nothing of its panel's placement may still bring Home forward (main thread). */
+    fun leavePanel(): kotlinx.coroutines.Job? {
+        home?.dropPageFocus()
+        return placing?.also { it.cancel() }
+    }
+
     /** CoastPlay has the whole screen as an ordinary app. The panel comes back with Home (main thread). */
     var full: Boolean
         get() = fullState
@@ -320,7 +326,7 @@ internal fun rememberFullScreen(strip: () -> Unit): () -> Unit {
         scope.launch {
             try {
                 // One that is still being placed would take it back into the panel.
-                HomeProjection.placing?.let { it.cancel(); it.join() }
+                HomeProjection.leavePanel()?.join()
                 HomeProjection.unfinished = null
                 if (!OreoPanel.enlarge() && OreoPanel.parked())
                     CoastPlaySwap.installed(context.packageManager)?.let { CoastPlayKey.tap(context, it, here) }

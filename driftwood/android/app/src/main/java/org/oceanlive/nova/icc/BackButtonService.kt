@@ -844,7 +844,7 @@ class BackButtonService : AccessibilityService() {
         if (!whole && android.os.SystemClock.elapsedRealtime() < asideUntil) return
         val turn = ++asideTurn
         asideUntil = android.os.SystemClock.elapsedRealtime() + COAST_LOOKS_MS
-        if (panel) org.oceanlive.nova.ui.HomeProjection.placing?.cancel()   // one still being placed would take it back
+        if (panel) org.oceanlive.nova.ui.HomeProjection.leavePanel()       // one still being placed would take it back
         kotlin.concurrent.thread(isDaemon = true, name = "coast-front") {
             fun mine() = !destroyed && turn == asideTurn && coastChosen
             val enlarged = panel && mine() && kotlinx.coroutines.runBlocking { org.oceanlive.nova.ui.OreoPanel.enlarge() }

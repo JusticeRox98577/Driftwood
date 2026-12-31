@@ -39,6 +39,8 @@ internal class PanelWindow(val homeId: Int) {
     var focusRequest by mutableStateOf(0L)
         private set
     fun requestPageFocus() { focusRequest++ }
+    /** CoastPlay gets the whole screen now: the page no longer takes the focus back. */
+    fun dropPageFocus() { focusRequest = 0L }
     var wasVisible = false
     /** Whether Home's window has the focus. */
     @Volatile var focused = true
