@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalView
@@ -48,15 +49,21 @@ internal class PanelWindow(val homeId: Int) {
     var sheetVisible by mutableStateOf(false)
     val exposedSlot get() = slot.takeUnless { sheetVisible }
     var origin by mutableStateOf(Offset.Zero)
+    /** Driftwood's cards over the player: touches there are Driftwood's. */
+    val over = OverPanel()
 
     fun frame(modifier: Modifier) = modifier.onGloballyPositioned { origin = it.positionOnScreen() }
         .drawWithContent {
             drawContent()
-            exposedSlot?.let {
-                drawRect(Color.Transparent, Offset(it.left.toFloat(), it.top.toFloat()) - origin,
-                    Size(it.width().toFloat(), it.height().toFloat()), blendMode = BlendMode.Clear)
-            }
+            exposedSlot?.let { cutOut(it, origin, over.onPage) }
         }
+}
+/** The opening CoastPlay is seen through, but for the page's own [cards] over it. */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.cutOut(slot: Rect, origin: Offset, cards: List<Rect>) {
+    val card = cards.firstOrNull() ?: return drawRect(Color.Transparent, Offset(slot.left.toFloat(), slot.top.toFloat()) - origin,
+        Size(slot.width().toFloat(), slot.height().toFloat()), blendMode = BlendMode.Clear)
+    clipRect(card.left - origin.x, card.top - origin.y, card.right - origin.x, card.bottom - origin.y,
+        androidx.compose.ui.graphics.ClipOp.Difference) { cutOut(slot, origin, cards.drop(1)) }
 }
 internal val LocalPanelWindow = staticCompositionLocalOf<PanelWindow?> { null }
 
@@ -146,6 +153,8 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
                         area.set(0, 0, root.width, root.height)
                         area.op(rect.left-location[0], rect.top-location[1], rect.right-location[0],
                             rect.bottom-location[1], Region.Op.DIFFERENCE)
+                        for (card in panel.over.areas) area.op(card.left-location[0], card.top-location[1],
+                            card.right-location[0], card.bottom-location[1], Region.Op.UNION)
                     }
                     null
                 }
@@ -158,6 +167,8 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
                 "removeOnComputeInternalInsetsListener", type).invoke(observer, listener)
         }
     }
+    // The touch area is only asked for as the window is laid out.
+    LaunchedEffect(panel) { androidx.compose.runtime.snapshotFlow { panel.over.areas }.collect { root.requestLayout() } }
     LaunchedEffect(panel.slot, cameraOpen.value, panel.sheetVisible) {
         root.requestLayout()
         if (panel.slot != null) {
