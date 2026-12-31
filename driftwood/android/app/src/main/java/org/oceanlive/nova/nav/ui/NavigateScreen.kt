@@ -609,7 +609,7 @@ private fun Preview(ui: NavUi, parked: Boolean) {
             val waited = ui.gpsWaitMs
             Text(org.oceanlive.nova.nav.GpsStatus.waitingLine(waited), color = NovaColors.Muted, fontFamily = Body, fontSize = 18.sp)
             androidx.compose.material3.LinearProgressIndicator(
-                progress = { (waited.toFloat() / org.oceanlive.nova.nav.GpsStatus.FIX_WAIT_MS).coerceIn(0f, 1f) },
+                gapSize = 0.dp, drawStopIndicator = {}, progress = { (waited.toFloat() / org.oceanlive.nova.nav.GpsStatus.FIX_WAIT_MS).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth(), color = NovaColors.Cyan, trackColor = NovaColors.Glass)
         }
         else if (r == null) Text("Planning the route…", color = NovaColors.Muted, fontFamily = Body, fontSize = 18.sp)

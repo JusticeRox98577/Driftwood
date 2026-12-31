@@ -313,7 +313,7 @@ private fun RowProgress(job: InstallJob) {
         val fraction = InstallText.fraction(phase)
         if (fraction != null) {
             val shown by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(450), label = "storeRow")
-            LinearProgressIndicator(progress = { shown }, modifier = m, color = tone, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round)
+            LinearProgressIndicator(gapSize = 0.dp, drawStopIndicator = {}, progress = { shown }, modifier = m, color = tone, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round)
         } else {
             LinearProgressIndicator(modifier = m, color = tone, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round)
         }
