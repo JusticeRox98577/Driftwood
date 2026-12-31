@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android's own Files app: a list and a grid on black, as its Settings are. The names are that app's. -->
+<resources>
+  <color name="primary">#ff232426</color>
+  <color name="primary_dark">#ff000000</color>
+  <color name="accent">#ff8f9bff</color>
+  <color name="accent_dark">#ff8f9bff</color>
+  <color name="accent_material_light">#ff8f9bff</color>
+  <color name="window_background">#ff000000</color>
+  <color name="directory_background">#ff000000</color>
+  <color name="drawer_background">#ff232426</color>
+  <color name="drawer_border">#ff3c3d40</color>
+  <color name="shortcut_background">#ff232426</color>
+  <color name="sort_widget_text_color">#deffffff</color>
+  <color name="dialog_title">#ffffffff</color>
+  <color name="doc_icon_color">#ffb4b5b9</color>
+  <color name="inspector_section_title">#ffb4b5b9</color>
+  <color name="inspector_value">#ffb4b5b9</color>
+  <color name="item_title">#deffffff</color>
+  <color name="item_details">#b3ffffff</color>
+  <color name="item_doc_title">#deffffff</color>
+  <color name="item_doc_title_disabled">#61ffffff</color>
+  <color name="item_doc_details">#b3ffffff</color>
+  <color name="item_doc_background">#ff000000</color>
+  <color name="item_doc_background_disabled">#ff101112</color>
+  <color name="item_doc_background_selected">#4d8f9bff</color>
+  <color name="item_doc_droppable_background">#ff2d3050</color>
+  <color name="item_doc_not_droppable_background">#ff232426</color>
+  <color name="item_doc_grid_border">#ff3c3d40</color>
+  <color name="item_drag_shadow_background">#ff232426</color>
+  <color name="item_hover_color">#ff303134</color>
+  <color name="item_eject_icon">#ffb4b5b9</color>
+  <color name="item_root_icon">#ffb4b5b9</color>
+  <color name="item_root_primary_text">#deffffff</color>
+  <color name="root_activated_color">#ff8f9bff</color>
+  <color name="root_details_color">#b3ffffff</color>
+  <color name="root_focus_color">#ff303134</color>
+  <color name="root_icon_color">#ffb4b5b9</color>
+  <color name="root_title_color">#deffffff</color>
+  <color name="scroll_thumb">#ff6b6c70</color>
+  <color name="scroll_thumb_pressed">#ff8f9bff</color>
+  <color name="scroll_track">#ff232426</color>
+  <color name="background_material_light">#ff000000</color>
+  <color name="background_floating_material_light">#ff303134</color>
+  <color name="primary_text_default_material_light">#deffffff</color>
+  <color name="secondary_text_default_material_light">#b3ffffff</color>
+</resources>

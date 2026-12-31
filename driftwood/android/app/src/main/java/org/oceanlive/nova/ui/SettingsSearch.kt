@@ -311,30 +311,26 @@ fun SettingsPage(title: String, search: SettingsSearchState, here: () -> Setting
     }
 }
 
-/** The open search: the field with Clear and Close, and the results as you type. Typing waits for Park, like Help's search. [first]: results to start with (previews). */
+/** The open search: the field with Clear and Close, and the results as you type. In any gear. [first]: results to start with (previews). */
 @Composable
 internal fun ColumnScope.SearchPane(search: SettingsSearchState, now: SettingsHere, first: List<SettingsEntry>? = null, toDev: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val openTab = LocalOpenTab.current
     val stock = Stock.on
-    val parked by rememberParked()
-    // leaving Park: what was typed goes, with its results
-    LaunchedEffect(parked) { if (!parked) search.query = "" }
     // Back closes the search first (no dispatcher in a preview)
     if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler { search.close() }
     val field = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) {
-        if (search.fresh && parked) runCatching { field.requestFocus(); keyboard?.show() }
+        if (search.fresh) runCatching { field.requestFocus(); keyboard?.show() }
         search.fresh = false
     }
     if (stock) Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp).heightIn(min = 70.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (parked) StockSearch(search.query, { search.query = it }, "Search settings", Modifier.weight(1f).focusRequester(field), onClear = { search.query = ""; field.requestFocus() }) { keyboard?.hide() }
-        else StockLine("Search works in Park", Modifier.weight(1f).padding(start = 10.dp))
+        StockSearch(search.query, { search.query = it }, "Search settings", Modifier.weight(1f).focusRequester(field), onClear = { search.query = ""; field.requestFocus() }) { keyboard?.hide() }
         StockButton("Close", filled = false) { search.close() }
     } else Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (parked) OutlinedTextField(
+        OutlinedTextField(
             value = search.query, onValueChange = { search.query = it }, singleLine = true,
             textStyle = TextStyle(fontSize = 20.sp, color = NovaColors.Ink, fontFamily = Body),
             placeholder = { Text("Search settings", fontSize = 20.sp, color = NovaColors.Muted) },
@@ -345,10 +341,10 @@ internal fun ColumnScope.SearchPane(search: SettingsSearchState, now: SettingsHe
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
             modifier = Modifier.weight(1f).focusRequester(field),
-        ) else Text("Search works in Park.", color = NovaColors.Muted, fontSize = 20.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        )
         OutlinedButton(onClick = { search.close() }) { Text("Close", fontSize = 18.sp) }
     }
-    val q = if (parked) search.query.trim() else ""
+    val q = search.query.trim()
     // what only the system can say is asked once, as the search opens
     val asked by produceState(now) { value = withContext(Dispatchers.IO) { now.looked(context) } }
     val here = now.copy(coastPlay = asked.coastPlay, cameras = asked.cameras, fisker = asked.fisker)
@@ -366,7 +362,7 @@ internal fun ColumnScope.SearchPane(search: SettingsSearchState, now: SettingsHe
         if (other == null) { toDev(e.dev); SettingsFound.open(e) }
         else { if (other.part != null) VoiceNav.open(other.tab, other.part); openTab(other.tab) }
     }
-    if (stock) { if (parked) StockFoundList(q, hits, Modifier.weight(1f), pick) } else SearchResults(q, hits, Modifier.weight(1f), pick)
+    if (stock) StockFoundList(q, hits, Modifier.weight(1f), pick) else SearchResults(q, hits, Modifier.weight(1f), pick)
 }
 
 /** With what only the system can say: whether CoastPlay is here, a bridge for the cameras, and Fisker's own launcher. Off the main thread. */

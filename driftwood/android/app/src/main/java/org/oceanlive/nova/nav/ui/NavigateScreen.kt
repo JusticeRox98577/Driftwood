@@ -94,7 +94,7 @@ import org.oceanlive.nova.ui.glass
 import org.oceanlive.nova.ui.press
 
 /**
- * The Navigate tab: Nova's own turn-by-turn. Search (typed only in Park, sent only on the Search press), favourites and
+ * The Navigate tab: Nova's own turn-by-turn. Search (in any gear, sent only on the Search press), favourites and
  * recents, a route preview with Start, then the map with the next-turn banner, lanes, speed limit and arrival strip.
  * The map (MapLibre) is made when this screen opens and freed when it closes; if it can't start, the same guidance
  * shows as a list of upcoming turns. All trip state is in [NavSession], so guidance and voice go on when the tab closes.
@@ -374,7 +374,7 @@ private fun SignInCard() {
     }
 }
 
-/** Search (Park only), results, favourites and recents. While moving: no text field at all, three places at most. */
+/** Search (in any gear: a passenger types too, and a car whose gear can't be read is never "in Park"), results, favourites and recents. */
 @Composable
 private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
     val context = LocalContext.current
@@ -400,24 +400,16 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
     LaunchedEffect(ui.phase, saved) {
         places = withContext(Dispatchers.IO) { runCatching { NavPlaces.favourites(context) to NavPlaces.recents(context) }.getOrDefault(emptyList<NavPlace>() to emptyList()) }
     }
-    // leaving Park: the keyboard goes, and so do the results (no lists to read while driving); a search still
-    // running is cancelled, and one that lands after the car left Park is dropped (below)
-    var searchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val parkedNow by rememberUpdatedState(parked)
-    LaunchedEffect(parked) {
-        if (!parked) { focus.clearFocus(force = true); searchJob?.cancel(); results = emptyList(); searchNote = null; conflictNote = null }
-    }
 
     fun submit() {
         val q = query.trim()
         if (q.length < 2 || searching) return
         searching = true; searchError = null; searchNote = null; conflictNote = null; searchedFor = q; results = emptyList()
-        searchJob = scope.launch {
+        scope.launch {
             try {
                 val here = org.oceanlive.nova.nav.GpsStatus.freshest(NavLocation.last, LiveMap.location.value)
                 // the list only: the driver taps one (Nova never routes to the first result by itself)
                 val found = NavApi.search(context, q, here?.latitude, here?.longitude)
-                if (!parkedNow) return@launch                    // the car moved off while it searched: no list
                 results = found.places
                 searchNote = org.oceanlive.nova.nav.PlaceList.note(found.smartUnavailable)
                 conflictNote = found.conflictNote
@@ -431,21 +423,17 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
     fun go(p: NavPlace) { results = emptyList(); searchNote = null; conflictNote = null; focus.clearFocus(); NavSession.plan(context, p) }
 
     Column(modifier.glass().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (parked) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (org.oceanlive.nova.ui.Stock.on) org.oceanlive.nova.ui.StockSearch(query, { query = it.take(200) }, "Where to?", Modifier.weight(1f)) { submit() }
-                else OutlinedTextField(query, { query = it.take(200) }, Modifier.weight(1f), singleLine = true,
-                    label = { Text("Where to?") },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { submit() }))
-                NavButton(if (searching) org.oceanlive.nova.nav.PlaceList.searchingLabel(searchedFor, searchMs) else "Search", true) { submit() }
-            }
-            if (searching && org.oceanlive.nova.nav.PlaceList.likelyWeb(searchedFor) && searchMs >= org.oceanlive.nova.nav.PlaceList.WEB_AFTER_MS)
-                Text("Looking up \"${searchedFor.take(40)}\" on the web near you. This takes a few seconds.", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
-            searchError?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Body) }
-        } else {
-            Text("Search in Park, or ask Driftwood to navigate.", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Lead)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (org.oceanlive.nova.ui.Stock.on) org.oceanlive.nova.ui.StockSearch(query, { query = it.take(200) }, "Where to?", Modifier.weight(1f)) { submit() }
+            else OutlinedTextField(query, { query = it.take(200) }, Modifier.weight(1f), singleLine = true,
+                label = { Text("Where to?") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { submit() }))
+            NavButton(if (searching) org.oceanlive.nova.nav.PlaceList.searchingLabel(searchedFor, searchMs) else "Search", true) { submit() }
         }
+        if (searching && org.oceanlive.nova.nav.PlaceList.likelyWeb(searchedFor) && searchMs >= org.oceanlive.nova.nav.PlaceList.WEB_AFTER_MS)
+            Text("Looking up \"${searchedFor.take(40)}\" on the web near you. This takes a few seconds.", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
+        searchError?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Body) }
         // no position for planning: why, and the button that fixes it (also before a plan, when it's already clear)
         val inspect = LocalInspectionMode.current
         var liveGps by remember { mutableStateOf(org.oceanlive.nova.nav.GpsState.OK) }
@@ -477,8 +465,8 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
         if (ui.gps == null) ui.error?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Lead) }
         val list: List<Pair<String, NavPlace>> = if (results.isNotEmpty()) results.map { "" to it }
             else places.first.map { "★" to it } + places.second.map { "" to it }
-        // three at most while moving, no scrolling (driver distraction rules)
-        val shown = if (parked) list.take(8) else list.take(3)
+        // what was searched for is shown whole; of the places saved, three while moving
+        val shown = if (parked || results.isNotEmpty()) list.take(8) else list.take(3)
         if (results.isEmpty() && shown.isNotEmpty()) Label(if (places.first.isNotEmpty()) "Favourites and recent" else "Recent")
         if (results.isNotEmpty()) {
             conflictNote?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold) }

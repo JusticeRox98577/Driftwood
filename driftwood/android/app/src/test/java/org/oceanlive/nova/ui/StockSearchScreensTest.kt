@@ -91,7 +91,7 @@ class StockSearchScreensTest {
         shot("list-small", false, null, StockSettingsState(StockName.GENERAL, list = true))
     }
 
-    /** Typing is for Park. */
+    /** The search works in any gear. */
     @Test fun onTheMove() { gear(Gear.D); shot("driving", true, "camera") }
 
     /** What was found, lit up: an option of a first view, a row behind "More", and one in the one list. */

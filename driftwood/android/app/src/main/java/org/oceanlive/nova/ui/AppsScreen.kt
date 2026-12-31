@@ -64,7 +64,7 @@ import org.oceanlive.nova.car.Driving
 private val Ease = CubicBezierEasing(.2f, .8f, .2f, 1f)
 
 /**
- * Apps (design canvas RApps.dc.html): every installed app on big tiles with a search (in Park), the Driftwood Store, and
+ * Apps (design canvas RApps.dc.html): every installed app on big tiles with a search, the Driftwood Store, and
  * the settings people look for most as big rows that open that section of Settings. Apps that need the driver's eyes
  * open only in Park (car/Driving.kt).
  */
@@ -83,8 +83,6 @@ fun AppsScreen() {
     val apps = loaded ?: emptyList()
     val parked = Driving.parked(s.vehicle)
     var query by rememberSaveable { mutableStateOf("") }
-    // no typing while moving: the search empties and hides when the car leaves Park
-    LaunchedEffect(parked) { if (!parked) query = "" }
     val arranged by AppsArranged.flow(context).collectAsState()
     // the search looks through all of them, the hidden ones too
     val shown = remember(apps, query, arranged) { if (query.isBlank()) AppOrder.grid(apps, arranged) { it.info.activityInfo.packageName } else apps.filter { AppSearch.matches(it.label, query) } }
@@ -110,9 +108,8 @@ fun AppsScreen() {
                     if (named) Spacer(Modifier.weight(1f))
                     if (parked && apps.isNotEmpty()) ChoiceChip(if (arranging) "Done" else "Arrange", on = arranging) { arranging = !arranging }
                     if (arranging) Unit
-                    else if (parked) OutlinedTextField(query, { query = it.take(40) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = !named),
+                    else OutlinedTextField(query, { query = it.take(40) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = !named),
                         singleLine = true, placeholder = { Text("Search apps") }, shape = PillShape)
-                    else Text("${Driving.PARK_ONLY}.", fontFamily = Body, color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
                 if (arranging) { ArrangeApps(Modifier.weight(1f)) { arranging = false }; return@Column }
                 if (shown.isEmpty()) Text(if (loaded == null) "Finding apps…" else if (apps.isEmpty()) "No apps installed yet." else if (query.isBlank()) "All your apps are hidden. Arrange shows them." else "No app called \"$query\".", fontFamily = Body,

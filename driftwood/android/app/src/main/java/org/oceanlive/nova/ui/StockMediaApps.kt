@@ -164,7 +164,7 @@ internal object StockTiles {
 }
 
 /**
- * Apps: every installed app on a tile, as large as they fit, with a search in Park; under them the Store and the two or
+ * Apps: every installed app on a tile, as large as they fit, with a search; under them the Store and the two or
  * three settings that are about apps.
  */
 @Composable
@@ -183,7 +183,6 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
     val loaded: List<AppsList.Entry>? by produceState(AppsList.last) { if (!preview) value = withContext(Dispatchers.IO) { AppsList.load(pm, context.packageName, context) } }
     val apps = loaded.orEmpty()
     var query by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(parked) { if (!parked) query = "" }          // no typing while moving
     val arranged by AppsArranged.flow(context).collectAsState()
     // the search looks through all of them, the hidden ones too
     val shown = remember(apps, query, arranged) { if (query.isBlank()) AppOrder.grid(apps, arranged) { it.info.activityInfo.packageName } else apps.filter { AppSearch.matches(it.label, query) } }
@@ -209,8 +208,7 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = side)) {
             Row(Modifier.fillMaxWidth().height(head), verticalAlignment = Alignment.CenterVertically) {
                 StockHeading("Apps", Modifier.weight(1f).padding(start = 10.dp), page = wide)
-                if (parked) StockSearch(query, { query = it.take(40) }, "Search", Modifier.width(if (wide) 380.dp else 240.dp))
-                else StockLine(Driving.PARK_ONLY, color = NovaColors.Muted)
+                StockSearch(query, { query = it.take(40) }, "Search", Modifier.width(if (wide) 380.dp else 240.dp))
             }
             Column(Modifier.fillMaxWidth().heightIn(min = room), verticalArrangement = Arrangement.Center) {
                 if (shown.isEmpty()) StockBlank(StockPic.APPS, when { loaded == null -> "Finding your apps"; apps.isEmpty() -> "No apps installed yet"; query.isBlank() -> "All your apps are hidden"; else -> "No app called \"$query\"" },
