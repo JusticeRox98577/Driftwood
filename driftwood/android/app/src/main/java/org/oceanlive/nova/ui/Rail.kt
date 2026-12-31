@@ -247,7 +247,8 @@ internal fun CabinTempControl(c: DockColours, tall: Boolean, modifier: Modifier,
 
 /**
  * The top of every page: the space's segments as chips (when it has more than one), then the car's state on the right
- * (link, voice, who's driving, 12 V, the car-data source). [brand]: the Driftwood mark first (portrait, no side dock).
+ * (link, voice, who's driving, 12 V, the car-data source), and before it the radios' signs that fit beside all that
+ * (ui/HeaderRadios.kt). [brand]: the Driftwood mark first (portrait, no side dock).
  */
 @Composable
 fun SpaceHeader(space: Space, segments: List<Tab>, open: Tab, brand: Boolean, modifier: Modifier = Modifier, onPick: (Tab) -> Unit) {
@@ -255,17 +256,41 @@ fun SpaceHeader(space: Space, segments: List<Tab>, open: Tab, brand: Boolean, mo
         // narrow pages (800 x 480, under ~760 dp): slimmer chips and the status down to dots and the 12 V, so every
         // segment chip fits whole instead of hiding behind the status
         val narrow = maxWidth < 760.dp
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (narrow) 8.dp else 12.dp)) {
-            if (brand) DriftwoodMark(36.dp)
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(if (narrow) 8.dp else 10.dp),
+        val radios = rememberRadios()
+        val all = HeaderSigns.of(radios)
+        val word = all.word?.let { androidx.compose.ui.text.rememberTextMeasurer().measure(it, HeaderWord, maxLines = 1, softWrap = false).size.width } ?: 0
+        HeaderRow(if (narrow) 8.dp else 12.dp, all, word, { if (brand) DriftwoodMark(36.dp) }, {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(if (narrow) 8.dp else 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (segments.size > 1) for (t in segments) SegmentChip(Spaces.segmentLabel(t), t == open, slim = narrow) { onPick(t) }
                 else Text(if (space == Space.HOME) brandName() else space.label, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 26.sp,
                     color = NovaColors.Ink, maxLines = 1, modifier = Modifier.semantics { heading() })
             }
-            HeaderStatus(compact = narrow)
-        }
+        }, { HeaderStatus(compact = narrow) }) { HeaderRadios(it, radios) }
+    }
+}
+
+/**
+ * The header's line: [brand], the [tabs] with all the room that is left, the [status], and before that the [signs]: as many of
+ * [all] as stand there with every tab still whole ([word]: the width of the network's word).
+ */
+@Composable
+private fun HeaderRow(gap: Dp, all: HeaderSigns, word: Int, brand: @Composable () -> Unit, tabs: @Composable () -> Unit, status: @Composable () -> Unit, signs: @Composable (HeaderSigns) -> Unit) {
+    androidx.compose.ui.layout.SubcomposeLayout(Modifier.fillMaxWidth()) { k ->
+        val loose = k.copy(minWidth = 0, minHeight = 0)
+        val air = gap.roundToPx()
+        val mark = subcompose("brand", brand).map { it.measure(loose) }
+        var left = k.maxWidth - mark.sumOf { it.width + air }
+        val state = subcompose("status", status).single().measure(loose.copy(maxWidth = (left - air).coerceAtLeast(0)))
+        left -= state.width + air
+        val t = subcompose("tabs", tabs).single()
+        val shown = HeaderSigns.fit(all, left - t.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) - air, HEADER_SIGN.roundToPx(), word + 2.dp.roundToPx())
+        val radios = shown?.let { s -> subcompose("signs") { signs(s) }.single().measure(loose) }
+        if (radios != null) left -= radios.width + air
+        val chips = t.measure(androidx.compose.ui.unit.Constraints(left.coerceAtLeast(0), left.coerceAtLeast(0), 0, k.maxHeight))
+        val row = mark + chips + listOfNotNull(radios) + state
+        val h = maxOf(56.dp.roundToPx(), row.maxOf { it.height })
+        layout(k.maxWidth, h) { var x = 0; for (p in row) { p.placeRelative(x, (h - p.height) / 2); x += p.width + air } }
     }
 }
 

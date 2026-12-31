@@ -115,11 +115,8 @@ fun DrawScope.stockFallback(pic: StockPic, on: Boolean, c: StockColours, tint: C
         StockPic.SIGNAL_2 -> bars(2, c.ink)
         StockPic.SIGNAL_3 -> bars(3, c.ink)
         StockPic.SIGNAL_4 -> bars(4, c.ink)
-        StockPic.BLUETOOTH -> dp(24f, 38f) { drawPath(RUNE.path, c.ink, style = line(2.6f)) }
-        StockPic.BLUETOOTH_ON -> dp(24f, 38f) {
-            drawPath(RUNE.path, c.ink, style = line(2.6f))
-            drawCircle(c.ink, 2.2f, Offset(1.4f, 19f)); drawCircle(c.ink, 2.2f, Offset(22.6f, 19f))
-        }
+        StockPic.BLUETOOTH -> bluetooth(false, c.ink)
+        StockPic.BLUETOOTH_ON -> bluetooth(true, c.ink)
         StockPic.AIRBAG_OFF, StockPic.AIRBAG_ON -> airbag(pic == StockPic.AIRBAG_ON, c)
 
         StockPic.POWER -> dp(80f, 80f) {
@@ -264,16 +261,22 @@ private fun DrawScope.airbag(isOn: Boolean, c: StockColours) = dp(126f, 30f) {
     word(if (isOn) "ON" else "OFF", word("AIRBAG ", 41f, 27.6f, c.ink), 27.6f, sign)
 }
 
-/** Four slim bars, each taller than the one before; the ones past [level] (0 to 4) grey, as the car's own are. */
-private fun DrawScope.bars(level: Int, ink: Color) = dp(44f, 34f) {
+/** Bluetooth's rune, between two dots while a phone is [connected]. */
+internal fun DrawScope.bluetooth(connected: Boolean, ink: Color) = dp(24f, 38f) {
+    drawPath(RUNE.path, ink, style = line(2.6f))
+    if (connected) { drawCircle(ink, 2.2f, Offset(1.4f, 19f)); drawCircle(ink, 2.2f, Offset(22.6f, 19f)) }
+}
+
+/** Four slim bars, each taller than the one before; the ones past [level] (0 to 4) in [off]: grey, as the car's own are. */
+internal fun DrawScope.bars(level: Int, ink: Color, off: Color = BAR_OFF) = dp(44f, 34f) {
     for ((k, h) in listOf(12.5f, 20f, 26.5f, 32.5f).withIndex())
-        drawRect(if (level > k) ink else BAR_OFF, Offset(4.5f + 10f * k, 33.25f - h), Size(5f, h))
+        drawRect(if (level > k) ink else off, Offset(4.5f + 10f * k, 33.25f - h), Size(5f, h))
 }
 private val BAR_OFF = Color(0xFF92979D)
 
 /** Three arcs over a dot, the ones past [level] (0 to 4) faint. */
-private fun DrawScope.wifi(level: Int, ink: Color) = dp(50f, 40f) {
-    fun part(k: Int) = if (level >= k) ink else ink.copy(alpha = .35f)
+internal fun DrawScope.wifi(level: Int, ink: Color) = dp(50f, 40f) {
+    fun part(k: Int) = if (level >= k) ink else ink.copy(alpha = ink.alpha * .35f)
     drawCircle(part(1), 3.3f, Offset(25f, 36.4f))
     fun arc(k: Int, r: Float, y: Float) = drawArc(part(k), -135f, 90f, false, Offset(25f - r, y - r), Size(2 * r, 2 * r), style = line(2.9f))
     arc(2, 13.3f, 37.2f); arc(3, 23.4f, 37f); arc(4, 33.2f, 34.8f)
