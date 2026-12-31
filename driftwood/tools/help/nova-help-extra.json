@@ -15,7 +15,7 @@
   {"find": "isn't turned on for your account, email me (justice@oceanlive.org).", "with": "isn't turned on for your account, ask with the report form at oceanlive.org/driftwood/report."},
   {"find": "(email me (justice@oceanlive.org) for it; see Privacy)", "with": "(ask for it with the report form at oceanlive.org/driftwood/report; see Privacy)"},
   {"find": "Video, games, photo galleries, web browsers and typing wait for Park.", "with": "Video, games, photo galleries and web browsers wait for Park."},
-  {"find": "Waits for Park: Video apps, games, photo galleries and web browsers (and streaming in them); Typing a destination; Installing apps and updates; Signing in to Ocean Live; Picture and file pickers (for example Battery dashboard pictures); Start-of-drive automations, and the charging controls.", "with": "Waits for Park: Video apps, games, photo galleries and web browsers (and streaming in them); Typing a destination; Installing apps and updates; Picture and file pickers (for example Battery dashboard pictures); Start-of-drive automations, and the charging controls."},
+  {"find": "Waits for Park: Video apps, games, photo galleries and web browsers (and streaming in them); Typing a destination; Installing apps and updates; Signing in to Ocean Live; Picture and file pickers (for example Battery dashboard pictures); Start-of-drive automations, and the charging controls.", "with": "Waits for Park: Video apps, games, photo galleries and web browsers (and streaming in them); Picture and file pickers (for example Battery dashboard pictures); Start-of-drive automations, and the charging controls. Installing apps and updates and turning the screen only wait while the car drives."},
   {"find": "To sign in, in Park: open Settings → Copilot, switch on Use the copilot, type your email, tap Email me a code, type the code and tap Sign in.", "with": "To sign in: open Settings → Copilot, switch on Use the copilot, type your email, tap Email me a code, type the code and tap Sign in."},
   {"find": "Bluetooth shows your paired phones with Connect, Disconnect and Forget (in Park), and Pair a new phone, which opens the car's own Bluetooth screen.", "with": "Bluetooth shows your paired phones with Connect, Disconnect and Forget, and Pair a new phone, which opens the car's own Bluetooth screen."},
   {"find": "In Park, type your email and tap Email me a code.", "with": "Type your email and tap Email me a code."},
@@ -23,7 +23,15 @@
   {"find": "Turn CoastPlay off beside it (with the OV Oops look: Turn off under Connectivity), in Park: CoastPlay neither shows nor starts any more, its floating button goes, and it isn't installed again.", "with": "Turn CoastPlay off beside it (with the OV Oops look: Turn off under Connectivity), not while driving: CoastPlay neither shows nor starts any more, its floating button goes, and it isn't installed again."},
   {"find": "In Park, go to Settings → Copilot and sign in with the emailed code.", "with": "Go to Settings → Copilot and sign in with the emailed code."},
   {"find": "Search for a place in Park, or pick a favourite, a recent place or a charger at any time.", "with": "Search for a place, or pick a favourite, a recent place or a charger at any time."},
-  {"find": "Typing works only in Park; while moving, use Favourites, Recent places or the copilot.", "with": "Or use Favourites, Recent places or the copilot."}
+  {"find": "Typing works only in Park; while moving, use Favourites, Recent places or the copilot.", "with": "Or use Favourites, Recent places or the copilot."},
+  {"find": "Only Driftwood's own updates, CoastPlay and apps from the Store still install then, while the car stands still.", "with": "Updates and apps still install then, while the car stands still."},
+  {"find": "If you send an app, installing it works in Park only, on Android's own install screen.", "with": "If you send an app, you can install it when the car isn't driving, on Android's own install screen."},
+  {"find": "Hold the car's own Home button in Park to turn the screen.", "with": "Hold the car's own Home button to turn the screen, not while driving."},
+  {"find": "Both need Park and the vehicle-data bridge, and Hide needs Driftwood as the home screen.", "with": "Both need the vehicle-data bridge, and Hide needs Driftwood as the home screen."},
+  {"find": "Install CoastPlay now downloads it straight away and opens Android's install screen in Park.", "with": "Install CoastPlay now downloads it straight away and opens Android's install screen, not while driving."},
+  {"find": "Update CoastPlay now downloads and installs the update in Park and shows its progress.", "with": "Update CoastPlay now downloads and installs the update and shows its progress, not while driving."},
+  {"find": "check its name and version first. Park only.", "with": "check its name and version first. Not while driving."},
+  {"find": "In Park, type what you look for in the field at its top (\"dark\", \"home and work\", \"km\") and tap a result: its place opens, scrolls to it and lights up for a moment.", "with": "Type what you look for in the field at its top (\"dark\", \"home and work\", \"km\") and tap a result: its place opens, scrolls to it and lights up for a moment."}
  ],
 
  "dropLines": [
@@ -64,7 +72,7 @@
      "• To change one, take its star away in the trip planner, then save it again at the new place. They count as favourites, of which you can have eight, and each driver has their own."],
      "actions": ["tab:HOME", "tab:NAVIGATE"]},
     {"title": "Searching for a place", "lines": [
-     "• In Park, type a place, an address or a business and tap Search. Nothing is sent until you press Search.",
+     "• Type a place, an address or a business and tap Search. Nothing is sent until you press Search.",
      "• Results come as a list with the distance to each; far-away ones are marked. Pick the one you mean: Driftwood never picks for you.",
      "• Business names (\"coffee\", a shop, a restaurant) are also looked up on the web, so you get real places to choose from.",
      "• Use Favourites and Recent places, or tap the mic and ask Driftwood. When it isn't sure, it asks which place you mean."],
@@ -352,7 +360,7 @@
   ]},
   {"section": "spaces", "entries": [
    {"title": "What the shortcuts do", "lines": [
-    "• AUTO and the FiPilot page work in Park only; while driving they say \"Park only\" and do nothing. Driftwood only opens FiPilot's page: you turn the speed warning off yourself.",
+    "• AUTO works in Park only; while driving it says \"Park only\" and does nothing. The FiPilot page opens in any gear but Reverse. Driftwood only opens that page: you turn the speed warning off yourself.",
     "• Surround view and 3D view open Fisker's own camera views, at parking speeds: in Park, Driftwood brings up Fisker's home screen and presses that button beside the car picture for you, once. While driving they say \"Park only\" and do nothing."],
     "actions": ["settings:Dock shortcuts", "settings:Driftwood while driving"]}
   ]},

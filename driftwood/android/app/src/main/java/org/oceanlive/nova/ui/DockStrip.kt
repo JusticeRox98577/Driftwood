@@ -68,9 +68,9 @@ import org.oceanlive.nova.ui.kit.TextButton
  * the page switch (easier while driving): Climate (Fisker's climate screen, AUTO, defrost) and the owner's Shortcuts.
  * A long press or Settings, Dock shortcuts, chooses the shortcuts. The pure parts are DockStripLogic.kt.
  *
- * Fisker's app is only ever driven by the Driftwood back button pressing its visible buttons, and only in Park:
- * AUTO (ClimateAutoOnStart.kt), the FiPilot page (FiPilotShortcut.kt, never its switch) and the tap on Fisker's
- * Climate button (FiskerClimateOpen.kt). Not in Park those show "Park only" and do nothing.
+ * Fisker's app is only ever driven by the Driftwood back button pressing its visible buttons: in Park only AUTO
+ * (ClimateAutoOnStart.kt) and the tap on Fisker's Climate button (FiskerClimateOpen.kt), which show "Park only" outside it
+ * and do nothing; in any gear but Reverse the FiPilot page (FiPilotShortcut.kt, never its switch).
  */
 
 /** The owner's shortcuts, saved in the "nova" preferences ([DockShortcuts.KEY]); null until first chosen. */
@@ -398,7 +398,7 @@ internal class StripHost(val context: Context, val toast: (String) -> Unit, val 
 
 /**
  * What the strip's buttons do, shared by the dock's strip and the climate display strip, so both follow the same
- * rules: what taps through Fisker's screens only in Park (StripRules), FiPilot only its page, apps by Driving.mayOpen.
+ * rules: what taps through Fisker's screens only in Park (StripRules), FiPilot in any gear and only its page, apps by Driving.mayOpen.
  * Activities open on the main screen (display 0), never on the climate display ([openApp]).
  */
 internal object StripActions {
@@ -435,7 +435,7 @@ internal object StripActions {
             ShortcutId.CLIMATE_AUTO -> auto(h, parked)
             ShortcutId.FIPILOT -> if (BackButtonService.openFiPilot()) toast("FiPilot's speed warning page. You turn it off; Driftwood never does")
                 else if (!BackButtonService.fiskerOpenable(context)) toast(BackButtonService.FISKER_MISSING)
-                else toast("Turn on the Driftwood back button first")
+                else toast(if (Driving.reversing(vehicle)) "That waits until you're out of Reverse." else "Turn on the Driftwood back button first")
             ShortcutId.FISKER -> if (!BackButtonService.showFisker() && !openFiskerApp(context)) toast("Fisker's app didn't open")
             // Park only (the gate above): Fisker's home screen, and Driftwood taps that camera button there once
             ShortcutId.SURROUND_VIEW, ShortcutId.VIEW_3D -> {
@@ -534,7 +534,7 @@ fun DockShortcutsPicker(slots: Int? = null) {
         "on the dock's second page (swipe the strip or tap its dots). " +
         (if (slots != null) "This screen shows the first $slots. "
             else "The car's screen shows the first 3. ") +
-        "AUTO and FiPilot work in Park only. Driftwood only opens FiPilot's page; you turn the speed warning off yourself.",
+        "AUTO works in Park only. Driftwood only opens FiPilot's page; you turn the speed warning off yourself.",
         fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted, modifier = Modifier.padding(top = 6.dp))
     if (apps) {
         // add only: an app already on the dock stays (✕ in the list takes it off)
@@ -567,7 +567,7 @@ fun DockShortcutsPicker(slots: Int? = null) {
             if (id == ShortcutId.APP) apps = true else save(DockShortcuts.toggle(chosen, Shortcut(id)))
         }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("+", fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = if (full) NovaColors.Muted else NovaColors.Ink)
-            Text(Lang.t(id.label) + if (id.fisker) Lang.t(" (Park only)") else "", fontFamily = Body, fontSize = NovaType.Body,
+            Text(Lang.t(id.label) + if (StripRules.parkOnly(id)) Lang.t(" (Park only)") else "", fontFamily = Body, fontSize = NovaType.Body,
                 color = if (full) NovaColors.Muted else NovaColors.Ink, modifier = Modifier.weight(1f))
         }
     }
@@ -592,10 +592,10 @@ private fun StockShortcutRows(chosen: List<Shortcut>, place: ShortcutPlace, save
         }
     }
     val full = chosen.size >= DockShortcuts.MAX
-    StockSetting("Add a shortcut", if (full) "Remove one first: ${DockShortcuts.MAX} is the most" else "AUTO and FiPilot work in Park only", null)
+    StockSetting("Add a shortcut", if (full) "Remove one first: ${DockShortcuts.MAX} is the most" else "AUTO works in Park only", null)
     for (id in DockShortcuts.available(place)) {
         if (id != ShortcutId.APP && chosen.any { it.id == id }) continue
-        StockListRow(id.label, if (id.fisker) "In Park only" else null) {
+        StockListRow(id.label, if (StripRules.parkOnly(id)) "In Park only" else null) {
             StockButton(if (id == ShortcutId.APP) "Choose" else "Add", slim = true, enabled = !full) { if (id == ShortcutId.APP) onApps() else save(DockShortcuts.toggle(chosen, Shortcut(id))) }
         }
     }

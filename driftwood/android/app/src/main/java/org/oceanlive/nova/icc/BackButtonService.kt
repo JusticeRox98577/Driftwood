@@ -1845,11 +1845,11 @@ class BackButtonService : AccessibilityService() {
             s.main.post { if (!s.destroyed) { if (!s.parked() || !FiskerClimateOpen.run(s) { s.openFisker() }) s.openFisker() } }; true } ?: false
 
         /**
-         * The dock strip's FiPilot shortcut: Fisker's FiPilot page at Speed Limit Assistance (FiPilotShortcut.kt), in Park
-         * only. Driftwood never taps the switch. False when the service isn't running or the car isn't in Park.
+         * The dock strip's FiPilot shortcut: Fisker's FiPilot page at Speed Limit Assistance (FiPilotShortcut.kt), in any
+         * gear but Reverse. Driftwood never taps the switch. False when the service isn't running or the car is in Reverse.
          */
         fun openFiPilot(): Boolean = running?.get()?.takeIf { fiskerOpenable(it) }?.let { s ->
-            if (!s.parked()) false else { s.main.post { if (!s.destroyed && s.parked()) FiPilotShortcut.run(s) { s.openFisker() } }; true }
+            if (s.reversing()) false else { s.main.post { if (!s.destroyed && !s.reversing()) FiPilotShortcut.run(s, asked = true) { s.openFisker() } }; true }
         } ?: false
 
         /**

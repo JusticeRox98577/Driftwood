@@ -163,10 +163,12 @@ enum class StripGate {
 
 object StripRules {
     /**
-     * Pure: a shortcut that taps through Fisker's screens ([ShortcutId.fisker]) runs only with gear P known; an
-     * unknown gear is not Park. Everything else works any time (the app shortcut follows Driving.mayOpen: video, games and browsers only in Park).
+     * Pure: a shortcut that taps through Fisker's screens ([ShortcutId.fisker]) runs only with gear P known (an unknown
+     * gear is not Park), except the FiPilot page: BackButtonService.openFiPilot has its rule. Everything else works any time (the app shortcut follows Driving.mayOpen: video, games and browsers only in Park).
      */
-    fun gate(id: ShortcutId, parked: Boolean): StripGate = if (id.fisker && !parked) StripGate.PARK_ONLY else StripGate.RUN
+    fun gate(id: ShortcutId, parked: Boolean): StripGate = if (parkOnly(id) && !parked) StripGate.PARK_ONLY else StripGate.RUN
+
+    fun parkOnly(id: ShortcutId): Boolean = id.fisker && id != ShortcutId.FIPILOT
 
     /** Pure: a shortcut that brings Fisker's screen to the front. */
     fun opensFisker(id: ShortcutId): Boolean = id.fisker || id == ShortcutId.FISKER

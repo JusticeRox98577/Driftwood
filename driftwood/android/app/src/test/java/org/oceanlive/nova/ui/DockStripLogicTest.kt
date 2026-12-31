@@ -102,10 +102,10 @@ class DockStripLogicTest {
     }
 
     @Test fun fiskerShortcutsAreParkOnly() {
-        // AUTO and FiPilot tap through Fisker's screens: Park only (an unknown gear is not Park)
+        // AUTO taps through Fisker's screens: Park only (an unknown gear is not Park)
         assertEquals(StripGate.PARK_ONLY, StripRules.gate(ShortcutId.CLIMATE_AUTO, parked = false))
-        assertEquals(StripGate.PARK_ONLY, StripRules.gate(ShortcutId.FIPILOT, parked = false))
-        assertEquals(StripGate.RUN, StripRules.gate(ShortcutId.FIPILOT, parked = true))
+        // FiPilot only opens a page: any gear
+        for (p in listOf(false, true)) assertEquals(StripGate.RUN, StripRules.gate(ShortcutId.FIPILOT, parked = p))
         // the rest work any time
         for (id in ShortcutId.entries.filter { !it.fisker }) assertEquals(id.name, StripGate.RUN, StripRules.gate(id, parked = false))
     }

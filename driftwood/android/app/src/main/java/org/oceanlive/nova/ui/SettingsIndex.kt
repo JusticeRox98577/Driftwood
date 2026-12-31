@@ -236,7 +236,7 @@ object SettingsIndex {
             row("Picture upside down in landscape?", words = "turn it round flip rotate right-hand drive wrong way up")
         }
         section("Fisker's launcher", "Hides Fisker's own home app for this profile, so only Driftwood is left, or brings it back.", "home app hide remove disable restore original",
-            line = "Reversible. Needs Park and Driftwood as the home screen")
+            line = "Reversible. Needs Driftwood as the home screen")
         section("Charging", words = "charge amps plug") {
             row("Charge rate", words = "ac amps current speed 8 a 16 a 32 a")
             row("Charge limit", words = "percent soc maximum target", first = StockFirst.LIMIT)
@@ -346,7 +346,7 @@ object SettingsIndex {
             line = "On Home, behind More") {
             row("Climate strip on the dock too", "Climate, AUTO, defrost and these shortcuts at the foot of the dock.", "bar", only = { !oops })
             row("Your shortcuts", words = "yours in order chosen move remove", only = { oops })
-            row("Add a shortcut", "AUTO and FiPilot work in Park only", "one more", only = { oops })
+            row("Add a shortcut", "AUTO works in Park only", "one more", only = { oops })
         }
         section("12 V battery", words = "12v low voltage") {
             row("12 V battery alerts", "A message and a highlighted card on Home when the 12 V battery's grade gets worse.", "12v warning low voltage notification",
