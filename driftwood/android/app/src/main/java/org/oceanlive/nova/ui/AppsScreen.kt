@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.imageResource
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.Driving
 
@@ -208,6 +209,7 @@ object AppsList {
     /** A tile's icon: loaded off the main thread once per app and kept; null (an empty tile) until it is ready. */
     @Composable
     fun icon(pm: android.content.pm.PackageManager, app: ResolveInfo): androidx.compose.ui.graphics.ImageBitmap? {
+        AppPictures.of(app.activityInfo.packageName)?.let { return androidx.compose.ui.graphics.ImageBitmap.imageResource(it) }
         if (androidx.compose.ui.platform.LocalInspectionMode.current) return previews[app.activityInfo.packageName]
         val key = app.activityInfo.packageName + "/" + app.activityInfo.name
         val cached = icons.get(key)
