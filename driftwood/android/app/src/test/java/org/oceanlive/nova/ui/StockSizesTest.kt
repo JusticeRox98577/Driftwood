@@ -30,7 +30,7 @@ class StockSizesTest {
                 assertFalse(stock.car.overlaps(stock.page))
             }
         }
-        assertEquals(setOf(Tab.HOME, Tab.SETTINGS, Tab.APPS, Tab.BATTERY, Tab.MEDIA, Tab.CLIMATE, Tab.CAR),
+        assertEquals(setOf(Tab.HOME, Tab.SETTINGS, Tab.APPS, Tab.BATTERY, Tab.MEDIA, Tab.WATCH, Tab.CLIMATE, Tab.CAR, Tab.STORE, Tab.PHONE, Tab.STATUS),
             Tab.entries.filter { it.supportsPanel() }.toSet())
         assertNull(portraitPanel(2400f, 1350f))
         assertNull(portraitPanel(800f, 900f))
@@ -40,7 +40,7 @@ class StockSizesTest {
         for (rhd in listOf(false, true)) for (keys in 7..9) for (lift in listOf(2f, 120f)) {
             fun layout(slot: Slot) = StockSizes.of(1350f, 2400f, keys, slot, lift, rhd)
             val home = layout(Slot.HOME).withProjection(keys, true)!!
-            for (tab in listOf(Tab.SETTINGS, Tab.MEDIA, Tab.APPS, Tab.CLIMATE, Tab.BATTERY, Tab.CAR)) {
+            for (tab in listOf(Tab.SETTINGS, Tab.MEDIA, Tab.WATCH, Tab.APPS, Tab.CLIMATE, Tab.BATTERY, Tab.CAR, Tab.STORE, Tab.PHONE, Tab.STATUS)) {
                 val base = layout(if (tab == Tab.BATTERY) Slot.WIDE else Slot.UNDER_MAP)
                 val z = base.projectedPage(tab, home)!!
                 assertEquals(home.map, z.map)

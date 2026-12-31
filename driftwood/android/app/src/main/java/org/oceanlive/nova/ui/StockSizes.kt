@@ -237,7 +237,7 @@ internal fun StockSizes.withDockedOverview(): StockSizes {
 private fun panelHeight(width: Float) = width * 800f / 1080f
 
 internal fun Tab.supportsPanel() = when (this) {
-    Tab.HOME, Tab.MEDIA, Tab.BATTERY, Tab.CAR, Tab.APPS, Tab.CLIMATE, Tab.SETTINGS -> true
+    Tab.HOME, Tab.MEDIA, Tab.WATCH, Tab.PHONE, Tab.BATTERY, Tab.CAR, Tab.STATUS, Tab.APPS, Tab.STORE, Tab.CLIMATE, Tab.SETTINGS -> true
     else -> false
 }
 
@@ -251,7 +251,7 @@ internal fun portraitPanel(width: Float, height: Float): FrameBox? {
 /** Pages that show Driftwood navigation while the player is hidden. */
 internal fun Tab.panelMap(more: Boolean) = when (this) {
     Tab.HOME -> !more
-    Tab.MEDIA, Tab.APPS, Tab.CLIMATE -> true
+    Tab.MEDIA, Tab.WATCH, Tab.PHONE, Tab.STATUS, Tab.APPS, Tab.STORE, Tab.CLIMATE -> true
     else -> false
 }
 
