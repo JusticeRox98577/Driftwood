@@ -67,10 +67,10 @@ android {
 // What one style of an overlay says of another is looked up by its number in the app it colours: the installer's own numbers.
 androidComponents {
     onVariants(selector().all()) { v ->
-        if (v.flavorName?.startsWith("installer") != true) return@onVariants
+        val type = when { v.flavorName?.startsWith("installer") == true -> "style"; v.flavorName?.startsWith("files") == true -> "string"; else -> return@onVariants }
         val ids = layout.buildDirectory.file("installer-ids/${v.name}.txt").get().asFile
         ids.parentFile.mkdirs()
-        ids.writeText(file("installer-ids.txt").readLines().filter { it.isNotBlank() }.joinToString("\n") { l -> val (name, id) = l.split(" "); "${v.applicationId.get()}:style/$name = $id" })
+        ids.writeText(file(if (type == "style") "installer-ids.txt" else "files-ids.txt").readLines().filter { it.isNotBlank() }.joinToString("\n") { l -> val (name, id) = l.split(" "); "${v.applicationId.get()}:$type/$name = $id" })
         v.androidResources.aaptAdditionalParameters.addAll("--stable-ids", ids.path)
     }
 }

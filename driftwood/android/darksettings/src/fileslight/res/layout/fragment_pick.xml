@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Files, choosing a folder: large keys in a high bar, in place of small ones on the lowest edge of the screen. A
-     number of this add-on would mean something else in the Files app: everything is a plain value, Android's own, or
-     (0x7f...) the number that app has for its own word (icc/DarkSettings.kt FILES_IDS). -->
+     number of this add-on would mean something else in the Files app: everything is a plain value or Android's own, but
+     for the word Save, which has that app's number (files-ids.txt). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"

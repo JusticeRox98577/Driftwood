@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only so that the layout can name the Files app's own word: for a country code that doesn't exist, so that app's
+     own translations go on being used. -->
+<resources>
+  <string name="menu_save">Save</string>
+</resources>
