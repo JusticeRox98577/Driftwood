@@ -51,6 +51,17 @@ internal object SwapIcon {
         return r.takeIf { it[2] > it[0] }
     }
 
+    /** Pure: 1: what can be seen of the picture [px] is all white or a very light grey, -1: all black or a very dark one, 0: neither. */
+    fun tone(px: IntArray): Int {
+        var light = 0; var dark = 0; var all = 0
+        for (p in px) if (p ushr 24 >= 128) {
+            val r = p shr 16 and 0xFF; val g = p shr 8 and 0xFF; val b = p and 0xFF
+            val most = maxOf(r, g, b); val least = minOf(r, g, b)
+            all++; if (least >= 215 && most - least <= 12) light++; if (most <= 60 && most - least <= 12) dark++
+        }
+        return if (all == 0) 0 else if (light * 100 >= all * 98) 1 else if (dark * 100 >= all * 98) -1 else 0
+    }
+
     /** [pkg]'s icon as its launcher entry has it now, at the largest size it brings; null: it has none, or it can't be read. */
     private fun source(c: Context, pkg: String): Drawable? {
         val pm = c.packageManager

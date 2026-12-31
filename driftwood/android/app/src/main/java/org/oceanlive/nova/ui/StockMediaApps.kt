@@ -33,6 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -247,6 +250,14 @@ internal fun StockNoStore(says: Pair<String, String?>, button: String?, onClick:
     }
 }
 
+/** An all white icon can't be seen on the day's light page, nor an all black one at night: such a one is drawn the other way round. */
+@Composable
+private fun turned(icon: ImageBitmap, day: Boolean): Boolean {
+    val tone = remember(icon) { org.oceanlive.nova.icc.SwapIcon.tone(IntArray(icon.width * icon.height).also { icon.readPixels(it) }) }
+    return tone == if (day) 1 else -1
+}
+private val TURNED = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(-1f, 0f, 0f, 0f, 255f, 0f, -1f, 0f, 0f, 255f, 0f, 0f, -1f, 0f, 255f, 0f, 0f, 0f, 1f, 0f)))
+
 /** One app: its picture on a square key as the stock ones are, its name under it; dim while it may not open on the move. */
 @Composable
 internal fun StockAppTile(e: AppsList.Entry, size: Dp, may: Boolean, modifier: Modifier, holds: String = "Close, show first or hide", ground: Color = Stock.colours.control, faded: Boolean = false, onHold: (LayoutCoordinates?) -> Unit, onOpen: () -> Unit) {
@@ -255,7 +266,7 @@ internal fun StockAppTile(e: AppsList.Entry, size: Dp, may: Boolean, modifier: M
     val icon = AppsList.icon(LocalContext.current.packageManager, e.info)
     Column(modifier.onGloballyPositioned { at[0] = it }.pressHold(may, holds, { onHold(at[0]) }, onOpen).alpha(if (may && !faded) 1f else .38f), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(size).background(ground, RoundedCornerShape(size / 4)), contentAlignment = Alignment.Center) {
-            if (icon != null) Image(icon, contentDescription = null, modifier = Modifier.size(size * .62f))
+            if (icon != null) Image(icon, contentDescription = null, modifier = Modifier.size(size * .62f), colorFilter = if (turned(icon, c.day)) TURNED else null)
             else Text(e.label.take(1).uppercase(), color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = StockType.Page)
         }
         Text(e.label, Modifier.padding(top = 14.dp).height(52.dp).widthIn(max = size + 40.dp), color = c.ink, fontFamily = Body, fontSize = StockType.Small, lineHeight = StockType.Body,
