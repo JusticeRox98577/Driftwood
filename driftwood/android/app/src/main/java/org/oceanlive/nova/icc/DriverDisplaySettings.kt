@@ -22,7 +22,7 @@ import org.oceanlive.nova.OwnerPreview
  */
 object DriverDisplaySettings {
     enum class Setting(internal val number: Int, internal val values: IntRange, val label: String) {
-        /** The display's step, 1 to 10; as the center screen has it ([ScreenLight.driver]). */
+        /** The display's step, of 10; as the center screen has it, and never below the first of these ([ScreenLight.driver]). */
         BRIGHTNESS(33099, ScreenLight.DRIVER_STEPS, "brightness"),
         /** 0 day, 1 night. */
         LOOK(33102, 0..1, "day or night"),

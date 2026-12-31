@@ -132,7 +132,7 @@ class OwnerPreviewGateTest {
         assertEquals(here, VhalBridge.mayMute()); assertEquals(here, WriteRules.checkMute(true, demo = false, owner = here) == null)
         assertNotNull(WriteRules.checkMute(true, demo = false, owner = false)); assertNull(WriteRules.checkMute(true, demo = false, owner = true)); for (o in listOf(true, false)) assertNull(WriteRules.checkMute(false, demo = false, owner = o))
         // the driver display's brightness, never below the fifth step, and its day or night look
-        assertEquals(here, DriverDisplaySettings.owner()); assertEquals(1, DriverDisplaySettings.Setting.BRIGHTNESS.values.first)
+        assertEquals(here, DriverDisplaySettings.owner()); assertEquals(3, DriverDisplaySettings.Setting.BRIGHTNESS.values.first)
         for (s in DriverDisplaySettings.Setting.entries) { val v = s.values.first
             assertNotNull(DriverDisplaySettings.check(s, v, owner = false, demo = false, launcherGone = true)); assertNull(DriverDisplaySettings.check(s, v, owner = true, demo = false, launcherGone = true)) }
         // the side cameras above parking speed, whose own setting stays off until it is turned on in Park

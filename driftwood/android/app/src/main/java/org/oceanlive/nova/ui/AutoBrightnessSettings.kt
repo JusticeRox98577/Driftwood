@@ -59,9 +59,9 @@ internal fun DriverDisplayFollows() {
     var status by remember { mutableStateOf(DriverDisplaySettings.status()) }
     WhileShown(on) { while (true) { status = DriverDisplaySettings.status(); kotlinx.coroutines.delay(700) } }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        SettingSwitch("Driver display follows brightness", "As bright and as dark as the center screen.", on, {
+        SettingSwitch("Driver display follows brightness", "Goes with the center screen, but never too dark to read.", on, {
             ScreenLightRunner.setDriverFollows(context, it)
-        }, line = "As bright and as dark as the center screen")
+        }, line = "Goes with the center screen, but never too dark to read")
         SettingStatus(status, Modifier.padding(top = 4.dp))
     }
 }

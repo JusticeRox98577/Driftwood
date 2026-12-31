@@ -1,3 +1,11 @@
+2.23.0
+• CoastPlay stays in its panel while you drive, and Driftwood's map and CoastPlay share one place on every page. Full screen opens without a black screen.
+• OV Oops: a new Music page, with one Source menu, last played and favorites on the player, and larger karaoke.
+• OV Oops: the climate keys answer at once, and the vents show where they last stood.
+• Energy: your trips and charges are kept for good, with backups you can save and restore, and lists for a spreadsheet.
+• Charging: the AC limit as the car has it, and prices in your own currency.
+• The driver display's brightness goes with the center screen, never too dark to read. Its switch is under Automatic brightness.
+
 2.22.2
 • Sound: cars with ELS STUDIO 3D have all five tones, with deep bass and high treble.
 • The rear passengers' climate screen works again: it shows the temperature and the fan, and its buttons do what they say.

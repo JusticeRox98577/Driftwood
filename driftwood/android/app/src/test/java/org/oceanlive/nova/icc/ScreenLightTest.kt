@@ -51,10 +51,10 @@ class ScreenLightTest {
         val k = ScreenLight.Follow(); k.look(20_000, t); assertNull(k.look(0, t + look))
     }
 
-    /** The driver display goes with the center screen all the way, by its ten steps; a step always, never 0. */
-    @Test fun theDriverDisplayGoesAsLowAsTheCenterScreen() {
-        for (l in -10..200) assertTrue(ScreenLight.driver(l) in 1..10)
-        assertEquals(listOf(1, 1, 1, 2, 5, 6, 10, 10), listOf(0, 4, 10, 11, 50, 51, 91, 100).map { ScreenLight.driver(it) })
+    /** The driver display goes with the center screen, but the speed and the warnings can always be read. */
+    @Test fun theDriverDisplayFollowsButNeverGetsTooDark() {
+        for (l in -10..200) assertTrue(ScreenLight.driver(l) in 3..10)
+        assertEquals(listOf(3, 3, 3, 3, 5, 6, 10, 10), listOf(0, 4, 10, 11, 50, 51, 91, 100).map { ScreenLight.driver(it) })
         assertEquals((0..100).map { ScreenLight.driver(it) }.sorted(), (0..100).map { ScreenLight.driver(it) })
     }
 

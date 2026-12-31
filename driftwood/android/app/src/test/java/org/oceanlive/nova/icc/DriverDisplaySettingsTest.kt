@@ -28,7 +28,7 @@ class DriverDisplaySettingsTest {
 
     @Test fun nothingButTheseTwo() {
         for (round in 1..2) for (s in Setting.entries) for (v in -40_000..40_000) { DriverDisplaySettings.send(s, v) }
-        val allowed = (1..10).map { Triple(1, 33099, it) } + (0..1).map { Triple(1, 33102, it) }
+        val allowed = (3..10).map { Triple(1, 33099, it) } + (0..1).map { Triple(1, 33102, it) }
         assertEquals(allowed.toSet(), out.toSet())
         assertEquals(listOf(33099, 33102), Setting.entries.map { it.number })
     }
@@ -64,9 +64,9 @@ class DriverDisplaySettingsTest {
         assertTrue("a page that is open sees it at once", DriverDisplaySettings.followsFlow.value)
         assertTrue(DriverDisplaySettings.here()); assertFalse(DriverDisplaySettings.here(Setting.LOOK))
         for (s in Setting.entries) for (v in -20..40) DriverDisplaySettings.send(s, v)
-        assertEquals((1..10).map { Triple(1, 33099, it) }, out)
+        assertEquals((3..10).map { Triple(1, 33099, it) }, out)
         gone = false; assertNotNull(DriverDisplaySettings.send(Setting.BRIGHTNESS, 6)); assertFalse(DriverDisplaySettings.here())
-        gone = true; demo = true; assertNotNull(DriverDisplaySettings.send(Setting.BRIGHTNESS, 6)); assertEquals(10, out.size)
+        gone = true; demo = true; assertNotNull(DriverDisplaySettings.send(Setting.BRIGHTNESS, 6)); assertEquals(8, out.size)
     }
 
     /** The car's service may take its time, or hang: the page and the switch, on the main thread, never wait for it. */
