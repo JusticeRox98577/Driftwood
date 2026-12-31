@@ -67,7 +67,7 @@ internal fun OneLine(title: String, modifier: Modifier = Modifier, line: String?
     if (Stock.on) StockSettingAs(title, title, line, page, control = control)
     else Beside(modifier.fillMaxWidth().settingsRow(title), alone = line == null || title in PLAIN_NAMES, {
         androidx.compose.foundation.layout.Column {
-            Text(title, color = NovaColors.Ink, fontSize = NovaType.Body)
+            Text(title, Modifier.rowSign(title), color = NovaColors.Ink, fontSize = NovaType.Body)
             if (line != null && title !in PLAIN_NAMES) Text(line, color = NovaColors.Muted, fontSize = NovaType.Secondary)
         }
     }, control)

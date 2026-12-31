@@ -737,10 +737,12 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
     androidx.compose.foundation.layout.Column(
         Modifier.fillMaxWidth().padding(top = 12.dp).glass(rounded(22.dp), CardFill).bringIntoViewRequester(bring),
     ) {
-        Row(Modifier.fillMaxWidth().press { expanded = !expanded }.padding(horizontal = 20.dp, vertical = 18.dp),
+        // on a page wide enough everything in the card stands a little in, under its name, and the signs before the names in the margin
+        val start = if (LocalSignRoom.current) 22.dp + SIGN + SIGN_AIR else 20.dp
+        Row(Modifier.fillMaxWidth().press { expanded = !expanded }.padding(start = start, end = 20.dp, top = 18.dp, bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 19.sp,
-                color = NovaColors.Ink, modifier = Modifier.weight(1f).foundMark(title, null))
+                color = NovaColors.Ink, modifier = Modifier.weight(1f).foundMark(title, null).settingSign(title))
             Text("⌄", fontSize = 22.sp, color = NovaColors.Cyan,
                 modifier = Modifier.graphicsLayer { rotationZ = turn })
         }
@@ -749,7 +751,7 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
         // A fade is drawn in the layer only, with one layout when it opens.
         androidx.compose.animation.AnimatedVisibility(expanded,
             enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))) {
-            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(start = start, end = 20.dp, bottom = 18.dp)) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalSettingsSection provides title) { content() }
             }
         }
@@ -871,20 +873,26 @@ internal fun besideFits(width: Float, control: Float, alone: Float = 250f): Bool
 
 /** One setting's row, in every look: [words] at the left and [control] at the right, in the middle of them; one that doesn't fit there ([besideFits]) stands under them. [alone]: the words are just the name. */
 @Composable
-internal fun Beside(modifier: Modifier, alone: Boolean, words: @Composable () -> Unit, control: (@Composable () -> Unit)?) = androidx.compose.ui.layout.Layout({
-    Box { words() }
-    if (control != null) androidx.compose.runtime.CompositionLocalProvider(LocalBeside provides true) { Box { control() } }
-}, modifier) { m, k ->
-    val w = k.maxWidth
-    val loose = k.copy(minWidth = 0, minHeight = 0)
-    val keys = m.getOrNull(1)?.measure(loose)
-    val beside = keys != null && besideFits(w.toDp().value, keys.width.toDp().value, if (alone) m[0].maxIntrinsicWidth(k.maxHeight).toDp().value else 250f)
-    val said = m[0].measure(if (beside) loose.copy(maxWidth = w - keys!!.width - 20.dp.roundToPx()) else loose)
-    val under = said.height + 14.dp.roundToPx()
-    val h = if (keys == null) said.height else if (beside) maxOf(said.height, keys.height) else under + keys.height
-    layout(w, h) {
-        said.place(0, if (beside) (h - said.height) / 2 else 0)
-        keys?.place(if (beside) w - keys.width else 0, if (beside) (h - keys.height) / 2 else under)
+internal fun Beside(modifier: Modifier, alone: Boolean, words: @Composable () -> Unit, control: (@Composable () -> Unit)?) {
+    val room = remember { BesideRoom() }
+    androidx.compose.ui.layout.Layout({
+        Box { words() }
+        if (control != null) androidx.compose.runtime.CompositionLocalProvider(LocalBeside provides true, LocalBesideRoom provides room) { Box { control() } }
+    }, modifier) { m, k ->
+        val w = k.maxWidth
+        val loose = k.copy(minWidth = 0, minHeight = 0)
+        fun stands(keys: Int) = besideFits(w.toDp().value, keys.toDp().value, if (alone) m[0].maxIntrinsicWidth(k.maxHeight).toDp().value else 250f)
+        // a choice with signs is only as wide as the words beside it don't mind
+        room.takes = { plain, wide -> if (!stands(plain)) wide <= w else stands(wide) && 20.dp.roundToPx().let { m[0].minIntrinsicHeight(w - wide - it) <= m[0].minIntrinsicHeight(w - plain - it) } }
+        val keys = m.getOrNull(1)?.measure(loose)
+        val beside = keys != null && stands(keys.width)
+        val said = m[0].measure(if (beside) loose.copy(maxWidth = w - keys!!.width - 20.dp.roundToPx()) else loose)
+        val under = said.height + 14.dp.roundToPx()
+        val h = if (keys == null) said.height else if (beside) maxOf(said.height, keys.height) else under + keys.height
+        layout(w, h) {
+            said.place(0, if (beside) (h - said.height) / 2 else 0)
+            keys?.place(if (beside) w - keys.width else 0, if (beside) (h - keys.height) / 2 else under)
+        }
     }
 }
 
@@ -894,26 +902,29 @@ enum class ChoiceRow { ROW, FLOW, SCROLL }
 /**
  * One of a few ([selected]: its place, or nothing): chips, or with [buttons] a filled button among outlined ones. On
  * Stock the black pill with one bubble per choice, in two rows when they don't fit one. [fonts]: each word in its own.
+ * [icons]: a sign before each word, where they have room ([RoomForSigns]).
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingChoices(
     options: List<String>, selected: Int?, modifier: Modifier = Modifier, enabled: Boolean = true, buttons: Boolean = false, lay: ChoiceRow = ChoiceRow.ROW,
-    gap: Dp = 8.dp, fonts: List<androidx.compose.ui.text.font.FontFamily>? = null, onPick: (Int) -> Unit,
+    gap: Dp = 8.dp, fonts: List<androidx.compose.ui.text.font.FontFamily>? = null, icons: List<Sign?>? = null, onPick: (Int) -> Unit,
 ) {
-    if (Stock.on) { StockChoices(options, setOfNotNull(selected), Modifier.padding(top = if (LocalStockCompact.current) 12.dp else 20.dp), enabled, fonts = fonts, onPick = onPick); return }
-    val all: @Composable () -> Unit = {
+    if (Stock.on) { StockChoices(options, setOfNotNull(selected), Modifier.padding(top = if (LocalStockCompact.current) 12.dp else 20.dp), enabled, fonts = fonts, icons = icons, onPick = onPick); return }
+    val all: @Composable (Boolean) -> Unit = { signs ->
         options.forEachIndexed { i, text ->
-            if (!buttons) androidx.compose.material3.FilterChip(selected = i == selected, onClick = { onPick(i) }, enabled = enabled, label = { Text(text, fontFamily = fonts?.get(i)) })
+            if (!buttons) androidx.compose.material3.FilterChip(selected = i == selected, onClick = { onPick(i) }, enabled = enabled,
+                label = { Signed(icons?.get(i)?.takeIf { signs }, androidx.compose.material3.LocalContentColor.current, 18.dp) { Text(text, fontFamily = fonts?.get(i), maxLines = if (signs) 1 else Int.MAX_VALUE) } })
             else if (i == selected) androidx.compose.material3.Button(onClick = { onPick(i) }, enabled = enabled) { Text(text) }
             else androidx.compose.material3.OutlinedButton(onClick = { onPick(i) }, enabled = enabled) { Text(text) }
         }
     }
     val apart = Arrangement.spacedBy(gap)
-    when (lay) {
-        ChoiceRow.ROW -> Row(modifier, horizontalArrangement = apart) { all() }
-        ChoiceRow.FLOW -> androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = apart) { all() }
-        ChoiceRow.SCROLL -> Row(modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = apart) { all() }
+    if (icons != null && !buttons && lay == ChoiceRow.ROW) RoomForSigns(modifier) { signs -> Row(horizontalArrangement = apart) { all(signs) } }
+    else when (lay) {
+        ChoiceRow.ROW -> Row(modifier, horizontalArrangement = apart) { all(false) }
+        ChoiceRow.FLOW -> androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = apart) { all(false) }
+        ChoiceRow.SCROLL -> Row(modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = apart) { all(false) }
     }
 }
 
@@ -925,12 +936,12 @@ fun SettingChoices(
 @Composable
 fun SettingPick(
     title: String, options: List<String>, selected: Int?, titleModifier: Modifier = Modifier, size: androidx.compose.ui.unit.TextUnit = NovaType.Body, line: String? = null, stockOnly: Boolean = false,
-    modifier: Modifier = Modifier, enabled: Boolean = true, buttons: Boolean = false, lay: ChoiceRow = ChoiceRow.ROW, onPick: (Int) -> Unit,
+    modifier: Modifier = Modifier, enabled: Boolean = true, buttons: Boolean = false, lay: ChoiceRow = ChoiceRow.ROW, icons: List<Sign?>? = null, onPick: (Int) -> Unit,
 ) {
     if (options.size > CHOICES_ABREAST) { OneLine(title, titleModifier, line) { DropButton(title, options, selected?.takeIf { it >= 0 }, enabled = enabled, onPick = onPick) }; return }
-    if (Stock.on) { StockSetting(title, line) { StockChoices(options, setOfNotNull(selected), enabled = enabled, onPick = onPick) }; return }
-    if (stockOnly) SettingChoices(options, selected, modifier, enabled, buttons, lay, onPick = onPick)
-    else Beside(titleModifier.fillMaxWidth(), alone = true, { SettingTitle(title, size = size) }) { SettingChoices(options, selected, modifier, enabled, buttons, lay, onPick = onPick) }
+    if (Stock.on) { StockSetting(title, line) { StockChoices(options, setOfNotNull(selected), enabled = enabled, icons = icons, onPick = onPick) }; return }
+    if (stockOnly) SettingChoices(options, selected, modifier, enabled, buttons, lay, icons = icons, onPick = onPick)
+    else Beside(titleModifier.fillMaxWidth(), alone = true, { SettingTitle(title, size = size) }) { SettingChoices(options, selected, modifier, enabled, buttons, lay, icons = icons, onPick = onPick) }
 }
 
 /** So many choices stand beside each other; more are a drop-down. */

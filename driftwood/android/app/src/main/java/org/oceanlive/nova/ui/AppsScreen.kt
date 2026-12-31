@@ -159,6 +159,7 @@ object AppsList {
     /** For the picture tests; [drawn]: the apps' pictures, by package. */
     internal fun setForPreview(list: List<Entry>?, drawn: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap()) { last = list; previews = drawn }
     private var previews: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap()
+    internal fun preview(pkg: String): androidx.compose.ui.graphics.ImageBitmap? = previews[pkg]
 
     /** Blocking: call off the main thread. [c]: what is gone from the car also leaves the driver's own order (ui/AppOrder.kt) and their music apps (ui/MusicRow.kt). */
     fun load(pm: android.content.pm.PackageManager, self: String, c: android.content.Context): List<Entry> = runCatching {

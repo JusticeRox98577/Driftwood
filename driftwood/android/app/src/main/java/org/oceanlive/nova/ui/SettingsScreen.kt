@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -563,14 +564,14 @@ private fun SettingsFrame(search: SettingsSearchState, here: () -> SettingsHere,
     val now = here()
     val pages = remember(now) { SettingsCategory.listed(now) }
     val open = place.value?.let { SettingsCategory.of(it) }?.takeIf { it in pages }
-    SettingsPage(open?.label ?: "Settings", search, here, toDev, onBack = { place.value = null }.takeIf { open != null }, icon = open?.icon) {
-        if (open != null) CompositionLocalProvider(LocalSettingsCategory provides open) { sections() }
+    BoxWithConstraints(Modifier.fillMaxSize()) { val room = maxWidth >= 1100.dp; SettingsPage(open?.label ?: "Settings", search, here, toDev, onBack = { place.value = null }.takeIf { open != null }, icon = open?.icon) {
+        if (open != null) CompositionLocalProvider(LocalSettingsCategory provides open, LocalSignRoom provides room) { sections() }
         else SettingsStart(buildList {
             add(StartRow(NovaIcon.HELP, "Help", onHelp))
             for (c in pages) add(StartRow(c.icon, c.label) { place.value = c.groups.first() })
             if (now.icc && now.dev) add(StartRow(NovaIcon.WRENCH, "Developer tools") { toDev(true) })
         })
-    }
+    } }
 }
 
 /** Show Nova at start, the supervisor UART, which Nova this is and phone pairing: only with Nova hardware. */

@@ -332,7 +332,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         StockFirst.FROM -> {
             val from by BluetoothAudio.source.collectAsState()
             Option(o, "The apps on this screen, or your phone") {
-                StockChoices(listOf("Apps", "Bluetooth"), setOf(if (from == BluetoothAudio.Source.BLUETOOTH) 1 else 0)) {
+                StockChoices(listOf("Apps", "Bluetooth"), setOf(if (from == BluetoothAudio.Source.BLUETOOTH) 1 else 0), icons = listOf(Sign.Line(NovaIcon.APPS), Sign.Line(NovaIcon.BLUETOOTH))) {
                     BluetoothAudio.select(context, if (it == 1) BluetoothAudio.Source.BLUETOOTH else BluetoothAudio.Source.APPS)
                 }
             }
@@ -464,7 +464,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             LaunchedEffect(Unit) { if (!preview) ClimateOverlay.refreshLauncher(context) }
             val shown = remember(choice, launcher, up, safe, taps) { ClimateOverlay.decision(context).shown }
             Option(o, "Driftwood's looks like the car's own. Slide it sideways for more") {
-                StockChoices(listOf("Driftwood", "Fisker"), StockStrip.lit(shown)) { i -> ClimateOverlay.pick(context, fisker = i == 1)?.let { toast(it) }; taps++ }
+                StockChoices(listOf("Driftwood", "Fisker"), StockStrip.lit(shown), icons = listOf(Sign.Driftwood, Sign.Line(NovaIcon.CAR))) { i -> ClimateOverlay.pick(context, fisker = i == 1)?.let { toast(it) }; taps++ }
             }
         }
         StockFirst.AMBIENT -> {

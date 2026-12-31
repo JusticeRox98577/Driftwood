@@ -238,9 +238,9 @@ internal fun StockSettingsFrame(search: SettingsSearchState = rememberSettingsSe
             StockNamesColumn(StockName.listed(st.titles), st.open, wide && StockNames.fit(high.value), high.value, more = { search.close(); st.show(st.open, more = true) }.takeIf { hasMore }) { search.close(); st.show(it) }
             Box(Modifier.weight(1f).fillMaxHeight().background(c.card, RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))) {
                 StockFindCard(look, wide) {
-                    CompositionLocalProvider(LocalStockSettings provides st, LocalStockNarrow provides !wide) {
-                    // the words stand 50 dp in, the pills start 10 dp further left (StockSetting), as on the car's own page
-                    Column(Modifier.fillMaxSize().verticalScroll(st.scroll).padding(start = if (wide) 40.dp else 14.dp, end = if (wide) 31.dp else 14.dp, top = if (look == null) 34.dp else if (wide) TOP else 8.dp, bottom = 40.dp)) {
+                    CompositionLocalProvider(LocalStockSettings provides st, LocalStockNarrow provides !wide, LocalSignRoom provides wide) {
+                    // the words stand 57 dp in, their signs left of them (ui/SettingSigns.kt), and the pills end where the search's field does
+                    Column(Modifier.fillMaxSize().verticalScroll(st.scroll).padding(start = if (wide) STOCK_START else 14.dp, end = if (wide) STOCK_END else 14.dp, top = if (look == null) 34.dp else if (wide) TOP else 8.dp, bottom = 40.dp)) {
                         if (st.more) StockMoreTitle(st.open) { st.more = false }
                         else {
                             StockNameHeading(st.open, Modifier.padding(bottom = if (wide) 22.dp else 14.dp))
@@ -394,7 +394,7 @@ internal fun StockGroup(st: StockSettingsState, title: String, content: @Composa
             SettingsFocus.done(f)
         }
         Column(Modifier.fillMaxWidth().padding(top = if (LocalStockCompact.current) 26.dp else 40.dp).bringIntoViewRequester(bring)) {
-            StockHeading(title, Modifier.fillMaxWidth().padding(start = 10.dp).foundMark(title, null).semantics { heading() })
+            StockHeading(title, Modifier.fillMaxWidth().padding(start = 10.dp).foundMark(title, null).settingSign(title).semantics { heading() })
             CompositionLocalProvider(LocalStockGroup provides title, LocalSettingsSection provides title) { content() }
         }
         return
@@ -433,11 +433,14 @@ internal fun StockGroup(st: StockSettingsState, title: String, content: @Composa
     if (st.open == name) LaunchedEffect(Unit) { lastOpen = name }
     if (!st.more || st.open != name || StockFirst.covers(title) || (at != 99 && at >= st.built)) return
     Column(Modifier.layoutId(at).onPlaced { top.intValue = it.positionInParent().y.toInt() }.fillMaxWidth().padding(bottom = 80.dp)) {
-        StockHeading(title, Modifier.fillMaxWidth().padding(start = 10.dp).foundMark(title, null).semantics { heading() }, page = true)
+        StockHeading(title, Modifier.fillMaxWidth().padding(start = 10.dp).foundMark(title, null).settingSign(title).semantics { heading() }, page = true)
         CompositionLocalProvider(LocalStockGroup provides title, LocalSettingsSection provides title) { content() }
     }
 }
 
+/** The sides of a settings page: [StockSettingAs] stands 10 dp further in. */
+internal val STOCK_START = 47.dp
+internal val STOCK_END = 24.dp
 /** The room over a page's first heading, under the search's field. */
 private val TOP = 22.dp
 /** What stands over the sections ("More, General" and its room), less a little air: a section asked for stops at the page's top. */
@@ -481,9 +484,9 @@ internal fun StockSettingAs(found: String, title: String, line: String?, page: B
         if (own && !heads && line.isNullOrBlank()) control?.invoke()
         else Beside(Modifier, alone = line.isNullOrBlank(), {
             Column(Modifier.padding(start = 10.dp).heightIn(min = if (compact && control != null) 60.dp else 0.dp), verticalArrangement = Arrangement.Center) {
-                if (heads) StockHeading(section!!, Modifier.semantics { heading() })
-                else if (!own && compact) Text(title, color = Stock.colours.ink, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = StockType.Body, lineHeight = 28.sp)
-                else if (!own) StockHeading(title, page = page)
+                if (heads) StockHeading(section!!, Modifier.settingSign(section).semantics { heading() })
+                else if (!own && compact) Text(title, Modifier.settingSign(found), color = Stock.colours.ink, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = StockType.Body, lineHeight = 28.sp)
+                else if (!own) StockHeading(title, Modifier.settingSign(found), page = page)
                 if (!line.isNullOrBlank()) StockLine(liveNumbers(line, live), Modifier.padding(top = if (compact || own) 0.dp else 8.dp), if (compact) NovaColors.Muted else Stock.colours.ink, small = compact)
             }
         }, control)
@@ -554,7 +557,7 @@ internal fun StockDayNight(page: Boolean = false) {
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { MapTheme.load(context) } }
     val mode by MapTheme.mode.collectAsState()
     StockOptionOr(page, "Appearance", "Follows the sun, or stays how you like it") {
-        StockChoices(MapTheme.Mode.entries.map { it.label }, setOf(mode.ordinal)) { MapTheme.set(context, MapTheme.Mode.entries[it]) }
+        StockChoices(MapTheme.Mode.entries.map { it.label }, setOf(mode.ordinal), icons = DAY_SIGNS) { MapTheme.set(context, MapTheme.Mode.entries[it]) }
     }
 }
 
