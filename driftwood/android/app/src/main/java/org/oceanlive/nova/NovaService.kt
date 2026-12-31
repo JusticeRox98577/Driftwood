@@ -84,6 +84,8 @@ class NovaService : Service() {
         return listOf(
             // Android can defer the Home activity until Park. Start an already
             // authorized strip from the service too, without asking for access.
+            // where the vents were last known to stand, for the pages and the strip (icc/VentMemory.kt); nothing is sent
+            Step("vent positions") { org.oceanlive.nova.icc.StockClimate.ventMemory.attach(c) },
             Step("climate strip") { if (!paused && android.provider.Settings.canDrawOverlays(c)) org.oceanlive.nova.icc.ClimateOverlay.start(c) },
             // What this car's update flag reads when idle (icc/VhalBridge.kt), before anything below may write
             Step("update flag") { org.oceanlive.nova.icc.VhalBridge.keepFlashIdle(c) },

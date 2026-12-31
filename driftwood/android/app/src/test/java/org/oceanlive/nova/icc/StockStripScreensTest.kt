@@ -77,11 +77,11 @@ class StockStripScreensTest {
     }
 
     /** The strip's own view with only its face in it, standing at [at]. */
-    private class Alone(c: Context, private val s: StockStripFace.Shown, at: Float = 0f, var note: String? = null) : View(c) {
+    private class Alone(c: Context, private val s: StockStripFace.Shown, at: Float = 0f, var note: String? = null, adjust: Boolean = true) : View(c) {
         val acts = ArrayList<Act>()
         var takes = true
         var notesOff = 0
-        val face = StockStripFace(this, { s }, { acts += it; takes }, { notesOff++ }, { throw it }).also { it.standAt(at) }
+        val face = StockStripFace(this, { s }, { acts += it; takes }, { notesOff++ }, { throw it }, adjustEnabled = adjust).also { it.standAt(at) }
         override fun onDraw(cv: Canvas) = face.draw(cv, note)
     }
 
@@ -179,7 +179,7 @@ class StockStripScreensTest {
         val want = shot("1-stock", usual).px.asList(); val second = shot("2-comfort", usual, 1f).px.asList()
         val later = Later(); var failed: Throwable? = null
         val v = object : View(paparazzi.context) {
-            val face = StockStripFace(this, { StockStripFace.Shown(usual, true, false, StockClimate.Offers.FIRST) }, { true }, {}, { failed = it }, later)
+            val face = StockStripFace(this, { StockStripFace.Shown(usual, true, false, StockClimate.Offers.FIRST) }, { true }, {}, { failed = it }, later, adjustEnabled = true)
             override fun onDraw(cv: Canvas) = face.draw(cv, null)
         }
         fun now(at: Float) = v.face.standAt(at).let { drawn(v, "later").px.asList() }
@@ -192,6 +192,80 @@ class StockStripScreensTest {
 
     private fun Alone.e(action: Int, x: Float, y: Float = 30f) = face.touch(MotionEvent.obtain(0, 0, action, x, y, 0))
     private fun Alone.tap(x: Float) { e(MotionEvent.ACTION_DOWN, x); e(MotionEvent.ACTION_UP, x + 3) }
+
+    @Test fun aFanHoldAlwaysRequestsAutoAndConsumesTheRelease() {
+        for (speed in 0..7) {
+            val v = Alone(paparazzi.context, StockStripFace.Shown(usual.copy(fan = speed, power = speed > 0),
+                true, false, StockClimate.Offers.FIRST))
+            drawn(v, "fan-hold")
+            v.e(MotionEvent.ACTION_DOWN, 330f); pass(600); v.e(MotionEvent.ACTION_UP, 330f)
+            assertEquals(listOf<Act>(Act.AutoOn), v.acts)
+            v.acts.clear()
+            v.tap(330f); pass(600)
+            assertEquals(listOf<Act>(Act.Power), v.acts)
+            v.acts.clear()
+            v.e(MotionEvent.ACTION_DOWN, 330f); v.e(MotionEvent.ACTION_MOVE, 220f); pass(600)
+            v.e(MotionEvent.ACTION_CANCEL, 220f)
+            assertTrue(v.acts.isEmpty())
+            v.face.gone()
+        }
+    }
+
+    @Test fun mainScreenSelectionCancelsThePendingStripChoice() {
+        up(usual.copy(airflow = 1))
+        ClimateOverlay.previewAct(Act.Press(ClimatePages.Slot.Airflow(true)))
+        ClimateActions.send(Control.AIRFLOW, 5)
+        pass(450); settle()
+        assertEquals(listOf("5"), sets(Control.AIRFLOW))
+    }
+
+    @Test fun airDirectionSendsOnlyTheLastChoiceAndDarkCancelsIt() {
+        up(usual.copy(airflow = 1))
+        val next = Act.Press(ClimatePages.Slot.Airflow(true))
+        repeat(3) { ClimateOverlay.previewAct(next); goesBy(100); pass() }
+        settle()
+        assertTrue(sets(Control.AIRFLOW).isEmpty())
+        pass(450); settle()
+        assertEquals(listOf("4"), sets(Control.AIRFLOW))
+        ClimateOverlay.previewAct(next); ClimateOverlay.previewDark(); pass(450); settle()
+        assertEquals(listOf("4"), sets(Control.AIRFLOW))
+    }
+
+    @Test fun adjustIsOptInAndChangesWhileTheBarIsVisible() {
+        val context = org.oceanlive.nova.ui.KeptSettings(paparazzi.context)
+        val state = StockStripFace.Shown(usual, true, false, StockClimate.Offers.FIRST.copy(power = false, sync = false))
+        assertFalse(ClimateOverlay.adjustPageEnabled(context))
+        val v = Alone(context, state, adjust = ClimateOverlay.adjustPageEnabled(context))
+        fun next() {
+            v.e(MotionEvent.ACTION_DOWN, 800f)
+            v.e(MotionEvent.ACTION_MOVE, 500f)
+            v.e(MotionEvent.ACTION_UP, 500f)
+        }
+        val first = drawn(v, "default-climate")
+        assertTrue((520 until 760).count { first[it, 61] == THUMB } in 116..120)
+        v.tap(35f); v.tap(330f)
+        assertTrue(v.acts.isEmpty())
+        assertEquals(0, v.face.page)
+        v.face.standAt(1f)
+        next()
+        assertEquals(1, v.face.page)
+        assertTrue(v.contentDescription.contains("2 of 2"))
+        ClimateOverlay.setAdjustPageEnabled(context, true)
+        assertTrue(ClimateOverlay.adjustPageEnabled(context))
+        v.face.setAdjustPage(true)
+        next()
+        assertEquals(2, v.face.page)
+        assertTrue(v.contentDescription.contains("3 of 3"))
+        v.face.setAdjustPage(false)
+        assertEquals(0, v.face.page)
+        assertTrue(v.contentDescription.contains("1 of 2"))
+        v.face.setAdjustPage(true)
+        v.tap(35f)
+        assertEquals(2, v.face.page)
+        ClimateOverlay.setAdjustPageEnabled(context, false)
+        assertFalse(ClimateOverlay.adjustPageEnabled(context))
+        v.face.gone()
+    }
 
     @Test fun fingers() {
         val v = Alone(paparazzi.context, StockStripFace.Shown(usual, true, false, StockClimate.Offers.FIRST.copy(power = false, sync = false)))
@@ -243,8 +317,8 @@ class StockStripScreensTest {
         val before = drawn(v, "fingers")
         v.takes = false; v.tap(742f); assertEquals(before.px.asList(), drawn(v, "fingers").px.asList())
         v.takes = true; v.tap(742f); val lit = drawn(v, "fingers")
-        for (y in 0 until H) for (x in 0 until W) if (x !in 690..794 || y !in 2..56) assertEquals("$x, $y", before[x, y], lit[x, y])
-        assertEquals(TRACK, lit[700, 50]); assertEquals(TRACK, lit[784, 10])
+        for (y in 0 until H) for (x in 0 until W) if (x !in 739..841 || y !in 2..56) assertEquals("$x, $y", before[x, y], lit[x, y])
+        assertEquals(TRACK, lit[753, 50]); assertEquals(TRACK, lit[835, 10])
         pass(300); assertEquals(before.px.asList(), drawn(v, "fingers").px.asList())
     }
 
@@ -291,7 +365,8 @@ class StockStripScreensTest {
         ClimateOverlay.flash("Fan 4 of 7", refresh = false, sent = ClimatePages.Sent.Fan(4, off = false), asked = 1); pass()
         assertEquals(4, ClimateOverlay.previewReadings.fan)
         val now = drawn(v, "1-key-fan"); assertNotEquals(before, now.px.asList())
-        for (y in 0 until H) for (x in 0 until W) if (x !in 355..420) assertEquals("only the figure: $x, $y", before[y * W + x], now[x, y])
+        // The fan and digit are centred as a group. The fan can move when the digit width changes.
+        for (y in 0 until H) for (x in 0 until W) if (x !in 250..356) assertEquals("only the fan group: $x, $y", before[y * W + x], now[x, y])
         // a refusal is still said
         ClimateOverlay.flash("Fan 7 (the highest)"); pass(); assertNotEquals(now.px.asList(), drawn(v, "fingers").px.asList())
         val w = up(); fun e(a: Int, x: Float) = w.dispatchTouchEvent(MotionEvent.obtain(0, 0, a, x, 30f, 0))

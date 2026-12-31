@@ -19,7 +19,7 @@ object ClimateActions {
     /** MAX A/C: engaged while it holds a remembered climate. */
     val maxAc: StateFlow<MaxAc.State> get() = maxState
 
-    /** The last seat level sent from here per side (driver true): their status reading is unconfirmed. */
+    /** The last seat level sent from here per side (driver true): fallback for the strip when live feedback is unavailable. */
     private val seatsState = MutableStateFlow<Map<Boolean, Int>>(emptyMap())
     val seats: StateFlow<Map<Boolean, Int>> get() = seatsState
 
@@ -31,13 +31,24 @@ object ClimateActions {
 
     fun run(job: () -> Unit) { worker.execute { runCatching(job) } }
 
+    // A later explicit mode on the main screen wins over a direction still being cycled on the strip.
+    private val directionVersion = java.util.concurrent.atomic.AtomicLong()
+    internal fun supersedeDirection() { directionVersion.incrementAndGet() }
+    internal fun directionRevision() = directionVersion.get()
+
     /** One climate press (toggle, seat level, fan level, airflow mode), then [done] with the result (worker thread). */
     fun send(c: ClimateControl.Control, value: Int, done: (VhalBridge.Result) -> Unit = {}) = press(c, value, null, done)
 
     /** The front defrost's press, a toggle. [was]: as the car last read (null: not read); StockClimate.defrostPressed has to know which way it goes. */
     fun frontDefrost(was: Boolean?, done: (VhalBridge.Result) -> Unit = {}) = press(ClimateControl.Control.FRONT_DEFROST, 1, was, done)
 
-    private fun press(c: ClimateControl.Control, value: Int, was: Boolean?, done: (VhalBridge.Result) -> Unit) = run {
+    private fun press(c: ClimateControl.Control, value: Int, was: Boolean?, done: (VhalBridge.Result) -> Unit) {
+        if (c == ClimateControl.Control.AIRFLOW || c == ClimateControl.Control.AUTO || c == ClimateControl.Control.FRONT_DEFROST)
+            supersedeDirection()
+        run { sendNow(c, value, was, done) }
+    }
+
+    private fun sendNow(c: ClimateControl.Control, value: Int, was: Boolean?, done: (VhalBridge.Result) -> Unit) {
         val r = runCatching { VhalBridge.writeClimate(c, value) }.getOrElse { VhalBridge.Result.Err(it.message ?: "failed") }
         if (r.isOk) when (c) {
             ClimateControl.Control.DRIVER_SEAT_HEAT -> seatsState.value = seatsState.value + (true to value)
@@ -113,7 +124,12 @@ object ClimateActions {
      * remembered climate; if that fails too (or a restore fails), the remembered climate is held so the next press
      * puts it back. "Warm me up" or "Clear the windows" (icc/ClimatePrograms.kt) ends first.
      */
-    fun pressMaxAc(note: (String) -> Unit) = run { synchronized(gate) {
+    fun pressMaxAc(note: (String) -> Unit) {
+        supersedeDirection()
+        runMaxAc(note)
+    }
+
+    private fun runMaxAc(note: (String) -> Unit) = run { synchronized(gate) {
         if (!maxState.value.engaged) {
             val (left, why) = ClimatePrograms.makeWay(maxState.value.since)
             if (why != null) { note(why); return@run }

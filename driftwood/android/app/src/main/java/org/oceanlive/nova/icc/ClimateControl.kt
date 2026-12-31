@@ -101,17 +101,17 @@ object ClimateControl {
     // ---- the stock climate page's other controls (ui/StockClimateScreen.kt, icc/StockClimate.kt) ----
 
     /*
-     * Whether each of them was seen to work in a car. Every build has them all; as long as one is false the climate page
-     * says that it is new (StockClimateLogic.news), and a press looks whether the car followed (StockClimate). docs/vhal-confirmed.md,
+     * Whether each of them was seen to work in a car. StockClimate checks whether the car followed a press.
+     * See docs/vhal-confirmed.md,
      * "Stock climate page", has each one's test: set a constant to true only after its test went well.
      */
-    const val POWER_CONFIRMED = false
-    const val SYNC_CONFIRMED = false
+    const val POWER_CONFIRMED = true
+    const val SYNC_CONFIRMED = true
     /** The front seats were tried (levels 1 to 3) and go out as [Control.DRIVER_SEAT_HEAT]; the rear ones not. */
     const val REAR_SEATS_CONFIRMED = false
     const val REAR_LOCK_CONFIRMED = false
     /** Only read: whether the front seats' level was seen to follow a press (docs/vhal-confirmed.md, test 3). Until then the level last sent counts first. */
-    const val FRONT_SEAT_READING_CONFIRMED = false
+    const val FRONT_SEAT_READING_CONFIRMED = true
     /** Only read: whether the passenger airbag mark was compared with the car's own; until then it says that it is unconfirmed. */
     const val AIRBAG_CONFIRMED = false
 
