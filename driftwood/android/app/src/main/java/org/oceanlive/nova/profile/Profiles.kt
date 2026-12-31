@@ -363,7 +363,7 @@ object Profiles {
 
     // ---- managing (Settings, Profiles)
 
-    /** A new driver (typed in Park): this car's look and settings, no places. Returns the new id. */
+    /** A new driver: this car's look and settings, no places. Returns the new id. */
     fun add(name: String?): String {
         val id = ProfileStore.newId()
         worker.launch {
@@ -567,7 +567,7 @@ object Profiles {
     private fun signedOut(id: String) {
         val p = _state.value.profiles.firstOrNull { it.id == id } ?: return
         put(p.copy(token = null, needsSignIn = true))
-        problem(id, "Ocean Live asked to sign in again (in Park).")
+        problem(id, "Ocean Live asked to sign in again.")
     }
 
     private fun startPullLoop(c: Context) {

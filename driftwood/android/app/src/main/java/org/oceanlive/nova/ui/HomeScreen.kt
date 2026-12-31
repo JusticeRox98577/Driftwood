@@ -186,8 +186,8 @@ object HomeText {
     /** The favourite called Work: a tile of its own where there is room for five. */
     fun work(favourites: List<NavPlace>): NavPlace? = NavPlaces.named(favourites, NavPlaces.WORK, null)?.place
 
-    /** What a tap on the Home tile says while no Home is saved: in Park the Navigate page has the button. */
-    fun saveHome(parked: Boolean): String = if (parked) "Are you at home? Tap Save this place as Home" else "Stop at home once, then save it on the Navigate page"
+    /** What a tap on the Home tile says while no Home is saved: the Navigate page has the button. */
+    const val SAVE_HOME = "Are you at home? Tap Save this place as Home"
 
     private fun isHome(p: NavPlace) = p.name.trim().equals("home", ignoreCase = true)
 
@@ -452,9 +452,9 @@ private fun QuickTiles(places: Pair<List<NavPlace>, List<NavPlace>>, roomy: Bool
         } else if (Tab.APPS in tabs) QuickTile("Apps", "Everything installed", NovaIcon.APPS, LAGOON, short = "All apps") { openTab(Tab.APPS) } else null,
         if (Tab.NAVIGATE in tabs) QuickTile("Home", if (home == null) "Not saved yet" else homeAway ?: "Take me home", NovaIcon.HOME, SAND,
             short = if (home == null) "Not saved" else homeAway ?: "Go home") {
-            // signed out, the Navigate page says so; the button that saves it is there in Park only
+            // signed out, the Navigate page says so; the button that saves it is there
             if (home != null) goTo(org.oceanlive.nova.nav.GoKind.GO, home.name, home.lat, home.lon)
-            else { toast(HomeText.saveHome(org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle))); openTab(Tab.NAVIGATE) }
+            else { toast(HomeText.SAVE_HOME); openTab(Tab.NAVIGATE) }
         } else if (Tab.MEDIA in tabs) QuickTile("Media", "Music and video", NovaIcon.MUSIC, SAND, short = "Music") { openTab(Tab.MEDIA) } else null,
         if (work == null || Tab.NAVIGATE !in tabs) null else QuickTile("Work", workAway ?: "Take me to work", NovaIcon.NAVIGATE, SHELL, short = workAway ?: "Go to work") {
             goTo(org.oceanlive.nova.nav.GoKind.GO, work.name, work.lat, work.lon)

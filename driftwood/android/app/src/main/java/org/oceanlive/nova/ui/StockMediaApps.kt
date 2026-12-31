@@ -191,7 +191,7 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
     val places = remember { HoldPlaces() }
     fun settings(group: String) { SettingsFocus.request(group); openTab(Tab.SETTINGS) }
     val under = extras.filter { it == StockMore.ARRANGE }.map<StockExtra, @Composable () -> Unit> { e -> { StockOption(e.title, e.line) {
-        StockButton(if (parked) e.button else "In Park only", filled = parked) { if (parked) onExtra(e) else toast("You can arrange your apps when you are in Park") }
+        StockButton(e.button) { onExtra(e) }
     } } } + stockExtraOptions(extras - StockMore.ARRANGE, onExtra) + listOfNotNull<@Composable () -> Unit>(
         if (!storeHidden) null else { { StockOption("Store", "Hidden in Settings, Pages") { StockButton("Show it") { DockTabs.setShown(context, Tab.STORE, true) } } } },
         { StockOption("Files from your phone", "Sends a file to this screen") { StockButton("Open") { SendToCarActivity.open(context) } } },
@@ -217,7 +217,7 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
                     if (apps.isEmpty() && loaded != null) "The Store has apps that run on this screen" else if (apps.isNotEmpty() && query.isBlank()) "Arrange shows them again" else null,
                     button = if (apps.isEmpty() && loaded != null && Tab.STORE in tabs) "Open the Store" else null) { openTab(Tab.STORE) }
                 for (row in shown.chunked(lay.across)) Row(Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
-                    for (e in row) StockAppTile(e, lay.icon.dp, Driving.mayOpen(e.info.activityInfo.packageName, vehicle), Modifier.weight(1f), onHold = { at -> if (holdDoes(icc, parked)) held = places.held(e, at) }) {
+                    for (e in row) StockAppTile(e, lay.icon.dp, Driving.mayOpen(e.info.activityInfo.packageName, vehicle), Modifier.weight(1f), onHold = { at -> held = places.held(e, at) }) {
                         val a = e.info.activityInfo
                         OpenApp.launch(context, a.packageName, e.label, android.content.ComponentName(a.packageName, a.name))?.let(toast)
                     }
@@ -226,7 +226,7 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
             }
             StockGrid(under)
         }
-        held?.let { h -> AppMenu(h, parked, icc) { held = null } }
+        held?.let { h -> AppMenu(h, icc) { held = null } }
     }
 }
 

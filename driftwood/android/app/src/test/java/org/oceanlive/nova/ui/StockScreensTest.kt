@@ -149,7 +149,7 @@ class StockScreensTest {
             drop("drop-bluetooth-800x480", StockDrop.BLUETOOTH); drop("drop-wifi-800x480", StockDrop.CONNECTION)
             drop("drop-bluetooth-ask-800x480", StockDrop.BLUETOOTH, ask = StockAsk.bluetoothOff(phones.map { it.name }, false))
             paparazzi.unsafeUpdateConfig(screen(600, 500))
-            for (park in listOf(true, false)) shot("bluetooth-panel${if (park) "-forget" else ""}") { CompositionLocalProvider(LocalKnownPhones provides known) { BluetoothPanel(Modifier.fillMaxSize(), forgetInPark = !park) } }
+            shot("bluetooth-panel") { CompositionLocalProvider(LocalKnownPhones provides known) { BluetoothPanel(Modifier.fillMaxSize()) } }
         } finally { BtDevices.setForPreview(emptyList()) }
     }
 

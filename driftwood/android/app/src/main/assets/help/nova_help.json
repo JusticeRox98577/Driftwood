@@ -13,7 +13,7 @@
      "lines": [
       "• Install Driftwood with the small Driftwood Setup app, in Park, with the car online.",
       "• Follow the 11-step tour. It makes Driftwood the home screen and turns on the floating Back and Home buttons.",
-      "• Five spaces (Home, Drive, Media, Car and Apps) keep working while you drive. Other apps, such as maps and music, can be opened too, but the car may cover them once you leave Park. Video, games, photo galleries, web browsers and typing wait for Park.",
+      "• Five spaces (Home, Drive, Media, Car and Apps) keep working while you drive. Other apps, such as maps and music, can be opened too, but the car may cover them once you leave Park. Video, games, photo galleries and web browsers wait for Park.",
       "• Swipe down from the top of the screen for quick settings.",
       "• It comes laid out like the screen you know from the car: the look OV Oops. Want the beach, or one of the others? Settings → Display → Theme.",
       "• Navigation and the route planner need a free Ocean Live sign-in. You can also plan a trip on your phone and send it to the car.",
@@ -91,7 +91,7 @@
      "lines": [
       "Driftwood shows Park only when the car itself says so. If it can't read the gear, the gear shows as \"Unknown\" and the things in the right column stay closed until it can. Only Driftwood's own updates, CoastPlay and apps from the Store still install then, while the car stands still. An app you already have open in a parked car isn't covered because of that.",
       "Works while driving: All five Driftwood spaces; Opening your other apps, such as maps, music and podcasts (but the car may cover them once you leave Park); CoastPlay and AutoKit; NewPipe's audio-only player; Voice commands and the copilot; Favourites, Recent places and trips sent from your phone.",
-      "Waits for Park: Video apps, games, photo galleries and web browsers (and streaming in them); Typing a destination; Installing apps and updates; Signing in to Ocean Live; Picture and file pickers (for example Battery dashboard pictures); Start-of-drive automations, and the charging controls."
+      "Waits for Park: Video apps, games, photo galleries and web browsers (and streaming in them); Typing a destination; Installing apps and updates; Picture and file pickers (for example Battery dashboard pictures); Start-of-drive automations, and the charging controls."
      ],
      "actions": []
     }
@@ -313,7 +313,7 @@
      "id": "a-driver-s-own-picture",
      "title": "A driver's own picture",
      "lines": [
-      "Each driver is shown by the first letter of their name on a color. In Park you can choose something else: Settings → Profiles, tap the driver, then Change beside Picture. With the OV Oops look it's also on the first page: Settings → Profile → Your picture.",
+      "Each driver is shown by the first letter of their name on a color. You can choose something else: Settings → Profiles, tap the driver, then Change beside Picture. With the OV Oops look it's also on the first page: Settings → Profile → Your picture.",
       "• One or two letters of your own, one of 16 icons, or an emoji, and one of eight colors. Each tap counts at once. First letter of the name brings the usual letter back.",
       "• It shows in the top bar, in \"Who's driving?\" and in Settings. With the OV Oops look the top bar keeps its plain driver icon until you choose a picture.",
       "• It follows a profile linked to an Ocean Live account to your other cars. A car with an older Driftwood shows the letter, and so does a screen that can't draw the emoji."
@@ -348,7 +348,7 @@
      "id": "adding-drivers-and-linking-an-account",
      "title": "Adding drivers and linking an account",
      "lines": [
-      "In Park, open Settings → Profiles: Add a driver, Rename, or Manage drivers.",
+      "Open Settings → Profiles: Add a driver, Rename, or Manage drivers.",
       "Link to an Ocean Live account: the profile is saved there and comes back after a reinstall or in another Ocean. Unlink keeps the profile on this car only."
      ],
      "actions": [
@@ -362,7 +362,7 @@
      "id": "knows-you-by-your-phone",
      "title": "Knows you by your phone",
      "lines": [
-      "Driftwood can pick the driver by itself when you get in. In Park, open Settings → Profiles, look for Knows you by your phone (with OV Oops it's under Settings → Profile → More), tap Choose beside your name and pick your phone. The phone has to be paired with the car.",
+      "Driftwood can pick the driver by itself when you get in. Open Settings → Profiles, look for Knows you by your phone (with OV Oops it's under Settings → Profile → More), tap Choose beside your name and pick your phone. The phone has to be paired with the car.",
       "• From then on you are picked in the first minute after the car starts, before it moves: your look, places and settings, and your own climate if you saved one. A line says who it is; tap Change if it's wrong.",
       "• Your climate comes once per start, and only if nobody has set the climate since. It stays away while the front defrost, MAX A/C, Warm me up or Clear the windows is on, and when only the screen was dark while you sat in the car.",
       "• Two known phones at once: Driftwood asks who's driving, as before. Without a known phone it asks after 20 seconds, and a phone that connects in the first minute still counts.",
@@ -423,7 +423,7 @@
      "title": "Navigate",
      "lines": [
       "Driftwood has its own navigation. It needs the internet, location access and a free Ocean Live sign-in, the same one as the copilot. Search for a place in Park, or pick a favourite, a recent place or a charger at any time.",
-      "To sign in, in Park: open Settings → Copilot, switch on Use the copilot, type your email, tap Email me a code, type the code and tap Sign in. You can switch the copilot off again afterwards; navigation keeps working.",
+      "To sign in: open Settings → Copilot, switch on Use the copilot, type your email, tap Email me a code, type the code and tap Sign in. You can switch the copilot off again afterwards; navigation keeps working.",
       "• Before you go, you see the route with Fastest and Eco side by side, each with its time and your battery on arrival. On open roads where the map knows the speed limit, a time that is far too long is corrected, never to more than the limit; Driftwood doesn't know about traffic. Eco saves energy and is offered only when it takes at most about 20% longer (or 10 minutes, on short trips). Tap Fastest or Eco, then Start. Trips you send from your phone or ask the copilot for start by themselves.",
       "• If you would arrive below your reserve, or close to it, Driftwood looks for charging stops along the way and adds them. It says so when no stop is needed, or why it found none.",
       "• A map with your route and the car's position, by day or by night. Turns shows the list of turns and Recenter centres the map on the car again. With the screen sideways these are round buttons, and kW opens the chargers near you.",
@@ -553,7 +553,7 @@
      "title": "Home and Work",
      "lines": [
       "One tap, or \"Take me home\" and \"Go to work\", and the way there starts after 5 seconds, with your arrival time and battery. Cancel stops it.",
-      "• To save them, park there and save the place: with the OV Oops look tap Save as Home or Save as Work on Home → More, with the others Save this place as Home (or Work) on Drive → Navigate. The car has to know exactly where it is, so give it a moment after a garage.",
+      "• To save them, drive there and save the place: with the OV Oops look tap Save as Home or Save as Work on Home → More, with the others Save this place as Home (or Work) on Drive → Navigate. The car has to know exactly where it is, so give it a moment after a garage.",
       "• A place saved this way stays in this car: it isn't sent to a linked Ocean Live account. Without the Ocean Live sign-in, and with no maps app, the tap takes you to the sign-in first.",
       "• With OV Oops both are at the top of Home → More. In the other looks they are tiles on Home. They are also the first of your favourites on Navigate.",
       "• To change one, take its star away in the trip planner, then save it again at the new place. They count as favourites, of which you can have eight, and each driver has their own."
@@ -680,9 +680,9 @@
      "title": "Listen",
      "lines": [
       "• Big album art, title and artist, a progress line and large Previous, Play/Pause and Next buttons. It controls whatever app is playing.",
-      "• Two chips pick what plays: Apps (any app on this screen) or Bluetooth (your phone). Bluetooth shows your paired phones with Connect, Disconnect and Forget (in Park), and Pair a new phone, which opens the car's own Bluetooth screen.",
+      "• Two chips pick what plays: Apps (any app on this screen) or Bluetooth (your phone). Bluetooth shows your paired phones with Connect, Disconnect and Forget, and Pair a new phone, which opens the car's own Bluetooth screen.",
       "• Karaoke replaces the cover with the song's words in time with the music. Words come from LRCLIB, a free online lyrics library, and need the internet.",
-      "• Under Music apps, tap one to open it. In Park, hold one to arrange them: drag them into place, X takes one off the row (it stays on the car), + adds any other app. Each driver has their own row, in this car only.",
+      "• Under Music apps, tap one to open it. Hold one to arrange them: drag them into place, X takes one off the row (it stays on the car), + adds any other app. Each driver has their own row, in this car only.",
       "• For the equalizer, see Sound."
      ],
      "actions": [
@@ -874,7 +874,7 @@
       "• \"Nothing found\" means the car reported nothing, not that all is well: its own warnings always come first. What couldn't be read is counted there.",
       "• \"Isn't clear yet\" means the car says something Driftwood can't judge, because this car has never said the opposite: a part that was worn before you had Driftwood reads the same. The page names it. Have it checked.",
       "• The car is asked once after each start and when you open the page. \"Look again\" asks once more, for example with the lights on. The page says when it was read, or that the car didn't answer.",
-      "• Service reminders: tap \"Remind me\" and choose a distance, a time, or both. Driftwood has no intervals of its own; take them from your service papers. After the job tap \"Done today\". All of it in Park only, and it stays in the car.",
+      "• Service reminders: tap \"Remind me\" and choose a distance, a time, or both. Driftwood has no intervals of its own; take them from your service papers. After the job tap \"Done today\". It all stays in the car.",
       "• When something was found or a job is due, Home has one line about it in Park, once a week at most. If you drove off too soon after the start it comes at the next stop."
      ],
      "actions": [
@@ -1056,8 +1056,8 @@
      "title": "Apps",
      "lines": [
       "Every installed app as a tile: the ones you star come first, the others by name. Hold an app to show it first, hide it or close it. You can open apps at any speed, but the car may cover them once you leave Park. Video apps, games, photo galleries and web browsers wait for Park, and are covered if they're open when you drive off.",
-      "• Arrange, in Park, puts your apps first: a star for up to eight, in the order you give them, and an eye to hide the ones you never open. The search and your voice still find a hidden app. CoastPlay, AutoKit, app stores and Android's settings always show. Each driver has their own order, in this car only.",
-      "• Hold an app for its menu. Close ends that app right now, also while it plays or shows the way. In Park you can also show it first or hide it. Apps the car needs, apps set to start with the car and the ones on your list in Settings → Close background apps stay open, and the menu says so."
+      "• Arrange puts your apps first: a star for up to eight, in the order you give them, and an eye to hide the ones you never open. The search and your voice still find a hidden app. CoastPlay, AutoKit, app stores and Android's settings always show. Each driver has their own order, in this car only.",
+      "• Hold an app for its menu. Close ends that app right now, also while it plays or shows the way. You can also show it first or hide it. Apps the car needs, apps set to start with the car and the ones on your list in Settings → Close background apps stay open, and the menu says so."
      ],
      "actions": [
       {
@@ -1324,7 +1324,7 @@
      "lines": [
       "The copilot answers questions that aren't voice commands, in your own words. It is off by default and needs the voice model, the internet and an Ocean Live account.",
       "1. Turn on Settings → Copilot → Use the copilot.",
-      "2. In Park, type your email and tap Email me a code.",
+      "2. Type your email and tap Email me a code.",
       "3. Type the 6-digit code from the email and tap Sign in.",
       "Then tap the mic and ask, for example \"find a fast charger on my way that has coffee\", \"will I make it to Chicago with 20% left?\" or \"why is my range lower today?\". You can ask a follow-up within about 90 seconds.",
       "• It can: read the battery, range and 12 V; look at your trips; find chargers near you, on your way or at a destination (with coffee, food or restrooms nearby); check the weather; plan a route with charging stops; and start navigation.",
@@ -1517,7 +1517,7 @@
      "id": "driftwood-while-driving",
      "title": "Driftwood while driving",
      "lines": [
-      "With Keep Driftwood on screen in Drive on (the default), Driftwood's five spaces, CoastPlay and AutoKit stay on screen while you drive. Other apps, such as maps and music, can be opened too, but the car may cover them once you leave Park. Video apps, games, photo galleries, web browsers and typing wait for Park. This needs the Driftwood back button turned on in Accessibility.",
+      "With Keep Driftwood on screen in Drive on (the default), Driftwood's five spaces, CoastPlay and AutoKit stay on screen while you drive. Other apps, such as maps and music, can be opened too, but the car may cover them once you leave Park. Video apps, games, photo galleries and web browsers wait for Park. This needs the Driftwood back button turned on in Accessibility.",
       "• Keep Driftwood on top in every gear (on) stops Fisker's screen flashing when you change gear. Driftwood always makes way for the Reverse camera.",
       "• If a video app is open when you leave Park, Driftwood covers it: \"Video, games and browsers open in Park\". Sound from NewPipe's audio-only player carries on.",
       "• When you leave Park, the car itself may close the app in front and Driftwood comes up instead. You can open the app again from Apps. AutoKit comes back by itself.",
@@ -2231,7 +2231,7 @@
      "lines": [
       "CoastPlay brings CarPlay and Android Auto as a separate app next to Driftwood. It's made by another developer.",
       "• Install CoastPlay (on) installs CoastPlay's stable release when it isn't there. It comes from fiskercharm.com, CoastPlay's own site. Install CoastPlay now downloads it straight away and opens Android's install screen in Park.",
-      "• Turn CoastPlay off beside it (with the OV Oops look: Turn off under Connectivity), in Park: CoastPlay neither shows nor starts any more, its floating button goes, and it isn't installed again. The same button turns it back on, with your settings.",
+      "• Turn CoastPlay off beside it (with the OV Oops look: Turn off under Connectivity), not while driving: CoastPlay neither shows nor starts any more, its floating button goes, and it isn't installed again. The same button turns it back on, with your settings.",
       "• By itself, Driftwood offers to install each CoastPlay version once, in Park with Driftwood in front (while Automatic updates is on). If the car leaves Park before the install screen opens, a card waits and you can tap Install in Park.",
       "• CoastPlay gets its own updates, on the stable or beta track you choose in CoastPlay, and offers them when you open it. Driftwood asks it to check whenever Driftwood checks for updates.",
       "• Update CoastPlay now downloads and installs the update in Park and shows its progress.",
@@ -2398,7 +2398,7 @@
      "id": "copilot-asks-you-to-sign-in-again",
      "title": "Copilot asks you to sign in again",
      "lines": [
-      "In Park, go to Settings → Copilot and sign in with the emailed code. \"Too many codes asked for\" means wait an hour; an expired code needs New code."
+      "Go to Settings → Copilot and sign in with the emailed code. \"Too many codes asked for\" means wait an hour; an expired code needs New code."
      ],
      "actions": [
       {

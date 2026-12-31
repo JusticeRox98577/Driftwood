@@ -121,8 +121,6 @@ class DockStripLogicTest {
         assertEquals(StripRules.ClimateOpen.TAP_MENU, StripRules.climateOpen(fisker = true, parked = true))
         assertEquals(StripRules.ClimateOpen.APP_ONLY, StripRules.climateOpen(fisker = true, parked = false))
         assertEquals(StripRules.ClimateOpen.DRIFTWOOD, StripRules.climateOpen(fisker = false, parked = true))
-        assertTrue(StripRules.mayCustomise(parked = true))
-        assertFalse(StripRules.mayCustomise(parked = false))
     }
 
     @Test fun climateOpenRunTapsOnceInParkOnly() {
@@ -179,13 +177,6 @@ class DockStripLogicTest {
         val four = listOf(ShortcutId.FIPILOT, ShortcutId.DRIVER_DISPLAY, ShortcutId.LOOK, ShortcutId.DND).map { Shortcut(it) }
         assertEquals(four, DockShortcuts.merge(stored, four, devOff))
         assertEquals(four, DockShortcuts.merge(null, four, devOff))
-    }
-
-    @Test fun theFloatingWindowChoosesShortcutsInSettings() {
-        assertEquals(StripRules.Customise.PICKER, StripRules.customise(parked = true, dialogs = true))
-        assertEquals(StripRules.Customise.SETTINGS, StripRules.customise(parked = true, dialogs = false))
-        assertEquals(StripRules.Customise.PARK_ONLY, StripRules.customise(parked = false, dialogs = true))
-        assertEquals(StripRules.Customise.PARK_ONLY, StripRules.customise(parked = false, dialogs = false))
     }
 
     @Test fun climatePageFitsAndNeedsFiskerForAutoAndDefrost() {

@@ -32,7 +32,7 @@ import org.oceanlive.nova.link.Gear
  * - No screen opens in Reverse (the camera shows): the step, and what follows it, waits for the end of it ([outOfReverse]).
  * - No screen opens while CoastPlay's drive window is chosen or showing, nor while one of Driftwood's own start
  *   automations (climate AUTO, the FiPilot page, Fisker's climate or camera) is using Fisker's screen.
- * - Once per car start (Android's boot id); "Run now" in Settings for trying it, in Park only.
+ * - Once per car start (Android's boot id); "Run now" in Settings for trying it, not while driving.
  * Nothing here sends anything to the car.
  */
 object StartWithCar {
@@ -263,7 +263,6 @@ object StartWithCar {
     }
 
     private fun vehicle() = org.oceanlive.nova.Hub.state.value.vehicle
-    private fun parked() = Driving.parked(vehicle())
     private fun later(delayMs: Long, action: () -> Unit) =
         outOfReverse(delayMs, { Driving.reversing(vehicle()) }, { ms, a -> main.postDelayed(a, ms) }, action)
     private fun automationBusy() =
@@ -313,10 +312,10 @@ object StartWithCar {
         main.postDelayed(check, wait)
     }
 
-    /** Settings, "Run now": in Park only. Returns why it didn't start, or null. */
+    /** Settings, "Run now": not while driving, as the apps open over the screen. Returns why it didn't start, or null. */
     fun runNow(context: Context): String? {
         if (running) return "Already starting the apps"
-        if (!parked()) return "Works in Park"
+        if (Driving.knownDriving(vehicle())) return "Not while driving"
         if (automationBusy()) return "Another start automation is running; try again in a moment"
         val app = context.applicationContext
         val bridge = bridgeOn(load(app)) && BridgeSetup.installed(app) && VhalBridge.availableCached() != true

@@ -180,13 +180,13 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
                 }
                 if (guiding) {
                     Banner(ui, panel = true)
-                    NextSteps(ui, parked, Modifier.weight(1f).fillMaxWidth())
+                    NextSteps(ui, Modifier.weight(1f).fillMaxWidth())
                     ui.chargeCard?.let { (stop, here) -> ChargeCard(stop, here, ui) }
                     ArrivalBar(ui, mapOk = mapProblem == null || noStyle, listView = listShown, onToggleList = toggleList)
                 } else {
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Planner(ui, parked, Modifier.fillMaxWidth())
-                        if (ui.phase == NavPhase.PREVIEW || ui.phase == NavPhase.PLANNING) Preview(ui, parked)
+                        if (ui.phase == NavPhase.PREVIEW || ui.phase == NavPhase.PLANNING) Preview(ui)
                         else ChargersCard()
                         if (mapProblem != null && !inspect) MapProblem(mapProblem!!) { retryMap() }
                     }
@@ -207,7 +207,7 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
             }
             if (guiding) {
                 Banner(ui)
-                if (!showMap) TurnList(ui, parked, Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp))
+                if (!showMap) TurnList(ui, Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp))
                 else Spacer(Modifier.weight(1f))
                 if (showMap) MapButtons(follow, onRecenter = { follow = true }, onList = { listView = true })
                 ui.chargeCard?.let { (stop, here) -> ChargeCard(stop, here, ui) }
@@ -216,7 +216,7 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
                 Planner(ui, parked, Modifier.fillMaxWidth())
                 Spacer(Modifier.weight(1f))
                 if (mapProblem != null && !inspect) MapProblem(mapProblem!!) { retryMap() }
-                if (ui.phase == NavPhase.PREVIEW || ui.phase == NavPhase.PLANNING) Preview(ui, parked)
+                if (ui.phase == NavPhase.PREVIEW || ui.phase == NavPhase.PLANNING) Preview(ui)
             }
         }
         LimitBadge(if (guiding) ui.guidance?.speedLimit?.kmh?.let { NavFormat.speedLimit(it, NavSession.imperial()) } else null)
@@ -282,11 +282,11 @@ private fun ChargersCard() {
 
 /** While guiding, in the wide panel: the next turns ("Then") and the battery at arrival with the stop, if any. */
 @Composable
-private fun NextSteps(ui: NavUi, parked: Boolean, modifier: Modifier) {
+private fun NextSteps(ui: NavUi, modifier: Modifier) {
     Column(modifier.glass().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Then", color = NovaColors.Muted, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Secondary)
         // the turn card above already shows the next maneuver: the list starts at the one after it
-        Box(Modifier.weight(1f).fillMaxWidth()) { TurnRows(ui, parked, skipNext = true) }
+        Box(Modifier.weight(1f).fillMaxWidth()) { TurnRows(ui, skipNext = true) }
         ui.energy?.let { e ->
             Column(Modifier.fillMaxWidth().background(NovaColors.CyanSoft, org.oceanlive.nova.ui.rounded(20.dp)).padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Text("Arrive with ${Math.round(e.arrivalPct).coerceAtLeast(0)}%" + (e.stopName?.let { " at $it" } ?: ""), color = NovaColors.Ink,
@@ -477,8 +477,7 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
         if (ui.gps == null) ui.error?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Lead) }
         val list: List<Pair<String, NavPlace>> = if (results.isNotEmpty()) results.map { "" to it }
             else places.first.map { "★" to it } + places.second.map { "" to it }
-        // three at most while moving, no scrolling (driver distraction rules)
-        val shown = if (parked) list.take(8) else list.take(3)
+        val shown = list.take(8)
         if (results.isEmpty() && shown.isNotEmpty()) Label(if (places.first.isNotEmpty()) "Favourites and recent" else "Recent")
         if (results.isNotEmpty()) {
             conflictNote?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold) }
@@ -487,7 +486,7 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
         }
         for ((mark, p) in shown) PlaceRow(mark, p, if (results.isNotEmpty()) org.oceanlive.nova.nav.PlaceList.conflictLabel(p, results) else null) { go(p) }
         // on Stock this is in Home's "More", with the way there (ui/HomeWork.kt)
-        if (parked && results.isEmpty() && ui.phase == NavPhase.IDLE && !org.oceanlive.nova.ui.Stock.on)
+        if (results.isEmpty() && ui.phase == NavPhase.IDLE && !org.oceanlive.nova.ui.Stock.on)
             org.oceanlive.nova.ui.SaveHomeWork(onSaved = { saved++ }) { text, onClick -> NavButton(text, false, onClick = onClick) }
     }
 }
@@ -594,7 +593,7 @@ private fun ConflictBadge(text: String) {
 
 /** The route preview: destination, distance, time, arrival time; Start, Cancel, and the copilot's external-app offer. */
 @Composable
-private fun Preview(ui: NavUi, parked: Boolean) {
+private fun Preview(ui: NavUi) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val imperial = NavSession.imperial()
@@ -893,27 +892,25 @@ private fun EtaStrip(ui: NavUi, mapOk: Boolean, listView: Boolean, onToggleList:
 }
 
 /**
- * The no-map guidance view: upcoming turns with the distance to each. In Park it scrolls; while moving it shows the
- * next three, one line each, with no scrolling (driver distraction rules). After the last turn, only the arrival row.
+ * The no-map guidance view: upcoming turns with the distance to each, a list that scrolls. After the last turn, only
+ * the arrival row.
  */
 @Composable
-private fun TurnList(ui: NavUi, parked: Boolean, modifier: Modifier) {
+private fun TurnList(ui: NavUi, modifier: Modifier) {
     if (ui.route == null) return
-    Box(modifier.glass().padding(12.dp)) { TurnRows(ui, parked) }
+    Box(modifier.glass().padding(12.dp)) { TurnRows(ui) }
 }
 
 /**
- * The rows of [TurnList] (in Park a scrolling list, while moving three fixed rows). [skipNext]: leave out the next
- * maneuver, for the wide panel where the turn card already shows it.
+ * The rows of [TurnList]. [skipNext]: leave out the next maneuver, for the wide panel where the turn card already shows it.
  */
 @Composable
-private fun TurnRows(ui: NavUi, parked: Boolean, skipNext: Boolean = false) {
+private fun TurnRows(ui: NavUi, skipNext: Boolean = false) {
     val r = ui.route ?: return
     val g = ui.guidance
     val imperial = NavSession.imperial()
     val along = g?.alongM ?: 0.0
-    // while moving: three rows of one line each (arrow, distance, street), nothing to read twice
-    val rows = turnRows(r.steps.size, g?.nextIdx, if (parked) 40 else 3, skipNext)
+    val rows = turnRows(r.steps.size, g?.nextIdx, 40, skipNext)
     @Composable fun row(k: Int) {
         val s = r.steps[k]
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
@@ -921,18 +918,12 @@ private fun TurnRows(ui: NavUi, parked: Boolean, skipNext: Boolean = false) {
             TurnArrow(s.turn, NovaColors.Cyan, 44.dp)
             Text(NavFormat.distance(r.stepM[k] - along, imperial), color = NovaColors.Ink, fontFamily = Display,
                 fontSize = 22.sp, modifier = Modifier.width(110.dp))
-            androidx.compose.material3.Text(if (parked) s.instruction else s.street.ifBlank { s.instruction }, color = NovaColors.Ink, fontFamily = Body,
-                fontSize = 18.sp, maxLines = if (parked) 2 else 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.material3.Text(s.instruction, color = NovaColors.Ink, fontFamily = Body,
+                fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
-    if (parked) {
-        LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(rows) { k -> row(k) }
-        }
-    } else {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (k in rows) row(k)
-        }
+    LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(rows) { k -> row(k) }
     }
 }
 

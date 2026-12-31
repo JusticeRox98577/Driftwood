@@ -187,7 +187,7 @@ object SettingsIndex {
         }
         section("Start with the car", "Apps that start when the car starts, top first", "autostart auto start boot launch apps",
             line = "Top first. Video apps start in Park only") {
-            row("Run now (in Park)", words = "start apps test")
+            row("Run now", words = "start apps test")
         }
         section("Close background apps", "Closes apps you have left", "kill recent memory ram after minutes delay time", tells = "Which apps always stay open") {
             row("Keep apps that are playing or navigating", "Music or video playing, navigation or another ongoing notification, or a phone call: the app stays open.", "music call",
@@ -438,7 +438,7 @@ object SettingsIndex {
         // ---------------------------------------------------------------- on other pages, but looked for here
         // OV Oops saves the two and starts the way there behind Home's "More"; the other looks save them on Navigate
         elsewhere("Home and Work", "One tap, and the way there starts", HOME_WORK, OtherPage(Tab.HOME, StockMore.MORE), only = { oops })
-        elsewhere("Home and Work", "Save them in Park; then one tap on Home starts the way", HOME_WORK, OtherPage(Tab.NAVIGATE), only = { !oops })
+        elsewhere("Home and Work", "Save them once; then one tap on Home starts the way", HOME_WORK, OtherPage(Tab.NAVIGATE), only = { !oops })
         elsewhere(StockMore.ARRANGE.title, StockMore.ARRANGE.line, "favorites favourite apps star arrange hide sort order", OtherPage(Tab.APPS, StockMore.ARRANGE.page))
         elsewhere("Sleep timer", "Pauses the music by itself", "music stop pause fall asleep", OtherPage(Tab.MEDIA, StockMore.MORE))
         elsewhere("Cameras", "The car's own side views", "camera left right side view parking", OtherPage(Tab.CAR), only = { icc && cameras })

@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -56,13 +55,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.oceanlive.nova.Hub
-import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.icc.BackgroundCloser
 
 /*
  * Apps, in every look: the menu on an app one holds ("Close", "Show first", "Hide"), and "Arrange", the list with a star and an
- * eye for each app (ui/AppOrder.kt). Arranging is for Park; closing an app is one tap and works while driving too.
+ * eye for each app (ui/AppOrder.kt).
  */
 
 /** A tap and a hold, with the same small press-in as [press]. A tile that may not open now ([enabled] false) can still be held. */
@@ -89,15 +86,12 @@ internal class HoldPlaces {
     }
 }
 
-/** Pure: whether holding an app does anything here: only the car's own screen can close one, and arranging waits for Park. */
-internal fun holdDoes(icc: Boolean, parked: Boolean): Boolean = icc || parked
-
 /**
  * The menu of [held], over the page and beside the app's picture; a tap elsewhere puts it away. [stays]: why the app can't be
  * closed (asked anew when the menu opens; given by the picture tests).
  */
 @Composable
-internal fun BoxScope.AppMenu(held: HeldApp, parked: Boolean, icc: Boolean, stays: String? = null, onAway: () -> Unit) {
+internal fun BoxScope.AppMenu(held: HeldApp, icc: Boolean, stays: String? = null, onAway: () -> Unit) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val arranged by AppsArranged.flow(context).collectAsState()
@@ -115,13 +109,11 @@ internal fun BoxScope.AppMenu(held: HeldApp, parked: Boolean, icc: Boolean, stay
                 if (why == null) MenuRow("Close") { onAway(); toast("Closing ${held.app.label}…"); BackgroundCloser.closeNow(context, held.pkg, held.app.label, toast) }
                 else Text(why.orEmpty(), Modifier.padding(horizontal = 26.dp, vertical = 12.dp), color = if (stock) Stock.colours.quiet else NovaColors.Muted, fontFamily = Body, fontSize = if (stock) StockType.Small else NovaType.Secondary)
             }
-            if (parked) {
-                MenuRow(if (held.pkg in arranged.first) "Not first" else "Show first") { onAway(); arrange(context, AppOrder.star(arranged, held.pkg), toast) }
-                if (!AppOrder.stays(held.pkg)) MenuRow(if (held.pkg in arranged.hidden) "Don't hide" else "Hide") {
-                    onAway()
-                    arrange(context, AppOrder.hide(arranged, held.pkg), toast)
-                    if (held.pkg !in arranged.hidden) toast("${held.app.label} is in Arrange and in the search")
-                }
+            MenuRow(if (held.pkg in arranged.first) "Not first" else "Show first") { onAway(); arrange(context, AppOrder.star(arranged, held.pkg), toast) }
+            if (!AppOrder.stays(held.pkg)) MenuRow(if (held.pkg in arranged.hidden) "Don't hide" else "Hide") {
+                onAway()
+                arrange(context, AppOrder.hide(arranged, held.pkg), toast)
+                if (held.pkg !in arranged.hidden) toast("${held.app.label} is in Arrange and in the search")
             }
         }
     }, Modifier.matchParentSize()) { measured, room ->
@@ -146,13 +138,11 @@ private fun arrange(context: android.content.Context, to: AppOrder.Arranged?, to
     if (to != null) AppsArranged.save(context, to) else toast("${AppOrder.MOST_FIRST} at most. Take a star away first")
 }
 
-/** "Arrange": every app with a star (comes first) and an eye (shown or hidden). Leaving Park closes it ([onAway]). */
+/** "Arrange": every app with a star (comes first) and an eye (shown or hidden). */
 @Composable
 internal fun ArrangeApps(modifier: Modifier = Modifier, onAway: () -> Unit) {
     val context = LocalContext.current
     val toast = LocalToast.current
-    val parked = Driving.parked(Hub.state.collectAsState().value.vehicle)
-    LaunchedEffect(parked) { if (!parked) onAway() }
     if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler { onAway() }
     val preview = LocalInspectionMode.current
     val apps by produceState(AppsList.last.orEmpty()) { if (!preview) value = withContext(Dispatchers.IO) { AppsList.load(context.packageManager, context.packageName, context) } }

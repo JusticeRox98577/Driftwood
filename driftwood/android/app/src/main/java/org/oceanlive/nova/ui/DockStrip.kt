@@ -66,7 +66,7 @@ import org.oceanlive.nova.ui.kit.TextButton
  * The climate strip at the foot of the dock (landscape) and at the end of the bottom bar (portrait), in place of the
  * cabin temperature's − and +, which Driftwood can't send to the car yet. Two pages, swiped or switched with a tap on
  * the page switch (easier while driving): Climate (Fisker's climate screen, AUTO, defrost) and the owner's Shortcuts.
- * A long press (in Park) or Settings, Dock shortcuts, chooses the shortcuts. The pure parts are DockStripLogic.kt.
+ * A long press or Settings, Dock shortcuts, chooses the shortcuts. The pure parts are DockStripLogic.kt.
  *
  * Fisker's app is only ever driven by the Driftwood back button pressing its visible buttons, and only in Park:
  * AUTO (ClimateAutoOnStart.kt), the FiPilot page (FiPilotShortcut.kt, never its switch) and the tap on Fisker's
@@ -243,11 +243,7 @@ internal fun DockStrip(c: DockColours, slots: Int, across: Boolean, modifier: Mo
 
     fun go(tab: Tab, focus: String?) { if (focus != null) SettingsFocus.request(focus); openTab(tab) }
     fun customise() {
-        when (StripRules.customise(parked, dialogs)) {
-            StripRules.Customise.PICKER -> picker = true
-            StripRules.Customise.SETTINGS -> go(Tab.SETTINGS, "Dock shortcuts")
-            StripRules.Customise.PARK_ONLY -> toast("Change the shortcuts in Park, or in Settings, Dock shortcuts")
-        }
+        if (dialogs) picker = true else go(Tab.SETTINGS, "Dock shortcuts")
     }
     fun fiskerClimate(defrost: Boolean) {
         when (StripRules.climateOpen(place.fisker, parked)) {
@@ -664,7 +660,7 @@ fun DockShortcutsSettings() {
     Text(if (icc && climate) "The climate display (the screen under this one) has Driftwood's climate strip with three pages " +
             "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot."
         else "The strip at the foot of the dock has two pages. Climate: Fisker's climate screen, AUTO and defrost. " +
-            "Shortcuts: the ones you choose here. Long press the strip in Park to change them there.",
+            "Shortcuts: the ones you choose here. Long press the strip to change them there.",
         color = NovaColors.Muted, fontSize = NovaType.Secondary)
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {

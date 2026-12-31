@@ -92,7 +92,7 @@ fun AppsScreen() {
     // asked for from the settings search; OV Oops has a page of its own for it (ui/StockMore.kt)
     val asked by org.oceanlive.nova.voice.VoiceNav.pending.collectAsState()
     LaunchedEffect(asked) {
-        asked?.takeIf { !Stock.on && parked && it.tab == Tab.APPS && it.page == StockMore.ARRANGE.page && org.oceanlive.nova.voice.VoiceNav.fresh(it) }?.let { arranging = true; org.oceanlive.nova.voice.VoiceNav.pendingTaken(it.id) }
+        asked?.takeIf { !Stock.on && it.tab == Tab.APPS && it.page == StockMore.ARRANGE.page && org.oceanlive.nova.voice.VoiceNav.fresh(it) }?.let { arranging = true; org.oceanlive.nova.voice.VoiceNav.pendingTaken(it.id) }
     }
     val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current
     var held by remember { mutableStateOf<HeldApp?>(null) }
@@ -108,7 +108,7 @@ fun AppsScreen() {
                     if (named) Text(if (arranging) "Arrange your apps" else "Apps", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 34.sp, color = NovaColors.Ink,
                         modifier = Modifier.semantics { heading() })
                     if (named) Spacer(Modifier.weight(1f))
-                    if (parked && apps.isNotEmpty()) ChoiceChip(if (arranging) "Done" else "Arrange", on = arranging) { arranging = !arranging }
+                    if (apps.isNotEmpty()) ChoiceChip(if (arranging) "Done" else "Arrange", on = arranging) { arranging = !arranging }
                     if (arranging) Unit
                     else if (parked) OutlinedTextField(query, { query = it.take(40) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = !named),
                         singleLine = true, placeholder = { Text("Search apps") }, shape = PillShape)
@@ -127,7 +127,7 @@ fun AppsScreen() {
                         val at = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
                         AppTile(entry.label, AppsList.icon(pm, app),
                             NovaColors.Tiles.let { it[i % it.size] }, Driving.mayOpen(pkg, s.vehicle), i, Modifier.onGloballyPositioned { at[0] = it },
-                            onHold = { if (holdDoes(icc, parked)) held = places.held(entry, at[0]) }) {
+                            onHold = { held = places.held(entry, at[0]) }) {
                             // CoastPlay comes up like Nova does while driving (its drive window, CoastPlaySwap.openFromNova);
                             // any other tile opens its own screen (an app may have two icons)
                             OpenApp.launch(context, pkg, entry.label, android.content.ComponentName(pkg, app.activityInfo.name))?.let(toast)
@@ -145,7 +145,7 @@ fun AppsScreen() {
             grid(Modifier.weight(1f).fillMaxWidth())
             SettingsColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()))
         }
-        held?.let { h -> AppMenu(h, parked, icc) { held = null } }
+        held?.let { h -> AppMenu(h, icc) { held = null } }
     }
 }
 

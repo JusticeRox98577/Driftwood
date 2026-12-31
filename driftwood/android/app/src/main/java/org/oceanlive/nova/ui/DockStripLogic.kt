@@ -197,26 +197,6 @@ object StripRules {
         else -> ClimateOpen.APP_ONLY
     }
 
-    /** Pure: a long press opens the shortcut picker in Park only (Settings has it any time). */
-    fun mayCustomise(parked: Boolean): Boolean = parked
-
-    /** Where a long press on the strip chooses the shortcuts. */
-    enum class Customise {
-        /** The picker over the dock (Driftwood's own window). */
-        PICKER,
-        /** Settings, Dock shortcuts: the floating Driftwood window can't show a dialog (no activity behind it). */
-        SETTINGS,
-        /** Not in Park: nothing, a note says where to change them. */
-        PARK_ONLY,
-    }
-
-    /** Pure: [dialogs] is false in the floating Driftwood window (an overlay, where a dialog window can't open). */
-    fun customise(parked: Boolean, dialogs: Boolean): Customise = when {
-        !mayCustomise(parked) -> Customise.PARK_ONLY
-        dialogs -> Customise.PICKER
-        else -> Customise.SETTINGS
-    }
-
     /** The Climate page's buttons. */
     enum class ClimateButton { CLIMATE, AUTO, DEFROST }
 

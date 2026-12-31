@@ -33,12 +33,9 @@ import org.oceanlive.nova.media.BtDevices
 import org.oceanlive.nova.media.BtKind
 import org.oceanlive.nova.media.CoastPlayPhones
 
-/**
- * The car's Bluetooth phones, run by Nova (media/BtDevices.kt). [forgetInPark]: while driving (the quick settings sheet),
- * "Forget" waits for Park, so one touch can't unpair the driver's phone on the move.
- */
+/** The car's Bluetooth phones, run by Nova (media/BtDevices.kt). */
 @Composable
-fun BluetoothPanel(modifier: Modifier = Modifier, forgetInPark: Boolean = false) {
+fun BluetoothPanel(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { BtDevices.start(context) }
     val paired by BtDevices.paired.collectAsState()
@@ -55,8 +52,7 @@ fun BluetoothPanel(modifier: Modifier = Modifier, forgetInPark: Boolean = false)
             }
             BtUses(d, 22.dp)
             AsWideAs({ BtPill("Disconnect", on = false) {} }) { BtPill(if (d.audio) "Disconnect" else "Connect", on = !d.audio) { if (d.audio) BtDevices.disconnect(d.address) else BtDevices.connect(d.address) } }
-            if (forgetInPark) Text("Forget in Park", fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted, maxLines = 1)
-            else BtPill("Forget", on = false) { BtDevices.forget(d.address) }
+            BtPill("Forget", on = false) { BtDevices.forget(d.address) }
         }
         // Pairing needs the car's own confirmation, which only Fisker's software can give: Fisker's screen comes up
         // (BtDevices.openPairing), and Nova comes back once the phone is paired.

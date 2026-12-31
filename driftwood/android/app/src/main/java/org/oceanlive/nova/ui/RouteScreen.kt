@@ -192,7 +192,7 @@ fun RouteScreen(modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(16.dp)); Note(s.message, warn = true)
                 s.destination?.let { d -> Row(Modifier.padding(top = 8.dp)) { RouteButton("Try again", true) { go(d) } } }
             }
-            is PlannerState.Done -> { Spacer(Modifier.height(16.dp)); ResultCard(s.result, units, parked) }
+            is PlannerState.Done -> { Spacer(Modifier.height(16.dp)); ResultCard(s.result, units) }
             PlannerState.Idle -> {}
         }
 
@@ -236,11 +236,11 @@ fun RouteScreen(modifier: Modifier = Modifier) {
 
 /**
  * The plan, built for a glance: the three big numbers, then (when it can't be done) why, in warn colour, then the
- * main button, then the details. While driving the planning details (energy, confidence, leaving with) are hidden.
+ * main button, then the details.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun ResultCard(r: PlanResult, units: Units, parked: Boolean) {
+internal fun ResultCard(r: PlanResult, units: Units) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val ways = rememberGoWays()
@@ -275,12 +275,10 @@ internal fun ResultCard(r: PlanResult, units: Units, parked: Boolean) {
             Fact("Driving", RouteText.duration(r.driveMinutes + r.detourMinutes))
             if (r.stops.isNotEmpty()) Fact("Charging", RouteText.duration(r.chargeMinutes + r.stops.size * StopPlanner.STOP_OVERHEAD_MIN) +
                 " · ${r.stops.size} stop" + (if (r.stops.size > 1) "s" else ""))
-            if (parked) {
-                Fact("Energy", String.format(Locale.US, "%.0f ± %.0f kWh", r.energyKwh, r.energySdKwh) + " · " +
-                    RouteText.efficiency(r.energyKwh, r.profile.totalKm, units))
-                Fact("Leaving with", "${r.startSocPct.roundToInt()} %")
-                Fact("Confidence", r.confidence.name.lowercase().replaceFirstChar { it.uppercase() })
-            }
+            Fact("Energy", String.format(Locale.US, "%.0f ± %.0f kWh", r.energyKwh, r.energySdKwh) + " · " +
+                RouteText.efficiency(r.energyKwh, r.profile.totalKm, units))
+            Fact("Leaving with", "${r.startSocPct.roundToInt()} %")
+            Fact("Confidence", r.confidence.name.lowercase().replaceFirstChar { it.uppercase() })
             Spacer(Modifier.height(12.dp))
             BatteryStrip(r, Modifier.fillMaxWidth().height(120.dp))
             for ((i, s) in r.stops.withIndex()) {

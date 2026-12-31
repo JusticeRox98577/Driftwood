@@ -118,14 +118,14 @@ object ProfileSync {
             log("DELETE", r.code)
             when (r.code) {
                 200 -> null
-                401 -> "Ocean Live asked to sign in again, so it couldn't be removed from the account. Sign in again (in Park), then try again."
+                401 -> "Ocean Live asked to sign in again, so it couldn't be removed from the account. Sign in again, then try again."
                 429 -> "The account had too many saves today, so it couldn't be removed from the account. Try again tomorrow."
                 else -> "Couldn't remove it from the account (" + (CopilotProtocol.errorCode(r.body) ?: "error ${r.code}") + "). Try again."
             }
         } catch (e: IOException) { "Couldn't reach Ocean Live to remove it from the account. Try again when online." }
     }
 
-    // ---- linking (Settings, Profiles; in Park only)
+    // ---- linking (Settings, Profiles)
 
     data class SignIn(val token: String, val email: String, val name: String?)
 
