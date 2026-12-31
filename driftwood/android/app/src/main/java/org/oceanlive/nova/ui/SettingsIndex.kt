@@ -513,6 +513,9 @@ object SettingsIndex {
             row("Open Accessibility settings", words = "service")
         }
         section("System screens", "Screens of the head unit that any app may open (from the car probe).", "hidden engineering menu", dev = true)
+        section("Spotify test", "Whether the car's Spotify lets Driftwood show its playlists.", "music library search", dev = true, only = { OwnerPreview.untriedCommands }) {
+            row("Ask Spotify", words = "playlists")
+        }
         section("Network check", "This unit's addresses, whether ADB answers on it, and whether your computer is reachable from here.", "ip wifi address", dev = true) {
             row("Run network check", words = "ip ping")
         }

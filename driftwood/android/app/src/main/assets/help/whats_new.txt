@@ -1,3 +1,16 @@
+2.22.2
+• Sound: cars with ELS STUDIO 3D have all five tones, with deep bass and high treble.
+• The rear passengers' climate screen works again: it shows the temperature and the fan, and its buttons do what they say.
+• Quick taps on temperature and fan all count.
+• Driftwood's cards and menus can be tapped where they lie over CoastPlay's panel.
+• Dog mode: Hold to exit stands above the climate bar, and leads back to Driftwood.
+
+2.22.1
+• The car data bridge starts by itself again after a restart of the screen. It no longer gives up while the car hasn't told its speed yet.
+• Start with the car: the car data bridge has its own switch there, also without the old bridge app. If the switch was gone, the bridge is on again.
+• CoastPlay in Home's panel: the swap button makes it full screen, and Home comes back under it.
+• Radio: station names and logos.
+
 2.22.0
 • Settings: one line for each setting, with drop-downs and a color picker, and every theme in one list with its picture.
 • Make your own theme, for the launcher and the climate bar.

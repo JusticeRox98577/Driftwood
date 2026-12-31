@@ -182,7 +182,7 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
             else StockMenu.entry(k, tabs)?.let { t -> if (t == shown) { frame.homeMore = false; again++ } else onPick(t) }
         }
         // under the bar, so that its other signs can be tapped at once
-        if (bar.open != null) Box(Modifier.fillMaxSize().stockTap(label = "Close") { bar.open = null })
+        if (bar.open != null) Box(Modifier.fillMaxSize().overPanel().stockTap(label = "Close") { bar.open = null })
         StockStatusBar(z.small, rhd, Modifier.at(z.status), bar = bar,
             onHideCoastPlay = if (host != null && panel != null) ({ host.dismiss(onRestore) }) else null)
         // under the status bar, as wide as the cards

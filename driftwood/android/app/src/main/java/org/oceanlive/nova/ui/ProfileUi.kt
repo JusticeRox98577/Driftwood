@@ -120,7 +120,7 @@ fun ProfilePickerHost() {
         }
     }
     val carryOn = s.profiles.firstOrNull { it.id == (s.active ?: s.last) } ?: s.profiles.first()
-    Box(Modifier.fillMaxSize().background(NovaColors.Deep.copy(alpha = 0.96f))
+    Box(Modifier.fillMaxSize().overPanel().background(NovaColors.Deep.copy(alpha = 0.96f))
         // touches behind the tiles don't reach the screen underneath
         .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { }) {
         Backdrop()

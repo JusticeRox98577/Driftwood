@@ -40,13 +40,13 @@ object AmpVolume {
      * The presses that wait for the volume write before them, so a quick roll loses none and nothing runs on after it: at
      * most one write waits, and takes along what came meanwhile.
      */
-    class Roll {
+    class Roll(private val max: Int = ROLL_MAX) {
         private var steps = 0
         private var waits = false
         /** One press ([dir] +1 or -1). Returns whether a write must be asked for (none waits). */
         @Synchronized fun press(dir: Int): Boolean { steps += Integer.signum(dir); return !waits.also { waits = true } }
         /** The write's turn (or it couldn't be asked for): the presses since, louder less quieter. */
-        @Synchronized fun take(): Int { waits = false; return steps.coerceIn(-ROLL_MAX, ROLL_MAX).also { steps = 0 } }
+        @Synchronized fun take(): Int { waits = false; return steps.coerceIn(-max, max).also { steps = 0 } }
     }
 
     /** What one press does. */

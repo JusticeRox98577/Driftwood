@@ -806,11 +806,11 @@ object CarButtonsRunner {
      * press may wait behind one. A held rocker never piles up writes behind a slow bridge. True when the change was
      * taken (queued), false when it was dropped (temp / fan / volume / toggleMute return this).
      */
-    private fun task(lane: Lane, repeat: Boolean = false, job: () -> Unit): Boolean {
+    private fun task(lane: Lane, repeat: Boolean = false, waits: Boolean = false, job: () -> Unit): Boolean {
         val queued = lane.queued
         while (true) {
             val n = queued.get()
-            if (!CarButtons.admit(n, repeat)) { keyLog("dropped: ${if (repeat) "a repeat" else "a press"} while $n change(s) in flight"); return false }
+            if (!waits && !CarButtons.admit(n, repeat)) { keyLog("dropped: ${if (repeat) "a repeat" else "a press"} while $n change(s) in flight"); return false }
             if (queued.compareAndSet(n, n + 1)) break
         }
         val at = SystemClock.elapsedRealtime()
@@ -842,7 +842,23 @@ object CarButtonsRunner {
      * both sides when linked. Sent through ClimateControl.setTemp (VhalBridge.writeTemp, any gear, LO..HI).
      * [repeat]: a held rocker's repeat (the linked state isn't reread, the strip isn't reread).
      */
-    fun temp(driverSide: Boolean, dir: Int, repeat: Boolean = false) = task(air, repeat) {
+    fun temp(driverSide: Boolean, dir: Int, repeat: Boolean = false): Boolean =
+        gathered(if (driverSide) driverRoll else passengerRoll, dir, repeat) { d, n -> tempStep(driverSide, d, n, repeat) }
+
+    /** Quick taps while a change is being sent (it takes up to half a second) go out together after it: none is lost. As the volume's [roll]. */
+    private val driverRoll = AmpVolume.Roll(CLIMATE_ROLL)
+    private val passengerRoll = AmpVolume.Roll(CLIMATE_ROLL)
+    private val fanRoll = AmpVolume.Roll(CLIMATE_ROLL)
+    private const val CLIMATE_ROLL = 8
+    /** [step]: the direction, and how many. */
+    private fun gathered(roll: AmpVolume.Roll, dir: Int, repeat: Boolean, step: (Int, Int) -> Unit): Boolean {
+        if (repeat) return task(air, true) { step(dir, 1) }
+        if (!roll.press(dir)) return true                          // the one that waits takes it along
+        // each roll waits once at most, so nothing piles up: its turn always comes
+        return task(air, waits = true) { roll.take().let { n -> if (n != 0) step(Integer.signum(n), Math.abs(n)) } }.also { if (!it) roll.take() }
+    }
+
+    private fun tempStep(driverSide: Boolean, dir: Int, presses: Int, repeat: Boolean) {
         val now = SystemClock.elapsedRealtime()
         val synced = if (repeat && now - syncReadAt in 0..CarButtons.PENDING_MS) syncRead
             else readDouble(SYNC_STATUS)?.let { it == 1.0 }.also { syncRead = it; syncReadAt = now }
@@ -854,13 +870,13 @@ object CarButtonsRunner {
         val fresh = pending != null && now - pendingTempAt in 0..CarButtons.PENDING_MS
         val current = if (fresh) null else readDouble(first.status)?.takeIf { it in 15.0..35.0 }
         val base = CarButtons.base(current, pending, now - pendingTempAt)
-        if (base == null) { ClimateOverlay.flash("${first.label} temperature not read: nothing sent", app, refresh = !repeat); return@task }
+        if (base == null) { ClimateOverlay.flash("${first.label} temperature not read: nothing sent", app, refresh = !repeat); return }
         val fahrenheit = runCatching {
             org.oceanlive.nova.cluster.Units.fahrenheit(org.oceanlive.nova.cluster.ClusterConfig.settings.value.units)
         }.getOrDefault(false)
-        val target = ClimateControl.stepTempShown(base, dir, fahrenheit) ?: run {
+        val target = ClimateControl.stepsTempShown(base, dir, presses, fahrenheit) ?: run {
             ClimateOverlay.flash("${first.label} temperature: already the ${if (dir > 0) "warmest" else "coolest"}", app, refresh = !repeat)
-            return@task
+            return
         }
         var err: String? = null
         for (t in targets) {
@@ -877,13 +893,21 @@ object CarButtonsRunner {
         else ClimateOverlay.flash("${first.label} temperature: $err", app, refresh = !repeat)
     }
 
+    /** The temperature of [driverSide] and the fan as just sent, while the car's readings may still be the old ones; null: nothing lately. */
+    fun sentTemp(driverSide: Boolean): Double? = pendingTemp?.takeIf { (pendingTempSide ?: driverSide) == driverSide && SystemClock.elapsedRealtime() - pendingTempAt in 0..CarButtons.PENDING_MS }
+    fun sentFan(): Int? = pendingFan?.takeIf { SystemClock.elapsedRealtime() - pendingFanAt in 0..CarButtons.PENDING_MS }
+
     /** One fan step ([dir] +1 faster, -1 slower), shared by the fan rocker and the climate strip's Air page. */
-    fun fan(dir: Int, repeat: Boolean = false) = task(air, repeat) {
+    fun fan(dir: Int, repeat: Boolean = false): Boolean = gathered(fanRoll, dir, repeat) { d, n -> fanStep(d, n, repeat) }
+
+    private fun fanStep(dir: Int, presses: Int, repeat: Boolean) {
         val now = SystemClock.elapsedRealtime()
         val pending = pendingFan
         val fresh = pending != null && now - pendingFanAt in 0..CarButtons.PENDING_MS
         val current = if (fresh) null else readDouble(LiveCatalog.FAN)?.toInt()
-        val base = CarButtons.base(current, pending, now - pendingFanAt)
+        val from = CarButtons.base(current, pending, now - pendingFanAt)
+        // several at once: all but the last are only counted, the last is what is sent
+        val base = if (fanOffByStrip) from else ClimateControl.fanBase(from, dir, presses)
         // lowering past 1 turns the A/C off (ClimateControl.fanPlan): only on a first press, only when the A/C reads
         // on, and not again right after (its reading can lag, and a second press would turn it back on)
         val offByStrip = fanOffByStrip

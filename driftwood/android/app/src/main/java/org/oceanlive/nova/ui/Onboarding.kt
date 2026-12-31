@@ -144,7 +144,7 @@ fun Onboarding(onDone: () -> Unit) {
     fun next() = go(if (STEPS.getOrNull(i + 1)?.wifi == true && isOnline) i + 2 else i + 1)
     val lift by DockLift.flow(context).collectAsState()
     val dockStep = STEPS[i].dock
-    Box(Modifier.fillMaxSize().background(NovaColors.Deep)) {
+    Box(Modifier.fillMaxSize().overPanel().background(NovaColors.Deep)) {
         Backdrop()
         // On the dock step, a stand-in menu bar sits exactly where the real one will, so the slider shows what it does.
         if (dockStep) Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 28.dp).padding(bottom = lift.dp),

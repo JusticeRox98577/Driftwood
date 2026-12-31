@@ -117,7 +117,7 @@ internal fun SoundSettings() {
         if (s.around) {
             // as the amplifier says it, else as it was chosen here; neither: no side is lit
             val on = (s.surround ?: now.surround)?.let { if (it) 1 else 0 }
-            val line = "Sound from all around you. In Park only"
+            val line = SoundRules.surroundLine(s.els)
             if (Stock.on) SettingPick("Surround", listOf("Off", "On"), on, line = line) { i -> set { it.copy(surround = i == 1) } }
             else { SoundTitle("Surround", line, 32.dp); SoundChoices(listOf("Off", "On"), on, apart) { i -> set { it.copy(surround = i == 1) } } }
         }
