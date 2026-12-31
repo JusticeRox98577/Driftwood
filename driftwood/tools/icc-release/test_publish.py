@@ -292,7 +292,12 @@ class ApprovalTest(unittest.TestCase):
         for answers in ({}, env(), env(("User", "other")), env(justice, ("User", "other")), env(("Team", None))):
             ok, said = self.run_it("ready", answers)
             self.assertFalse(ok, said)
-            self.assertIn("must exist with JusticeRox98577", said)
+            self.assertIn("must exist with nobody but JusticeRox98577", said)
+        both, other = {"APPROVER": self.JUSTICE + " other"}, ("User", "other")
+        for answers in (env(justice, other), env(other, justice), env(justice)):
+            self.assertEqual((True, ""), self.run_it("ready", answers, **both))
+        for answers in ({}, env(), env(justice, ("User", "third")), env(("Team", "other")), env(("User", "othe"))):
+            self.assertFalse(self.run_it("ready", answers, **both)[0])
 
     def github(self, who=JUSTICE, state="approved", environment="driftwood-beta", others=(), mine="2026-01-01T10:00:00Z"):
         jobs = lambda started, status="in_progress": {"jobs": [{"id": 7, "name": "ready", "status": "completed", "started_at": started},
@@ -311,6 +316,9 @@ class ApprovalTest(unittest.TestCase):
             self.assertFalse(ok)
             self.assertIn("hasn't approved", said)
         self.assertFalse(self.run_it("approved", {})[0])
+        both = {"APPROVER": self.JUSTICE + " other"}
+        for who, ok in ((self.JUSTICE, True), ("other", True), ("third", False), (None, False)):
+            self.assertEqual(ok, self.run_it("approved", self.github(who=who), **both)[0])
 
     def test_turns(self):
         early, late = "2026-01-01T09:00:00Z", "2026-01-01T11:00:00Z"

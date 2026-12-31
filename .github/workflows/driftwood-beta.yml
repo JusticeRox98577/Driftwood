@@ -2,7 +2,7 @@ name: Publish Driftwood beta
 
 # A beta: the public build, to every car with Beta updates on (channel "beta" of app-icc-public). Never to public or owner:
 # there is no such choice here, and publish.sh refuses it (ONLY=beta). Actions, "Publish Driftwood beta", Run workflow, on
-# main. The whole test suite runs on that commit, then the run waits until JusticeRox98577 approves it, then it publishes.
+# main. The whole test suite runs on that commit, then the run waits until JusticeRox98577 or cariacou approves it, then it publishes.
 # How to use it, and what is set up once: driftwood/tools/icc-release/README.md.
 #
 # The secrets are only in the environment "driftwood-beta", so no job has them before the approval. The first job stops the
@@ -36,7 +36,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  APPROVER: JusticeRox98577
+  APPROVER: JusticeRox98577 cariacou   # either one
 
 jobs:
   ready:
@@ -78,7 +78,7 @@ jobs:
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           {
             echo "$commands"; echo
-            echo "Beta of [${GITHUB_SHA:0:8}]($url/commit/$GITHUB_SHA), for every car with Beta updates on, once $APPROVER approves it."; echo
+            echo "Beta of [${GITHUB_SHA:0:8}]($url/commit/$GITHUB_SHA), for every car with Beta updates on, once ${APPROVER/ / or } approves it."; echo
             echo "- Build number: ${BUILD:-the next one, one past the highest public, beta or tester build when it is approved}"
           } >> "$GITHUB_STEP_SUMMARY"
           for w in driftwood-beta:"last beta" driftwood-publish:"last \"Publish Driftwood\" on GitHub (a publish from a computer isn't seen here)"; do
