@@ -429,8 +429,8 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         }
         StockFirst.BRIGHTNESS -> {
             val s by org.oceanlive.nova.icc.ScreenLightRunner.shown.collectAsState()
-            StockSettingAs(o.title, o.title, AutoBrightnessText.alone(s, org.oceanlive.nova.OwnerPreview.untriedCommands),
-                page = true, under = { BrightnessAccess(s) }) {
+            StockSettingAs(o.title, o.title, AutoBrightnessText.line(s),
+                page = true, under = { BrightnessAccess(s); DriverDisplayFollows() }) {
                 StockSwitch(s.on, { org.oceanlive.nova.icc.ScreenLightRunner.setOn(context, it) },
                     Modifier.semantics { contentDescription = o.title })
             }

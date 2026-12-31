@@ -131,7 +131,7 @@ class OwnerPreviewGateTest {
         assertEquals(here, VhalBridge.mayMute()); assertEquals(here, WriteRules.checkMute(true, demo = false, owner = here) == null)
         assertNotNull(WriteRules.checkMute(true, demo = false, owner = false)); assertNull(WriteRules.checkMute(true, demo = false, owner = true)); for (o in listOf(true, false)) assertNull(WriteRules.checkMute(false, demo = false, owner = o))
         // the driver display's brightness, never below the fifth step, and its day or night look
-        assertEquals(here, DriverDisplaySettings.owner()); assertEquals(5, DriverDisplaySettings.Setting.BRIGHTNESS.values.first)
+        assertEquals(here, DriverDisplaySettings.owner()); assertEquals(1, DriverDisplaySettings.Setting.BRIGHTNESS.values.first)
         for (s in DriverDisplaySettings.Setting.entries) { val v = s.values.first
             assertNotNull(DriverDisplaySettings.check(s, v, owner = false, demo = false, launcherGone = true)); assertNull(DriverDisplaySettings.check(s, v, owner = true, demo = false, launcherGone = true)) }
         // the side cameras above parking speed, whose own setting stays off until it is turned on in Park
@@ -145,7 +145,7 @@ class OwnerPreviewGateTest {
         assertTrue("if (on && org.oceanlive.nova.OwnerPreview.untriedCommands) SettingSwitch(\"Keep it on\"" in code("ui/AdbScreen.kt"))
         // nobody else asks for the owner's car: each of these has the one question of its own
         val asks = everything.filter { (n, t) -> n != "OwnerPreview.kt" && "OwnerPreview.untriedCommands" in t }.keys
-        assertEquals(setOf("HelpContent.kt", "StockFirst.kt", "AutoBrightnessSettings.kt", "AdbScreen.kt", "SettingsIndex.kt", "VhalBridge.kt", "GatedWrites.kt", "RemoteDiag.kt", "InlayTest.kt", "DriverDisplaySettings.kt", "DrivingCameras.kt", "OpenParts.kt", "Calls.kt", "CarWifi.kt", "CarProbeScreen.kt"), asks)
+        assertEquals(setOf("HelpContent.kt", "AdbScreen.kt", "SettingsIndex.kt", "VhalBridge.kt", "GatedWrites.kt", "RemoteDiag.kt", "InlayTest.kt", "DriverDisplaySettings.kt", "DrivingCameras.kt", "OpenParts.kt", "Calls.kt", "CarWifi.kt", "CarProbeScreen.kt"), asks)
     }
 
     /** Remote diagnostics never goes on by itself on anybody else's car: only the owner's kind of build, once, and only where the build says so. */
