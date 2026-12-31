@@ -61,7 +61,14 @@ internal object HomeProjection {
     var placing: kotlinx.coroutines.Job? = null
 
     /** CoastPlay has the whole screen as an ordinary app. The panel comes back with Home (main thread). */
-    var full by mutableStateOf(false)
+    var full: Boolean
+        get() = fullState
+        set(v) { fullState = v; org.oceanlive.nova.icc.BackButtonService.overlayService()?.swapLabel() }
+    private var fullState by mutableStateOf(false)
+    /** The window of Home's own screen, while there is one (main thread). */
+    var home: PanelWindow? = null
+    /** CoastPlay stands in Home's panel, whichever of the two was touched last. */
+    val inPanel get() = localPanel() && !full && home?.slot != null
     /** Home is in front again: its panel takes the running CoastPlay back, without starting it anew. */
     var back by mutableStateOf(false)
 
@@ -346,6 +353,7 @@ internal fun BackFromFullScreen(host: PanelWindow, set: (Boolean) -> Unit) {
         withTimeoutOrNull(3000) { while (org.oceanlive.nova.icc.BackButtonService.coastActive()) kotlinx.coroutines.delay(100) }
         if (OreoPanel.running() == false) {      // the phone went meanwhile
             host.slot = null
+            CoastPlayWindowSetting.auto.lost()
             change(false)
         } else {
             host.dismissed = false

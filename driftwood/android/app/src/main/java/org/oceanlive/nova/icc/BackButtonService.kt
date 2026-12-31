@@ -162,6 +162,7 @@ class BackButtonService : AccessibilityService() {
         DriveLog.add("Launch race net: ${org.oceanlive.nova.LaunchRaceGuard.status}")
         DriveLog.add("Nova buttons service started")
         lookForFront()
+        main.postDelayed({ if (org.oceanlive.nova.ui.HomeProjection.freeform(this)) homeUnderCoastPlay() }, 1_500)
         DriveOverlay.needsActivity = { main.post { pauseAlwaysForActivity() } }
         NovaLaunch.refreshHome(this)   // who the default home is, read before the first window change (off the main thread)
         // Android restarted this service (a Nova update, a crash): what was in front is still in front
@@ -543,8 +544,11 @@ class BackButtonService : AccessibilityService() {
     /** The swap button: CoastPlay if Nova (or Fisker's screen) is in front, else Nova. */
     private fun swap() {
         LiveCamera.leave()                                      // the car's picture would lie over CoastPlay
-        if (CoastPlaySwap.target(front) == CoastPlaySwap.Front.NOVA) novaFromCoast() else openCoastPlay()
+        if (toDriftwood()) novaFromCoast() else openCoastPlay()
     }
+
+    /** Where a tap on the swap button leads. A CoastPlay in Home's panel, touched or not, gets the whole screen. */
+    private fun toDriftwood() = CoastPlaySwap.target(front, org.oceanlive.nova.ui.HomeProjection.inPanel) == CoastPlaySwap.Front.NOVA
 
     /** Back to Nova from CoastPlay. While driving the lock is already in front, so Nova's window comes up at once. */
     private fun novaFromCoast() {
@@ -794,6 +798,29 @@ class BackButtonService : AccessibilityService() {
         else if (tries > 0) main.postDelayed({ lookForFront(tries - 1) }, 1_000)
     }
 
+    /**
+     * Driftwood started again while CoastPlay stood in Home's panel: Android leaves it there alone, over the wallpaper.
+     * Home comes back under it, once the gear is read and only in Park. A CoastPlay on the whole screen stays.
+     */
+    private fun homeUnderCoastPlay(tries: Int = 10) {
+        if (destroyed || org.oceanlive.nova.ui.HomeProjection.home != null) return
+        val gear = org.oceanlive.nova.Hub.state.value.vehicle?.gear
+        if (gear == null || gear == org.oceanlive.nova.link.Gear.UNKNOWN) {
+            if (tries > 0) main.postDelayed({ homeUnderCoastPlay(tries - 1) }, 1_000)
+            return
+        }
+        if (CoastPlaySwap.homeMissing(parked(), appInFront(), frontHeight(), resources.displayMetrics.heightPixels)) openNova("CoastPlay's panel without Home", auto = true)
+    }
+
+    /** How high the uppermost app window is. */
+    private fun frontHeight(): Int? = runCatching {
+        val all = windows
+        try {
+            all.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }.maxByOrNull { it.layer }
+                ?.let { w -> android.graphics.Rect().also { w.getBoundsInScreen(it) }.height() }
+        } finally { all.forEach { runCatching { it.recycle() } } }
+    }.getOrNull()
+
     /** The app whose screen is uppermost, asked of Android itself (it may have to wait for that app). Null: not known. */
     private fun appInFront(): String? = runCatching {
         val all = windows
@@ -823,12 +850,13 @@ class BackButtonService : AccessibilityService() {
             val enlarged = panel && mine() && kotlinx.coroutines.runBlocking { org.oceanlive.nova.ui.OreoPanel.enlarge() }
             if (!enlarged) Thread.sleep(COAST_FIRST_MS)           // CoastPlay's first screen only starts its CarPlay one
             val until = android.os.SystemClock.elapsedRealtime() + COAST_LOOKS_MS
-            while (mine() && (enlarged || DriveOverlay.showing) && android.os.SystemClock.elapsedRealtime() < until) {
-                if (appInFront() == pkg) {
+            while (mine() && (panel || DriveOverlay.showing) && android.os.SystemClock.elapsedRealtime() < until) {
+                // (a notice of Android's own over it hides its name: moved out of the panel, Home without the focus says it too)
+                if (appInFront() == pkg || (enlarged && org.oceanlive.nova.ui.HomeProjection.home?.focused == false)) {
                     main.post {
                         if (!mine() || !parked()) return@post
                         asideUntil = 0L
-                        if (enlarged) org.oceanlive.nova.ui.HomeProjection.full = true   // the panel comes back with Home
+                        if (panel) org.oceanlive.nova.ui.HomeProjection.full = true   // the panel comes back with Home
                         if (!DriveOverlay.showing) return@post
                         frontAllowsNova(false)                    // else the floating window is put back at its next look
                         DriveLog.add("CoastPlay is in front: the floating Nova steps aside")
@@ -901,10 +929,10 @@ class BackButtonService : AccessibilityService() {
     }
 
     /** The swap button wears the icon of the app a tap opens (SwapIcon.kt); arrows, or Driftwood's letter, where it can't be read. */
-    private fun swapLabel() {
+    internal fun swapLabel() {
         val b = buttons.firstOrNull { it.tag == "swap_" } as? TextView ?: return
         if (swapSaysPark) return
-        val toDriftwood = coastChosen
+        val toDriftwood = toDriftwood()
         b.contentDescription = if (toDriftwood) "Open Driftwood" else "Open CoastPlay"
         val coast = coastPackage()?.let { it to swapIcons.get(it, size) }     // both, so the other one is there at the next swap
         val own = packageName to swapIcons.get(packageName, size)

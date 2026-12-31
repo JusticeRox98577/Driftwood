@@ -22,6 +22,19 @@ class CoastPlaySwapTest {
         assertEquals(Front.NOVA, CoastPlaySwap.target(Front.COASTPLAY))
     }
 
+    @Test fun aCoastPlayInHomesPanelGetsTheWholeScreenEvenWhenTouchedLast() {
+        Front.values().forEach { assertEquals(Front.COASTPLAY, CoastPlaySwap.target(it, inPanel = true)) }
+    }
+
+    @Test fun homeComesBackUnderACoastPlayLeftAloneInItsWindow() {
+        assertTrue(CoastPlaySwap.homeMissing(true, "com.coastplay", 800, 1920))
+        assertTrue("Android's default window", CoastPlaySwap.homeMissing(true, "com.coastplay", 902, 1920))
+        assertFalse("on the whole screen", CoastPlaySwap.homeMissing(true, "com.coastplay", 1920, 1920))
+        assertFalse("not in Park", CoastPlaySwap.homeMissing(false, "com.coastplay", 800, 1920))
+        assertFalse("another app", CoastPlaySwap.homeMissing(true, "com.fisker.example", 800, 1920))
+        assertFalse("nothing known", CoastPlaySwap.homeMissing(true, "com.coastplay", null, 1920))
+    }
+
     @Test fun novaOverlayOnlyWhenNovaChosen() {
         assertTrue(CoastPlaySwap.novaOverlayOnLock(Front.NOVA, true))
         assertFalse(CoastPlaySwap.novaOverlayOnLock(Front.COASTPLAY, true))

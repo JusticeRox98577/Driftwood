@@ -72,8 +72,12 @@ object CoastPlaySwap {
     fun canDrive(pm: PackageManager, pkg: String): Boolean =
         runCatching { pm.queryBroadcastReceivers(Intent(SHOW).setPackage(pkg), 0).isNotEmpty() }.getOrDefault(false)
 
-    /** Pure: what a tap on the swap button opens, from what is on screen now. */
-    fun target(front: Front): Front = if (front == Front.COASTPLAY) Front.NOVA else Front.COASTPLAY
+    /** Pure: what a tap on the swap button opens, from what is on screen now. [inPanel]: CoastPlay stands in Home's panel. */
+    fun target(front: Front, inPanel: Boolean = false): Front = if (front == Front.COASTPLAY && !inPanel) Front.NOVA else Front.COASTPLAY
+
+    /** Pure: whether CoastPlay ([front], [height] high) stands alone in a window lower than the [screen], where Home belongs under it. */
+    fun homeMissing(parked: Boolean, front: String?, height: Int?, screen: Int): Boolean =
+        parked && front in PACKAGES && height != null && height < screen * 9 / 10
 
     /** Pure: whether a window coming to the front belongs to CoastPlay (its activities, not its small notices). */
     fun isCoastPlay(pkg: String?, className: String?): Boolean =
