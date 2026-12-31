@@ -178,6 +178,28 @@ object DriveOverlay {
     fun setAlwaysOnTop(context: Context, on: Boolean) =
         context.getSharedPreferences("nova", Context.MODE_PRIVATE).edit().putBoolean("novaAlwaysOnTop", on).apply()
 
+    /** How long the floating Nova waits outside Park for CoastPlay's window to come up. */
+    const val PANEL_WAIT_MS = 10_000L
+
+    /**
+     * Pure: whether a pause of the always-on-top Nova is over. One from Park ([inPark]) ends as the car leaves Park. One for
+     * CoastPlay's window while driving ends once the window is there ([panelHolds], which keeps it away by itself) or never came.
+     */
+    fun pauseEnds(inPark: Boolean, parkedNow: Boolean, gearKnown: Boolean, panelHolds: Boolean, sinceMs: Long): Boolean =
+        if (inPark) !parkedNow && gearKnown else panelHolds || sinceMs >= PANEL_WAIT_MS
+
+    /** How long the car's lock has to be gone before CoastPlay's window comes back: it can come straight up again. */
+    const val UNCOVER_MS = 1_000L
+
+    /**
+     * Pure: whether CoastPlay's window in Driftwood's screen, there before the car's lock or the floating Nova came over it
+     * ([covered]), can come back in place of the floating Nova or CoastPlay's driving window. Only once the lock is gone, where
+     * the window may stand ([usable]: a gear is read, not Reverse, no camera), and with Driftwood or CoastPlay in front underneath
+     * ([ownInFront]), so a covered video stays covered. Once: not while it is on its way already ([trying]).
+     */
+    fun panelReturns(covered: Boolean, trying: Boolean, lockUp: Boolean, usable: Boolean, ownInFront: Boolean): Boolean =
+        covered && !trying && !lockUp && usable && ownInFront
+
     /** Pure: whether the always-on-top Nova should be up now. Never in Reverse (the camera must show), nor while paused for a picker. */
     fun alwaysWanted(enabled: Boolean, novaInFront: Boolean, reverse: Boolean, paused: Boolean): Boolean =
         enabled && novaInFront && !reverse && !paused
@@ -205,6 +227,8 @@ object DriveOverlay {
 
     /** Set by the service: called when something in the floating Nova needs a real activity (a picker, a permission screen). */
     @Volatile var needsActivity: (() -> Unit)? = null
+    /** CoastPlay's window needs the real Nova under this one, also while driving. Set by BackButtonService. */
+    @Volatile var needsPanel: (() -> Unit)? = null
 
     fun replacesHome(context: Context) = context.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean("novaHome", true)
     fun setReplacesHome(context: Context, on: Boolean) =
@@ -225,6 +249,7 @@ object DriveOverlay {
 
     fun show(service: android.accessibilityservice.AccessibilityService, raise: () -> Unit) {
         if (view != null || !enabled(service)) return
+        leaving?.invoke()
         val wm = service.getSystemService(WindowManager::class.java) ?: return
         // what the last one had on screen, if it was hidden only a few minutes ago (the open tab comes from OpenTab)
         val restore = savedState?.takeIf { restoreAge(android.os.SystemClock.elapsedRealtime() - savedAt) }
@@ -298,18 +323,42 @@ object DriveOverlay {
         else -> DriveLog.lastOverlayError ?: "unknown"
     }
 
-    fun hide(context: Context) {
+    /** A window on its way out, seen until what comes under it is ready ([hide]). */
+    private var leaving: (() -> Unit)? = null
+    private const val LEAVES_AT_MOST_MS = 3_000L
+
+    /**
+     * [until]: Driftwood's own screen builds itself anew under this one, which stays as a picture, without touch or focus, until that
+     * says it is there: without it the driver saw a black screen, then an empty page (recorded in a car, 2026-12-30).
+     */
+    fun hide(context: Context, until: (() -> Boolean)? = null) {
+        leaving?.invoke()
         val v = view ?: return
         val root: View = frame ?: v
+        val wm = context.getSystemService(WindowManager::class.java)
+        val still = until != null && (root.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
+            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            runCatching { wm?.updateViewLayout(root, lp) }.isSuccess } == true
         view = null
         frame = null
         showingState.value = false
-        org.oceanlive.nova.nav.LiveMap.hold(context, "overlay", false)
+        if (!still) org.oceanlive.nova.nav.LiveMap.hold(context, "overlay", false)
         // kept before the window goes: the composition's state is only there while it's attached
         // (a failed save keeps nothing: never an older overlay's state)
         owner?.let { o -> savedState = runCatching { o.save() }.getOrNull(); savedAt = android.os.SystemClock.elapsedRealtime() }
-        owner?.destroy(); owner = null
-        runCatching { context.getSystemService(WindowManager::class.java)?.removeView(root) }
+        val gone = owner; owner = null
+        if (!still) { gone?.destroy(); runCatching { wm?.removeView(root) }; return }
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val from = android.os.SystemClock.elapsedRealtime()
+        lateinit var look: Runnable
+        val end = {
+            main.removeCallbacks(look); leaving = null
+            if (view == null) org.oceanlive.nova.nav.LiveMap.hold(context, "overlay", false)
+            gone?.destroy(); runCatching { wm?.removeView(root) }; Unit
+        }
+        look = Runnable { if (until!!() || android.os.SystemClock.elapsedRealtime() - from >= LEAVES_AT_MOST_MS) end() else main.postDelayed(look, 50) }
+        leaving = end
+        main.postDelayed(look, 50)
     }
 
     /** Activities started from inside the overlay need a new task (there is no activity under it). */

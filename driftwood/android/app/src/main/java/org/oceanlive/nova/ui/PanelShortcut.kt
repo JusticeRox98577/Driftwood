@@ -30,7 +30,8 @@ internal class PanelShortcut {
         /**
          * Pure: whether Driftwood's screen with CoastPlay's window in it is what the driver sees, whichever of the two has the focus.
          * [front]: the app whose screen came up last. A CoastPlay that ran already and only got the focus, or another size, says
-         * nothing, so Driftwood still counts as that one. Null: the buttons service, which would know, doesn't run.
+         * nothing, so Driftwood still counts as that one: the floating Driftwood button did nothing in the tall view (2026-12-30).
+         * Null: the buttons service, which would know, doesn't run; the caller has looked that this screen isn't covered.
          */
         fun ours(slot: Boolean, front: String?, nova: String): Boolean = slot && (front == null || front == nova || front in CoastPlaySwap.PACKAGES)
     }
@@ -47,7 +48,7 @@ internal fun BindPanelShortcut(host: PanelWindow, expanded: Boolean, onTap: () -
             val ours = PanelShortcut.ours(host.exposedSlot != null, BackButtonService.frontPackage, activity.packageName)
             activity.taskId == host.homeId && !activity.isFinishing && !activity.isDestroyed &&
                 view.isShown && view.windowVisibility == View.VISIBLE && !host.sheetVisible &&
-                (view.hasWindowFocus() || ours) && OreoPanel.parked()
+                (view.hasWindowFocus() || ours) && OreoPanel.usable()
         }) { click() }
         PanelShortcut.current.attach(action)
         BackButtonService.panelChanged()

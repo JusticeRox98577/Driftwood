@@ -503,6 +503,7 @@ internal fun openDriftwoodAt(c: Context, tab: Tab, focus: String?) {
         if (PanelShortcut.current.tap(returnOnly = true)) return
         HomeProjection.returnTo = null
     }
+    HomeProjection.stopGrowing?.invoke()                        // on its way to the full screen: the driver wants the page
     OpenTab.flow.value = tab
     if (BackButtonService.showNovaAnywhere("climate display strip")) return
     val i = c.packageManager.getLaunchIntentForPackage(c.packageName) ?: return

@@ -33,6 +33,7 @@ internal class PanelWindow(val activity: Activity) {
         observed = null
         dismissed = true
         returned = null
+        org.oceanlive.nova.icc.BackButtonService.panelDismissed()
         close(false)
     }
     // A freeform player is a separate Android task. Removing the hole alone
@@ -41,6 +42,11 @@ internal class PanelWindow(val activity: Activity) {
     var focusRequest by mutableStateOf(0L)
         private set
     fun requestPageFocus() { focusRequest++ }
+    /** Driftwood's task in front of CoastPlay's in the stack they share. */
+    fun comeForward(): Boolean = runCatching {
+        @Suppress("DEPRECATION")
+        activity.getSystemService(ActivityManager::class.java).appTasks.singleOrNull { it.taskInfo.id == homeId }?.moveToFront() != null
+    }.getOrDefault(false)
     /** CoastPlay gets the whole screen now: the page no longer takes the focus back. */
     fun dropPageFocus() { focusRequest = 0L }
     var wasVisible = false
@@ -49,6 +55,11 @@ internal class PanelWindow(val activity: Activity) {
     var slot by mutableStateOf<Rect?>(null)
     var sheetVisible by mutableStateOf(false)
     val exposedSlot get() = slot.takeUnless { sheetVisible }
+    /** The opening as it is drawn while it gets wider or narrower ([slide]); null: [slot]. */
+    var opening by mutableStateOf<Rect?>(null)
+    suspend fun slide(from: Rect, to: Rect) = try {
+        androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(SLIDE_MS)) { at, _ -> opening = between(from, to, at) }
+    } catch (e: kotlinx.coroutines.CancellationException) { opening = null; throw e }
     var origin by mutableStateOf(Offset.Zero)
     /** Driftwood's cards over the player: touches there are Driftwood's. */
     val over = OverPanel()
@@ -56,8 +67,15 @@ internal class PanelWindow(val activity: Activity) {
     fun frame(modifier: Modifier) = modifier.onGloballyPositioned { origin = it.positionOnScreen() }
         .drawWithContent {
             drawContent()
-            exposedSlot?.let { cutOut(it, origin, over.onPage) }
+            exposedSlot?.let { cutOut(opening ?: it, origin, over.onPage) }
         }
+    internal companion object {
+        const val SLIDE_MS = 320
+        fun between(a: Rect, b: Rect, at: Float): Rect {
+            fun i(x: Int, y: Int): Int = x + Math.round((y - x) * at)
+            return Rect(i(a.left, b.left), i(a.top, b.top), i(a.right, b.right), i(a.bottom, b.bottom))
+        }
+    }
 }
 /** The opening CoastPlay is seen through, but for the page's own [cards] over it. */
 internal fun androidx.compose.ui.graphics.drawscope.DrawScope.cutOut(slot: Rect, origin: Offset, cards: List<Rect>) {
@@ -65,6 +83,14 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.cutOut(slot: Rect,
         Size(slot.width().toFloat(), slot.height().toFloat()), blendMode = BlendMode.Clear)
     clipRect(card.left - origin.x, card.top - origin.y, card.right - origin.x, card.bottom - origin.y,
         androidx.compose.ui.graphics.ClipOp.Difference) { cutOut(slot, origin, cards.drop(1)) }
+}
+/** Whether CoastPlay stands in a window of Driftwood's own screen. The service asks before it opens CoastPlay's driving window. */
+internal object HeldPanel {
+    private var by: Any? = null
+    val held: Boolean get() = by != null
+    fun take(owner: Any) { by = owner }
+    /** A screen that was replaced never lets go of the window its successor holds. */
+    fun release(owner: Any) { if (by === owner) by = null }
 }
 internal val LocalPanelWindow = staticCompositionLocalOf<PanelWindow?> { null }
 
@@ -91,6 +117,12 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
             }
         }
     }
+    // Home keeps its slot under a CoastPlay that has the whole screen as an app: that one isn't in the panel.
+    val holding = panel.slot != null && HomeProjection.localPanel() && !HomeProjection.full
+    DisposableEffect(panel, holding) {
+        if (holding) { HeldPanel.take(panel); org.oceanlive.nova.icc.BackButtonService.panelTaken() }
+        onDispose { HeldPanel.release(panel) }
+    }
     val root = LocalView.current.rootView
     val focused = LocalWindowInfo.current.isWindowFocused
     SideEffect { panel.focused = focused }
@@ -113,7 +145,6 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
     }
     val cameraOpen = LiveCamera.open.collectAsState()
     val request = panel.focusRequest
-    val focused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     fun eligible(slot: Rect) = panel.focusRequest == request && panel.exposedSlot == slot &&
         !panel.dismissed && !cameraOpen.value && OreoPanel.parked() &&
         activity.isInMultiWindowMode && !activity.isFinishing && !activity.isDestroyed &&
@@ -201,7 +232,7 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
             if (panel.slot == null && !activity.isFinishing && !activity.isDestroyed) {
                 panel.wasVisible = false
                 if (activity.isInMultiWindowMode && root.isShown &&
-                    (!HomeProjection.localPanel() || OreoPanel.parked())) {
+                    (!HomeProjection.localPanel() || OreoPanel.usable())) {
                     runCatching {
                         val manager = activity.getSystemService(ActivityManager::class.java)
                         @Suppress("DEPRECATION")

@@ -339,9 +339,19 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                     val window = androidx.compose.ui.platform.LocalWindowInfo.current
                     LaunchedEffect(request, shown) {
                         if (request == null) return@LaunchedEffect
-                        while (android.os.SystemClock.elapsedRealtime() - request < 3500 &&
+                        while (android.os.SystemClock.elapsedRealtime() - request < OreoPanel.HANDOFF_MS &&
                             (!window.isWindowFocused || org.oceanlive.nova.icc.DriveOverlay.showing)) delay(80)
-                        if (HomeProjection.consumeHostRequest(request) && window.isWindowFocused &&
+                        val tall = HomeProjection.tallAsked
+                        val inTime = HomeProjection.consumeHostRequest(request) && window.isWindowFocused
+                        if (!inTime && HomeProjection.byTap && host.slot == null) { toast = "CoastPlay didn't open. Tap it again"; toastId++ }
+                        if (tall) {
+                            if (!inTime || org.oceanlive.nova.icc.DriveOverlay.showing || org.oceanlive.nova.SafeStart.paused) return@LaunchedEffect
+                            // something of Driftwood's lies open over the page: CoastPlay as before
+                            if (host.sheetVisible) { org.oceanlive.nova.icc.BackButtonService.openCoastPlayWhole(); return@LaunchedEffect }
+                            host.dismissed = false
+                            HomeProjection.tall = true
+                            if (!shown.supportsPanel()) tab = Tab.HOME
+                        } else if (inTime &&
                             !org.oceanlive.nova.icc.DriveOverlay.showing && shown.supportsPanel() &&
                             !org.oceanlive.nova.SafeStart.paused && !host.sheetVisible) {
                             host.dismissed = false
@@ -366,6 +376,8 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                     }
                 }
                 var expanded by remember(shown, stock, host) { mutableStateOf(false) }
+                if (!stock && host != null && region != null && HomeProjection.tall && shown.supportsPanel())
+                    LaunchedEffect(shown) { HomeProjection.tall = false; expanded = true }
                 if (!stock && expanded && host != null && region != null) {
                     ExpandedCoastPlay(host, region, region.y) { restore ->
                         if (restore == true) HomeProjection.returnTo?.takeIf { it in tabs }?.let { tab = it }
@@ -381,8 +393,9 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                     restorePanel -> rememberHomeProjection(true, true, true, { restorePanel = it })
                     else -> null
                 }
+                val grow = rememberGrow(host.takeIf { !stock && panel != null }, shown, region?.y ?: 0f, null) { expanded = true }
                 if (!stock && host != null && region != null && (panel != null || shown == Tab.HOME)) {
-                    BindPanelShortcut(host, expanded = false) { expanded = true }
+                    BindPanelShortcut(host, expanded = false, onTap = grow)
                 }
                 val requestPanel = if (!stock && region != null && shown == Tab.HOME)
                     rememberPanelRequest { restorePanel = true } else null
@@ -447,7 +460,7 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         if (panel != null && region != null) {
-                            val expand = rememberPanelRequest(rememberFullScreen { expanded = true })
+                            val expand = rememberPanelRequest(grow)
                             DockedCoastPlay(region, panel, if (host != null) expand else null) {
                                 host?.dismiss { restorePanel = it } ?: run { restorePanel = false }
                             }

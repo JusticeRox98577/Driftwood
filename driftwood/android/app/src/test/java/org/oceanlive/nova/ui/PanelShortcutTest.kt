@@ -35,18 +35,30 @@ class PanelShortcutTest {
         assertFalse(shortcut.tap(true))
     }
 
-    /** In the expanded view CoastPlay only got another size, so Driftwood still counts as the app in front. */
-    @org.junit.Test fun driftwoodsScreenWithCoastPlayInItIsOurs() {
+    /** In the tall view CoastPlay has the focus, but Android never said that it came up: Driftwood is still the last screen it named. */
+    @Test fun theTallViewIsDriftwoodsWhicheverHasTheFocus() {
         val nova = "org.oceanlive.nova"
-        org.junit.Assert.assertTrue(PanelShortcut.ours(true, nova, nova)); org.junit.Assert.assertTrue(PanelShortcut.ours(true, org.oceanlive.nova.icc.CoastPlaySwap.PACKAGES.first(), nova))
-        org.junit.Assert.assertTrue("without the buttons service", PanelShortcut.ours(true, null, nova))
-        for (other in listOf("com.google.android.apps.maps", "com.android.settings")) org.junit.Assert.assertFalse(other, PanelShortcut.ours(true, other, nova))
-        org.junit.Assert.assertFalse("no window of CoastPlay's", PanelShortcut.ours(false, nova, nova))
+        for (front in listOf(nova, "com.coastplay")) assertTrue(front, PanelShortcut.ours(true, front, nova))
+        for (front in listOf("com.google.android.apps.maps", "com.android.settings")) assertFalse("$front", PanelShortcut.ours(true, front, nova))
+        assertFalse("no window of CoastPlay's", PanelShortcut.ours(false, nova, nova))
+        assertTrue("without the buttons service", PanelShortcut.ours(true, null, nova)); assertFalse(PanelShortcut.ours(false, null, nova))
     }
 
-    /** The car's Home button leaves the expanded view before anything else. */
-    @org.junit.Test fun theCarsHomeButtonLeavesTheExpandedView() {
-        val open = java.io.File("src/main/java/org/oceanlive/nova/ui/DockStrip.kt").readText().substringAfter("internal fun openDriftwoodAt(").substringBefore("\n}")
-        org.junit.Assert.assertTrue(open.indexOf("PanelShortcut.current.tap(returnOnly = true)) return") in 0 until open.indexOf("OpenTab.flow.value = tab"))
+    /** The tall view ends where the page it stands in place of ends (the car: 1350 x 2400 dp), not a little lower, behind the climate bar. */
+    @Test fun theTallViewEndsWithThePage() {
+        for (lift in listOf(0f, 44f, 79f, 240f)) for (slot in StockSizes.Slot.entries) {
+            val z = StockSizes.of(1350f, 2400f, 9, slot, lift)
+            assertEquals("$slot $lift", 2400f - lift - 18.5f, z.menu.bottom, .01f)
+            z.media?.let { assertEquals(z.menu.bottom, it.bottom, .01f) }
+        }
+        assertTrue("foot = (maxHeight.value - base.menu.bottom)" in java.io.File("src/main/java/org/oceanlive/nova/ui/StockFrame.kt").readText())
+    }
+
+    /** The car's Home button leaves the tall view first, and in Drive it puts no floating Driftwood over a CoastPlay in its place. */
+    @Test fun theCarsHomeButtonLeavesTheTallView() {
+        fun src(f: String) = java.io.File("src/main/java/org/oceanlive/nova/$f").readText()
+        val open = src("ui/DockStrip.kt").substringAfter("internal fun openDriftwoodAt(").substringBefore("\n}")
+        assertTrue(open.indexOf("PanelShortcut.current.tap(returnOnly = true)) return") in 0 until open.indexOf("OpenTab.flow.value = tab"))
+        assertTrue("if (s.drivingKnown() && !s.panelHolds()) s.showOverlay() else s.openNova(reason)" in src("icc/BackButtonService.kt"))
     }
 }
