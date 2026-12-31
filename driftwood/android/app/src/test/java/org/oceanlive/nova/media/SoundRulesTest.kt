@@ -29,7 +29,7 @@ class SoundRulesTest {
         assertEquals(listOf(true, true, false, false, null, null, null), listOf("2", " 2\n", "1", "0", "", "3", null).map { SoundRules.biggest(it) })
         for (big in listOf(true, false, null)) {
             for ((low, high) in listOf(10 to 10, 0 to 20, 16 to 0)) assertTrue("$low $high $big", SoundRules.five(low, high, big))
-            for ((low, high) in listOf(null to null, 10 to null, null to 10, -1 to -1)) assertFalse("$low $high $big", SoundRules.five(low, high, big))
+            for ((low, high) in listOf(null to null, 10 to null, null to 10, -1 to -1)) assertEquals("$low $high $big: the biggest has them all, as on Fisker's own page", big == true, SoundRules.five(low, high, big))
             // both 0 may be readings nobody filled, and 255 is no level: they only count on a car that says it has the biggest one
             for ((low, high) in listOf(0 to 0, 255 to 255, 31 to 10)) assertEquals("$low $high $big", big == true, SoundRules.five(low, high, big))
         }

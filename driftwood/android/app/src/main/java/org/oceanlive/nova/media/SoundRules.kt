@@ -32,13 +32,13 @@ object SoundRules {
     fun biggest(size: String?): Boolean? = when (size?.trim()) { "2" -> true; "0", "1" -> false; else -> null }
 
     /**
-     * Whether the car has all five tones: its amplifier reads a number for both outer ones ([low], [high]; null: none came). That
-     * decides, whatever size the car says. Only a car that says it has the biggest sound system ([biggest]) is believed with
-     * numbers that can't be levels too, and with 0 for both, which may just as well be readings nobody ever filled.
+     * Whether the car has all five tones: it says it has the biggest sound system ([biggest]), which is all that Fisker's own page
+     * goes by, whatever the amplifier reads; or its amplifier reads a level for both outer ones ([low], [high]; null: none came),
+     * but not 0 for both, which may just as well be readings nobody ever filled.
      */
     fun five(low: Int?, high: Int?, biggest: Boolean?): Boolean = when {
+        biggest == true -> true
         low == null || high == null -> false
-        biggest == true -> low >= 0 && high >= 0
         else -> low in OUTER_READS && high in OUTER_READS && (low != 0 || high != 0)
     }
     private val OUTER_READS = 0..20

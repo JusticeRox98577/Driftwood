@@ -97,6 +97,7 @@ object CarSound {
             size = SoundRules.biggest(said)
             state.update { it.copy(here = here, five = runCatching { prefs(c).getBoolean(KEY_OUTER, false) }.getOrDefault(false), settings = saved(c) ?: it.settings, els = size == true) }
             if (!here) return@execute
+            outerSeen(c.applicationContext, null, null)                 // the size alone says it
             if (size != null) note("sound system $said") else Thread({ askSize(c.applicationContext, run) }, "car-sound-size").apply { isDaemon = true }.start()
             says(c.applicationContext, START_LOOKS, run)
         }
@@ -112,18 +113,27 @@ object CarSound {
     /** Asks the car how big its sound system is (tests answer themselves). */
     @Volatile internal var sizeOf: () -> String = { LocalAdb.exec("getprop ro.vehicle.config.Audio_System", 3_000, waitMs = 1_500, retry = false) }
 
+    private const val SIZE_ASKS = 20
+    @Volatile internal var sizeAgainMs = 15_000L
+
     /**
-     * Asks the car once through its ADB how big its sound system is, and keeps a clear answer: an app may not read it itself. No
-     * answer, or another one: the next start asks again. It may take seconds: not on [worker].
+     * Asks the car through its ADB how big its sound system is, and keeps a clear answer: an app may not read it itself. No answer,
+     * or another one: it asks again for a while, as the car's ADB is often not there yet when the screen starts. Not on [worker].
      */
     private fun askSize(c: Context, run: Int) {
-        val said = runCatching { sizeOf() }.getOrNull()?.trim()?.take(20)
-        val big = SoundRules.biggest(said)
-        if (run != runs.get()) return
-        note("sound system ${said?.ifEmpty { null } ?: "not known"}")
+        var said: String? = null; var big: Boolean? = null
+        for (i in 0 until SIZE_ASKS) {
+            if (i > 0) try { Thread.sleep(sizeAgainMs) } catch (_: InterruptedException) { return }
+            if (run != runs.get()) return
+            said = runCatching { sizeOf() }.getOrNull()?.trim()?.take(20)
+            big = SoundRules.biggest(said)
+            if (run != runs.get()) return
+            if (i == 0 || big != null) note("sound system ${said?.ifEmpty { null } ?: "not known"}")
+            if (big != null) break
+        }
         if (big == null) return
         runCatching { prefs(c).edit().putString(KEY_SIZE, said).apply() }
-        worker.execute { size = big; state.update { it.copy(els = big) }; if (!VhalBridge.demo() && VhalBridge.available()) read(c) }
+        worker.execute { size = big; state.update { it.copy(els = big) }; outerSeen(c, null, null); if (!VhalBridge.demo() && VhalBridge.available()) read(c) }
     }
 
     /**
@@ -148,7 +158,7 @@ object CarSound {
      */
     private fun outerSeen(c: Context, low: Int?, high: Int?) {
         if (state.value.five || !SoundRules.five(low, high, size)) return
-        note("the amplifier has deep bass and high treble: it reads $low and $high")
+        note("deep bass and high treble are there: the amplifier reads $low and $high" + if (size == true) ", and the car has the biggest sound system" else "")
         runCatching { prefs(c).edit().putBoolean(KEY_OUTER, true).apply() }
         state.update { it.copy(five = true) }
         outerLater(c, START_LOOKS)

@@ -831,10 +831,10 @@ Deep bass and high treble are car signals, sent like the volume (any gear, `Vhal
 | Deep bass | `FISKER_BUS1_ICC_SUBBASSFRQAUDIOSET` (557847181) | `AMP_SUBBASSFRQAUDIOSETSTS` (557847228) |
 | High treble | `FISKER_BUS1_ICC_HITREBFRQAUDIOSET` (557847182) | `AMP_HITREBFRQAUDIOSETSTS` (557847229) |
 
-The amplifier's readings decide: the page has five sliders once both have read a number from 0 to 20, but not 0 for both (kept from then
-on). Everywhere else it has three. The car also says how big its sound system is, in `getprop ro.vehicle.config.Audio_System`; an app can't
-read that itself, so Driftwood asks once through the car's ADB. Fisker's own sound page has the two outer tones only at 2, so there
-other numbers and 0 for both count too:
+The car says how big its sound system is, in `getprop ro.vehicle.config.Audio_System`; an app can't read that itself, so Driftwood asks
+through the car's ADB. Fisker's own sound page has the two outer tones at 2, whatever the amplifier reads, and so has Driftwood's. In any
+other car the amplifier's readings decide: five sliders once both have read a number from 0 to 20, but not 0 for both (kept from then
+on), else three.
 
 | It says | Name on Fisker's sound page |
 |---|---|
