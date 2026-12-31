@@ -47,6 +47,10 @@ val ownSwitches: Boolean = (findProperty("driftwoodOwnSwitches") as String?)?.tr
 // the dex is never committed. Without it those builds fall back to the separate bridge app.
 val bridgeAssets: File? = (findProperty("driftwoodBridgeAssets") as String?)?.trim()?.takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }
 
+// iccPublic only: the note of a beta (tools/icc-release/publish.sh). Names a folder holding help/beta_note.txt, which "What's
+// new" then shows first (ui/WhatsNew.kt). Not given: a public build, without one.
+val betaNote: File? = (findProperty("driftwoodBetaNote") as String?)?.trim()?.takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }
+
 android {
     namespace = "org.oceanlive.nova"
     compileSdk = 35
@@ -157,6 +161,7 @@ android {
         if (type.name == "iccFast" && ownTrial != null) sourceSets.getByName(type.name).apply { java.srcDir(File(ownTrial, "java")); assets.srcDir(File(ownTrial, "assets")) }
         // public and tester get only the bridge payload (iccFast already has it from the owner overlay above).
         if (bridgeAssets != null && (type.name == "iccPublic" || type.name == "iccTester")) sourceSets.getByName(type.name).assets.srcDir(bridgeAssets)
+        if (betaNote != null && type.name == "iccPublic") sourceSets.getByName(type.name).assets.srcDir(betaNote)
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -245,7 +250,7 @@ val driftwoodVersion = "2.21.1"
 
 // The owner's car is one version ahead while something is tried there first (now the Phone page, which has no notes yet).
 // When it goes to everybody, raise driftwoodVersion to this, with its notes.
-val ownerVersion = "2.21.1"
+val ownerVersion = "2.22.0"
 
 // The owner's test build shows its own; its versionCode keeps the 0.1.1 count above, so the owner's car (and the
 // app-icc channel's ordering) carries on unchanged.
@@ -333,7 +338,7 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         val bundle = tasks.register<BundleDarkSettings>("bundleDarkSettings" + variant.name.replaceFirstChar { it.uppercase() }) {
             dependsOn(":darksettings:assembleRelease")
-            flavors.set(listOf("settings", "carsettings", "installerdark", "installerlight"))
+            flavors.set(listOf("settings", "carsettings", "files", "installerdark", "installerlight"))
             apks.from(flavors.get().map { project(":darksettings").layout.buildDirectory.dir("outputs/apk/$it") })
         }
         variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleDarkSettings::outputDir)

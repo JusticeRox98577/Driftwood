@@ -35,10 +35,10 @@ internal class BridgeRowState(private val context: Context, private val scope: C
     var busy by mutableStateOf(false)
         private set
 
-    val line: String get() = line(look, said)
+    val line: String get() = line(look, said ?: BridgeSetup.COMPANION_HAS_IT.takeIf { look?.up == false && BridgeSetup.companionHere(context) })
     val button: String get() = if (look?.installed == 0L) "Install" else "Update now"
     /** Installed and not answering: it can be started from here as well. */
-    val canStart: Boolean get() = look.let { it != null && it.installed > 0 && !it.up }
+    val canStart: Boolean get() = look.let { it != null && it.installed > 0 && !it.up } && !BridgeSetup.companionHere(context)
 
     fun update() = run { BridgeSetup.updateNow(context) { said = it } }
     fun start() = run {

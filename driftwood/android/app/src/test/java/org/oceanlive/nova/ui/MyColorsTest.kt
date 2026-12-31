@@ -33,6 +33,18 @@ class MyColorsTest {
         }
     }
 
+    /** The car's own pictures of what is lit are purple: with an accent they give way to it. */
+    @Test fun litPicturesFollowTheAccent() {
+        for (l in stocks) {
+            val car = Stock.colours(l); val c = MyColors.paint(l, 0x5CE1E6, null).stockColours!!
+            for (p in StockPic.entries) { assertEquals(StockLit.AS_IS, stockLit(p, true, car)); assertEquals(StockLit.AS_IS, stockLit(p, false, c)) }
+            for (p in listOf(StockPic.MENU_KEY, StockPic.POWER)) assertEquals(StockLit.OURS, stockLit(p, true, c))
+            for (k in StockKey.entries) assertEquals(k.name, StockLit.WORD, stockLit(k.pic, true, c))
+            assertEquals("a background alone", StockLit.AS_IS, stockLit(StockPic.MENU_KEY, true, MyColors.paint(l, null, 0x050F22).stockColours!!))
+            assertEquals("heat stays orange", StockLit.AS_IS, stockLit(StockPic.WHEEL_HEAT, true, c))
+        }
+    }
+
     /** With an accent alone the car's greys stay as they are. */
     @Test fun anAccentAloneLeavesTheGreys() {
         for (l in stocks) { val was = Stock.colours(l); val c = MyColors.paint(l, 0xFF4343, null).stockColours!!

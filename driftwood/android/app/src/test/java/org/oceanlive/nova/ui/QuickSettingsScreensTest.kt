@@ -92,12 +92,12 @@ class QuickSettingsScreensTest {
         shot("quick-settings-four-notes", fourNotes.copy(armed = QsTileId.WIFI), hint = QsConfirm.hint(QsTileId.WIFI))
     }
 
-    /** A long press on Bluetooth: the car's phones in place of the tiles, "Forget" waiting for Park while driving. */
+    /** A long press on Bluetooth: the car's phones in place of the tiles. */
     @Test fun bluetoothDetail() {
         shot("quick-settings-bluetooth", sheet.copy(driving = true), night = true, detail = {
             androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
                 ChoiceChip("‹  Back to quick settings", on = false) {}
-                BluetoothPanel(androidx.compose.ui.Modifier.fillMaxWidth(), forgetInPark = true)
+                BluetoothPanel(androidx.compose.ui.Modifier.fillMaxWidth())
             }
         })
     }

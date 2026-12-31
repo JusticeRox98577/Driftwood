@@ -37,7 +37,7 @@ enum class Platform {
         /** Pure: whether to treat this device as the ICC emulator: a debug build and the property set to "1". */
         fun simIcc(debugBuild: Boolean, prop: String?): Boolean = debugBuild && prop?.trim() == "1"
 
-        private fun sysProp(name: String): String? = runCatching {
+        internal fun sysProp(name: String): String? = runCatching {
             Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, name) as String
         }.getOrNull()
 

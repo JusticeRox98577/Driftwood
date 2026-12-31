@@ -53,11 +53,13 @@ class MediaMoreScreensTest {
         coastPlaySeen = "com.coastplay"
         Hub.setState(NovaState(linkUp = true, vehicle = Vehicle(Gear.P, 0, true)))
         song(true); PlayedStore.setForPreview(songs)
+        AppsList.setForPreview(listOf("Podcasts", "Radio").map { n -> AppsList.Entry(android.content.pm.ResolveInfo().apply { activityInfo = android.content.pm.ActivityInfo().apply { packageName = "app.$n"; name = "Main" } }, n) })
+        MusicFound.setForPreview(setOf("app.Podcasts", "app.Radio"))
     }
 
     @After fun back() {
         cached.set(null, was); coastPlaySeen = null; OpenTab.flow.value = null
-        PlayedStore.setForPreview(emptyList()); SleepTimer.setForPreview(SleepTimer.State())
+        PlayedStore.setForPreview(emptyList()); SleepTimer.setForPreview(SleepTimer.State()); AppsList.setForPreview(null); MusicFound.setForPreview(null)
         Media.setForPreview(null, allowed = false); Hub.setState(NovaState()); Themes.setForPreview(NovaLooks.Ocean, night = false)
     }
 

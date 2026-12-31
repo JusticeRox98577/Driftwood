@@ -94,7 +94,7 @@ fun VoiceSettings() {
         val dl = state as? VoiceState.Downloading
         if (dl != null) {
             LinearProgressIndicator(
-                progress = { dl.percent / 100f }, color = NovaColors.Cyan, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round,
+                gapSize = 0.dp, drawStopIndicator = {}, progress = { dl.percent / 100f }, color = NovaColors.Cyan, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round,
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(8.dp),
             )
         }
@@ -159,7 +159,7 @@ fun VoiceSettings() {
         if (!testing && exp == null) SettingNote(VoiceUiText.MIC_TEST_HINT, Modifier.padding(top = 4.dp), color = NovaColors.Dim)
         if (testing) {
             LinearProgressIndicator(
-                progress = { stepFrac }, color = NovaColors.Cyan, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round,
+                gapSize = 0.dp, drawStopIndicator = {}, progress = { stepFrac }, color = NovaColors.Cyan, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp),
             )
             if (progress.isNotEmpty()) SettingStatus(progress, Modifier.padding(top = 4.dp), live = true)

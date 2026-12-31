@@ -156,18 +156,20 @@ class FiskerLauncherTest {
 
     // ---- sending ----
 
-    @Test fun sendsInParkAndParsesSuccess() {
+    @Test fun sendsAndParsesSuccess() {
         assertEquals(Outcome.Done(Command.REMOVE), VhalBridge.fiskerLauncher(Command.REMOVE))
         assertEquals(listOf(remove), shSent)
         assertEquals(Outcome.Done(Command.BRING_BACK), VhalBridge.fiskerLauncher(Command.BRING_BACK))
         assertEquals(listOf(remove, bringBack), shSent)
     }
 
-    @Test fun refusedOutsideParkWithoutSending() {
+    @Test fun worksInAnyGearButNeverInDemo() {
         for (g in listOf(Gear.D, Gear.R, Gear.N, Gear.UNKNOWN, null)) {
             gear = g
-            assertEquals(Outcome.Refused("Only in Park"), VhalBridge.fiskerLauncher(Command.REMOVE))
+            assertEquals(Outcome.Done(Command.REMOVE), VhalBridge.fiskerLauncher(Command.REMOVE))
         }
+        sent.clear(); VhalBridge.demo = { true }
+        assertEquals(Outcome.Refused(FiskerLauncher.NOT_IN_DEMO), VhalBridge.fiskerLauncher(Command.REMOVE))
         assertTrue(sent.isEmpty())
     }
 
@@ -317,14 +319,14 @@ class FiskerLauncherTest {
     // ---- gating ----
 
     @Test fun gating() {
-        assertNull(FiskerLauncher.gate(Command.REMOVE, icc = true, parked = true, driftwoodIsHome = true))
-        assertNull(FiskerLauncher.gate(Command.BRING_BACK, icc = true, parked = true, driftwoodIsHome = false))
-        assertNotNull(FiskerLauncher.gate(Command.REMOVE, icc = true, parked = true, driftwoodIsHome = false))
-        assertNotNull(FiskerLauncher.gate(Command.REMOVE, icc = true, parked = false, driftwoodIsHome = true))
-        assertNotNull(FiskerLauncher.gate(Command.BRING_BACK, icc = true, parked = false, driftwoodIsHome = true))
-        assertNotNull(FiskerLauncher.gate(Command.REMOVE, icc = false, parked = true, driftwoodIsHome = true))
-        assertNotNull(FiskerLauncher.gate(Command.BRING_BACK, icc = false, parked = true, driftwoodIsHome = true))
-        assertNotNull(FiskerLauncher.gate(Command.REMOVE, icc = true, parked = true, driftwoodIsHome = true, carButtonsInBuild = false))
+        assertNull(FiskerLauncher.gate(Command.REMOVE, icc = true, demo = false, driftwoodIsHome = true))
+        assertNull(FiskerLauncher.gate(Command.BRING_BACK, icc = true, demo = false, driftwoodIsHome = false))
+        assertNotNull(FiskerLauncher.gate(Command.REMOVE, icc = true, demo = false, driftwoodIsHome = false))
+        assertNotNull(FiskerLauncher.gate(Command.REMOVE, icc = true, demo = true, driftwoodIsHome = true))
+        assertNotNull(FiskerLauncher.gate(Command.BRING_BACK, icc = true, demo = true, driftwoodIsHome = true))
+        assertNotNull(FiskerLauncher.gate(Command.REMOVE, icc = false, demo = false, driftwoodIsHome = true))
+        assertNotNull(FiskerLauncher.gate(Command.BRING_BACK, icc = false, demo = false, driftwoodIsHome = true))
+        assertNotNull(FiskerLauncher.gate(Command.REMOVE, icc = true, demo = false, driftwoodIsHome = true, carButtonsInBuild = false))
         assertTrue(FiskerLauncher.CAR_BUTTONS_IN_BUILD)
         assertTrue(FiskerLauncher.warnings(driftwoodIsHome = true, carButtonsOn = true).isEmpty())
         assertEquals(1, FiskerLauncher.warnings(driftwoodIsHome = false, carButtonsOn = true).size)

@@ -837,8 +837,10 @@ fun StockPicture(
         with(density) { StockArt.Key(pic, width.roundToPx().coerceAtLeast(1), height.roundToPx().coerceAtLeast(1), on, day, paint, glass) }
     }
     // a build's own drawing is as white as it has to be there
-    val art = if (white && light && BackupDrawings.own != null) StockArt.OURS else rememberArt(key)
-    val filter = remember(tint) { tint?.let { ColorFilter.tint(it, BlendMode.Modulate) } }
+    val lit = stockLit(pic, on, Stock.colours)
+    val art = if (white && light && BackupDrawings.own != null || lit == StockLit.OURS) StockArt.OURS else rememberArt(key)
+    val word = if (lit == StockLit.WORD) Stock.colours.onKey else null
+    val filter = remember(tint, word) { word?.let { ColorFilter.tint(it) } ?: tint?.let { ColorFilter.tint(it, BlendMode.Modulate) } }
     val says = if (description == null) Modifier else Modifier.semantics { contentDescription = description; role = Role.Image }
     Spacer(modifier.then(says).size(width, height).drawBehind {
         if (art == null) return@drawBehind
@@ -847,6 +849,17 @@ fun StockPicture(
         }
         if (mirror) scale(-1f, 1f, block = draw) else draw()
     })
+}
+
+/** What the driver's own accent (ui/MyColors.kt) asks of a lit picture; the car's own are made for its purple. */
+internal enum class StockLit { AS_IS, /** Its ground is that purple: drawn here, in the accent. */ OURS, /** It stands on the accent: in the color of its words. */ WORD }
+
+/** Pure. */
+internal fun stockLit(pic: StockPic, on: Boolean, c: StockColours): StockLit = if (!on || c.key == Stock.colours(c.day).key) StockLit.AS_IS else when (pic) {
+    StockPic.MENU_KEY, StockPic.POWER -> StockLit.OURS
+    StockPic.HOME, StockPic.NAV, StockPic.MUSIC, StockPic.PHONE, StockPic.CAR, StockPic.APPS, StockPic.COASTPLAY, StockPic.CLIMATE, StockPic.SETTINGS,
+    StockPic.AIR_FACE, StockPic.AIR_FACE_FLOOR, StockPic.AIR_FLOOR, StockPic.AIR_FLOOR_WINDOW, StockPic.AIR_WINDOW, StockPic.DEFROST, StockPic.REAR_LOCK -> StockLit.WORD
+    else -> StockLit.AS_IS
 }
 
 /** The [StockArt.Art] of [key], [StockArt.OURS], or null while nothing is to be shown yet. */

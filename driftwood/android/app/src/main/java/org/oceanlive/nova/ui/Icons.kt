@@ -79,6 +79,9 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     STAR_ON("M12 3l2.8 5.7 6.3.9-4.6 4.4 1.1 6.3L12 17.3 6.4 20.3l1.1-6.3-4.6-4.4 6.3-.9z", filled = true),
     EYE("M2.5 12Q7 5.5 12 5.5T21.5 12Q17 18.5 12 18.5T2.5 12M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0"),
     EYE_OFF("M2.5 12Q7 5.5 12 5.5T21.5 12Q17 18.5 12 18.5T2.5 12M5.5 4l13 16"),
+    /** Media's music apps (ui/MusicAppsRow.kt): add one, take one off. */
+    PLUS("M12 4.5v15M4.5 12h15"),
+    CLOSE("M6.5 6.5l11 11M17.5 6.5l-11 11"),
     /** The dock strip: Fisker's 3D car view (two circular arrows). */
     ROTATE("M4.5 11a7.5 7.5 0 0 1 13.4-3.8M19.5 13a7.5 7.5 0 0 1-13.4 3.8M18.5 3.5v4h-4M5.5 20.5v-4h4"),
     /** Settings' start page (ui/SettingsStart.kt), drawn for it: the SVGs are in android/icons/settings (CC0 1.0). */
@@ -105,6 +108,8 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     MOBILE("M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM11 18.6h2"),
     MOBILE_IPHONE("M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM10.8 5.2h2.4a.4.4 0 0 1 0 .8h-2.4a.4.4 0 0 1 0-.8zM9.8 18.8h4.4"),
     MOBILE_ANDROID("M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM9 14a3 3 0 0 1 6 0zM10.2 11.4 9.3 9.8M13.8 11.4l.9-1.6"),
+    /** Pulse, the screen: its square wave, always yellow. */
+    PULSE_UNIT("M0.00 11.34L6.98 11.34L6.98 4.64L14.49 4.64L14.49 16.75L16.74 16.75L16.74 11.34L23.97 11.34L23.97 13.94L19.35 13.94L19.35 19.36L11.88 19.36L11.88 7.25L9.58 7.25L9.58 13.94L0.00 13.94z", filled = true),
     CAR_UNIT("M4.5 4h15A1.5 1.5 0 0 1 21 5.5V18.5A1.5 1.5 0 0 1 19.5 20H4.5A1.5 1.5 0 0 1 3 18.5V5.5A1.5 1.5 0 0 1 4.5 4zM7.5 15.5V12.5L9 8.5h6l1.5 4v3zM7.5 12.5h9M9 15.5v1.300M15 15.5v1.300"),
     ;
 

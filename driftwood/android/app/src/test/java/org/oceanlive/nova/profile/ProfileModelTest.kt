@@ -317,6 +317,19 @@ class ProfileWireTest {
         assertTrue(ProfileKeys.here("nova", "appsFirst") && ProfileKeys.here("nova", "appsHidden") && ProfileKeys.here("nova", "themeStock")); assertNull(ProfileKeys.of("nova", "appsFirst"))
     }
 
+    /** And the row of music apps; one the driver emptied isn't one that fills itself. */
+    @Test fun theMusicAppsStayInTheCar() {
+        for (mine in listOf(null, emptyList(), listOf("com.waze", "com.spotify.music"))) {
+            val kv = MapKv().apply { set("nova", "theme", "Aurora") }
+            assertNull(ProfileCodec.music(kv)); ProfileCodec.applyMusic(mine, kv); assertEquals(mine, ProfileCodec.music(kv))
+            val p = Profile("abcdef12", "Jane", version = 2, data = ProfileCodec.read(kv), token = "tok", email = "j@x", music = mine)
+            for (s in listOf(p.data.toJson(), ProfileWire.putBody(p))) assertFalse(s.toString().contains("waze") || s.toString().contains("musicApps"))
+            assertEquals(mine, Profile.fromJson(p.toJson())!!.music); assertEquals(mine, ProfileWire.mergeRemote(p, RemoteProfile(3, 900, "Jane", 0, ProfileData())).music)
+            ProfileCodec.applyMusic(null, kv); assertNull(kv.get("nova", "musicApps", KvType.STRING))
+        }
+        assertTrue(ProfileKeys.here("nova", "musicApps")); assertNull(ProfileKeys.of("nova", "musicApps"))
+    }
+
     @Test fun parseServerReply() {
         val r = ProfileWire.parse(JSONObject("""{"version":4,"updated":"2025-01-02T03:04:05.000Z","saved":"x","data":{"name":"Jo","colour":9,"look":{"theme":"Ember"},"future":1}}"""))!!
         assertEquals(4, r.version); assertEquals("Jo", r.name); assertEquals(ProfileColours.COUNT - 1, r.colour)

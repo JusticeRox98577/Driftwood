@@ -64,7 +64,7 @@ import org.oceanlive.nova.car.Driving
 private val Ease = CubicBezierEasing(.2f, .8f, .2f, 1f)
 
 /**
- * Apps (design canvas RApps.dc.html): every installed app on big tiles with a search (in Park), the Driftwood Store, and
+ * Apps (design canvas RApps.dc.html): every installed app on big tiles with a search, the Driftwood Store, and
  * the settings people look for most as big rows that open that section of Settings. Apps that need the driver's eyes
  * open only in Park (car/Driving.kt).
  */
@@ -81,10 +81,7 @@ fun AppsScreen() {
         if (!preview) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppsList.load(pm, context.packageName, context) }
     }
     val apps = loaded ?: emptyList()
-    val parked = Driving.parked(s.vehicle)
     var query by rememberSaveable { mutableStateOf("") }
-    // no typing while moving: the search empties and hides when the car leaves Park
-    LaunchedEffect(parked) { if (!parked) query = "" }
     val arranged by AppsArranged.flow(context).collectAsState()
     // the search looks through all of them, the hidden ones too
     val shown = remember(apps, query, arranged) { if (query.isBlank()) AppOrder.grid(apps, arranged) { it.info.activityInfo.packageName } else apps.filter { AppSearch.matches(it.label, query) } }
@@ -92,7 +89,7 @@ fun AppsScreen() {
     // asked for from the settings search; OV Oops has a page of its own for it (ui/StockMore.kt)
     val asked by org.oceanlive.nova.voice.VoiceNav.pending.collectAsState()
     LaunchedEffect(asked) {
-        asked?.takeIf { !Stock.on && parked && it.tab == Tab.APPS && it.page == StockMore.ARRANGE.page && org.oceanlive.nova.voice.VoiceNav.fresh(it) }?.let { arranging = true; org.oceanlive.nova.voice.VoiceNav.pendingTaken(it.id) }
+        asked?.takeIf { !Stock.on && it.tab == Tab.APPS && it.page == StockMore.ARRANGE.page && org.oceanlive.nova.voice.VoiceNav.fresh(it) }?.let { arranging = true; org.oceanlive.nova.voice.VoiceNav.pendingTaken(it.id) }
     }
     val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current
     var held by remember { mutableStateOf<HeldApp?>(null) }
@@ -108,11 +105,10 @@ fun AppsScreen() {
                     if (named) Text(if (arranging) "Arrange your apps" else "Apps", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 34.sp, color = NovaColors.Ink,
                         modifier = Modifier.semantics { heading() })
                     if (named) Spacer(Modifier.weight(1f))
-                    if (parked && apps.isNotEmpty()) ChoiceChip(if (arranging) "Done" else "Arrange", on = arranging) { arranging = !arranging }
+                    if (apps.isNotEmpty()) ChoiceChip(if (arranging) "Done" else "Arrange", on = arranging) { arranging = !arranging }
                     if (arranging) Unit
-                    else if (parked) OutlinedTextField(query, { query = it.take(40) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = !named),
+                    else OutlinedTextField(query, { query = it.take(40) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = !named),
                         singleLine = true, placeholder = { Text("Search apps") }, shape = PillShape)
-                    else Text("${Driving.PARK_ONLY}.", fontFamily = Body, color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
                 if (arranging) { ArrangeApps(Modifier.weight(1f)) { arranging = false }; return@Column }
                 if (shown.isEmpty()) Text(if (loaded == null) "Finding apps…" else if (apps.isEmpty()) "No apps installed yet." else if (query.isBlank()) "All your apps are hidden. Arrange shows them." else "No app called \"$query\".", fontFamily = Body,
@@ -127,7 +123,7 @@ fun AppsScreen() {
                         val at = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
                         AppTile(entry.label, AppsList.icon(pm, app),
                             NovaColors.Tiles.let { it[i % it.size] }, Driving.mayOpen(pkg, s.vehicle), i, Modifier.onGloballyPositioned { at[0] = it },
-                            onHold = { if (holdDoes(icc, parked)) held = places.held(entry, at[0]) }) {
+                            onHold = { held = places.held(entry, at[0]) }) {
                             // CoastPlay comes up like Nova does while driving (its drive window, CoastPlaySwap.openFromNova);
                             // any other tile opens its own screen (an app may have two icons)
                             OpenApp.launch(context, pkg, entry.label, android.content.ComponentName(pkg, app.activityInfo.name))?.let(toast)
@@ -145,7 +141,7 @@ fun AppsScreen() {
             grid(Modifier.weight(1f).fillMaxWidth())
             SettingsColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()))
         }
-        held?.let { h -> AppMenu(h, parked, icc) { held = null } }
+        held?.let { h -> AppMenu(h, icc) { held = null } }
     }
 }
 
@@ -160,14 +156,15 @@ object AppsList {
     @Volatile var last: List<Entry>? = null
         private set
 
-    /** For the picture tests. */
-    internal fun setForPreview(list: List<Entry>?) { last = list }
+    /** For the picture tests; [drawn]: the apps' pictures, by package. */
+    internal fun setForPreview(list: List<Entry>?, drawn: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap()) { last = list; previews = drawn }
+    private var previews: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap()
 
-    /** Blocking: call off the main thread. [c]: what is gone from the car also leaves the driver's own order (ui/AppOrder.kt). */
+    /** Blocking: call off the main thread. [c]: what is gone from the car also leaves the driver's own order (ui/AppOrder.kt) and their music apps (ui/MusicRow.kt). */
     fun load(pm: android.content.pm.PackageManager, self: String, c: android.content.Context): List<Entry> = runCatching {
         pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .filter { it.activityInfo.packageName != self && !org.oceanlive.nova.icc.WorkshopTools.isOne(it.activityInfo.packageName) }
-            .also { found -> AppsArranged.installed(c, found.map { it.activityInfo.packageName }.toSet()) }
+            .also { found -> found.map { it.activityInfo.packageName }.toSet().let { AppsArranged.installed(c, it); MusicRowKept.installed(c, it) } }
             .map { Entry(it, it.loadLabel(pm).toString()) }
             .sortedBy { it.label.lowercase() }
     }.getOrElse { last ?: emptyList() }.also { last = it }
@@ -177,6 +174,7 @@ object AppsList {
     /** A tile's icon: loaded off the main thread once per app and kept; null (an empty tile) until it is ready. */
     @Composable
     fun icon(pm: android.content.pm.PackageManager, app: ResolveInfo): androidx.compose.ui.graphics.ImageBitmap? {
+        if (androidx.compose.ui.platform.LocalInspectionMode.current) return previews[app.activityInfo.packageName]
         val key = app.activityInfo.packageName + "/" + app.activityInfo.name
         val cached = icons.get(key)
         if (cached != null) return cached
@@ -277,13 +275,13 @@ private fun SettingsColumn(modifier: Modifier) {
 }
 
 @Composable
-fun AppTile(name: String, icon: androidx.compose.ui.graphics.ImageBitmap?, tint: Pair<Color, Color>, enabled: Boolean, index: Int, modifier: Modifier = Modifier, onHold: () -> Unit = {}, onOpen: () -> Unit) {
+fun AppTile(name: String, icon: androidx.compose.ui.graphics.ImageBitmap?, tint: Pair<Color, Color>, enabled: Boolean, index: Int, modifier: Modifier = Modifier, holds: String = "Close, show first or hide", onHold: () -> Unit = {}, onOpen: () -> Unit) {
     val motion = LocalMotion.current
     val inn = remember { Animatable(if (motion) 0f else 1f) }
     LaunchedEffect(Unit) { if (motion) inn.animateTo(1f, tween(600, delayMillis = (index * 40).coerceAtMost(600), easing = Ease)) }
     Column(
         modifier.graphicsLayer { alpha = inn.value; translationY = (1 - inn.value) * 16.dp.toPx(); scaleX = .96f + .04f * inn.value; scaleY = scaleX }
-            .alpha(if (enabled) 1f else .38f).pressHold(enabled, "Close, show first or hide", onHold, onOpen),
+            .alpha(if (enabled) 1f else .38f).pressHold(enabled, holds, onHold, onOpen),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val shape = rounded(32.dp)

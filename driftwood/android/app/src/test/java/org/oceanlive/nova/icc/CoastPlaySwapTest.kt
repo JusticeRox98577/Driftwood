@@ -899,6 +899,17 @@ class CoastPlaySwapTest {
         assertEquals(listOf("CoastPlayKey.kt"), asks)
     }
 
+    /** The ICC, 2026-12-30: the swap button brought a running CoastPlay to the front, and the floating Nova stayed over it. */
+    @Test fun theFloatingNovaGoesForTheChosenCoastPlay() {
+        assertTrue(CoastPlaySwap.stepsAside(overlay = true, chosen = true, parked = true))
+        assertFalse(CoastPlaySwap.stepsAside(overlay = false, chosen = true, parked = true))
+        assertFalse(CoastPlaySwap.stepsAside(overlay = true, chosen = false, parked = true))
+        assertFalse("its drive window says when it is up", CoastPlaySwap.stepsAside(overlay = true, chosen = true, parked = false))
+        val aside = service.substringAfter("private fun stepAsideFor(").substringBefore("\n    }\n")
+        assertFalse("\"floating\" is never true once CoastPlay is chosen", "floating()" in aside)
+        assertTrue("one that ran already sends no Activity's event", "pkg == coastPkg && CoastPlaySwap.stepsAside(" in service)
+    }
+
     private companion object {
         const val COAST = "com.coastplay"
         const val NOVA = "org.oceanlive.nova"

@@ -294,13 +294,13 @@ fun MediaScreen() {
                 ChoiceChip("Last played", on = false) { more = true }
                 ChoiceChip("Sleep timer", on = sleep.choice != org.oceanlive.nova.media.SleepTimer.Choice.OFF) { more = true }
             }
-            MusicApps(context)
+            MusicAppsRow()
         }
         val side: @Composable (Modifier) -> Unit = { m ->
             if (landscape) Column(m, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // the choices scroll (the Bluetooth list can be long); Watch stays at the foot
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) { choices() }
-                WatchCard()
+                // the choices scroll (the Bluetooth list can be long); Watch stays at the foot, where there is room
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) { choices(); if (short) WatchCard() }
+                if (!short) WatchCard()
             } else Column(m, verticalArrangement = Arrangement.spacedBy(16.dp)) { choices(); WatchCard() }
         }
         if (landscape) {
@@ -389,37 +389,6 @@ private fun SourcePicker() {
         if (source == org.oceanlive.nova.media.BluetoothAudio.Source.BLUETOOTH) {
             if (status.isNotEmpty()) Text(status, fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
             BluetoothPanel(Modifier.fillMaxWidth().padding(top = 6.dp))
-        }
-    }
-}
-
-/** The installed music apps as last found. */
-@Volatile private var musicApps: List<Pair<String, String>> = emptyList()
-
-/** The music apps installed here, asked off the main thread (the last answer meanwhile): package and name. */
-@Composable
-internal fun rememberMusicApps(): List<Pair<String, String>> {
-    val context = LocalContext.current
-    val apps by androidx.compose.runtime.produceState(musicApps) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { listOf("com.spotify.music" to "Spotify", "com.apple.android.music" to "Apple Music", "com.amazon.mp3" to "Amazon Music",
-            "com.google.android.apps.youtube.music" to "YouTube Music", "com.pandora.android" to "Pandora",
-            "au.com.shiftyjelly.pocketcasts" to "Pocket Casts", "tunein.player" to "TuneIn")
-            .filter { (pkg, _) -> runCatching { context.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull() != null } }
-        musicApps = value
-    }
-    return apps
-}
-
-/** Chips for the music apps that are installed. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun MusicApps(context: Context) {
-    val toast = LocalToast.current
-    val apps = rememberMusicApps()
-    if (apps.isEmpty()) return
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for ((pkg, name) in apps) ChoiceChip(name, on = false) {
-            OpenApp.launch(context, pkg, name)?.let { toast(it) }
         }
     }
 }

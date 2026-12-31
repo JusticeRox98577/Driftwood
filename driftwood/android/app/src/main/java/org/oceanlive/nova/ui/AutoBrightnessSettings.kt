@@ -11,8 +11,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import org.oceanlive.nova.Hub
-import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.icc.ScreenLightRunner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -75,22 +73,16 @@ internal fun AutoBrightnessSetting() {
 internal fun BrightnessAccess(s: Shown) {
     if (!s.here || s.allowed) return
     val context = LocalContext.current
-    val parked by rememberParked()
     var unavailable by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         ScreenLightRunner.refreshAccess()
     }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        SettingStatus(when {
-            !parked -> "Put the car in Park to set up brightness access."
-            unavailable -> "Android could not open this page. In Special app access, choose Modify system settings, then Driftwood."
-            else -> "Modify system settings lets Driftwood change brightness and other Android settings."
-        })
-        if (parked) ChoiceChip("Open brightness access", on = false) {
-            if (Driving.parked(Hub.state.value.vehicle)) {
-                val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + context.packageName))
-                unavailable = runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure
-            }
+        SettingStatus(if (unavailable) "Android could not open this page. In Special app access, choose Modify system settings, then Driftwood."
+            else "Modify system settings lets Driftwood change brightness and other Android settings.")
+        ChoiceChip("Open brightness access", on = false) {
+            val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + context.packageName))
+            unavailable = runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure
         }
     }
 }

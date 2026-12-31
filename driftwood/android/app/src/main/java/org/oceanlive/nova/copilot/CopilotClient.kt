@@ -220,7 +220,7 @@ object CopilotClient {
         }
     }
 
-    // ---- sign-in (Settings, Copilot; parked only) ----
+    // ---- sign-in (Settings, Copilot) ----
 
     /** The result of a sign-in step: null = OK, else words for the owner. */
     internal fun authProblem(e: Throwable): String = when (e) {

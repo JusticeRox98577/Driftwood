@@ -18,11 +18,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * In a right-hand-drive car the screen turns the other way round: there landscape needs user_rotation 3, with 1 the
  * picture is upside down (seen on a right-hand-drive car; [otherWay]).
  *
- * Rules: only when known parked (an unknown gear is not Park, car/Driving.parked; VhalBridge.writeProp checks P
- * again on the head unit's own gear); only exactly 0.0 or 90.0 then 1; never CID_ROT_SPEED, never CID_POS_LEARN (the
- * screen's calibration: WriteRules.DENY keeps both off the write list). After a turn Driftwood waits for POS_ROTATOR
- * to read the target (about 10 s at most) before it tells Android; on a timeout it says so and sets Android to what
- * POS_ROTATOR reads.
+ * Rules: the driver's own turn not while the car is known to drive (an unknown gear is fine, car/Driving.knownDriving),
+ * the one after a start (icc/ScreenAtStart.kt) in Park only; VhalBridge.writeProp checks both again; only exactly 0.0
+ * or 90.0 then 1; never CID_ROT_SPEED, never CID_POS_LEARN (the screen's calibration: WriteRules.DENY keeps both off
+ * the write list). After a turn Driftwood waits for POS_ROTATOR to read the target (about 10 s at most) before it tells
+ * Android; on a timeout it says so and sets Android to what POS_ROTATOR reads.
  */
 object ScreenRotation {
     const val TARGET = "FISKER_BUS1_ICC_CID_TARGET_POSITION"
@@ -32,6 +32,8 @@ object ScreenRotation {
     const val PORTRAIT_POS = 1
     const val LANDSCAPE_POS = 2
     const val MOVING_POS = 7
+
+    const val NOT_DRIVING = "Not while driving"
 
     /** How long Driftwood waits for the screen to get there. */
     const val TIMEOUT_MS = 10_000L
@@ -64,12 +66,12 @@ object ScreenRotation {
     }
 
     /**
-     * Pure: what a "rotate" request does: [parked] known Park (false for an unknown gear), [busy] a turn already
+     * Pure: what a "rotate" request does: [drives] the car is known to drive (an unknown gear isn't), [busy] a turn already
      * running, [pos] POS_ROTATOR now. Toggles from the position read; refuses while driving, while moving or turning,
      * and when the position isn't read (nothing is sent then).
      */
-    fun request(parked: Boolean, busy: Boolean, pos: Int?): Decision {
-        if (!parked) return Decision.Refuse("Screen turns in Park only")
+    fun request(drives: Boolean, busy: Boolean, pos: Int?): Decision {
+        if (drives) return Decision.Refuse(NOT_DRIVING)
         if (busy) return Decision.Refuse("The screen is already turning")
         if (pos == MOVING_POS) return Decision.Refuse("The screen is already turning")
         val now = fromPosition(pos) ?: return Decision.Refuse("Screen position not read: nothing sent")
@@ -138,9 +140,7 @@ object ScreenRotator {
     private val statusState = MutableStateFlow<String?>(null)
     val status: StateFlow<String?> get() = statusState
 
-    private fun parked(): Boolean = runCatching {
-        org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
-    }.getOrDefault(false)
+    private fun drives(): Boolean = org.oceanlive.nova.car.Driving.knownDriving(org.oceanlive.nova.Hub.state.value.vehicle)
 
     @Volatile private var manual = 0
     /** Turns the owner started (Home held); icc/ScreenAtStart.kt stops when this changes. */
@@ -155,14 +155,14 @@ object ScreenRotator {
 
     /**
      * The turn's writes to [to], exactly ScreenRotation.writes (target 0.0 / 90.0, then command valid 1), through
-     * VhalBridge.writeProp (which checks P again): null when both were sent, otherwise why not. Shared with
-     * icc/ScreenAtStart.kt.
+     * VhalBridge.writeProp (which checks the gear again): null when both were sent, otherwise why not. Shared with
+     * icc/ScreenAtStart.kt, whose turns nobody asked for just now ([byDriver] false: Park only).
      */
-    internal fun send(to: ScreenRotation.Orientation): String? {
+    internal fun send(to: ScreenRotation.Orientation, byDriver: Boolean = false): String? {
         for ((name, value) in ScreenRotation.writes(to)) {
             if (!ScreenRotation.allowed(name, value)) return "Screen turn refused"
             val prop = VhalProps.byName[name] ?: return "Screen turn not available"
-            val r = VhalBridge.writeProp(prop, value)
+            val r = VhalBridge.writeProp(prop, value, driverTurns = byDriver)
             if (r is VhalBridge.Result.Err) return "Screen turn: ${r.message}"
         }
         return null
@@ -180,7 +180,7 @@ object ScreenRotator {
     /** Toggles the centre screen (any thread). */
     fun toggle(context: Context) {
         val c = context.applicationContext
-        if (!parked()) { say("Screen turns in Park only", c); return }
+        if (drives()) { say(ScreenRotation.NOT_DRIVING, c); return }
         if (busy.get()) { say("The screen is already turning", c); return }
         Thread({ run(c) }, "screen-rotate").apply { isDaemon = true }.start()
     }
@@ -188,11 +188,11 @@ object ScreenRotator {
     private fun run(c: Context) {
         if (!busy.compareAndSet(false, true)) return
         try {
-            val d = ScreenRotation.request(parked(), false, readPos())
+            val d = ScreenRotation.request(drives(), false, readPos())
             if (d is ScreenRotation.Decision.Refuse) { say(d.why, c); return }
             val to = (d as ScreenRotation.Decision.Go).to
             manual++
-            send(to)?.let { say(it, c); return }
+            send(to, byDriver = true)?.let { say(it, c); return }
             ScreenAtStartRunner.remember(c, to)       // "Screen orientation", Same as last time
             say("Turning the screen to ${to.label}", c)
             val start = SystemClock.elapsedRealtime()

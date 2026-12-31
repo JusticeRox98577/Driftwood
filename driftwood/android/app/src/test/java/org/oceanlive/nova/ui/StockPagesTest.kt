@@ -76,6 +76,7 @@ class StockPagesTest {
         Motion.setForPreview(false)
         (Tour.flow(paparazzi.context) as MutableStateFlow<Boolean?>).value = false
         coastPlaySeen = "com.coastplay"
+        MusicFound.setForPreview(emptySet())      // read, and none: not left to whichever test ran before
         // the Ocean reads its own data, and this Driftwood is the one of the build file, whose notes whats_new.txt has
         org.oceanlive.nova.CarSource.setForPreview(org.oceanlive.nova.Source.HEAD_UNIT)
         BuildConfigInfo.preview = VERSION to 20_000_055L
@@ -84,7 +85,7 @@ class StockPagesTest {
     @After fun back() {
         cached.set(null, was)
         org.oceanlive.nova.CarSource.setForPreview(source); BuildConfigInfo.preview = null
-        data(false); coastPlaySeen = null; OpenTab.flow.value = null
+        data(false); coastPlaySeen = null; MusicFound.setForPreview(null); OpenTab.flow.value = null
         Media.setForPreview(null, allowed = false); StockClimate.setForPreview(null); ParkSensors.setForPreview(null)
         Themes.setForPreview(NovaLooks.Ocean, night = false)
     }

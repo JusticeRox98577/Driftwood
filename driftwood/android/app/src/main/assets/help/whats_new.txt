@@ -1,3 +1,13 @@
+2.22.0
+• Settings: one line for each setting, with drop-downs and a color picker, and every theme in one list with its picture.
+• Make your own theme, for the launcher and the climate bar.
+• New icons for climate, seats and the car, and larger numbers in the climate bar.
+• Media: put the music apps in your own order.
+• More languages.
+• CoastPlay: its buttons are easier to hit, and the panel stays while you search in Settings.
+• Trips: a late odometer reading at the start no longer makes a drive look longer than it was.
+• Allow Pulse Companion: Driftwood now really comes back by itself after the restarts, and the car data bridge stops at once while the mode is on.
+
 2.21.1
 • The car data bridge is now built into Driftwood — the separate bridge app isn't needed anymore.
 • Allow Pulse Companion: hands the screen to Fisker's launcher so you can try a companion app. Driftwood comes back on its own after a few restarts, or bring it back from Settings.

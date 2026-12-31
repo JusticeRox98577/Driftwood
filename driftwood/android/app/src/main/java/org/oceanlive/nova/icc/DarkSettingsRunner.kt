@@ -12,7 +12,7 @@ import org.oceanlive.nova.ui.Themes
 
 /**
  * "Theme Android Settings" at run time ([DarkSettings] decides): puts the add-ons in place through the car's own
- * ADB, in Park and quietly, and switches them when the look turns dark or light. It never restarts the car's screen and
+ * ADB, quietly and not while driving, and switches them when the look turns dark or light. It never restarts the car's screen and
  * writes to no system partition. A car without one of the apps, or without ADB, goes on as before.
  */
 object DarkSettingsRunner {
@@ -76,8 +76,9 @@ object DarkSettingsRunner {
     private fun step(c: Context): Long {
         val on = state.value.on
         if (on && !followLook(c)) return LOOK_MS
-        val parked = org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
-        if (DarkSettings.mayInstall(on, tried, parked)) { tried = true; install(c) }
+        // an unread gear doesn't hold it back: a car whose bridge doesn't run would keep Android's white pages for good
+        val drives = org.oceanlive.nova.car.Driving.knownDriving(org.oceanlive.nova.Hub.state.value.vehicle)
+        if (DarkSettings.mayInstall(on, tried, drives)) { tried = true; install(c) }
         val want = DarkSettings.wanted(on, Themes.current.palette.light)
         if (want == settled) return LOOK_MS
         if (failedFor != want) failures = 0
