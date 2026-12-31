@@ -48,9 +48,8 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     var effects by remember { mutableStateOf<RangeEffects?>(null) }
     var nativeArrival by remember { mutableStateOf<Double?>(null) }
     var stops by remember { mutableStateOf(false) }
-    val trips by TripLog.trips.collectAsState()
-    val charges by TripLog.charges.collectAsState()
     val demo by Demo.on.collectAsState()
+    val (trips, charges) = energyRecords(!demo && (page == "Trips" || page == "Charging"))
     // Read the head-unit feed before LiveCatalog.overlay, which otherwise replaces
     // it with the raw bridge range even when RANGE_VALID is false.
     val signals by org.oceanlive.nova.Hub.signals.collectAsState()
