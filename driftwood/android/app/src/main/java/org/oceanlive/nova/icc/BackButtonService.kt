@@ -577,6 +577,7 @@ class BackButtonService : AccessibilityService() {
                 return
             }
             chooseCoast()
+            coastPressedAt = android.os.SystemClock.uptimeMillis()
             stepAsideFor(pkg, whole = true)
         } else if (!canDrive(pkg)) {
             // the button itself says so: a toast would be hidden under Nova's Drive overlay
@@ -590,6 +591,9 @@ class BackButtonService : AccessibilityService() {
             coastWindow()
         }
     }
+
+    /** When the driver last opened CoastPlay as an app here (uptime, as an event's own time). */
+    private var coastPressedAt = 0L
 
     private fun chooseCoast() {
         main.removeCallbacks(rotationWatch); main.removeCallbacks(novaOverCoast)
@@ -1334,7 +1338,8 @@ class BackButtonService : AccessibilityService() {
             // Driftwood came up by itself over AutoKit (the car sends "home" as it leaves Park): AutoKit comes back
             projectionCovered(lastPkg, novaAsked, parked, "Driftwood came up by itself")
             // Nova in Park otherwise (Back from CoastPlay, CoastPlay closed): the owner is on Nova now
-            if (coastChosen) leaveCoastPlay()
+            // (not one that came up before CoastPlay was pressed: Android tells it a second late)
+            if (coastChosen && CoastPlaySwap.homeEndsCoast(event.eventTime, coastPressedAt)) leaveCoastPlay()
             fiskerChosen = false; novaAsked = false
         }
         // Android's Settings, opened (for Bluetooth, say) or asking something (a pairing code) while CoastPlay is only asked for:

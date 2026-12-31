@@ -75,6 +75,9 @@ object CoastPlaySwap {
     /** Pure: what a tap on the swap button opens, from what is on screen now. [inPanel]: CoastPlay stands in Home's panel. */
     fun target(front: Front, inPanel: Boolean = false): Front = if (front == Front.COASTPLAY && !inPanel) Front.NOVA else Front.COASTPLAY
 
+    /** Pure: whether Driftwood's screen, up at [homeAt], ends a CoastPlay pressed at [pressedAt]: only one that came up after it. */
+    fun homeEndsCoast(homeAt: Long, pressedAt: Long): Boolean = homeAt >= pressedAt
+
     /** Pure: whether CoastPlay ([front], [height] high) stands alone in a window lower than the [screen], where Home belongs under it. */
     fun homeMissing(parked: Boolean, front: String?, height: Int?, screen: Int): Boolean =
         parked && front in PACKAGES && height != null && height < screen * 9 / 10

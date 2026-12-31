@@ -26,6 +26,13 @@ class CoastPlaySwapTest {
         Front.values().forEach { assertEquals(Front.COASTPLAY, CoastPlaySwap.target(it, inPanel = true)) }
     }
 
+    /** Android tells a second late which screen came up. */
+    @Test fun aHomeFromBeforeThePressDoesNotEndCoastPlay() {
+        assertFalse(CoastPlaySwap.homeEndsCoast(homeAt = 9_000, pressedAt = 9_800))
+        assertTrue(CoastPlaySwap.homeEndsCoast(homeAt = 10_400, pressedAt = 9_800))
+        assertTrue("never pressed", CoastPlaySwap.homeEndsCoast(homeAt = 10_400, pressedAt = 0))
+    }
+
     @Test fun homeComesBackUnderACoastPlayLeftAloneInItsWindow() {
         assertTrue(CoastPlaySwap.homeMissing(true, "com.coastplay", 800, 1920))
         assertTrue("Android's default window", CoastPlaySwap.homeMissing(true, "com.coastplay", 902, 1920))
