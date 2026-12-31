@@ -48,7 +48,6 @@ object CopilotText {
         "which keeps no logs; positions rounded. Your questions are logged with your account for 90 days (of the answers " +
         "only the length, and not the readings or trips); delete them sooner by deleting the account on account.oceanlive.org."
     const val RULES = "The copilot can look things up and start navigation. It never controls the car."
-    const val PARKED = "Sign in while parked."
     const val OFF_SIGNED_IN = "The copilot is off, but Navigate and Driftwood's other online features still use this " +
         "account. Sign out to stop that."
     const val PHONE_TRIPS = "A trip you send from the Ocean Live app or website starts here by itself. " +
@@ -57,7 +56,7 @@ object CopilotText {
 
 /**
  * Settings, Copilot: opt-in switch (off by default), the privacy note, and the link to the owner's Ocean Live
- * account (email code, typed only while parked; trips from the phone; Sign out). Network calls run in CopilotClient on
+ * account (email code; trips from the phone; Sign out). Network calls run in CopilotClient on
  * Dispatchers.IO.
  */
 @Composable
@@ -66,7 +65,6 @@ fun CopilotSettings() {
     val scope = rememberCoroutineScope()
     androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Copilot.load(context) } }
     val status by Copilot.status.collectAsState()
-    val parked by rememberParked()   // only Park, so a speed update doesn't recompose the email and code fields
 
     Column(Modifier.fillMaxWidth()) {
         SettingNote(CopilotText.WHAT, line = "Answers your questions about the trip and the car")
@@ -108,10 +106,6 @@ fun CopilotSettings() {
         signOutNote?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 12.dp)) }
         SettingStatus("Link Driftwood to your Ocean Live account. A 6-digit code is emailed to you (open it on your phone).",
             Modifier.padding(top = 12.dp), NovaColors.Ink, NovaType.Body)
-        if (!parked) {
-            SettingStatus(CopilotText.PARKED, Modifier.padding(top = 6.dp), NovaColors.Warn, NovaType.Body)
-            return@Column
-        }
         var email by remember { mutableStateOf(status.email.orEmpty()) }
         var code by remember { mutableStateOf("") }
         var sent by remember { mutableStateOf(false) }

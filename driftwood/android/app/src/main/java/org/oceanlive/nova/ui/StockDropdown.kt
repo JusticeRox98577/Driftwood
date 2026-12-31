@@ -229,7 +229,9 @@ private fun Phones(bar: StockBar) {
             androidx.compose.material3.Text(BtWords.line(about?.label, Lang.t(BtWords.state(d))), fontFamily = Body, fontSize = StockType.Small, lineHeight = StockType.Body, color = NovaColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         BtUses(d, 26.dp)
-        StockButton(if (here) "Disconnect" else "Connect", filled = !here, slim = true) { if (here) BtDevices.disconnect(d.address) else BtDevices.connect(d.address) }
+        AsWideAs({ StockButton("Disconnect", slim = true) {} }) {
+            StockButton(if (here) "Disconnect" else "Connect", filled = !here, slim = true) { if (here) BtDevices.disconnect(d.address) else BtDevices.connect(d.address) }
+        }
     }
     if (status.isNotEmpty()) StockLine(status, color = NovaColors.Muted, small = true)
     StockButton("Pair a new phone") { BtDevices.openPairing(context) }

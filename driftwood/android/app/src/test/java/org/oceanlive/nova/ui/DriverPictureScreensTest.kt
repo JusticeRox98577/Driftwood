@@ -111,9 +111,9 @@ class DriverPictureScreensTest {
             profiles.value = profiles.value.copy(picker = false)
             shot("rows-${look.name.lowercase()}", look) { Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(30.dp)) { ProfileSettings() } }
         }
-        // a driver's row, tapped open in Park: one small row for the picture
+        // a driver's row, tapped open: one small row for the picture
         for (look in listOf(NovaLooks.Stock, NovaLooks.Ocean)) shot("row-${look.name.lowercase()}", look) {
-            Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(30.dp)) { ProfileRow(letters, current = true, canDelete = true, parked = true, problem = null, opened = true) }
+            Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(30.dp)) { ProfileRow(letters, current = true, canDelete = true, problem = null, opened = true) }
         }
         shot("settings") {
             CompositionLocalProvider(LocalStockSettings provides StockSettingsState(StockName.PROFILE, StockSettingsState.ALL)) { SettingsScreen() }
@@ -129,13 +129,13 @@ class DriverPictureScreensTest {
             CompositionLocalProvider(LocalDialogsAllowed provides false) { Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(30.dp)) { content() } }
             }.let { looked.last!! }
         for ((look, end) in listOf(NovaLooks.Stock to 230, NovaLooks.Ocean to 196)) {                  // how far down the row with the picture reaches
-            fun row(open: Boolean) = page("inline-row-${look.name.lowercase()}-$open", look) { ProfileRow(letters, current = true, canDelete = true, parked = true, problem = null, opened = true, changing = open) }
+            fun row(open: Boolean) = page("inline-row-${look.name.lowercase()}-$open", look) { ProfileRow(letters, current = true, canDelete = true, problem = null, opened = true, changing = open) }
             val shut = row(false); val open = row(true)
             // the row with the picture, its name and "Change" is the same with the card open under it
             for (y in 60 until end step 4) for (x in 60 until 1020 step 4) assertTrue("${look.name} $x, $y", alike(shut[x, y], open[x, y]))
             assertTrue("and the card is there", (end + 10 until 700 step 4).any { y -> shut[500, y] != open[500, y] })
         }
-        fun mine(open: Boolean) = page("inline-stock-page-$open", NovaLooks.Stock) { StockYourPicture(boat, "Letters, an icon or an emoji, in your color", parked = true, opened = open) }
+        fun mine(open: Boolean) = page("inline-stock-page-$open", NovaLooks.Stock) { StockYourPicture(boat, "Letters, an icon or an emoji, in your color", opened = open) }
         val shut = mine(false); val open = mine(true)
         for (y in 30 until 98 step 4) for (x in 30 until 1050 step 4) assertEquals("$x, $y", shut[x, y], open[x, y])
         assertTrue((300 until 800 step 4).any { y -> shut[300, y] != open[300, y] })
@@ -185,4 +185,18 @@ class DriverPictureScreensTest {
     }
     /** The same but for a look's own shading, which goes over a longer card. */
     private fun alike(a: Int, b: Int) = (0..16 step 8).all { kotlin.math.abs((a shr it and 0xFF) - (b shr it and 0xFF)) <= 12 }
+
+    /** Which app has the car's data, under the car data bridge: one or the other (icc/PulseCompanionOff.kt). */
+    @Test fun whoHasTheCarsData() {
+        for (look in listOf(NovaLooks.Stock, NovaLooks.Ocean)) {
+            fun pick(pulse: Boolean) = shot("car-data-${look.name.lowercase()}-${if (pulse) "pulse" else "driftwood"}", look, inspect = false) {
+                Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(30.dp)) {
+                    StockSettingAs("Car data bridge", "Car data bridge", if (pulse) org.oceanlive.nova.icc.BridgeSetup.COMPANION_HAS_IT else "Version 5, running", page = true) { StockButton("Update now") { } }
+                    CarDataPick(pulse) { }
+                }
+            }.let { looked.last!! }
+            val a = pick(true); val b = pick(false)
+            assertTrue(look.name, (60 until 500 step 3).any { y -> (60 until 1020 step 3).any { x -> !alike(a[x, y], b[x, y]) } })
+        }
+    }
 }

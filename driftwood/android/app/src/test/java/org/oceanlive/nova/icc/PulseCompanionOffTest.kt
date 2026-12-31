@@ -1,0 +1,18 @@
+package org.oceanlive.nova.icc
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class PulseCompanionOffTest {
+    @Test fun androidItselfKeepsItFromStarting() {
+        assertEquals("echo; pm disable-user --user 0 com.retechimagine.companion 2>&1", PulseCompanionOff.command(on = false))
+        assertEquals("echo; pm enable --user 0 com.retechimagine.companion 2>&1", PulseCompanionOff.command(on = true))
+    }
+
+    @Test fun whatAndroidSaysCounts() {
+        assertEquals(PulseCompanionOff.OFF, PulseCompanionOff.said(on = false, isOn = false, answer = "whatever"))
+        assertEquals(PulseCompanionOff.ON, PulseCompanionOff.said(on = true, isOn = true, answer = ""))
+        assertEquals("That didn't work: Error: denied", PulseCompanionOff.said(on = false, isOn = true, answer = "\nError: denied\nat x"))
+        assertEquals("That didn't work", PulseCompanionOff.said(on = true, isOn = null, answer = ""))
+    }
+}

@@ -83,21 +83,16 @@ class GoToPlacesTest {
         assertNull(NavPlaces.already(listOf(Place("Home", 1.0, 1.0)), "Work", here))
         // an old or a vague position isn't the front door
         assertNull(NavPlaces.tooVague(1_000, 8f)); assertNull(NavPlaces.tooVague(1_000, null)); assertNotNull(NavPlaces.tooVague(1_000, 900f)); assertNotNull(NavPlaces.tooVague(GpsStatus.FRESH_MS + 1, 8f)); assertNotNull(NavPlaces.tooVague(null, 8f))
-        // Park only, asked again when it is saved
-        val save = File("src/main/java/org/oceanlive/nova/nav/NavPlaces.kt").readText().substringAfter("fun saveHere(").substringBefore("\n    }\n")
-        assertTrue(save.substringAfter("{").trim().startsWith("if (!parked) return Saved.Not(PARK_FIRST)"))
     }
 
-    /** The pills on Home's "More": a saved one goes there, one that isn't is saved, in Park only. */
+    /** The pills on Home's "More": a saved one goes there, one that isn't is saved. */
     @Test fun thePills() {
         val saved = listOf(place("Home", 33.70), place("Work", 33.65))
-        HomeWork.of(saved, here, parked = false).let { assertEquals(listOf("Home", "Work"), it.pills.map { p -> p.text }); assertEquals("Home 6.9 mi away, Work 3.5 mi away", it.line(imperial = true)); assertTrue(it.unsaved.isEmpty()) }
-        HomeWork.of(saved.take(1), here, parked = true).let { assertEquals(listOf("Home", "Save as Work"), it.pills.map { p -> p.text }); assertEquals(listOf("Work"), it.unsaved.map { p -> p.name }) }
-        assertEquals("on the road only the saved one", listOf("Home"), HomeWork.of(saved.take(1), here, parked = false).pills.map { it.text })
-        HomeWork.of(emptyList(), null, parked = true).let { assertEquals(2, it.unsaved.size); assertTrue(it.line(true).startsWith("Save this place")) }
-        HomeWork.of(emptyList(), null, parked = false).let { assertTrue(it.pills.isEmpty()); assertTrue(it.line(true).startsWith("Park there once")) }
-        assertEquals("One tap, and the way there starts", HomeWork.of(saved, null, parked = false).line(imperial = true))
+        HomeWork.of(saved, here).let { assertEquals(listOf("Home", "Work"), it.pills.map { p -> p.text }); assertEquals("Home 6.9 mi away, Work 3.5 mi away", it.line(imperial = true)); assertTrue(it.unsaved.isEmpty()) }
+        HomeWork.of(saved.take(1), here).let { assertEquals(listOf("Home", "Save as Work"), it.pills.map { p -> p.text }); assertEquals(listOf("Work"), it.unsaved.map { p -> p.name }) }
+        HomeWork.of(emptyList(), null).let { assertEquals(2, it.unsaved.size); assertTrue(it.line(true).startsWith("Save this place")) }
+        assertEquals("One tap, and the way there starts", HomeWork.of(saved, null).line(imperial = true))
         // signed out, and no maps app: said before the tap
-        assertEquals("Going there needs the Ocean Live sign-in", HomeWork.of(saved, here, parked = true).line(true, signedOut = true)); assertTrue(HomeWork.of(emptyList(), here, parked = true).line(true, signedOut = true).startsWith("Save this place. Going needs"))
+        assertEquals("Going there needs the Ocean Live sign-in", HomeWork.of(saved, here).line(true, signedOut = true)); assertTrue(HomeWork.of(emptyList(), here).line(true, signedOut = true).startsWith("Save this place. Going needs"))
     }
 }

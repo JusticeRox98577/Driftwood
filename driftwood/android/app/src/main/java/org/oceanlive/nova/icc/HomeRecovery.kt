@@ -67,6 +67,9 @@ object HomeRecovery {
     /** The owner chose Fisker's home on purpose (Developer tools), or switched "Open Driftwood instead of Fisker's home" off. */
     fun ownerChoseFisker(c: Context) = prefs(c).getBoolean(OWNER_FISKER, false) || !DriveOverlay.replacesHome(c)
 
+    /** Only the choice as it is saved, without the switch that [ownerChoseFisker] looks at too. */
+    fun savedChoice(c: Context) = prefs(c).getBoolean(OWNER_FISKER, false)
+
     fun setOwnerChoseFisker(c: Context, chose: Boolean) = prefs(c).edit().putBoolean(OWNER_FISKER, chose).apply()
 
     /** The package of the car's home screen now: "android" while Android would ask (no default), null if none. */

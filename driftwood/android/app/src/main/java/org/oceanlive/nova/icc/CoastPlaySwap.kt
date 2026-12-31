@@ -320,6 +320,9 @@ object CoastPlaySwap {
     /** How long after the driving lock came up a gear that reads P may still be the old reading (see [parkHeld]). */
     const val LOCK_SETTLE_MS = 1_500L
 
+    /** Pure: whether the floating Nova ([overlay]: it is up) has to go for a CoastPlay that is [chosen], in Park, once that is in front. */
+    fun stepsAside(overlay: Boolean, chosen: Boolean, parked: Boolean): Boolean = overlay && chosen && parked
+
     /**
      * Pure: whether P means back in Park for CoastPlay's drive window. The gear reading lags the lock ([lockStep]), so P
      * just after the lock came up ([lockUp], [sinceLockMs]) is the car leaving Park, not back in it. With CoastPlay's

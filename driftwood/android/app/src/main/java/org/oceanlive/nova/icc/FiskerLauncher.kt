@@ -18,8 +18,8 @@ import android.content.pm.PackageManager
  * and then a NullPointerException (Android 8.1's (API 27) PackageInstallerService gets no caller package for a non-shell uid)
  * and changes nothing, while "pm hide" works. So "OK exit=0" alone never counts: only pm's own "new hidden state"
  * line does ([succeeded]), and an exception, "Error" or "Failure" line is shown as a failure.
- * Rules: never on the main thread, only in Park (the head unit's own gear; unknown is not Park), always after a
- * confirmation, and Remove only while Driftwood is the home screen.
+ * Rules: never on the main thread, always after a confirmation, never for the Demo car, and Remove only while Driftwood is
+ * the home screen.
  */
 object FiskerLauncher {
     /** Fisker's home app (the same package as BackButtonService.FISKER). */
@@ -92,16 +92,17 @@ object FiskerLauncher {
 
     /** Why the button is off on a car without the vehicle-data bridge (said before the confirmation, not after). */
     const val NEEDS_BRIDGE = "Needs the vehicle-data bridge"
+    const val NOT_IN_DEMO = "Not while the demo car is on"
 
     /**
-     * Pure: null when [c] may be sent now, otherwise why not. ICC only, known Park only; Remove also needs Driftwood
+     * Pure: null when [c] may be sent now, otherwise why not. ICC only, never in Demo; Remove also needs Driftwood
      * to be the default home screen and a build that handles the car's buttons.
      */
-    fun gate(c: Command, icc: Boolean, parked: Boolean, driftwoodIsHome: Boolean,
+    fun gate(c: Command, icc: Boolean, demo: Boolean, driftwoodIsHome: Boolean,
              carButtonsInBuild: Boolean = CAR_BUTTONS_IN_BUILD, bridge: Boolean = true): String? = when {
         !icc -> "Only on the car's own screen"
         !bridge -> NEEDS_BRIDGE
-        !parked -> "Only in Park"
+        demo -> NOT_IN_DEMO
         c == Command.REMOVE && !carButtonsInBuild -> "Update Driftwood first: this version doesn't handle the car's buttons"
         c == Command.REMOVE && !driftwoodIsHome -> "Make Driftwood the home screen first, so the screen has a home without Fisker's launcher"
         else -> null
@@ -266,7 +267,7 @@ object FiskerLauncher {
     }
 
     /**
-     * Sends [c] through the bridge (VhalBridge.fiskerLauncher: Park only, never on the main thread). Before the launcher
+     * Sends [c] through the bridge (VhalBridge.fiskerLauncher: never on the main thread). Before the launcher
      * comes back, the car gets a screen sleep time again that it knows (icc/ScreenSleep.kt); without that it stays hidden.
      */
     fun run(context: Context, c: Command): Outcome =

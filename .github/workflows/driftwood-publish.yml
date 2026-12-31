@@ -5,9 +5,12 @@ name: Publish Driftwood
 # are only on the owner's computer (driftwood/tools/icc-release/publish.sh): publish it from there. It runs no tests and
 # waits for none: test before publishing ("Driftwood app (car)" runs them for every push to main).
 #
-# Needs, in Settings, Secrets and variables, Actions: the secret DRIFTWOOD_RELEASE_KEY (the hardware.oceanlive.org
-# upload key), and the secret DRIFTWOOD_API: the Worker's own workers.dev address, since Cloudflare's Bot Fight Mode on
+# It waits until JusticeRox98577 approves it, and its secrets are only in the environment "driftwood-release", so no job has
+# them before that (set up once: driftwood/tools/icc-release/README.md): DRIFTWOOD_PUBLISH_KEY (the hardware.oceanlive.org
+# upload key), and DRIFTWOOD_PUBLISH_API: the Worker's own workers.dev address, since Cloudflare's Bot Fight Mode on
 # oceanlive.org turns GitHub's runners away (403). The signing keys come from the server's private signing store (driftwood/tools/icc-release/publish.sh).
+
+run-name: "Publish Driftwood (${{ inputs.which }}): ${{ inputs.what }}"
 
 on:
   workflow_dispatch:
@@ -34,10 +37,16 @@ concurrency:
   group: driftwood-publish
   cancel-in-progress: false
 
+env:
+  APPROVER: JusticeRox98577
+
 jobs:
-  publish:
+  ready:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read   # the environment
     steps:
       - name: Only from main
         run: |
@@ -45,6 +54,29 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - name: The approval is set up
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTSIDE: ${{ secrets.DRIFTWOOD_PUBLISH_KEY != '' || secrets.DRIFTWOOD_PUBLISH_SIGNING_KEY != '' || secrets.DRIFTWOOD_PUBLISH_API != '' }}
+        run: bash driftwood/tools/icc-release/approval.sh ready driftwood-release
+
+  publish:
+    needs: ready
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: driftwood-release   # waits here for the approval
+    permissions:
+      contents: read
+      actions: read   # who approved it, and whether a beta is publishing
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Approved, and its turn
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash driftwood/tools/icc-release/approval.sh approved driftwood-release
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
@@ -53,16 +85,16 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0" "build-tools;34.0.0" >/dev/null
       - name: Build and publish
         env:
-          RELEASE_KEY: ${{ secrets.DRIFTWOOD_RELEASE_KEY }}
-          SIGNING_KEY: ${{ secrets.DRIFTWOOD_SIGNING_KEY }}   # only once the server has SIGNING_KEY_SHA256; else empty
-          NOVA_API: ${{ secrets.DRIFTWOOD_API }}
+          RELEASE_KEY: ${{ secrets.DRIFTWOOD_PUBLISH_KEY }}
+          SIGNING_KEY: ${{ secrets.DRIFTWOOD_PUBLISH_SIGNING_KEY }}   # only once the server has SIGNING_KEY_SHA256; else empty
+          NOVA_API: ${{ secrets.DRIFTWOOD_PUBLISH_API }}
           WHAT: ${{ inputs.what }}
           WHICH: ${{ inputs.which }}
           BUILD_NUMBER: ${{ inputs.owner_build }}
           PUBLIC_BUILD_NUMBER: ${{ inputs.public_build }}
         run: |
-          if [ -z "$RELEASE_KEY" ]; then echo "::error::Add the DRIFTWOOD_RELEASE_KEY secret first."; exit 1; fi
-          if [ -z "$NOVA_API" ]; then echo "::error::Add the DRIFTWOOD_API secret first (the Worker's workers.dev address)."; exit 1; fi
+          if [ -z "$RELEASE_KEY" ]; then echo "::error::Add the secret DRIFTWOOD_PUBLISH_KEY to the environment driftwood-release first."; exit 1; fi
+          if [ -z "$NOVA_API" ]; then echo "::error::Add the secret DRIFTWOOD_PUBLISH_API (the Worker's workers.dev address) to the environment driftwood-release first."; exit 1; fi
           # tee would hide a failed publish: keep the script's own exit code, and write the summary either way.
           set +e
           bash driftwood/tools/icc-release/publish.sh "$WHAT" "$WHICH" 2>&1 | tee "$RUNNER_TEMP/out.txt"

@@ -71,18 +71,26 @@ internal fun ObservePlayer(host: PanelWindow, region: FrameBox, shown: Tab, adop
         while (host.slot == null && host.dismissed == dismissed && measured == target) {
             if (OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
                 val now = android.os.SystemClock.elapsedRealtime()
+                var left = false
                 val detected = when {
                     !focused && frontPlayer(target) -> true
                     HomeProjection.localPanel() && now >= nextStackCheck -> {
                         // Never query ADB at the frequency of the focus-change retries.
                         nextStackCheck = now + 5000
-                        OreoPanel.visiblePanel(host.homeId, target, dismissed || !canShare)
+                        // Our own launch may still stand in Android's default window: finish that one.
+                        if (HomeProjection.unfinished != null && canShare && !dismissed && OreoPanel.parked()) {
+                            val answer = OreoPanel.leftInDefault()
+                            left = answer == true
+                            if (answer == false) HomeProjection.unfinished = null
+                        }
+                        left || OreoPanel.visiblePanel(host.homeId, target, dismissed || !canShare)
                     }
                     else -> false
                 }
                 if (detected && measured == target && dismissed == host.dismissed &&
                     host.slot == null && !host.sheetVisible && window.isWindowFocused == focused) {
                     if (canShare) {
+                        if (!left) HomeProjection.unfinished = null
                         onFound(target)
                         break
                     }
