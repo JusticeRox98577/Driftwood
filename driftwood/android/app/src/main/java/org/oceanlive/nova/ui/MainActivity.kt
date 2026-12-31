@@ -349,6 +349,8 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                         }
                     }
                 }
+                if (host != null && region != null && HomeProjection.localPanel())
+                    BackFromFullScreen(host) { restorePanel = it }
                 if (region != null && HomeProjection.localPanel())
                     HomeMapFollowsSession(host, restorePanel, shown == Tab.HOME) { restorePanel = it }
                 if (host != null && region != null &&
@@ -443,7 +445,7 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         if (panel != null && region != null) {
-                            val expand = rememberPanelRequest { expanded = true }
+                            val expand = rememberPanelRequest(rememberFullScreen { expanded = true })
                             DockedCoastPlay(region, panel, if (host != null) expand else null) {
                                 host?.dismiss { restorePanel = it } ?: run { restorePanel = false }
                             }

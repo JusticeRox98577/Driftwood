@@ -101,11 +101,10 @@ class AppsScreensTest {
 
     @Test fun theMenu() {
         val music = HeldApp(apps[0], Rect(500f, 420f, 700f, 640f))
-        @Composable fun over(parked: Boolean, stays: String?, held: HeldApp = music) = Box(Modifier.fillMaxSize()) { page()(); AppMenu(held, parked, icc = true, stays = stays) {} }
-        shot("menu") { over(true, null) }; shot("menu", night = false) { over(true, null) }
-        gear(Gear.D); shot("menu-driving") { over(false, null) }; gear(Gear.P)
+        @Composable fun over(stays: String?, held: HeldApp = music) = Box(Modifier.fillMaxSize()) { page()(); AppMenu(held, icc = true, stays = stays) {} }
+        shot("menu") { over(null) }; shot("menu", night = false) { over(null) }
         // an app the car needs, at the edge of the screen
-        shot("menu-stays") { over(true, BackgroundClose.NEEDED, HeldApp(apps[11], Rect(900f, 1650f, 1080f, 1800f))) }
-        for (look in listOf(NovaLooks.Driftwood, NovaLooks.Ocean)) shot("menu-${look.name}", look, night = look != NovaLooks.Driftwood) { over(true, null) }
+        shot("menu-stays") { over(BackgroundClose.NEEDED, HeldApp(apps[11], Rect(900f, 1650f, 1080f, 1800f))) }
+        for (look in listOf(NovaLooks.Driftwood, NovaLooks.Ocean)) shot("menu-${look.name}", look, night = look != NovaLooks.Driftwood) { over(null) }
     }
 }

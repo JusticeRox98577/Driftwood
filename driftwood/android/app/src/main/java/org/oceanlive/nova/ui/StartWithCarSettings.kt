@@ -79,7 +79,7 @@ fun StartWithCarSettings() {
         }
     }
     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(onClick = { note = StartWithCar.runNow(context) ?: "Starting the apps…" }) { RowTitle("Run now (in Park)") }
+        OutlinedButton(onClick = { note = StartWithCar.runNow(context) ?: "Starting the apps…" }) { RowTitle("Run now") }
         note?.let { SettingStatus(it, Modifier.padding(start = 12.dp)) }
     }
 }

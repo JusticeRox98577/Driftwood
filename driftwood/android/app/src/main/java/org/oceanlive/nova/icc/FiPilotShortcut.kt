@@ -52,19 +52,24 @@ object FiPilotShortcut {
     }
 
     /** Pure: what one tick of a run does. */
-    enum class Tick { GO, STOP_NOT_PARKED, STOP_TIMED_OUT }
+    enum class Tick { GO, STOP_GEAR, STOP_TIMED_OUT }
 
     /**
-     * Pure: a run taps through Fisker's menus only while the car is in Park (gear P known; an unknown gear is not
-     * Park). Leaving Park stops it at once, before anything else; so does running out of time.
+     * Pure: a run taps through Fisker's menus only while the gear lets it ([mayGo]). Any other stops it at once, before
+     * anything else; so does running out of time.
      */
-    fun tick(parked: Boolean, timedOut: Boolean): Tick = when {
-        !parked -> Tick.STOP_NOT_PARKED
+    fun tick(gearOk: Boolean, timedOut: Boolean): Tick = when {
+        !gearOk -> Tick.STOP_GEAR
         timedOut -> Tick.STOP_TIMED_OUT
         else -> Tick.GO
     }
 
-    private fun parked() = Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
+    /**
+     * Whether a run may go on: one the driver [asked] for in any gear but Reverse, where the camera shows; the one at the
+     * car's start only in Park (gear P known).
+     */
+    private fun mayGo(asked: Boolean): Boolean =
+        org.oceanlive.nova.Hub.state.value.vehicle.let { if (asked) !Driving.reversing(it) else Driving.parked(it) }
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
     /** A run is going on (climate AUTO at start waits for it, and it for climate). */
@@ -92,12 +97,12 @@ object FiPilotShortcut {
         if (!alive()) return false
         val v = org.oceanlive.nova.Hub.state.value.vehicle
         val prefs = svc.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return when (startCheck(enabled(svc), v != null && v.gear != Gear.UNKNOWN, parked(), BootId.now, prefs.getString(KEY_BOOT, null),
+        return when (startCheck(enabled(svc), v != null && v.gear != Gear.UNKNOWN, Driving.parked(v), BootId.now, prefs.getString(KEY_BOOT, null),
             SystemClock.elapsedRealtime() - since)) {
             Start.WAIT -> { main.postDelayed({ atStart(svc, alive, since, open) }, 1_000); false }
             // the last of the start's runs: once it is left out or has begun, nothing more is to come (icc/StartRuns.kt)
             Start.SKIP -> { StartRuns.over(); false }
-            Start.RUN -> run(svc, open).also { if (it) prefs.edit().putString(KEY_BOOT, BootId.now).apply(); StartRuns.over() }
+            Start.RUN -> run(svc, asked = false, open).also { if (it) prefs.edit().putString(KEY_BOOT, BootId.now).apply(); StartRuns.over() }
         }
     }
 
@@ -105,10 +110,11 @@ object FiPilotShortcut {
      * Runs once: [open] brings Fisker's app up, then each menu is tapped as it appears (checked every 0.5 s,
      * up to 25 s in all). Gives up quietly if a label never shows up. Returns whether it started (never while
      * climate AUTO at start, ClimateAutoOnStart.kt, is running: that one hands over to this one when it is done).
+     * [asked]: by the driver's own tap ([mayGo]).
      */
-    fun run(svc: AccessibilityService, open: () -> Unit): Boolean {
+    fun run(svc: AccessibilityService, asked: Boolean, open: () -> Unit): Boolean {
         if (running || ClimateAutoOnStart.running || FiskerClimateOpen.running || FiskerCameraTap.running) return false
-        if (!parked()) return false
+        if (!mayGo(asked)) return false
         val steps = STEPS.map { labels(svc, it) }
         val target = labels(svc, TARGET)
         if (steps.any { it.isEmpty() } || target.isEmpty()) return false      // not Fisker's app as we know it
@@ -120,8 +126,8 @@ object FiPilotShortcut {
         val worker = AutomationThread.handler
         val tick = object : Runnable {
             override fun run() {
-                when (tick(parked(), SystemClock.elapsedRealtime() > deadline)) {
-                    Tick.STOP_NOT_PARKED -> { running = false; DriveLog.add("FiPilot shortcut: stopped, not in Park (step $step)"); return }
+                when (tick(mayGo(asked), SystemClock.elapsedRealtime() > deadline)) {
+                    Tick.STOP_GEAR -> { running = false; DriveLog.add("FiPilot shortcut: stopped, ${if (asked) "Reverse" else "not in Park"} (step $step)"); return }
                     Tick.STOP_TIMED_OUT -> { running = false; DriveLog.add("FiPilot shortcut: gave up (step $step)"); return }
                     Tick.GO -> {}
                 }
@@ -133,12 +139,12 @@ object FiPilotShortcut {
                         if (find(root, target) != null) step = steps.size
                         else if (later != null) step = later
                         val n = if (step < steps.size) find(root, steps[step]) else null
-                        if (n != null && click(n)) step++
+                        if (n != null && click(n, asked)) step++
                     }
                     if (step >= steps.size) {
                         val t = find(root, target)
-                        if (t != null && parked()) { t.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id); running = false; DriveLog.add("FiPilot shortcut: at Speed Limit Assistance"); return }
-                        scrollAny(root)
+                        if (t != null && mayGo(asked)) { t.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id); running = false; DriveLog.add("FiPilot shortcut: at Speed Limit Assistance"); return }
+                        scrollAny(root, asked)
                     }
                 }
                 worker.postDelayed(this, 500)
@@ -156,26 +162,26 @@ object FiPilotShortcut {
         return null
     }
 
-    /** Taps the node, or the nearest parent that takes taps (list rows usually do), in Park only. */
-    private fun click(n: AccessibilityNodeInfo): Boolean {
-        if (!parked()) return false
+    /** Taps the node, or the nearest parent that takes taps (list rows usually do). */
+    private fun click(n: AccessibilityNodeInfo, asked: Boolean): Boolean {
+        if (!mayGo(asked)) return false
         var x: AccessibilityNodeInfo? = n
         repeat(6) {
             val cur = x ?: return false
-            if (cur.isClickable) return parked() && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)   // the walk up can take a while
+            if (cur.isClickable) return mayGo(asked) && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)   // the walk up can take a while
             x = cur.parent
         }
         return false
     }
 
-    /** Scrolls Fisker's list on, in Park only. */
-    private fun scrollAny(root: AccessibilityNodeInfo) {
-        if (!parked()) return
+    /** Scrolls Fisker's list on. */
+    private fun scrollAny(root: AccessibilityNodeInfo, asked: Boolean) {
+        if (!mayGo(asked)) return
         val q = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
         var seen = 0
         while (q.isNotEmpty() && seen < 400) {
             val n = q.removeFirst(); seen++
-            if (n.isScrollable) { if (parked()) n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD); return }
+            if (n.isScrollable) { if (mayGo(asked)) n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD); return }
             for (i in 0 until n.childCount) n.getChild(i)?.let { q.add(it) }
         }
     }

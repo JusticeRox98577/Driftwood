@@ -296,7 +296,7 @@ data class QsSnapshot(
     val canBrightness: Boolean = false,
     val volume: Float? = null,
     val notes: List<QsNote> = emptyList(),
-    /** Known to be driving: notifications show app and title only, and open in Park. */
+    /** Known to be driving: notifications show app and title only. */
     val driving: Boolean = false,
     /** The tile waiting for its second tap to turn off ([QsConfirm]). */
     val armed: QsTileId? = null,
@@ -393,7 +393,7 @@ fun QuickSheet(s: QsSnapshot, act: QsActions, modifier: Modifier = Modifier, det
                     }
                     @Composable fun brightness(m: Modifier) = s.brightness?.let { b ->
                         QsSlider(NovaIcon.SUN, "Brightness", b, s.canBrightness, act.brightness, col, m,
-                            hint = if (s.canBrightness) null else if (s.autoLight != null) "In Park, open Automatic brightness in Settings."
+                            hint = if (s.canBrightness) null else if (s.autoLight != null) "Open Automatic brightness in Settings."
                                 else "Driftwood can't change brightness on this screen yet.",
                             valueText = if (s.brightnessAuto && s.autoLight == null) "Auto" else null,
                             extra = if (s.autoLight != null && s.canBrightness) ({ QsSmallButton("Auto", col, on = s.autoLight, spoken = "Automatic brightness") { act.autoLight(!s.autoLight) } })
@@ -552,7 +552,7 @@ private fun QsSmallButton(text: String, col: QsColours, on: Boolean? = null, spo
     }
 }
 
-/** One notification: a tap opens it (in Park), a swipe either way dismisses it. */
+/** One notification: a tap opens it, a swipe either way dismisses it. */
 @Composable
 private fun QsNoteView(n: QsNote, s: QsSnapshot, col: QsColours, act: QsActions) {
     val scope = rememberCoroutineScope()
@@ -764,9 +764,8 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
             volume = { f -> QuickControls.slideVolume(context, f) },
             openNote = { key ->
                 val pkg = QuickNotes.packageOf(key)
-                if (s.driving) hint = "Notifications open in Park."
                 // a video app's or a game's notification opens that app: the same rule as its icon (car/Driving.kt)
-                else if (pkg != null && !org.oceanlive.nova.car.Driving.mayOpen(pkg, Hub.state.value.vehicle)) hint = "${org.oceanlive.nova.car.Driving.PARK_ONLY}."
+                if (pkg != null && !org.oceanlive.nova.car.Driving.mayOpen(pkg, Hub.state.value.vehicle)) hint = "${org.oceanlive.nova.car.Driving.PARK_ONLY}."
                 else { if (QuickNotes.open(key)) c.close() else hint = "This notification has nothing to open." }
             },
             dismissNote = { key -> QuickNotes.dismiss(key) },
@@ -776,8 +775,7 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
             btDetail -> ({
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ChoiceChip("‹  Back to quick settings", on = false) { btDetail = false }
-                    // "Forget" waits for Park: one touch on the move must not unpair the driver's phone
-                    BluetoothPanel(Modifier.fillMaxWidth(), forgetInPark = s.driving)
+                    BluetoothPanel(Modifier.fillMaxWidth())
                 }
             })
             barDetail && bar != null -> ({

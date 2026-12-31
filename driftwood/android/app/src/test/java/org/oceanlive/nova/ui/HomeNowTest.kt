@@ -62,6 +62,14 @@ class HomeNowTest {
         assertTrue("a first install", !WhatsNew.due(null, "2.7.1", updated = false))
     }
 
+    /** Each beta is told of, also one of the same version, with its own note on top; a public build as ever. */
+    @Test fun eachBetaIsToldOf() {
+        assertEquals("2.7.1", WhatsNew.mark("2.7.1", 20701099, beta = false))
+        val first = WhatsNew.mark("2.7.1", 20701100, beta = true); val second = WhatsNew.mark("2.7.1", 20701101, beta = true)
+        assertTrue(WhatsNew.due("2.7.1", first, updated = true)); assertTrue(!WhatsNew.due(first, first, updated = true)); assertTrue(WhatsNew.due(first, second, updated = true))
+        assertEquals("This is a beta.\n\n• a", WhatsNew.withBeta("This is a beta.", "• a")); assertEquals("• a", WhatsNew.withBeta(null, "• a")); assertNull(WhatsNew.withBeta(null, null))
+    }
+
     @Test fun aTapLeadsWhereItBelongs() {
         for (a in HomeNow.About.entries - HomeNow.About.NEWS) { assertTrue("$a", HomeNow.opens(a, Tab.entries) in listOf(Tab.CAR, Tab.BATTERY)); assertNull("hidden pages", HomeNow.opens(a, listOf(Tab.HOME))) }
         assertNull("the news open right there", HomeNow.opens(HomeNow.About.NEWS, Tab.entries))

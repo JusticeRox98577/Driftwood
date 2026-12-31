@@ -365,7 +365,7 @@ Set with `npx wrangler secret put <NAME>`; none are in `wrangler.jsonc` or in gi
   signing keys (`src/signing.ts`), remote diagnostics and reading the Inbox. While one is set, the release key no longer
   works for that purpose, so a leaked build key can't reach it. Publishing Driftwood reads the app signing keys: before
   you set `SIGNING_KEY_SHA256`, give `driftwood/tools/icc-release/publish.sh` that key as `SIGNING_KEY` (on GitHub, the
-  repository secret `DRIFTWOOD_SIGNING_KEY`), or publishing stops working.
+  secret `DRIFTWOOD_PUBLISH_SIGNING_KEY` in the environments `driftwood-release` and `driftwood-beta`), or publishing stops working.
 - `OWNER_CHANNEL_KEY_SHA256`: SHA-256 (hex) of the owner key. While it is set, the `app-icc` update target
   (the owner's own test builds) answers only requests whose `X-Nova-Owner-Key` header is that key: anyone else
   gets no update and 404 for its manifest and files (the same 404 as an id that doesn't exist), and those answers

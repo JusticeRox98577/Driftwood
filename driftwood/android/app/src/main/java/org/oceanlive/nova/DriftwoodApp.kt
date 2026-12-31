@@ -21,6 +21,9 @@ class DriftwoodApp : Application() {
         SafeStart.load(this)
         StockTrial.load(this)
         LaunchRaceGuard.ensure()
+        readAhead()
+        // this Driftwood's key for the car-data bridge, before anything asks the bridge
+        try { org.oceanlive.nova.icc.BridgeAuthClient.init(this) } catch (_: Throwable) {}
         // what Driftwood was doing if its screen stops answering, for the Drive check's report
         FreezeWatch.start(this)
         // the car's screen started, or only Driftwood (an update, a crash)? Noted at every start, before anything asks
@@ -31,5 +34,24 @@ class DriftwoodApp : Application() {
         try { org.oceanlive.nova.car.AppKindsLoader.start(this) } catch (_: Throwable) {}
         // spoken replies kept on the car: the ones not played for a month go
         try { Thread({ org.oceanlive.nova.voice.CloudVoice.trimOld(this) }, "tts-trim").apply { isDaemon = true }.start() } catch (_: Throwable) {}
+    }
+
+    /**
+     * The small settings files the first screen and the service read, read ahead off the main thread: Android keeps each one
+     * once it is read, so the main thread doesn't wait for the car's storage, which is busiest right after the start.
+     */
+    private fun readAhead() {
+        try {
+            Thread({
+                for (f in FIRST_READ) try { getSharedPreferences(f, MODE_PRIVATE).contains("") } catch (_: Throwable) {}
+                org.oceanlive.nova.icc.BootId.now
+            }, "read-ahead").apply { isDaemon = true; start() }
+        } catch (_: Throwable) {}
+    }
+
+    private companion object {
+        /** In the order they are asked for. */
+        val FIRST_READ = listOf("nova", "nova_switch_in", "grants", "bb_prefs", "car_paint", "voice", "back_button", "car_state", "secrets",
+            "drive_log", "history_share", "open_parts", "car_health", "reverse_bridge")
     }
 }

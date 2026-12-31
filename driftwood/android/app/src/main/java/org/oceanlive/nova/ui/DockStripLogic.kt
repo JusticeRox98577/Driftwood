@@ -163,10 +163,12 @@ enum class StripGate {
 
 object StripRules {
     /**
-     * Pure: a shortcut that taps through Fisker's screens ([ShortcutId.fisker]) runs only with gear P known; an
-     * unknown gear is not Park. Everything else works any time (the app shortcut follows Driving.mayOpen: video, games and browsers only in Park).
+     * Pure: a shortcut that taps through Fisker's screens ([ShortcutId.fisker]) runs only with gear P known (an unknown
+     * gear is not Park), except the FiPilot page: BackButtonService.openFiPilot has its rule. Everything else works any time (the app shortcut follows Driving.mayOpen: video, games and browsers only in Park).
      */
-    fun gate(id: ShortcutId, parked: Boolean): StripGate = if (id.fisker && !parked) StripGate.PARK_ONLY else StripGate.RUN
+    fun gate(id: ShortcutId, parked: Boolean): StripGate = if (parkOnly(id) && !parked) StripGate.PARK_ONLY else StripGate.RUN
+
+    fun parkOnly(id: ShortcutId): Boolean = id.fisker && id != ShortcutId.FIPILOT
 
     /** Pure: a shortcut that brings Fisker's screen to the front. */
     fun opensFisker(id: ShortcutId): Boolean = id.fisker || id == ShortcutId.FISKER
@@ -195,26 +197,6 @@ object StripRules {
         !fisker -> ClimateOpen.DRIFTWOOD
         parked -> ClimateOpen.TAP_MENU
         else -> ClimateOpen.APP_ONLY
-    }
-
-    /** Pure: a long press opens the shortcut picker in Park only (Settings has it any time). */
-    fun mayCustomise(parked: Boolean): Boolean = parked
-
-    /** Where a long press on the strip chooses the shortcuts. */
-    enum class Customise {
-        /** The picker over the dock (Driftwood's own window). */
-        PICKER,
-        /** Settings, Dock shortcuts: the floating Driftwood window can't show a dialog (no activity behind it). */
-        SETTINGS,
-        /** Not in Park: nothing, a note says where to change them. */
-        PARK_ONLY,
-    }
-
-    /** Pure: [dialogs] is false in the floating Driftwood window (an overlay, where a dialog window can't open). */
-    fun customise(parked: Boolean, dialogs: Boolean): Customise = when {
-        !mayCustomise(parked) -> Customise.PARK_ONLY
-        dialogs -> Customise.PICKER
-        else -> Customise.SETTINGS
     }
 
     /** The Climate page's buttons. */

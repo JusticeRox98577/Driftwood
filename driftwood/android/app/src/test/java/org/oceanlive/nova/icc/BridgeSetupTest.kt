@@ -92,6 +92,14 @@ class BridgeSetupTest {
         starts.clear(); on = false; run(clock + 3600_000); assertTrue(starts.isEmpty())
     }
 
+    /** Pulse's companion app has its bridge in the same updater: two that start themselves end each other for ever. */
+    @Test fun itLeavesTheUpdaterToPulseCompanion() {
+        val src = java.io.File("src/main/java/org/oceanlive/nova/icc/BridgeSetup.kt").readText()
+        assertTrue("StartWithCar.bridgeOn(StartWithCar.load(app)) && !leftToCompanion(app)" in src)
+        assertTrue("no other way starts it either", "if (!installed(app) || companionHere(app)) return false" in src)
+        assertTrue("read before it goes", org.oceanlive.nova.message.MessageRules.showMs(BridgeSetup.COMPANION_WHY) >= 8_000)
+    }
+
     /** Download, the driver's one tap, start: without a second press. */
     @Test fun theSetupGoesTheWholeWay() {
         val did = ArrayList<String>(); var here = false; var up = false; var taps = 5; var front = 3

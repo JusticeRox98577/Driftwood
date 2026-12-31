@@ -84,6 +84,10 @@ internal class HomeMapAuto {
     private var closedIn: Int? = null
     /** The map is owed back: a session had the window, or whatever stood there when this began. */
     private var owed = true
+    private var lost = false
+
+    /** The window goes because CoastPlay's player didn't run any more: not the driver's doing, so the session still opens it. */
+    fun lost() { lost = true }
 
     /**
      * [session]: the one running, or null. [had], [window]: whether CoastPlay's window had the map's place at the last
@@ -91,10 +95,10 @@ internal class HomeMapAuto {
      */
     fun step(session: Int?, had: Boolean, window: Boolean, parked: Boolean, ready: Boolean): Step {
         if (session != null) {
-            if (window) owed = true
+            if (window) { owed = true; lost = false }
             // out of Park it goes by itself, and comes back
-            else if (had && parked) closedIn = session
-        }
+            else if (had && parked) { if (lost) lost = false else closedIn = session }
+        } else lost = false
         return when {
             !parked -> Step.NOTHING
             session != null -> if (!window && ready && closedIn != session) Step.OPEN else Step.NOTHING

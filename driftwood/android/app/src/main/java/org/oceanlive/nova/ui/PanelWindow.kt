@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import org.oceanlive.nova.icc.LiveCamera
 import java.lang.reflect.Proxy
 
@@ -39,7 +40,11 @@ internal class PanelWindow(val activity: Activity) {
     var focusRequest by mutableStateOf(0L)
         private set
     fun requestPageFocus() { focusRequest++ }
+    /** CoastPlay gets the whole screen now: the page no longer takes the focus back. */
+    fun dropPageFocus() { focusRequest = 0L }
     var wasVisible = false
+    /** Whether Home's window has the focus. */
+    @Volatile var focused = true
     var slot by mutableStateOf<Rect?>(null)
     var sheetVisible by mutableStateOf(false)
     val exposedSlot get() = slot.takeUnless { sheetVisible }
@@ -63,6 +68,10 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
     // This effect belongs to the activity, outside the Home/Map branch which is
     // removed in compact mode. Never resize a user-selected window on another display.
     if (HomeProjection.localPanel()) {
+        DisposableEffect(panel) {
+            HomeProjection.home = panel
+            onDispose { if (HomeProjection.home === panel) HomeProjection.home = null }
+        }
         val width = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
         if (width < 900 && activity.isInMultiWindowMode) {
             LaunchedEffect(panel, width) {
@@ -76,6 +85,8 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
         }
     }
     val root = LocalView.current.rootView
+    val focused = LocalWindowInfo.current.isWindowFocused
+    SideEffect { panel.focused = focused }
     // Oreo recreates its caption on a stack change. Only hide our own maximize/close
     // strip, and only if the framework supplies the expected decor hierarchy.
     DisposableEffect(root, activity) {

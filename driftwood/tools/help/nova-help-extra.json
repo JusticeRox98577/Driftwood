@@ -7,13 +7,31 @@
    "find": "nobody has compared it with the car's own yet: go by the car's own.",
    "with": "nobody has compared it with the car's own yet: go by the car's own. With OV Oops a tap on Bluetooth or the signal shows your phones or the Wi-Fi, with a switch for each."
   },
-  {"find": "Chips open installed music apps such as Spotify, YouTube Music, Pandora, Pocket Casts and TuneIn.", "with": "Under Music apps, tap one to open it. In Park, hold one to arrange them: drag them into place, X takes one off the row (it stays on the car), + adds any other app. Each driver has their own row, in this car only."},
+  {"find": "Chips open installed music apps such as Spotify, YouTube Music, Pandora, Pocket Casts and TuneIn.", "with": "Under Music apps, tap one to open it. Hold one to arrange them: drag them into place, X takes one off the row (it stays on the car), + adds any other app. Each driver has their own row, in this car only."},
   {"find": "on it again (how).", "with": "on it again (see oceanlive.org/driftwood-shell)."},
   {"find": "Something wrong? Use the Driftwood report form.", "with": "Something wrong? Use the Driftwood report form at oceanlive.org/driftwood/report."},
   {"find": "apps you opened, gear and speed, and which part of Driftwood was busy if it froze: details)", "with": "apps you opened, gear and speed, and which part of Driftwood was busy if it froze)"},
   {"find": "email me the ID at justice@oceanlive.org. Or tell us about a problem or idea with the Driftwood report form: reports go", "with": "send the ID with the report form at oceanlive.org/driftwood/report. Use the same form for any problem or idea: reports go"},
   {"find": "isn't turned on for your account, email me (justice@oceanlive.org).", "with": "isn't turned on for your account, ask with the report form at oceanlive.org/driftwood/report."},
-  {"find": "(email me (justice@oceanlive.org) for it; see Privacy)", "with": "(ask for it with the report form at oceanlive.org/driftwood/report; see Privacy)"}
+  {"find": "(email me (justice@oceanlive.org) for it; see Privacy)", "with": "(ask for it with the report form at oceanlive.org/driftwood/report; see Privacy)"},
+  {"find": "Video, games, photo galleries, web browsers and typing wait for Park.", "with": "Video, games, photo galleries and web browsers wait for Park."},
+  {"find": "Waits for Park: Video apps, games, photo galleries and web browsers (and streaming in them); Typing a destination; Installing apps and updates; Signing in to Ocean Live; Picture and file pickers (for example Battery dashboard pictures); Start-of-drive automations, and the charging controls.", "with": "Waits for Park: Video apps, games, photo galleries and web browsers (and streaming in them); Picture and file pickers (for example Battery dashboard pictures); Start-of-drive automations, and the charging controls. Installing apps and updates and turning the screen only wait while the car drives."},
+  {"find": "To sign in, in Park: open Settings → Copilot, switch on Use the copilot, type your email, tap Email me a code, type the code and tap Sign in.", "with": "To sign in: open Settings → Copilot, switch on Use the copilot, type your email, tap Email me a code, type the code and tap Sign in."},
+  {"find": "Bluetooth shows your paired phones with Connect, Disconnect and Forget (in Park), and Pair a new phone, which opens the car's own Bluetooth screen.", "with": "Bluetooth shows your paired phones with Connect, Disconnect and Forget, and Pair a new phone, which opens the car's own Bluetooth screen."},
+  {"find": "In Park, type your email and tap Email me a code.", "with": "Type your email and tap Email me a code."},
+  {"find": "Video apps, games, photo galleries, web browsers and typing wait for Park.", "with": "Video apps, games, photo galleries and web browsers wait for Park."},
+  {"find": "Turn CoastPlay off beside it (with the OV Oops look: Turn off under Connectivity), in Park: CoastPlay neither shows nor starts any more, its floating button goes, and it isn't installed again.", "with": "Turn CoastPlay off beside it (with the OV Oops look: Turn off under Connectivity), not while driving: CoastPlay neither shows nor starts any more, its floating button goes, and it isn't installed again."},
+  {"find": "In Park, go to Settings → Copilot and sign in with the emailed code.", "with": "Go to Settings → Copilot and sign in with the emailed code."},
+  {"find": "Search for a place in Park, or pick a favourite, a recent place or a charger at any time.", "with": "Search for a place, or pick a favourite, a recent place or a charger at any time."},
+  {"find": "Typing works only in Park; while moving, use Favourites, Recent places or the copilot.", "with": "Or use Favourites, Recent places or the copilot."},
+  {"find": "Only Driftwood's own updates, CoastPlay and apps from the Store still install then, while the car stands still.", "with": "Updates and apps still install then, while the car stands still."},
+  {"find": "If you send an app, installing it works in Park only, on Android's own install screen.", "with": "If you send an app, you can install it when the car isn't driving, on Android's own install screen."},
+  {"find": "Hold the car's own Home button in Park to turn the screen.", "with": "Hold the car's own Home button to turn the screen, not while driving."},
+  {"find": "Both need Park and the vehicle-data bridge, and Hide needs Driftwood as the home screen.", "with": "Both need the vehicle-data bridge, and Hide needs Driftwood as the home screen."},
+  {"find": "Install CoastPlay now downloads it straight away and opens Android's install screen in Park.", "with": "Install CoastPlay now downloads it straight away and opens Android's install screen, not while driving."},
+  {"find": "Update CoastPlay now downloads and installs the update in Park and shows its progress.", "with": "Update CoastPlay now downloads and installs the update and shows its progress, not while driving."},
+  {"find": "check its name and version first. Park only.", "with": "check its name and version first. Not while driving."},
+  {"find": "In Park, type what you look for in the field at its top (\"dark\", \"home and work\", \"km\") and tap a result: its place opens, scrolls to it and lights up for a moment.", "with": "Type what you look for in the field at its top (\"dark\", \"home and work\", \"km\") and tap a result: its place opens, scrolls to it and lights up for a moment."}
  ],
 
  "dropLines": [
@@ -26,6 +44,7 @@
  ],
 
  "dropEntries": [
+  {"section": "trouble", "entry": "The keyboard doesn't appear, or typing is blocked"},
   {"section": "drive", "entry": "Home and Work"}
  ],
 
@@ -47,16 +66,16 @@
      "actions": ["tab:CHARGE", "tab:ROUTE"]},
     {"title": "Home and Work", "lines": [
      "One tap, or \"Take me home\" and \"Go to work\", and the way there starts after 5 seconds, with your arrival time and battery. Cancel stops it.",
-     "• To save them, park there and save the place: with the OV Oops look tap Save as Home or Save as Work on Home → More, with the others Save this place as Home (or Work) on Drive → Navigate. The car has to know exactly where it is, so give it a moment after a garage.",
+     "• To save them, drive there and save the place: with the OV Oops look tap Save as Home or Save as Work on Home → More, with the others Save this place as Home (or Work) on Drive → Navigate. The car has to know exactly where it is, so give it a moment after a garage.",
      "• A place saved this way stays in this car: it isn't sent to a linked Ocean Live account. Without the Ocean Live sign-in, and with no maps app, the tap takes you to the sign-in first.",
      "• With OV Oops both are at the top of Home → More. In the other looks they are tiles on Home. They are also the first of your favourites on Navigate.",
      "• To change one, take its star away in the trip planner, then save it again at the new place. They count as favourites, of which you can have eight, and each driver has their own."],
      "actions": ["tab:HOME", "tab:NAVIGATE"]},
     {"title": "Searching for a place", "lines": [
-     "• In Park, type a place, an address or a business and tap Search. Nothing is sent until you press Search.",
+     "• Type a place, an address or a business and tap Search. Nothing is sent until you press Search.",
      "• Results come as a list with the distance to each; far-away ones are marked. Pick the one you mean: Driftwood never picks for you.",
      "• Business names (\"coffee\", a shop, a restaurant) are also looked up on the web, so you get real places to choose from.",
-     "• While driving, typing waits for Park: use Favourites and Recent places, or tap the mic and ask Driftwood. When it isn't sure, it asks which place you mean."],
+     "• Use Favourites and Recent places, or tap the mic and ask Driftwood. When it isn't sure, it asks which place you mean."],
      "actions": ["tab:NAVIGATE"]},
     {"title": "One address, two places", "lines": [
      "Sometimes the map has two different points for the same address. Driftwood shows both side by side so you can choose the right one, instead of guessing."]},
@@ -95,7 +114,7 @@
      "Voice and the copilot stay the same for everyone in this car. The settings Driftwood had before profiles became the first profile."],
      "actions": ["settings:Profiles"]},
     {"title": "A driver's own picture", "lines": [
-     "Each driver is shown by the first letter of their name on a color. In Park you can choose something else: Settings → Profiles, tap the driver, then Change beside Picture. With the OV Oops look it's also on the first page: Settings → Profile → Your picture.",
+     "Each driver is shown by the first letter of their name on a color. You can choose something else: Settings → Profiles, tap the driver, then Change beside Picture. With the OV Oops look it's also on the first page: Settings → Profile → Your picture.",
      "• One or two letters of your own, one of 16 icons, or an emoji, and one of eight colors. Each tap counts at once. First letter of the name brings the usual letter back.",
      "• It shows in the top bar, in \"Who's driving?\" and in Settings. With the OV Oops look the top bar keeps its plain driver icon until you choose a picture.",
      "• It follows a profile linked to an Ocean Live account to your other cars. A car with an older Driftwood shows the letter, and so does a screen that can't draw the emoji."],
@@ -106,11 +125,11 @@
      "The driver button in the top bar switches driver at any time. Switch off \"Ask who's driving at start\" in Settings → Profiles to stop the question."],
      "actions": ["do:whos_driving", "settings:Profiles"]},
     {"title": "Adding drivers and linking an account", "lines": [
-     "In Park, open Settings → Profiles: Add a driver, Rename, or Manage drivers.",
+     "Open Settings → Profiles: Add a driver, Rename, or Manage drivers.",
      "Link to an Ocean Live account: the profile is saved there and comes back after a reinstall or in another Ocean. Unlink keeps the profile on this car only."],
      "actions": ["settings:Profiles"]},
     {"title": "Knows you by your phone", "lines": [
-     "Driftwood can pick the driver by itself when you get in. In Park, open Settings → Profiles, look for Knows you by your phone (with OV Oops it's under Settings → Profile → More), tap Choose beside your name and pick your phone. The phone has to be paired with the car.",
+     "Driftwood can pick the driver by itself when you get in. Open Settings → Profiles, look for Knows you by your phone (with OV Oops it's under Settings → Profile → More), tap Choose beside your name and pick your phone. The phone has to be paired with the car.",
      "• From then on you are picked in the first minute after the car starts, before it moves: your look, places and settings, and your own climate if you saved one. A line says who it is; tap Change if it's wrong.",
      "• Your climate comes once per start, and only if nobody has set the climate since. It stays away while the front defrost, MAX A/C, Warm me up or Clear the windows is on, and when only the screen was dark while you sat in the car.",
      "• Two known phones at once: Driftwood asks who's driving, as before. Without a known phone it asks after 20 seconds, and a phone that connects in the first minute still counts.",
@@ -143,11 +162,11 @@
     "Over other apps, a tap that starts right at the middle of the top edge reaches the app a moment late."],
    "actions": ["settings:Quick settings"]},
   {"section": "apps", "entry": "Apps", "lines": [
-    "• Arrange, in Park, puts your apps first: a star for up to eight, in the order you give them, and an eye to hide the ones you never open. The search and your voice still find a hidden app. CoastPlay, AutoKit, app stores and Android's settings always show. Each driver has their own order, in this car only.",
-    "• Hold an app for its menu. Close ends that app right now, also while it plays or shows the way. In Park you can also show it first or hide it. Apps the car needs, apps set to start with the car and the ones on your list in Settings → Close background apps stay open, and the menu says so."],
+    "• Arrange puts your apps first: a star for up to eight, in the order you give them, and an eye to hide the ones you never open. The search and your voice still find a hidden app. CoastPlay, AutoKit, app stores and Android's settings always show. Each driver has their own order, in this car only.",
+    "• Hold an app for its menu. Close ends that app right now, also while it plays or shows the way. You can also show it first or hide it. Apps the car needs, apps set to start with the car and the ones on your list in Settings → Close background apps stay open, and the menu says so."],
    "actions": ["tab:APPS", "settings:Close background apps"]},
   {"section": "apps", "entry": "Settings", "lines": [
-    "• Can't find something? Tap Search settings at the top, in Park, and type a word: heat, camera, dark. Each result says where it stands; tap it, and Settings opens there and lights it up for a moment. Developer tools has it too.",
+    "• Can't find something? Tap Search settings at the top and type a word: heat, camera, dark. Each result says where it stands; tap it, and Settings opens there and lights it up for a moment. Developer tools has it too.",
     "• Back closes the search first."]},
   {"section": "car", "entry": "Road (beta)", "lines": [
     "The way the car encodes these values hasn't been confirmed yet, so positions may be off in this beta. Long-press the title for the raw values and to record three minutes of them (saved on the head unit only)."],
@@ -176,6 +195,7 @@
  ],
 
  "addEntries": [
+  {"section": "trouble", "entries": [{"title": "The keyboard doesn't appear", "lines": ["Tap the field once more. If it still doesn't come, use Favourites, Recent or the copilot, and restart the screen when you can."]}]},
   {
    "section": "car",
    "entries": [
@@ -340,7 +360,7 @@
   ]},
   {"section": "spaces", "entries": [
    {"title": "What the shortcuts do", "lines": [
-    "• AUTO and the FiPilot page work in Park only; while driving they say \"Park only\" and do nothing. Driftwood only opens FiPilot's page: you turn the speed warning off yourself.",
+    "• AUTO works in Park only; while driving it says \"Park only\" and does nothing. The FiPilot page opens in any gear but Reverse. Driftwood only opens that page: you turn the speed warning off yourself.",
     "• Surround view and 3D view open Fisker's own camera views, at parking speeds: in Park, Driftwood brings up Fisker's home screen and presses that button beside the car picture for you, once. While driving they say \"Park only\" and do nothing."],
     "actions": ["settings:Dock shortcuts", "settings:Driftwood while driving"]}
   ]},
@@ -414,7 +434,7 @@
     "• \"Nothing found\" means the car reported nothing, not that all is well: its own warnings always come first. What couldn't be read is counted there.",
     "• \"Isn't clear yet\" means the car says something Driftwood can't judge, because this car has never said the opposite: a part that was worn before you had Driftwood reads the same. The page names it. Have it checked.",
     "• The car is asked once after each start and when you open the page. \"Look again\" asks once more, for example with the lights on. The page says when it was read, or that the car didn't answer.",
-    "• Service reminders: tap \"Remind me\" and choose a distance, a time, or both. Driftwood has no intervals of its own; take them from your service papers. After the job tap \"Done today\". All of it in Park only, and it stays in the car.",
+    "• Service reminders: tap \"Remind me\" and choose a distance, a time, or both. Driftwood has no intervals of its own; take them from your service papers. After the job tap \"Done today\". It all stays in the car.",
     "• When something was found or a job is due, Home has one line about it in Park, once a week at most. If you drove off too soon after the start it comes at the next stop."],
     "actions": ["tab:CAR", "settings:Car health"]}
   ]},

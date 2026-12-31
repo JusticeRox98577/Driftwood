@@ -102,10 +102,10 @@ class DockStripLogicTest {
     }
 
     @Test fun fiskerShortcutsAreParkOnly() {
-        // AUTO and FiPilot tap through Fisker's screens: Park only (an unknown gear is not Park)
+        // AUTO taps through Fisker's screens: Park only (an unknown gear is not Park)
         assertEquals(StripGate.PARK_ONLY, StripRules.gate(ShortcutId.CLIMATE_AUTO, parked = false))
-        assertEquals(StripGate.PARK_ONLY, StripRules.gate(ShortcutId.FIPILOT, parked = false))
-        assertEquals(StripGate.RUN, StripRules.gate(ShortcutId.FIPILOT, parked = true))
+        // FiPilot only opens a page: any gear
+        for (p in listOf(false, true)) assertEquals(StripGate.RUN, StripRules.gate(ShortcutId.FIPILOT, parked = p))
         // the rest work any time
         for (id in ShortcutId.entries.filter { !it.fisker }) assertEquals(id.name, StripGate.RUN, StripRules.gate(id, parked = false))
     }
@@ -121,8 +121,6 @@ class DockStripLogicTest {
         assertEquals(StripRules.ClimateOpen.TAP_MENU, StripRules.climateOpen(fisker = true, parked = true))
         assertEquals(StripRules.ClimateOpen.APP_ONLY, StripRules.climateOpen(fisker = true, parked = false))
         assertEquals(StripRules.ClimateOpen.DRIFTWOOD, StripRules.climateOpen(fisker = false, parked = true))
-        assertTrue(StripRules.mayCustomise(parked = true))
-        assertFalse(StripRules.mayCustomise(parked = false))
     }
 
     @Test fun climateOpenRunTapsOnceInParkOnly() {
@@ -179,13 +177,6 @@ class DockStripLogicTest {
         val four = listOf(ShortcutId.FIPILOT, ShortcutId.DRIVER_DISPLAY, ShortcutId.LOOK, ShortcutId.DND).map { Shortcut(it) }
         assertEquals(four, DockShortcuts.merge(stored, four, devOff))
         assertEquals(four, DockShortcuts.merge(null, four, devOff))
-    }
-
-    @Test fun theFloatingWindowChoosesShortcutsInSettings() {
-        assertEquals(StripRules.Customise.PICKER, StripRules.customise(parked = true, dialogs = true))
-        assertEquals(StripRules.Customise.SETTINGS, StripRules.customise(parked = true, dialogs = false))
-        assertEquals(StripRules.Customise.PARK_ONLY, StripRules.customise(parked = false, dialogs = true))
-        assertEquals(StripRules.Customise.PARK_ONLY, StripRules.customise(parked = false, dialogs = false))
     }
 
     @Test fun climatePageFitsAndNeedsFiskerForAutoAndDefrost() {
