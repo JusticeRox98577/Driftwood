@@ -43,6 +43,9 @@ internal class StockFrameState {
     var part: String? = null
 }
 
+/** Source can request CoastPlay in the existing panel when this screen supports it. */
+internal val LocalOpenCoastPlayPanel = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 /** Given by [StockFrame]; a picture test may give its own round the frame. */
 internal val LocalStockFrame = staticCompositionLocalOf<StockFrameState?> { null }
 
@@ -91,8 +94,9 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
         else -> StockSizes.slot(shown)
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val base = remember(maxWidth, maxHeight, keys.size, slot, liftDp, rhd, roadOn, divider, tabs) {
+        val base = remember(maxWidth, maxHeight, keys.size, slot, liftDp, rhd, roadOn, divider, tabs, shown) {
             StockSizes.of(maxWidth.value, maxHeight.value, keys.size, slot, liftDp.toFloat(), rhd, road = roadOn && Tab.ROAD in tabs, divider = divider)
+                .forPage(shown)
         }
         val projectionToast = LocalToast.current
         if (expanded && host != null) {
@@ -160,7 +164,15 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
         if (panel == null && slot == StockSizes.Slot.TALL) z.car?.let { car ->
             Box(Modifier.at(car), contentAlignment = Alignment.BottomCenter) { StockNextTurn(Modifier.padding(bottom = 16.dp)) }
         }
-        CompositionLocalProvider(LocalStockFrame provides frame) {
+        val musicPanel = if (shown == Tab.MEDIA && HomeProjection.available(context) &&
+            remember(base, keys.size, divider, liftDp, rhd) {
+                StockSizes.of(maxWidth.value, maxHeight.value, keys.size, StockSizes.Slot.HOME,
+                    liftDp.toFloat(), rhd, divider = divider).withProjection(keys.size, divider)
+                    ?.let { base.projectedPage(Tab.MEDIA, it) } != null
+            }) {
+            rememberPanelRequest { if (panel == null) onRestore(true) }
+        } else null
+        CompositionLocalProvider(LocalStockFrame provides frame, LocalOpenCoastPlayPanel provides musicPanel) {
             Box(Modifier.at(z.page).then(if (shown != Tab.HOME || frame.homeMore) Modifier.background(if (shown == Tab.CLIMATE) c.body else c.card, RoundedCornerShape(20.dp)) else Modifier)) {
                 key(shown, again) {
                     StockPage(shown, tabs, Modifier.fillMaxSize(), inset(shown, z.small).dp, onPick, pages)

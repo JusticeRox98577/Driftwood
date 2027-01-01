@@ -21,14 +21,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -41,7 +41,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,99 +51,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.Driving
-import org.oceanlive.nova.media.BluetoothAudio
-import org.oceanlive.nova.media.Media
-
-/*
- * The Stock look's Media and Apps pages: the song large, or the apps large, and under them the few things that belong
- * there, so neither card stays half empty. The other looks have MediaScreen.kt and AppsScreen.kt.
- */
-
-/**
- * Media: the cover (or the song's words) with the song and its keys, the music apps, where the music comes from, and Watch.
- * [onMore]: the page with the songs played last and the sleep timer (ui/PlayedPage.kt): a key at the foot, or, where there is no
- * height for one, an option like the others.
- */
-@Composable
-internal fun StockMediaPage(modifier: Modifier = Modifier, extras: List<StockExtra> = emptyList(), onExtra: (StockExtra) -> Unit = {}, onMore: () -> Unit = {}) = BoxWithConstraints(modifier) {
-    val key = maxWidth >= 800.dp && maxHeight >= 900.dp
-    Column(Modifier.fillMaxSize()) {
-        MediaView(Modifier.weight(1f).fillMaxWidth(), extras, onExtra, if (key) null else onMore)
-        if (key) Row(Modifier.fillMaxWidth().padding(start = 60.dp, end = 30.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            val sleep by org.oceanlive.nova.media.SleepTimer.flow.collectAsState()
-            StockLine(if (sleep.choice == org.oceanlive.nova.media.SleepTimer.Choice.OFF) "" else sleepLine(sleep), Modifier.weight(1f))
-            // Watch beside "More": the music apps have its place on the page
-            extras.firstOrNull { it.tab == Tab.WATCH }?.let { w ->
-                val parked = Driving.parked(Hub.state.collectAsState().value.vehicle)
-                val toast = LocalToast.current
-                StockFootKey(w.title, NovaIcon.TV, Modifier.padding(end = 20.dp).alpha(if (parked) 1f else .45f)) { if (parked) onExtra(w) else toast("Video opens when you are in Park") }
-            }
-            StockMoreKey(onClick = onMore)
-        }
-    }
-}
-
-@Composable
-private fun MediaView(modifier: Modifier, extras: List<StockExtra>, onExtra: (StockExtra) -> Unit, onMore: (() -> Unit)?) {
-    val context = LocalContext.current
-    val n by Media.now.collectAsState()
-    val allowed by Media.allowed.collectAsState()
-    val karaoke by Karaoke.flow(context).collectAsState()
-    val from by BluetoothAudio.source.collectAsState()
-    val bluetooth = from == BluetoothAudio.Source.BLUETOOTH
-    val toast = LocalToast.current
-    val vehicle = Hub.state.collectAsState().value.vehicle
-    val c = Stock.colours
-    val watch = extras.firstOrNull { it.tab == Tab.WATCH }
-    val options = listOfNotNull<@Composable () -> Unit>(
-        { StockOption("Music source", if (bluetooth) "Your phone, over Bluetooth" else "The apps on this screen") {
-            StockChoices(listOf("Apps", "Bluetooth"), setOf(if (bluetooth) 1 else 0)) { BluetoothAudio.select(context, if (it == 1) BluetoothAudio.Source.BLUETOOTH else BluetoothAudio.Source.APPS) }
-        } },
-        { StockOption("Karaoke", "The words of the song, in time with it") {
-            StockSwitch(karaoke, { Karaoke.set(context, it) }, Modifier.semantics { contentDescription = "Karaoke" })
-        } },
-        watch?.takeIf { onMore != null }?.let { w -> {
-            val parked = Driving.parked(vehicle)
-            StockOption(w.title, w.line) { StockButton(if (parked) "Open" else "In Park only", filled = parked) { if (parked) onExtra(w) else toast("Video opens when you are in Park") } }
-        } },
-        onMore?.let { open -> { StockOption("More", "Last songs, favorites, sleep timer") { StockButton("Open", onClick = open) } } },
-    )
-    StockSpread(modifier, options) { wide ->
-        val art = if (wide) 440.dp else 150.dp
-        Column(Modifier.padding(top = if (wide) 10.dp else 0.dp, bottom = 30.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (wide) 50.dp else 20.dp)) {
-                if (karaoke && wide) LyricsPanel(n, Modifier.size(art)) else StockCover(n, art, if (wide) 12.dp else 6.dp)
-                // the song at the top of the cover, its keys at the foot of it
-                Column(Modifier.weight(1f).heightIn(min = art), verticalArrangement = Arrangement.SpaceBetween) {
-                    // the song's line never touches the words over it, where the column has no room to spare
-                    Column(Modifier.padding(bottom = 12.dp)) {
-                        val titleSize = stockHeading(if (wide) StockType.Page else StockType.Title)
-                        Text(StockSong.title(n, allowed), color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold,
-                            fontSize = titleSize, lineHeight = titleSize * 1.22f, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        StockLine(StockSong.line(n, allowed), Modifier.padding(top = 8.dp))
-                        n?.app?.takeIf { wide && it.isNotBlank() }?.let { StockLine(it, Modifier.padding(top = 2.dp), NovaColors.Muted) }
-                    }
-                    if (allowed) {
-                        Column { Box(Modifier.fillMaxWidth().height(5.dp)) { StockSongLine(n, 2.5.dp) }; StockSongTimes(n, Modifier.padding(top = 8.dp)) }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                            StockSongKeys(n, if (wide) 100.dp else 64.dp, if (wide) 110.dp else 64.dp)
-                        }
-                    } else StockButton("Allow") { Media.askForAccess(context) }
-                }
-            }
-            if (bluetooth) BluetoothPanel(Modifier.fillMaxWidth().padding(top = 40.dp))
-            MusicAppsRow(Modifier.padding(top = if (wide) 14.dp else 0.dp))
-        }
-    }
-}
-
-/** A square key like "More", with a picture over its word. */
-@Composable
-private fun StockFootKey(word: String, icon: NovaIcon, modifier: Modifier, onClick: () -> Unit) =
-    Column(modifier.press(onClick = onClick).size(100.dp).background(Stock.colours.control, RoundedCornerShape(25.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.height(54.dp).padding(top = 8.dp), contentAlignment = Alignment.Center) { Icon(icon, Stock.colours.ink, 34.dp) }
-        StockWord(word, Stock.colours.ink)
-    }
 
 /** Buttons side by side; they slide sideways where there isn't room for all of them. */
 @Composable

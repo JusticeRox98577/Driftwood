@@ -83,7 +83,7 @@ class MediaMoreScreensTest {
     }
 
     private fun full(name: String) {
-        val z = StockSizes.of(1080 / .8f, 1804 / .8f, StockMenu.keys(DockTabs.platformTabs(false, Platform.ICC), true).size, StockSizes.slot(Tab.MEDIA)).page
+        val z = StockSizes.of(1080 / .8f, 1804 / .8f, StockMenu.keys(DockTabs.platformTabs(false, Platform.ICC), true).size, StockSizes.slot(Tab.MEDIA)).forPage(Tab.MEDIA).page
         val c = Stock.Night
         val f = Fullness.of(looked.last!!, FrameBox(z.x + 22f, z.y, z.w - 44f, z.h - 22f), .8f, listOf(c.ground, c.card, c.body, c.footer).map { android.graphics.Color.argb(255, (it.red * 255).toInt(), (it.green * 255).toInt(), (it.blue * 255).toInt()) })
         assertTrue("$name: ends at ${f.end}, ${f.gap} dp empty", f.end >= .8f && f.gap <= 200f)

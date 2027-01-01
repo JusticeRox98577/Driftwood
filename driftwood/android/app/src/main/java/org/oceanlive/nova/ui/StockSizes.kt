@@ -211,6 +211,15 @@ internal fun StockSizes.withProjection(keys: Int, divider: Boolean): StockSizes?
         menu = rail, keyH = key, icon = minOf(icon, key / StockSizes.KEY_H))
 }
 
+/** Music already has transport controls. Give their duplicate strip's space back to its column. */
+internal fun StockSizes.forPage(tab: Tab): StockSizes {
+    val bar = media ?: return this
+    if (tab != Tab.MEDIA) return this
+    return if (kind == StockSizes.Kind.TURNED)
+        copy(media = null, map = map?.copy(h = bar.bottom - map.y))
+    else copy(media = null, page = page.copy(h = bar.bottom - page.y))
+}
+
 /** Keep the same player bounds and menu across pages. Only Home has the overview. */
 internal fun StockSizes.projectedPage(tab: Tab, home: StockSizes, more: Boolean = false): StockSizes? {
     if (kind != StockSizes.Kind.UPRIGHT || home.map == null || home.car == null) return null
