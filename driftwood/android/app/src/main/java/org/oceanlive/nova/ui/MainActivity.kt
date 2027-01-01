@@ -379,7 +379,9 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                 var expanded by remember(shown, stock, host) { mutableStateOf(false) }
                 if (!stock && host != null && region != null && HomeProjection.tall && shown.supportsPanel())
                     LaunchedEffect(shown) { HomeProjection.tall = false; expanded = true }
-                if (!stock && expanded && host != null && region != null) {
+                val turned = rememberTurned()
+                if (expanded && turned) LaunchedEffect(Unit) { HomeProjection.returnTo = null; expanded = false }
+                if (!stock && HomeProjection.tallStands(expanded, turned) && host != null && region != null) {
                     ExpandedCoastPlay(host, region, region.y) { restore ->
                         if (restore == true) HomeProjection.returnTo?.takeIf { it in tabs }?.let { tab = it }
                         HomeProjection.returnTo = null

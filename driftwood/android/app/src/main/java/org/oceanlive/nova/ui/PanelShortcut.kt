@@ -27,6 +27,10 @@ internal class PanelShortcut {
     companion object {
         val current = PanelShortcut()
 
+        /** Pure: there is a way out of full screen also while the gear isn't read; into it only with one. Neither in Reverse nor with a camera open. */
+        fun answers(expanded: Boolean, entry: OreoPanel.Entry): Boolean =
+            if (expanded) entry != OreoPanel.Entry.BLOCKED else entry == OreoPanel.Entry.PANEL
+
         /**
          * Pure: whether Driftwood's screen with CoastPlay's window in it is what the driver sees, whichever of the two has the focus.
          * [front]: the app whose screen came up last. A CoastPlay that ran already and only got the focus, or another size, says
@@ -49,8 +53,7 @@ internal fun BindPanelShortcut(host: PanelWindow, expanded: Boolean, onTap: () -
             activity.taskId == host.homeId && !activity.isFinishing && !activity.isDestroyed &&
                 view.isShown && view.windowVisibility == View.VISIBLE && !host.sheetVisible &&
                 (view.hasWindowFocus() || ours) &&
-                // there is a way out of full screen also while the gear isn't read
-                if (expanded) OreoPanel.entry() != OreoPanel.Entry.BLOCKED else OreoPanel.usable()
+                PanelShortcut.answers(expanded, OreoPanel.entry())
         }) { click() }
         PanelShortcut.current.attach(action)
         BackButtonService.panelChanged()

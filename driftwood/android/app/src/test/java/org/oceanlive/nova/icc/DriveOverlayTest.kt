@@ -29,6 +29,15 @@ class DriveOverlayTest {
         assertTrue(org.oceanlive.nova.ui.OreoPanel.HANDOFF_MS + 2_000 <= DriveOverlay.PANEL_WAIT_MS)
     }
 
+    @Test fun aLockThatKeepsComingEndsTheReturnsUntilPark() {
+        val returns = DriveOverlay.PanelReturns()
+        for (t in listOf(0L, 10_000L, 20_000L)) { assertTrue(returns.may(t)); returns.came(t) }
+        assertFalse("the fourth within a minute", returns.may(30_000)); assertFalse("also later in the same drive", returns.may(600_000))
+        returns.parked()
+        // locks far apart never add up
+        for (i in 1L..10L) { val t = 700_000 + i * 30_000; assertTrue(returns.may(t)); returns.came(t) }
+    }
+
     @org.junit.Test fun startupRecoveryOnlyForConfirmedOwnDriveHome() {
         fun recover(ms: Long = 3000L, gear: org.oceanlive.nova.link.Gear? = org.oceanlive.nova.link.Gear.D,
                     home: Boolean = true, front: Boolean = true, busy: Boolean = false) =

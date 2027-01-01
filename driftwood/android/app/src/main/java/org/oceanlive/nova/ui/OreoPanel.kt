@@ -45,6 +45,9 @@ internal object OreoPanel {
     fun movable() = usable() && !org.oceanlive.nova.icc.BackButtonService.lockJustCame() &&
         (parked() || !org.oceanlive.nova.icc.BackButtonService.lockShowing())
 
+    /** Pure: whether Driftwood's page may come in front of CoastPlay, also with the gear unread: never in Reverse, over a camera or under the car's lock. */
+    internal fun pageMayCome(entry: Entry, lock: Boolean) = entry != Entry.BLOCKED && !lock
+
     /** The gear can be unread for a moment. Reverse or a camera ends the placement. */
     internal fun parkUnread(entry: Entry, gear: Gear?) =
         entry == Entry.STANDARD && (gear == null || gear == Gear.UNKNOWN)

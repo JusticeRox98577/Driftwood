@@ -582,7 +582,7 @@ class BackButtonService : AccessibilityService() {
         val projection = org.oceanlive.nova.ui.HomeProjection
         if (!projection.localPanel() || front != CoastPlaySwap.Front.NOVA || lockUp || coastShowing ||
             org.oceanlive.nova.SafeStart.paused || org.oceanlive.nova.Demo.gearIsSample || coastPackage() == null ||
-            mainSize()?.let { (w, h) -> h > w } != true ||          // turned, Driftwood has no place for it
+            mainSize()?.let { (w, h) -> projection.upright(w, h) } != true ||          // turned, Driftwood has no place for it
             !org.oceanlive.nova.ui.OreoPanel.usable() || !DriveOverlay.showing && !org.oceanlive.nova.update.NovaFront.activityResumed) return false
         forgetPanel()
         projection.hostComes(tall = true)
@@ -1745,6 +1745,7 @@ class BackButtonService : AccessibilityService() {
     private var panelFreeAt = 0L
     /** When it was asked back; 0: it wasn't. Kept until it is there, the lock came up again, or it took too long. */
     private var panelTriedAt = 0L
+    private val panelReturns = DriveOverlay.PanelReturns()
     private fun forgetPanel() { panelCovered = false; panelFreeAt = 0L; panelTriedAt = 0L }
     private val PANEL_SEEN_MS = 500L
     private fun ownInFront() = lastPkg == packageName || lastPkg in CoastPlaySwap.PACKAGES
@@ -1761,10 +1762,14 @@ class BackButtonService : AccessibilityService() {
         }
         if (!DriveOverlay.panelReturns(panelCovered, panelTriedAt != 0L, lockUp, org.oceanlive.nova.ui.OreoPanel.usable(), ownInFront())) { panelFreeAt = 0L; return false }
         if (panelFreeAt == 0L) panelFreeAt = now
-        return now - panelFreeAt >= DriveOverlay.UNCOVER_MS
+        if (now - panelFreeAt < DriveOverlay.UNCOVER_MS) return false
+        if (panelReturns.may(now)) return true
+        DriveLog.add("CoastPlay's window in Driftwood was covered by the lock again and again: not back by itself before Park"); forgetPanel()
+        return false
     }
     private fun panelBack() {
         panelFreeAt = 0L; panelTriedAt = android.os.SystemClock.elapsedRealtime()
+        panelReturns.came(panelTriedAt)
         DriveLog.add("-> CoastPlay's window in Driftwood comes back (overlay=${DriveOverlay.showing} coast=$coastShowing)")
         leaveCoastPlay()                                              // its driving window, which came up over the lock
         alwaysPaused = true; pausedParked = false; panelPausedAt = android.os.SystemClock.elapsedRealtime()
@@ -1780,7 +1785,7 @@ class BackButtonService : AccessibilityService() {
             val v = org.oceanlive.nova.Hub.state.value.vehicle
             val reverse = org.oceanlive.nova.car.Driving.reversing(v)
             val parkedNow = org.oceanlive.nova.car.Driving.parked(v)
-            if (parkedNow) lastParkedAt = android.os.SystemClock.elapsedRealtime()
+            if (parkedNow) { lastParkedAt = android.os.SystemClock.elapsedRealtime(); if (!lockUp) panelReturns.parked() }
             if (alwaysPaused && DriveOverlay.pauseEnds(pausedParked, parkedNow, v != null, panelHolds(),
                     android.os.SystemClock.elapsedRealtime() - panelPausedAt)) { alwaysPaused = false; pausedParked = false }   // floating again
             if (!reverse && !ClimateAutoOnStart.busy()) doneAfterReverse()
