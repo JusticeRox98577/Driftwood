@@ -29,7 +29,7 @@ class SoundRulesTest {
         assertEquals(listOf(true, true, false, false, null, null, null), listOf("2", " 2\n", "1", "0", "", "3", null).map { SoundRules.biggest(it) })
         for (big in listOf(true, false, null)) {
             for ((low, high) in listOf(10 to 10, 0 to 20, 16 to 0)) assertTrue("$low $high $big", SoundRules.five(low, high, big))
-            for ((low, high) in listOf(null to null, 10 to null, null to 10, -1 to -1)) assertFalse("$low $high $big", SoundRules.five(low, high, big))
+            for ((low, high) in listOf(null to null, 10 to null, null to 10, -1 to -1)) assertEquals("$low $high $big: the biggest has them all, as on Fisker's own page", big == true, SoundRules.five(low, high, big))
             // both 0 may be readings nobody filled, and 255 is no level: they only count on a car that says it has the biggest one
             for ((low, high) in listOf(0 to 0, 255 to 255, 31 to 10)) assertEquals("$low $high $big", big == true, SoundRules.five(low, high, big))
         }
@@ -139,5 +139,11 @@ class SoundRulesTest {
         assertFalse("one of the two moved", SoundRules.unmoved(was, here, heard(0, side = 0), heard(0, side = -10))); assertTrue(SoundRules.unmoved(was, here, heard(0, side = 0), heard(0, side = 0)))
         assertTrue(SoundRules.unmoved(was, was.copy(tones = Tones(sub = 3)), heard(sub = 10), heard(sub = 10)))
         for (want in listOf(true, false)) { assertNull(SoundRules.surroundKept(want, want)); assertEquals("The car kept surround ${if (want) "off" else "on"}", SoundRules.surroundKept(want, !want)); assertTrue("doesn't say" in SoundRules.surroundKept(want, null)!!) }
+    }
+
+    /** Fisker's own settings name it so on the biggest of the three sound systems, and only there. */
+    @Test fun elsStudioIsNamedWhereTheCarHasIt() {
+        assertTrue("ELS STUDIO 3D" in SoundRules.surroundLine(SoundRules.biggest("2") == true))
+        for (size in listOf("0", "1", "", null)) assertTrue("$size", "ELS" !in SoundRules.surroundLine(SoundRules.biggest(size) == true))
     }
 }

@@ -85,7 +85,7 @@ fun DockLiftSlider(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.
     val dragNow = androidx.compose.runtime.rememberUpdatedState(drag)
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { dragNow.value?.let { DockLift.set(context, it.toInt()) } } }
     androidx.compose.foundation.layout.Row(modifier, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        androidx.compose.material3.Slider(
+        AsDriven { androidx.compose.material3.Slider(
             value = drag ?: lift.toFloat(),
             onValueChange = { v ->
                 drag = v
@@ -98,7 +98,7 @@ fun DockLiftSlider(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.
                 drag = null; throttle.reset()
             },
             valueRange = 0f..240f, modifier = androidx.compose.ui.Modifier.weight(1f),
-        )
+        ) }
         Text("${drag?.toInt() ?: lift}", color = NovaColors.Muted, fontSize = numberSize,
             modifier = androidx.compose.ui.Modifier.padding(start = numberStart))
     }

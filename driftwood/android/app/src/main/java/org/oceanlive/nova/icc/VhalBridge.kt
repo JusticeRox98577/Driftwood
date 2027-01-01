@@ -89,7 +89,7 @@ object VhalBridge {
         fun text(): String = when (this) { is Ok -> value ?: "OK"; is Err -> "ERR $message" }
     }
 
-    const val OLD_BRIDGE = "an older car data bridge still runs. Restart the screen"
+    const val OLD_BRIDGE = "the car data bridge couldn't read that number"
 
     /** Pure: one reply line from the bridge. */
     fun parse(line: String?): Result {
@@ -98,7 +98,7 @@ object VhalBridge {
             l == "OK" -> Result.Ok(null)
             l.startsWith("OK ") -> Result.Ok(l.substring(3).trim().ifEmpty { null })
             l == "ERR" -> Result.Err("error")
-            // only the first bridge can't read the numbers Driftwood sends: an update that waits for the car's screen to restart
+            // the first bridge, which can't read all that Driftwood sends, or a number written the wrong way (ClimateControl.tempText)
             l.startsWith("ERR") && "NumberFormatException" in l -> Result.Err(OLD_BRIDGE)
             l.startsWith("ERR ") || l.startsWith("ERR:") -> Result.Err(l.substring(4).trim().ifEmpty { "error" })
             l.isEmpty() -> Result.Err(NO_RESPONSE)
@@ -780,12 +780,12 @@ object VhalBridge {
      * Reads up to replies.size ASCII lines from [inp] into [replies] with one small buffer ("\r\n" or "\n"); stops at
      * the end of the stream or a line longer than the buffer (the rest stay null). Internal for tests.
      */
-    internal fun readLinesInto(inp: java.io.InputStream, replies: Array<String?>) {
+    internal fun readLinesInto(inp: java.io.InputStream, replies: Array<String?>, count: Int = replies.size) {
         val buf = ByteArray(512)
         var filled = 0
         var start = 0
         var got = 0
-        while (got < replies.size) {
+        while (got < count) {
             var nl = -1
             for (k in start until filled) if (buf[k] == '\n'.code.toByte()) { nl = k; break }
             if (nl >= 0) {
@@ -1030,6 +1030,46 @@ object VhalBridge {
         }
         return ok
     }
+
+    /**
+     * Batches again and again over ONE connection that stays open, for buttons whose taps are shorter than a new connection now and
+     * then takes (icc/RearPanelRunner.kt). The rules of [readBatchInto], but it takes no turn: its owner
+     * keeps the pace. A bridge that serves one connection at a time would leave everybody else waiting: when nobody else had an
+     * answer for [ALONE_MS] another connection is tried, and if that one hears nothing this one closes for good ([works]). One thread's.
+     */
+    class Kept : java.io.Closeable {
+        private var s: Socket? = null
+        private var out: java.io.OutputStream? = null
+        private var aloneAt = 0L
+        var works = true
+            private set
+
+        fun read(batch: Batch, replies: Array<String?>, into: IntArray): Int {
+            if (!works || replies.size < batch.size || into.size < batch.size || onMainThread()) return BATCH_NOT_READ
+            if (!available()) { close(); return BATCH_NOT_READ }
+            try {
+                val sock = s ?: Socket().also { n -> s = n; out = openBridge(n).second; aloneAt = now() }
+                if (now() - maxOf(repliedAt, aloneAt) > ALONE_MS && !othersToo(batch)) { works = false; close(); logOnce("kept", "one connection at a time here: none is kept open"); return BATCH_NOT_READ }
+                replies.fill(null, 0, batch.size)
+                out!!.run { write(batch.bytes); flush() }
+                reading { readLinesInto(sock.getInputStream(), replies, batch.size) }
+                if (reply(replies.firstOrNull()) == null) throw java.io.IOException("closed")
+            } catch (e: Exception) {
+                close()                                               // opened anew the next time
+                if (e is InterruptedException) Thread.currentThread().interrupt()
+                return BATCH_NOT_READ
+            }
+            var ok = 0
+            for (i in 0 until batch.size) { into[i] = okInt(replies[i]); if (into[i] != Int.MIN_VALUE) ok++ }
+            return ok
+        }
+        private fun othersToo(batch: Batch): Boolean {
+            aloneAt = now()
+            return try { placed { transport.exchange(batch.lines.first()) } != null } catch (e: java.io.IOException) { false }
+        }
+        override fun close() { runCatching { s?.close() }; s = null; out = null }
+    }
+    internal const val ALONE_MS = 6_000L
 
     /**
      * The Road view's read path (road/RoadPoller.kt, nothing else): reads [prop] only when it is an exact entry of
@@ -1383,6 +1423,23 @@ object VhalBridge {
         val r = send(ClimateControl.stockCommand(c, value))
         log("climate ${c.label}=$value -> ${r.text()}")
         if (r is Result.Ok) counted()
+        r
+    }
+
+    /**
+     * What the rear passengers' panel shows, or the rear air direction asked for there (icc/RearPanel.kt, its [RearPanel.Out] list and
+     * values alone). The rules of [writeStock]. Only the air direction is a change of the climate by hand.
+     */
+    fun writeRear(o: RearPanel.Out, value: Double): Result = synchronized(writeLock) {
+        val why = if (demo()) "not in Demo" else if (!o.takes(value)) "value $value not allowed for the rear panel's ${o.label}" else null
+        if (why != null) {
+            logOnce("rear:${o.name}:$why", "climate refused: rear panel ${o.label}: $why")
+            return Result.Err("refused: $why")
+        }
+        notNow("rear panel")?.let { return it }
+        val r = send(o.command(value))
+        log("rear panel ${o.label}=$value -> ${r.text()}")
+        if (o == RearPanel.Out.AIR && r is Result.Ok) counted()
         r
     }
 

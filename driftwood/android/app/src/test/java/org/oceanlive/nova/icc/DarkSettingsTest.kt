@@ -21,7 +21,7 @@ class DarkSettingsTest {
 
     @Test fun followsTheLook() {
         assertEquals("a dark look", dark, DarkSettings.wanted(match = true, light = false))
-        assertEquals("a light look: Android's own, but the installer is a popup", setOf(Part.INSTALLER_LIGHT), DarkSettings.wanted(match = true, light = true))
+        assertEquals("a light look: Android's own, but Files has its keys higher and the installer is a popup", setOf(Part.FILES_LIGHT, Part.INSTALLER_LIGHT), DarkSettings.wanted(match = true, light = true))
         assertEquals("switched off, with a dark look", none, DarkSettings.wanted(match = false, light = false))
         assertEquals(none, DarkSettings.wanted(match = false, light = true))
     }
@@ -130,7 +130,7 @@ class DarkSettingsTest {
     @Test fun theAddOnsHaveTheseNames() {
         val dir = java.io.File("../darksettings")
         val build = java.io.File(dir, "build.gradle.kts").readText()
-        for ((p, flavor) in listOf(Part.SETTINGS to "settings", Part.CAR to "carsettings", Part.FILES to "files", Part.INSTALLER_DARK to "installerdark", Part.INSTALLER_LIGHT to "installerlight")) {
+        for ((p, flavor) in listOf(Part.SETTINGS to "settings", Part.CAR to "carsettings", Part.FILES to "files", Part.FILES_LIGHT to "fileslight", Part.INSTALLER_DARK to "installerdark", Part.INSTALLER_LIGHT to "installerlight")) {
             val own = build.substringAfter("create(\"$flavor\") {").substringBefore("\n        }")
             assertTrue(p.name, "applicationId = \"${p.pkg}\"" in own); assertTrue(p.name, "\"colours\" to \"${p.target}\"" in own)
             assertEquals("darksettings/$flavor.apk", p.asset)

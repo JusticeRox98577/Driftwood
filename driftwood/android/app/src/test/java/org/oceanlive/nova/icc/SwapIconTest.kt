@@ -28,4 +28,11 @@ class SwapIconTest {
         px[5] = white; px[10] = black; px[15] = 0x10000000                             // the last one is too faint to be seen
         assertArrayEquals(intArrayOf(1, 1, 3, 3), SwapIcon.reach(px, 4))
     }
+
+    /** All white: drawn dark on a light page; all black: light on a dark one; anything with a colour stays as it is. */
+    @Test fun oneToneIcons() {
+        val clear = 0; val white = 0xFFFCFCFC.toInt(); val grey = 0xFFE6E6E6.toInt(); val black = 0xFF101010.toInt(); val blue = 0xFF4285F4.toInt()
+        fun many(vararg c: Int) = IntArray(400) { c[it % c.size] }
+        org.junit.Assert.assertEquals(listOf(1, 1, -1, 0, 0, 0, 0), listOf(many(clear, white), many(white, grey), many(black, clear), many(white, blue), many(white, black), many(clear), many(0x20FFFFFF)).map(SwapIcon::tone))
+    }
 }

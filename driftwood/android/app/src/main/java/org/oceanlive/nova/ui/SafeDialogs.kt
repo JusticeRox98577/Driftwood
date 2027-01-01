@@ -81,7 +81,7 @@ fun NovaAlertDialog(
     dismissButton: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
-) {
+) = AsRead {
     if (dialogsAllowed()) {
         AlertDialog(onDismissRequest = onDismissRequest, confirmButton = { CarKeysInDialog(); confirmButton() }, modifier = modifier,
             dismissButton = dismissButton, title = title, text = text)
@@ -126,7 +126,7 @@ private fun CarKeysInDialog() {
 
 /** Material's DropdownMenu (a popup window) in an activity; the items as an inline list in an overlay window. */
 @Composable
-fun NovaDropdownMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun NovaDropdownMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) = AsRead {
     if (dialogsAllowed()) DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest, content = content)
     else if (expanded) InlineCard(Modifier.widthIn(max = 420.dp), padding = 6, content = content)
 }

@@ -23,7 +23,7 @@ import org.oceanlive.nova.icc.CoastPlayUpdateAsk
  *   no row when it isn't sure
  *
  * It answers only apps signed with Driftwood's release keys, and tells the uri's observers when it knows more. No CoastPlay,
- * an older one or no row: the radio is shown as before. Asked only while the radio plays ([RadioStation]). Main thread.
+ * an older one or no row: the radio is shown by its frequency ([plain]). Asked only while the radio plays ([RadioStation]). Main thread.
  */
 internal object CarRadio {
     const val PACKAGE = "com.tomtom.ivi.fisker.product.radio"
@@ -55,8 +55,11 @@ internal object CarRadio {
         return station.of(said(md), playing)
     }
 
-    /** Whether the radio counts as something with a title now ([RadioStation.named]). */
-    fun named(c: Context, pkg: String?, md: MediaMetadata?, playing: Boolean): Boolean = of(c, pkg, md, playing) != null || pkg == PACKAGE && station.named(playing)
+    /** Whether the radio counts as something with a title now: while it plays a station, always, or another app's paused song would stand there instead. */
+    fun named(c: Context, pkg: String?, md: MediaMetadata?, playing: Boolean): Boolean = of(c, pkg, md, playing) != null || pkg == PACKAGE && playing && said(md) != null
+
+    /** What stands for a station that CoastPlay doesn't know: its frequency, and the name it sends itself (may be empty). Null: not the radio, or no station. */
+    fun plain(pkg: String?, md: MediaMetadata?): Pair<String, String>? = if (pkg != PACKAGE) null else said(md)?.takeIf { it.title.isNotBlank() }?.let { it.title.trim() to it.programme.trim() }
 
     /** What [md] says; null: no station. */
     private fun said(md: MediaMetadata?): RadioStation.Said? {
@@ -113,23 +116,18 @@ internal class RadioStation(private val ask: (Said) -> Unit) {
     data class Known(val id: String, val name: String, val line: String, val logo: Bitmap?)
 
     private var asked: Said? = null
-    private var waiting = false
     private var known: Known? = null
 
     /** The station [s] is about, or null while nobody knows it. Asks only while it plays; the line of before stays until the answer. */
     fun of(s: Said?, playing: Boolean): Known? {
         if (s == null) return null
-        if (playing && s != asked) { asked = s; waiting = true; ask(s) }
+        if (playing && s != asked) { asked = s; ask(s) }
         return known?.takeIf { it.id == s.id }
     }
-
-    /** After a station with a name, the next one counts as named until its answer: another app's paused song doesn't come up between. */
-    fun named(playing: Boolean): Boolean = playing && waiting && known != null
 
     /** A failure says nothing about the station: what is known of it stays. */
     fun answered(s: Said, answer: Result<Known?>) {
         if (s != asked) return
-        waiting = false
         known = answer.getOrElse { known?.takeIf { it.id == s.id } }
     }
 

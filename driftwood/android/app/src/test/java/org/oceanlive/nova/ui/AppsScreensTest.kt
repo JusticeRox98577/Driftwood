@@ -85,6 +85,48 @@ class AppsScreensTest {
         on = apps.filter { !AppOrder.stays(it.info.activityInfo.packageName) }; shot("all-hidden", content = page())
     }
 
+    /** The apps a car comes with, by the names and packages they have there: those without a good icon have a picture of ours (ui/AppPictures.kt), the others keep their own. */
+    @Test fun theCarsOwnApps() {
+        val car = listOf(
+            "AnalyticsConsent" to "com.harman.analyticsconsent", "AWS Polly TTS Engine" to "com.aws.pollyttsengine", "Calendar" to "com.android.calendar",
+            "Car Settings" to "com.android.car.settings", "CarBleTrustAgent" to "com.android.car.trust", "CoastPlay" to "com.coastplay",
+            "com.android.car.overview.StreamOverviewActivity" to "com.android.car.overview", "Contacts" to "com.android.contacts", "Engineering Menu" to "com.android.car.engineering.menu",
+            "EngineerMode" to "com.harman.fisker.hmi.engineermode", "eSpeak" to "com.reecedunn.espeak", "Files" to "com.android.documentsui",
+            "Fisker" to "com.tomtom.ivi.fisker.product.fiskerapp", "FiskerAppInstaller" to "com.fisker.fiskerotainstaller", "Gallery" to "com.android.gallery3d",
+            "Launcher" to "com.android.launcher", "LensPickerTrampolineActivity" to "com.android.support.car.lenspicker", "More Apps" to "com.harman.apps",
+            "Pulse Companion" to "com.retechimagine.companion", "Radio" to "com.android.car.radio", "sampleplayer" to "com.harman.sampleplayer",
+            "Settings" to "com.android.settings", "TunerService" to "com.harman.myapplication")
+        org.junit.Assert.assertEquals(11, AppPictures.ALL.size); org.junit.Assert.assertTrue(car.map { it.second }.containsAll(AppPictures.ALL.keys))
+        for (pkg in listOf("com.coastplay", "com.android.settings", "com.android.gallery3d", "com.spotify.music", "app.waze")) org.junit.Assert.assertNull(pkg, AppPictures.of(pkg))
+        AppsArranged.save(context, AppOrder.Arranged())
+        on = car.map { (n, pkg) -> AppsList.Entry(ResolveInfo().apply { activityInfo = ActivityInfo().apply { packageName = pkg; name = "$pkg.Main" } }, n, off = pkg == org.oceanlive.nova.icc.PulseCompanionOff.PKG) }
+        AppsList.showAllForPreview = true
+        try {
+            shot("car", content = page()); shot("car", night = false, content = page())
+            shot("car-Driftwood", NovaLooks.Driftwood, night = false, content = page()); shot("car-Ocean", NovaLooks.Ocean, content = page())
+        } finally { AppsList.showAllForPreview = false }
+    }
+
+    /** "Running" leaves out what is turned off and what the driver hid; "All" has both, and what is turned off can't be hidden from it. */
+    @Test fun runningOrAll() {
+        val off = AppsList.Entry(ResolveInfo().apply { activityInfo = ActivityInfo().apply { packageName = org.oceanlive.nova.icc.PulseCompanionOff.PKG; name = "Main" } }, "Pulse Companion", off = true)
+        on = (apps + off).sortedBy { it.label.lowercase() }; AppsList.setForPreview(on)
+        fun names(all: Boolean, query: String = "") = AppsList.shown(query, mine, all).map { it.label }
+        org.junit.Assert.assertEquals(listOf("Waze", "Spotify", "CoastPlay"), names(false).take(3))
+        org.junit.Assert.assertEquals(setOf("Camera", "Notes", "Pulse Companion"), names(true).toSet() - names(false).toSet())
+        org.junit.Assert.assertEquals(on.size, names(true).size)
+        org.junit.Assert.assertEquals(emptyList<String>(), names(false, "pulse")); org.junit.Assert.assertEquals(listOf("Pulse Companion"), names(true, "pulse"))
+        val said = mutableListOf<String>()
+        AppsList.tellOff(off, { said += it.name }) { said += it }
+        AppsList.tellOff(AppsList.Entry(apps[3].info, "Calendar", off = true), { said += it.name }) { said += it }
+        org.junit.Assert.assertEquals(listOf("SETTINGS", "Calendar is turned off"), said)
+        AppsList.showAllForPreview = true
+        try {
+            shot("all", content = page()); shot("all", night = false, content = page())
+            shot("all-Driftwood", NovaLooks.Driftwood, night = false, content = page())
+        } finally { AppsList.showAllForPreview = false }
+    }
+
     @Test fun arrange() {
         shot("arrange", content = page("arrange")); shot("arrange", night = false, content = page("arrange"))
         paparazzi.unsafeUpdateConfig(screen(800, 480, 160)); shot("arrange-small", content = page("arrange"))

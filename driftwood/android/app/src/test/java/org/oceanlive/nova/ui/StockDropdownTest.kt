@@ -70,6 +70,7 @@ class StockDropdownTest {
         assertEquals(StockAsk("This disconnects A, B.", false), StockAsk.bluetoothOff(listOf("A", "B"), session = true))
         assertEquals("CoastPlay is in use and may stop.", StockAsk.bluetoothOff(emptyList(), session = true)!!.words)
         assertEquals(StockAsk("This stops the car's hotspot.", true), StockAsk.wifiOn(true))
+        for (on in listOf(true, false)) { assertNull(StockAsk.hotspot(on, session = false)); assertEquals(StockAsk("CoastPlay is in use and may stop.", on, hotspot = true), StockAsk.hotspot(on, session = true)) }
         val bar = StockBar().apply { open = StockDrop.BLUETOOTH; ask = StockAsk.wifiOn(true) }
         bar.toggle(StockDrop.CONNECTION); assertNull("a question goes with its card", bar.ask)
     }

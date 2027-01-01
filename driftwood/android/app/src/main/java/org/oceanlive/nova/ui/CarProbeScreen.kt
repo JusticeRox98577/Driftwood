@@ -125,6 +125,27 @@ fun CarProbeSettings() {
         if (opened.isNotEmpty()) Text(opened, color = NovaColors.Muted, fontSize = NovaType.Secondary)
     }
 
+    if (org.oceanlive.nova.OwnerPreview.untriedCommands) Group("Spotify test") {
+        Text("Whether the car's Spotify lets Driftwood show its playlists. Only looks: nothing plays, and nothing is sent.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        var asking by remember { mutableStateOf(false) }
+        var found by remember { mutableStateOf("") }
+        Button(enabled = !asking, onClick = {
+            asking = true; found = "Asking Spotify…"
+            scope.launch {
+                found = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val f = org.oceanlive.nova.media.SpotifyTest.run(context)
+                        android.util.Log.i(org.oceanlive.nova.media.SpotifyTest.TAG, org.oceanlive.nova.media.SpotifyTest.words(f, titles = false))
+                        org.oceanlive.nova.media.SpotifyTest.words(f, titles = true)
+                    }.getOrElse { "The test didn't work: ${it.javaClass.simpleName}" }
+                }
+                asking = false
+            }
+        }, modifier = Modifier.padding(top = 8.dp)) { RowTitle("Ask Spotify") }
+        if (found.isNotEmpty()) Text(found, color = NovaColors.Ink, fontSize = NovaType.Body, modifier = Modifier.padding(top = 8.dp))
+    }
+
     Group("Network check") {
         Text("This unit's addresses, whether ADB answers on it, and whether your computer is reachable from here.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)

@@ -197,7 +197,8 @@
       "• Home (⌂): tap opens Driftwood. Hold opens Fisker's screen, which stays until you open Driftwood again.",
       "• Mic: shown while voice is on. Tap to talk, tap again to finish. Hold to open Driftwood's Settings.",
       "• Swap: shown while CoastPlay is installed. It has the icon of the app a tap opens: CoastPlay's, or Driftwood's when you are in CoastPlay. It works while driving too. Hold opens Fisker's screen.",
-      "• The buttons stay together. Drag any one to move them all; they snap to the nearest of five spots on the left or right edge, and Driftwood remembers the spot."
+      "• The buttons stay together. Drag any one to move them all; they snap to the nearest of five spots on the left or right edge, and Driftwood remembers the spot.",
+      "• They hide 3 seconds after the last touch and come back when you touch the screen anywhere. Settings → Driving side → Floating buttons sets the time, or Off or Always. With Off, Home stays where no other button opens Driftwood."
      ],
      "actions": [
       {

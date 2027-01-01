@@ -42,6 +42,7 @@ object StartWithCar {
     private const val KEY_BOOT = "startWithCarBootId"
     /** The bridge was switched on once for everybody ([withBridge]). */
     private const val KEY_BRIDGE = "startWithCarBridge"
+    private const val KEY_BRIDGE_SEEN = "startWithCarBridgeSwitch"
     const val BRIDGE = BridgeSetup.PKG
 
     /** Between two starts. */
@@ -162,14 +163,18 @@ object StartWithCar {
 
     /**
      * Pure: the rows Settings shows: the saved order first (installed apps only), then every other installed app
-     * ([installed], already in display order), switched off. Driftwood itself is never in the list.
+     * ([installed], already in display order), switched off. Driftwood itself is never in the list, nor its bridge, which has a
+     * switch of its own above it: the bridge is in Driftwood now, so no installed app stands for it.
      */
     fun rows(config: Config, installed: List<String>, nova: String): List<Entry> {
         val have = installed.toSet()
-        val saved = config.entries.filter { it.pkg in have && it.pkg != nova }.distinctBy { it.pkg }
+        val saved = config.entries.filter { it.pkg in have && it.pkg != nova && it.pkg != BRIDGE }.distinctBy { it.pkg }
         val known = saved.map { it.pkg }.toSet()
-        return saved + installed.filter { it !in known && it != nova }.distinct().map { Entry(it) }
+        return saved + installed.filter { it !in known && it != nova && it != BRIDGE }.distinct().map { Entry(it) }
     }
+
+    /** Pure: what is saved for the [shown] rows: with what [before] had and they don't show (the bridge, an app that is gone for now). */
+    fun kept(shown: List<Entry>, before: List<Entry>): List<Entry> = shown + before.filter { e -> shown.none { it.pkg == e.pkg } }
 
     /** Pure: [pkg] one place up (or down) in [rows]; the ends stay. */
     fun move(rows: List<Entry>, pkg: String, up: Boolean): List<Entry> {
@@ -210,8 +215,15 @@ object StartWithCar {
     fun load(c: Context): Config {
         val p = prefs(c)
         val config = withoutTools(Config(decode(p.getString(KEY_LIST, null)), p.getString(KEY_FRONT, null)))
-        val again = !p.getBoolean(KEY_BRIDGE, false)
-        return withBridge(config, again).also { if (again) p.edit().putString(KEY_LIST, encode(it.entries)).putBoolean(KEY_BRIDGE, true).apply() }
+        // Its switch was gone with the old bridge app, also where it was off: on once more there. Not during Pulse Companion's mode.
+        val look = !p.getBoolean(KEY_BRIDGE_SEEN, false) && !PulseCompanion.active(c)
+        val again = !p.getBoolean(KEY_BRIDGE, false) || (look && BridgeSetup.installedVersion(c) == 0L)
+        return withBridge(config, again).also {
+            if (again || look) p.edit().apply {
+                if (again) putString(KEY_LIST, encode(it.entries)).putBoolean(KEY_BRIDGE, true)
+                if (look) putBoolean(KEY_BRIDGE_SEEN, true)
+            }.apply()
+        }
     }
 
     /**
@@ -227,6 +239,12 @@ object StartWithCar {
 
     /** Pure: whether the bridge starts by itself ([BridgeSetup.keepRunning] does it, not [plan]: its start has rules of its own). */
     fun bridgeOn(config: Config): Boolean = config.entries.firstOrNull { it.pkg == BRIDGE }?.on ?: true
+
+    /** Switches the bridge on in the list, if it was off. */
+    fun bridgeOnAgain(c: Context) {
+        val config = load(c)
+        if (!bridgeOn(config)) save(c, setOn(config, BRIDGE, true))
+    }
 
     /** Pure: [config] without the maker's test tools ([WorkshopTools]), also where one was picked before. */
     fun withoutTools(config: Config): Config =
