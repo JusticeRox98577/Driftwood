@@ -397,7 +397,7 @@ object SettingsIndex {
         }
         section("Map", words = "navigate navigation tomtom") {
             row("Map colours", words = "colors day night dark light auto", only = { !oops })
-            row("Home map", words = "automatic coastplay carplay android auto openstreetmap window panel split screen above", line = "Experimental · CoastPlay in its own window, in Park",
+            row("Home map", words = "automatic coastplay carplay android auto openstreetmap window panel split screen above", line = "Experimental · CoastPlay in its own window",
                 only = { coastPlay && CoastPlayWindowSetting.offered(icc) })
         }
         section("Route planner", "Driftwood learns this car's consumption from your own drives (speed, temperature, wind, hills) and predicts the charge you'll arrive with.",

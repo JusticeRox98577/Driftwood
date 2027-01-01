@@ -44,6 +44,10 @@ internal object HomeProjection {
     var byTap = false
         private set
     var tall by mutableStateOf(false)
+    /** Pure: the tall view and the panel only have a place on an upright screen. */
+    fun upright(width: Int, height: Int) = height > width
+    /** Pure: whether the tall view stands. It is left for good as the screen turns: its size and its way back are those of the upright one. */
+    fun tallStands(expanded: Boolean, turned: Boolean) = expanded && !turned
     fun requestHost(toast: (String) -> Unit) {
         if (!OreoPanel.usable()) return
         val overlay = org.oceanlive.nova.icc.DriveOverlay
@@ -394,6 +398,39 @@ internal fun rememberPanelRequest(open: () -> Unit): () -> Unit {
     }
 }
 
+/** What the Stock menu's CoastPlay key does: the tall view, the panel, or CoastPlay as an app of its own. */
+internal enum class CoastPlayKeyWay { TALL, PANEL, APP;
+    companion object {
+        /** Pure: [turned]: the screen lies on its side, where neither the tall view nor the panel has a place. */
+        fun of(turned: Boolean, host: Boolean, target: Boolean) = when { turned -> APP; host -> TALL; target -> PANEL; else -> APP }
+    }
+}
+
+/** Whether the car's screen lies on its side now. Driftwood's own window may keep its upright size in the freeform stack, so the screen itself is asked. */
+@Composable
+internal fun rememberTurned(): Boolean {
+    val context = LocalContext.current
+    fun now(): Boolean = runCatching {
+        val p = android.graphics.Point()
+        @Suppress("DEPRECATION") context.getSystemService(android.hardware.display.DisplayManager::class.java)!!
+            .getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealSize(p)
+        p.x > 0 && p.y > 0 && !HomeProjection.upright(p.x, p.y)
+    }.getOrDefault(false)
+    var turned by remember { mutableStateOf(now()) }
+    DisposableEffect(context) {
+        val displays = runCatching { context.getSystemService(android.hardware.display.DisplayManager::class.java) }.getOrNull()
+        val listener = object : android.hardware.display.DisplayManager.DisplayListener {
+            override fun onDisplayChanged(id: Int) { if (id == android.view.Display.DEFAULT_DISPLAY) turned = now() }
+            override fun onDisplayAdded(id: Int) {}
+            override fun onDisplayRemoved(id: Int) {}
+        }
+        val heard = displays != null && runCatching { displays.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper())) }.isSuccess
+        turned = now()                                 // turned before the listener was there
+        onDispose { if (heard) runCatching { displays!!.unregisterDisplayListener(listener) } }
+    }
+    return turned
+}
+
 /** Home is in front again after full screen, whoever brought it there: the panel comes back on the page that is open. */
 @Composable
 internal fun BackFromFullScreen(host: PanelWindow, set: (Boolean) -> Unit) {
@@ -539,7 +576,11 @@ internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float
                         finish(home != null)
                     }
                     OreoPanel.entry() == OreoPanel.Entry.BLOCKED -> Unit
-                    !OreoPanel.usable() -> finish(false)
+                    !OreoPanel.usable() -> {
+                        finish(false)
+                        // CoastPlay keeps its size while the gear isn't read, so the page has to come in front of it
+                        if (OreoPanel.pageMayCome(OreoPanel.entry(), org.oceanlive.nova.icc.BackButtonService.lockShowing())) host.comeForward()
+                    }
                     home == null || destination.bounds.isEmpty -> toast("Return needs upright Driftwood")
                     else -> {
                         returning = true

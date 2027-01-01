@@ -4754,7 +4754,7 @@
  "Android's windows are off. Choose {0} again.": "Androidのウィンドウ機能がオフです。{0}をもう一度選んでください。",
  "Restart the screen to finish": "完了するには画面を再起動してください",
  "Home map": "ホームの地図",
- "Experimental · CoastPlay in its own window, in Park": "試験的 · CoastPlayを独立したウィンドウで表示、P時",
+ "Experimental · CoastPlay in its own window": "試験的 · CoastPlayを独立したウィンドウで表示",
  "Color inversion is on": "色反転がオンです",
  "Every color on the screen is flipped, on the backup camera too.": "画面のすべての色が反転しています。バックカメラも同様です。",
  "Keep it": "このままにする",

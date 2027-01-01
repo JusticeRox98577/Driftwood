@@ -200,6 +200,24 @@ object DriveOverlay {
     fun panelReturns(covered: Boolean, trying: Boolean, lockUp: Boolean, usable: Boolean, ownInFront: Boolean): Boolean =
         covered && !trying && !lockUp && usable && ownInFront
 
+    /**
+     * How often CoastPlay's window comes back by itself after the lock: a car that answers each return with its lock again
+     * would go on for the whole drive. After [MOST] within [WITHIN_MS] it stays away until the car is in Park.
+     */
+    class PanelReturns {
+        private val at = ArrayDeque<Long>()
+        private var over = false
+        /** Whether it may come back once more, at [now] (elapsedRealtime). */
+        fun may(now: Long): Boolean {
+            while (at.isNotEmpty() && now - at.first() >= WITHIN_MS) at.removeFirst()
+            if (at.size >= MOST) over = true
+            return !over
+        }
+        fun came(now: Long) { at.addLast(now) }
+        fun parked() { at.clear(); over = false }
+        companion object { const val MOST = 3; const val WITHIN_MS = 60_000L }
+    }
+
     /** Pure: whether the always-on-top Nova should be up now. Never in Reverse (the camera must show), nor while paused for a picker. */
     fun alwaysWanted(enabled: Boolean, novaInFront: Boolean, reverse: Boolean, paused: Boolean): Boolean =
         enabled && novaInFront && !reverse && !paused

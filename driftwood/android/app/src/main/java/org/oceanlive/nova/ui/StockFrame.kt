@@ -82,6 +82,7 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
             }
         }
     }
+    val turned = rememberTurned()
     var expanded by remember(shown) { mutableStateOf(false) }
     // the floating CoastPlay button, over the floating Driftwood or a page without the panel
     if (host != null && HomeProjection.tall && shown.supportsPanel()) androidx.compose.runtime.LaunchedEffect(shown) { HomeProjection.tall = false; expanded = true }
@@ -102,7 +103,8 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
                 .forPage(shown)
         }
         val projectionToast = LocalToast.current
-        if (expanded && host != null) {
+        if (expanded && turned) androidx.compose.runtime.LaunchedEffect(Unit) { HomeProjection.returnTo = null; expanded = false }
+        if (HomeProjection.tallStands(expanded, turned) && host != null) {
             val homeSlot = remember(base, keys.size, divider, liftDp, rhd) {
                 StockSizes.of(maxWidth.value, maxHeight.value, keys.size, StockSizes.Slot.HOME,
                     liftDp.toFloat(), rhd, divider = divider).withProjection(keys.size, divider)?.map
@@ -194,11 +196,11 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
         val fullScreen = grow
         StockMenuColumn(keys, StockMenu.of(shown), z, Modifier.at(z.menu)) { k ->
             if (k == StockKey.COASTPLAY && handleDrivingTap()) return@StockMenuColumn
-            if (k == StockKey.COASTPLAY && host != null) {
-                fullScreen()
-            } else if (k == StockKey.COASTPLAY && target != null) {
-                if (panel == null) onRestore(true) else panel.open()
-            } else if (k == StockKey.COASTPLAY) coastPlay?.let { CoastPlayKey.tap(context, it, here) }
+            if (k == StockKey.COASTPLAY) when (CoastPlayKeyWay.of(turned, host != null, target != null)) {
+                CoastPlayKeyWay.TALL -> fullScreen()
+                CoastPlayKeyWay.PANEL -> if (panel == null) onRestore(true) else panel.open()
+                CoastPlayKeyWay.APP -> coastPlay?.let { CoastPlayKey.tap(context, it, here) }
+            }
             else StockMenu.entry(k, tabs)?.let { t -> if (t == shown) { frame.homeMore = false; again++ } else onPick(t) }
         }
         // under the bar, so that its other signs can be tapped at once
