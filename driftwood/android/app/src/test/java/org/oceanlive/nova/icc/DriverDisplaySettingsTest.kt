@@ -27,6 +27,7 @@ class DriverDisplaySettingsTest {
     @After fun back() = DriverDisplaySettings.resetForTest()
 
     @Test fun nothingButTheseTwo() {
+        DriverDisplaySettings.follows = true
         for (round in 1..2) for (s in Setting.entries) for (v in -40_000..40_000) { DriverDisplaySettings.send(s, v) }
         val allowed = (1..10).map { Triple(1, 33099, it) } + (0..1).map { Triple(1, 33102, it) }
         assertEquals(allowed.toSet(), out.toSet())
@@ -73,6 +74,7 @@ class DriverDisplaySettingsTest {
 
     /** The car's service may take its time, or hang: the page and the switch, on the main thread, never wait for it. */
     @Test(timeout = 10_000) fun aSlowServiceHoldsNobodyUp() {
+        DriverDisplaySettings.follows = true
         val asked = java.util.concurrent.CountDownLatch(1); val go = java.util.concurrent.CountDownLatch(1)
         assertNull(DriverDisplaySettings.send(Setting.BRIGHTNESS, 6))
         DriverDisplaySettings.out = { _, _, _ -> asked.countDown(); go.await(); true }
@@ -86,6 +88,7 @@ class DriverDisplaySettingsTest {
     }
 
     @Test fun oncePerChange() {
+        DriverDisplaySettings.follows = true
         assertNull(DriverDisplaySettings.send(Setting.BRIGHTNESS, 7)); assertNull(DriverDisplaySettings.send(Setting.BRIGHTNESS, 7))
         assertEquals(1, out.size); assertEquals(7, DriverDisplaySettings.last(Setting.BRIGHTNESS))
         // nobody there: tried again the next time
