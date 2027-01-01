@@ -43,7 +43,7 @@ import org.oceanlive.nova.obd.Snapshot
 /** The existing Battery destination opens Energy directly. Explicit requests open a detail
  * once, without making it the default for the next visit. */
 internal fun energyDetail(page: String?): String? = when (page) {
-    "details", "trips", "dash", "cheap", "pack", "12v" -> page
+    "details", "trips", "dash", "cheap", "rates", "pack", "12v" -> page
     else -> null
 }
 
@@ -76,6 +76,7 @@ fun BatteryScreen() {
     val title = when (target) {
         "trips" -> "Trip and charging history"
         "cheap" -> "Charge scheduling"
+        "rates" -> "Electricity rates"
         "dash" -> "BatteryBuddy"
         "pack" -> "Pack details"
         else -> "Battery details"
@@ -90,6 +91,7 @@ fun BatteryScreen() {
             when (target) {
                 "trips" -> TripsPanel(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp))
                 "cheap" -> StockOffPeakPage(Modifier.fillMaxSize())
+                "rates" -> RatesPage()
                 "dash" -> BatteryInstruments()
                 "pack" -> BatteryDetails()
                 else -> BatteryDetails()

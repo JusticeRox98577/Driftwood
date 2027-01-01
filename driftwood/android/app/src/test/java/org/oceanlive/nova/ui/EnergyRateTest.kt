@@ -14,7 +14,7 @@ import org.oceanlive.nova.car.ChargeRates
 import org.oceanlive.nova.car.ChargeSource
 
 class EnergyRateTest {
-    @get:Rule val screen = Paparazzi(deviceConfig = DeviceConfig(screenWidth=953,screenHeight=1060,
+    @get:Rule val screen = Paparazzi(deviceConfig = DeviceConfig(screenWidth=953,screenHeight=1400,
         xdpi=128,ydpi=128,density=Density.create(128)),theme="android:Theme.Material.NoActionBar",useDeviceResolution=true)
     @After fun clearTheme() { Themes.setForPreview(NovaLooks.Ocean,night=false) }
 
