@@ -18,21 +18,19 @@ import kotlin.concurrent.thread
 
 /**
  * The pictures of the Stock look's climate strip (icc/StockStripPages.kt), [w] x [h] pixels of the lower screen. [car]: the
- * car's own one, in its lit state or not ([on]); null: always our drawing. [own]: the page on the center screen has no place
- * for it, so a build's own backup drawings (ui/BackupDrawings.kt) are asked for it by this name, and before the car is.
+ * car's own one, in its lit state or not ([on]); null: always our drawing, as large as the seats beside it, whatever backup
+ * drawings a build brings (the car's are small).
  */
-enum class StripPic(val w: Int, val h: Int, internal val car: StockPic?, internal val on: Boolean = false, internal val own: Boolean = false,
+enum class StripPic(val w: Int, val h: Int, internal val car: StockPic?, internal val on: Boolean = false,
                     /** How far ours may reach over its place's upper edge. */ internal val above: Int = 2) {
     FAN(68, 68, StockPic.STRIP_FAN, on = true), FAN_OFF(68, 68, StockPic.STRIP_FAN),
     FRONT(68, 68, StockPic.STRIP_FRONT), REAR(68, 68, StockPic.STRIP_REAR),
     SPEAKER(68, 68, StockPic.STRIP_SOUND, on = true), MUTED(68, 68, StockPic.STRIP_SOUND),
     LINK(48, 68, StockPic.STRIP_LINK),
-    WHEEL(40, 42, null, own = true), RECIRC(50, 34, StockPic.RECIRC),
-    AIR_FACE(41, 34, StockPic.AIR_FACE), AIR_FACE_FLOOR(41, 34, StockPic.AIR_FACE_FLOOR), AIR_FLOOR(41, 34, StockPic.AIR_FLOOR),
-    // the windshield stands over the head
-    AIR_FLOOR_WINDOW(41, 34, StockPic.AIR_FLOOR_WINDOW, above = 10), AIR_WINDOW(41, 34, StockPic.AIR_WINDOW, own = true, above = 10),
+    WHEEL(68, 68, null), RECIRC(68, 68, null),
+    AIR_FACE(68, 68, null), AIR_FACE_FLOOR(68, 68, null), AIR_FLOOR(68, 68, null), AIR_FLOOR_WINDOW(68, 68, null), AIR_WINDOW(68, 68, null),
     /** The car hasn't said where its air goes. */
-    AIR_NONE(41, 34, null, own = true),
+    AIR_NONE(68, 68, null),
     SEAT_LEFT_0(56, 56, StockPic.SEAT_LEFT_0), SEAT_LEFT_1(56, 56, StockPic.SEAT_LEFT_1), SEAT_LEFT_2(56, 56, StockPic.SEAT_LEFT_2), SEAT_LEFT_3(56, 56, StockPic.SEAT_LEFT_3),
     SEAT_RIGHT_0(56, 56, StockPic.SEAT_RIGHT_0), SEAT_RIGHT_1(56, 56, StockPic.SEAT_RIGHT_1), SEAT_RIGHT_2(56, 56, StockPic.SEAT_RIGHT_2), SEAT_RIGHT_3(56, 56, StockPic.SEAT_RIGHT_3);
 
@@ -73,7 +71,7 @@ internal open class StripArt(private val pics: Map<StripPic, Ready>, open val fa
     companion object : StripPictures {
         private fun key(p: StripPic, car: StockPic) = StockArt.Key(car, p.w, p.h, p.on, day = false)
         /** What the car is asked for; null: nothing, it is ours. */
-        private fun asked(p: StripPic): StockPic? = p.car?.takeUnless { p.own && BackupDrawings.own != null }
+        private fun asked(p: StripPic): StockPic? = p.car
 
         override fun now(context: Context): StripArt? =
             if (!StockArt.atOnce) null else with(StripPic.entries.associateWith { p -> made(p, asked(p)?.let { StockArt.ready(context, key(p, it)) }) }, context)

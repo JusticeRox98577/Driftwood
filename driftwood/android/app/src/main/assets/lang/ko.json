@@ -1,4 +1,5 @@
 {
+ "Running": "사용 중",
  "The words on Driftwood's screens": "Driftwood 화면의 글",
  "  (Driftwood uses this)": "  (Driftwood에서 사용)",
  "  (driving)": "  (주행 중)",
@@ -3966,6 +3967,7 @@
  "{0} is available. Switch on Automatic updates to get it": "{0} 사용 가능. 받으려면 자동 업데이트를 켜세요",
  "{0} is driving": "{0} 운전 중",
  "{0} is missing from this build.": "이 빌드에 {0}이(가) 없습니다.",
+ "{0} is turned off": "{0}이(가) 꺼져 있습니다",
  "{0} kW": "{0} kW",
  "{0} kWh": "{0} kWh",
  "{0} km": "{0} km",
@@ -4370,5 +4372,14 @@
  "Other apps end above it too": "다른 앱도 그 위에서 끝납니다",
  "The dock and controls move to the driver's side": "독과 조작 버튼이 운전석 쪽으로 이동합니다",
  "Top first. Video apps start in Park only": "위에서부터 시작. 동영상 앱은 주차(P)에서만",
- "Button actions": "버튼 동작"
+ "Button actions": "버튼 동작",
+ "Only one": "하나만",
+ "Hotspot": "핫스팟",
+ "Hotspot on": "핫스팟 켬",
+ "Hotspot didn't switch. Try the car's own settings.": "핫스팟이 전환되지 않았습니다. 차량 자체 설정을 사용해 보세요.",
+ "Tap again to turn on": "켜려면 다시 누르세요",
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "켜려면 Wi-Fi를 다시 누르세요. 차량 핫스팟이 중지됩니다.",
+ "How long they stay after a touch": "터치 후 표시되는 시간",
+ "Home stays where it is needed": "필요한 곳에서는 홈이 남습니다",
+ "Floating buttons are off": "플로팅 버튼이 꺼져 있습니다"
 }

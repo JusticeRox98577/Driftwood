@@ -75,6 +75,37 @@ object CoastPlaySwap {
     /** Pure: what a tap on the swap button opens, from what is on screen now. [inPanel]: CoastPlay stands in Home's panel. */
     fun target(front: Front, inPanel: Boolean = false): Front = if (front == Front.COASTPLAY && !inPanel) Front.NOVA else Front.COASTPLAY
 
+    /**
+     * What Android says is on the screen ([at]: when it was asked). [app]: the uppermost app; [coastWindow]: a big window of
+     * CoastPlay's over the apps; [whole]: CoastPlay has the whole height, so it isn't the one in Home's panel.
+     */
+    data class Look(val app: String?, val coastWindow: Boolean, val whole: Boolean, val at: Long)
+
+    /**
+     * Pure: the app the driver sees, for the swap button: what is on the screen counts, however it got there, and not what
+     * Driftwood last opened ([chosen]). That one counts only for a moment after a tap ([chosenAt]: the new screen is still on
+     * its way), and while Android doesn't answer. [novaWindow], [coastShowing]: Driftwood's and CoastPlay's windows for driving.
+     */
+    fun shown(look: Look?, chosen: Front, chosenAt: Long, now: Long, novaWindow: Boolean, coastShowing: Boolean, own: String): Front = when {
+        chosenAt != 0L && now - chosenAt < CHOICE_HOLDS_MS -> chosen
+        coastShowing -> Front.COASTPLAY
+        novaWindow -> Front.NOVA
+        look == null || now - look.at > LOOK_COUNTS_MS -> chosen
+        look.coastWindow || look.app in PACKAGES -> Front.COASTPLAY
+        look.app == own -> Front.NOVA
+        look.app == null -> chosen
+        else -> Front.FISKER                                            // his screen or some other app: a tap opens CoastPlay
+    }
+    const val CHOICE_HOLDS_MS = 2_500L
+    const val LOOK_COUNTS_MS = 3_000L
+
+    /**
+     * Pure: whether CoastPlay stands in Home's panel: Android's word on its height, else what Home thinks ([panel]). Never
+     * with its window for driving up ([coastShowing]), which lies over Home and its panel.
+     */
+    fun inPanel(look: Look?, now: Long, panel: Boolean, coastShowing: Boolean = false): Boolean =
+        panel && !coastShowing && !(look != null && now - look.at <= LOOK_COUNTS_MS && (look.coastWindow || look.app in PACKAGES && look.whole))
+
     /** Pure: whether Driftwood's screen, up at [homeAt], ends a CoastPlay pressed at [pressedAt]: only one that came up after it. */
     fun homeEndsCoast(homeAt: Long, pressedAt: Long): Boolean = homeAt >= pressedAt
 

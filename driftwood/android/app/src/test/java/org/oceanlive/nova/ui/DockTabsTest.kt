@@ -18,6 +18,21 @@ class DockTabsTest {
     @Test fun unknownNamesIgnored() =
         assertEquals(all - Tab.MEDIA, DockTabs.filter(all, setOf("MEDIA", "NOPE", "charge", "")))
 
+    @Test fun theStockLookAlwaysHasClimate() {
+        val icc = DockTabs.platformTabs(false, org.oceanlive.nova.Platform.ICC)
+        val hidden = setOf("CLIMATE", "MEDIA")
+        val stock = DockTabs.filter(icc, hidden, stock = true)
+        assertEquals(icc - Tab.MEDIA, stock)
+        assertTrue(StockKey.CLIMATE in StockMenu.keys(stock, false))
+        assertFalse("no switch that does nothing", Tab.CLIMATE in DockTabs.hideable(icc, stock = true))
+        // every other look keeps the choice
+        assertEquals(icc - Tab.MEDIA - Tab.CLIMATE, DockTabs.filter(icc, hidden))
+        assertTrue(Tab.CLIMATE in DockTabs.hideable(icc))
+        // a device without a climate page gets none
+        val box = DockTabs.platformTabs(false, org.oceanlive.nova.Platform.AI_BOX)
+        assertFalse(Tab.CLIMATE in DockTabs.filter(box, emptySet(), stock = true))
+    }
+
     @Test fun orderPreserved() {
         val reversed = all.reversed()
         assertEquals(reversed - Tab.CAR - Tab.APPS, DockTabs.filter(reversed, setOf("APPS", "CAR")))

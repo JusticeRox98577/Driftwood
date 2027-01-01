@@ -44,6 +44,8 @@ object QuickControls {
     fun wifiOn(c: Context): Boolean? = if (org.oceanlive.nova.icc.Wifi.available(c)) org.oceanlive.nova.icc.Wifi.isOn(c) else null
     fun wifiNetwork(c: Context): String? = org.oceanlive.nova.icc.Wifi.current(c)
     fun throughCar(c: Context): Boolean = org.oceanlive.nova.icc.WayOnline.throughCar(c)
+    /** The car's hotspot; null where there is none to switch (only the Ocean's own screen) or it can't be read. */
+    fun hotspot(c: Context): Boolean? = if (org.oceanlive.nova.Platform.isIcc(c)) org.oceanlive.nova.icc.Wifi.hotspot(c) else null
     /** Blocking. */
     fun setWifi(c: Context, on: Boolean) = org.oceanlive.nova.icc.Wifi.setOn(c, on)
 

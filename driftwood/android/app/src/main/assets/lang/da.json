@@ -1,4 +1,5 @@
 {
+ "Running": "Aktive",
  "The words on Driftwood's screens": "Teksterne på Driftwoods skærme",
  "  (Driftwood uses this)": "  (Driftwood bruger denne)",
  "  (driving)": "  (kører)",
@@ -3966,6 +3967,7 @@
  "{0} is available. Switch on Automatic updates to get it": "{0} er tilgængelig. Slå Automatiske opdateringer til for at få den",
  "{0} is driving": "{0} kører",
  "{0} is missing from this build.": "{0} mangler i denne build.",
+ "{0} is turned off": "{0} er slået fra",
  "{0} kW": "{0} kW",
  "{0} kWh": "{0} kWh",
  "{0} km": "{0} km",
@@ -4370,5 +4372,14 @@
  "Other apps end above it too": "Andre apps slutter også over den",
  "The dock and controls move to the driver's side": "Dock og betjening flytter til førersiden",
  "Top first. Video apps start in Park only": "Øverste først. Videoapps starter kun i Park",
- "Button actions": "Knaphandlinger"
+ "Button actions": "Knaphandlinger",
+ "Only one": "Kun én",
+ "Hotspot": "Hotspot",
+ "Hotspot on": "Hotspot til",
+ "Hotspot didn't switch. Try the car's own settings.": "Hotspot skiftede ikke. Prøv bilens egne indstillinger.",
+ "Tap again to turn on": "Tryk igen for at slå til",
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Tryk på Wi-Fi igen for at slå det til. Det stopper bilens hotspot.",
+ "How long they stay after a touch": "Hvor længe de bliver efter et tryk",
+ "Home stays where it is needed": "Hjem bliver, hvor den er nødvendig",
+ "Floating buttons are off": "De svævende knapper er slået fra"
 }

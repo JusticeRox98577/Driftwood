@@ -286,7 +286,8 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
     val hiddenTabs by DockTabs.flow(context).collectAsState()
     val sharedTab by OpenTab.flow.collectAsState()
     val hiddenNow = DockTabs.forCall(hiddenTabs, rememberInCall(), sharedTab)
-    val tabs = remember(hw, platform, hiddenNow) { DockTabs.filter(DockTabs.platformTabs(hw, platform), hiddenNow) }
+    val stock = Stock.on
+    val tabs = remember(hw, platform, hiddenNow, stock) { DockTabs.filter(DockTabs.platformTabs(hw, platform), hiddenNow, stock) }
     // The last tab opened in either Nova (the real one or the floating one, which is made again each time it comes
     // back): a new one opens on it, and each follows the other's changes (OpenTab.kt).
     var tab by rememberSaveable { mutableStateOf(OpenTab.startTab(OpenTab.flow.value, start, tabs)) }

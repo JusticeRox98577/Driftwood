@@ -29,4 +29,6 @@ internal fun PulseCompanionSwitch() {
 
 @Composable
 internal fun CarDataPick(pulse: Boolean, enabled: Boolean = true, set: (Boolean) -> Unit) =
-    SettingPick("Car data goes to", PulseCompanionOff.CHOICES, if (pulse) 0 else 1, Modifier.padding(top = 12.dp), line = PulseCompanionOff.LINE, enabled = enabled) { set(it == 0) }
+    SettingPick("Car data goes to", PulseCompanionOff.CHOICES, if (pulse) 0 else 1, Modifier.padding(top = 12.dp), line = PulseCompanionOff.LINE, enabled = enabled, icons = SIGNS) { set(it == 0) }
+
+private val SIGNS = listOf(Sign.Pulse, Sign.Driftwood)

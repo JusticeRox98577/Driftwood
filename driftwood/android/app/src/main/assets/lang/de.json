@@ -1,4 +1,5 @@
 {
+ "Running": "Aktiv",
  "The words on Driftwood's screens": "Die Texte auf den Bildschirmen von Driftwood",
  "  (Driftwood uses this)": "  (Driftwood nutzt dies)",
  "  (driving)": "  (Fahrt)",
@@ -3966,6 +3967,7 @@
  "{0} is available. Switch on Automatic updates to get it": "{0} ist verfügbar. Zum Erhalten „Automatische Updates“ einschalten",
  "{0} is driving": "{0} fährt",
  "{0} is missing from this build.": "{0} fehlt in diesem Build.",
+ "{0} is turned off": "{0} ist ausgeschaltet",
  "{0} kW": "{0} kW",
  "{0} kWh": "{0} kWh",
  "{0} km": "{0} km",
@@ -4370,5 +4372,14 @@
  "Other apps end above it too": "Auch andere Apps enden darüber",
  "The dock and controls move to the driver's side": "Dock und Bedienung wandern auf die Fahrerseite",
  "Top first. Video apps start in Park only": "Oberste zuerst. Video-Apps starten nur in Park",
- "Button actions": "Tastenaktionen"
+ "Button actions": "Tastenaktionen",
+ "Only one": "Nur eines",
+ "Hotspot": "Hotspot",
+ "Hotspot on": "Hotspot ein",
+ "Hotspot didn't switch. Try the car's own settings.": "Hotspot ließ sich nicht umschalten. In den Einstellungen des Autos versuchen.",
+ "Tap again to turn on": "Erneut tippen: ein",
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "WLAN erneut tippen schaltet es ein. Das stoppt den Hotspot des Autos.",
+ "How long they stay after a touch": "So lange bleiben sie nach einer Berührung",
+ "Home stays where it is needed": "Home bleibt, wo es nötig ist",
+ "Floating buttons are off": "Die schwebenden Tasten sind aus"
 }

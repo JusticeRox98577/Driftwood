@@ -1,6 +1,9 @@
 2.23.1
 • Your own theme and OV Oops: day and night each have their own colors. Choose which under "Colors for" in Settings, Theme.
 • The Home map can be changed in any gear.
+• Wi-Fi and the car's hotspot each have their own switch, and the signal signs are in the header of every look.
+• Apps: Running or All, and clearer icons. Settings has a sign before each name.
+• Radio: the station shows while it plays. Floating buttons hide after a few seconds and come back with a touch.
 
 2.23.0
 • CoastPlay stays in its panel while you drive, and Driftwood's map and CoastPlay share one place on every page. Full screen opens without a black screen.

@@ -13,6 +13,12 @@ object DockTabs {
     /** Always in the dock: Home, and Settings (the only way back to this switch). */
     val ALWAYS: Set<Tab> = setOf(Tab.HOME, Tab.SETTINGS)
 
+    /**
+     * Pure: the tabs that can't be hidden. In the [stock] look Climate is one of them: the car's own menu and Home always
+     * have it, and without it Home's corner stands empty. A choice made in another look stays saved for that one.
+     */
+    fun kept(stock: Boolean): Set<Tab> = if (stock) ALWAYS + Tab.CLIMATE else ALWAYS
+
     /** The tabs this device offers before the owner's choice (the platform rules). */
     fun platformTabs(hardware: Boolean, platform: org.oceanlive.nova.Platform, phone: Boolean = org.oceanlive.nova.phone.Calls.OFFERED): List<Tab> = when {
         // the Phone page: the Ocean's own screen, in a build that has it (phone/Calls.kt)
@@ -31,8 +37,8 @@ object DockTabs {
         else -> Tab.entries - Tab.STATUS - Tab.ROAD
     }
 
-    /** [tabs] less the [hidden] names, in the same order; Home and Settings always stay, unknown names are ignored. */
-    fun filter(tabs: List<Tab>, hidden: Set<String>): List<Tab> = tabs.filter { it in ALWAYS || it.name !in hidden }
+    /** [tabs] less the [hidden] names, in the same order; the [kept] ones always stay, unknown names are ignored. */
+    fun filter(tabs: List<Tab>, hidden: Set<String>, stock: Boolean = false): List<Tab> = kept(stock).let { k -> tabs.filter { it in k || it.name !in hidden } }
 
     /**
      * Pure: [hidden] while a phone call is on ([inCall]) or its page is the [open] one: a page that was hidden is there for
@@ -41,7 +47,7 @@ object DockTabs {
     fun forCall(hidden: Set<String>, inCall: Boolean, open: Tab?): Set<String> = if (inCall || open == Tab.PHONE) hidden - Tab.PHONE.name else hidden
 
     /** The tabs the owner may switch off (for the Settings list). */
-    fun hideable(tabs: List<Tab>): List<Tab> = tabs.filter { it !in ALWAYS }
+    fun hideable(tabs: List<Tab>, stock: Boolean = false): List<Tab> = kept(stock).let { k -> tabs.filter { it !in k } }
 
     private var flow: MutableStateFlow<Set<String>>? = null
 

@@ -1,4 +1,5 @@
 {
+ "Running": "Aktiva",
  "The words on Driftwood's screens": "Texterna på Driftwoods skärmar",
  "  (Driftwood uses this)": "  (Driftwood använder den här)",
  "  (driving)": "  (kör)",
@@ -3966,6 +3967,7 @@
  "{0} is available. Switch on Automatic updates to get it": "{0} finns. Slå på Automatiska uppdateringar för att få den",
  "{0} is driving": "{0} kör",
  "{0} is missing from this build.": "{0} saknas i det här bygget.",
+ "{0} is turned off": "{0} är avstängd",
  "{0} kW": "{0} kW",
  "{0} kWh": "{0} kWh",
  "{0} km": "{0} km",
@@ -4370,5 +4372,14 @@
  "Other apps end above it too": "Andra appar slutar också ovanför",
  "The dock and controls move to the driver's side": "Dockan och reglagen flyttas till förarsidan",
  "Top first. Video apps start in Park only": "Översta först. Videoappar startar bara i Park",
- "Button actions": "Knappåtgärder"
+ "Button actions": "Knappåtgärder",
+ "Only one": "Bara en",
+ "Hotspot": "Internetdelning",
+ "Hotspot on": "Internetdelning på",
+ "Hotspot didn't switch. Try the car's own settings.": "Internetdelningen växlade inte. Försök i bilens egna inställningar.",
+ "Tap again to turn on": "Tryck igen för att slå på",
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Tryck på Wi-Fi igen för att slå på. Detta stänger av bilens internetdelning.",
+ "How long they stay after a touch": "Hur länge de är kvar efter en beröring",
+ "Home stays where it is needed": "Hem finns kvar där den behövs",
+ "Floating buttons are off": "De flytande knapparna är av"
 }

@@ -162,17 +162,17 @@ private fun PlayerRow(n: NowPlaying?, allowed: Boolean, karaoke: Boolean, compac
 @Composable
 private fun PlayerTimeline(n: NowPlaying?, compact: Boolean) {
     val c = Stock.colours
-    val f = songFraction(n)
+    val at = songFraction(n)
     val latest by rememberUpdatedState(n)
     val seekable = n != null && n.durationMs > 0
     Column(Modifier.fillMaxWidth().height(if (compact) 68.dp else 102.dp)) {
         Canvas(Modifier.fillMaxWidth().height(if (compact) 38.dp else 54.dp)
-            .semantics { contentDescription = if (seekable) "Song progress ${(100 * f).roundToInt()} percent" else "No song progress" }
+            .semantics { contentDescription = if (seekable) "Song progress ${(100 * at()).roundToInt()} percent" else "No song progress" }
             .pointerInput(seekable) {
                 if (seekable) detectTapGestures { pos -> latest?.let { Media.seekFraction(it, pos.x / size.width.coerceAtLeast(1)) } }
             }) {
             val a = Offset(0f, center.y)
-            val b = Offset(size.width * f, center.y)
+            val b = Offset(size.width * at(), center.y)
             val stroke = if (compact) 6.dp.toPx() else 9.dp.toPx()
             drawLine(c.track, a, Offset(size.width, center.y), stroke, StrokeCap.Round)
             if (seekable) {

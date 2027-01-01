@@ -202,7 +202,7 @@ fun Modifier.settingsRow(title: String, close: Boolean = LocalStockCompact.curre
 @Composable
 fun RowTitle(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, fontSize: TextUnit = TextUnit.Unspecified,
              fontWeight: FontWeight? = null, fontFamily: FontFamily? = null) =
-    Text(text, modifier.settingsRow(text), color = color, fontSize = fontSize, fontWeight = fontWeight, fontFamily = fontFamily)
+    Text(text, modifier.settingsRow(text).rowSign(text, if (color == NovaColors.Muted) color else NovaColors.Ink), color = color, fontSize = fontSize, fontWeight = fontWeight, fontFamily = fontFamily)
 
 /**
  * Scrolls to this and lights it up for a moment when the search opened it. Costs one state read while it didn't. [close]:
@@ -221,6 +221,7 @@ internal fun Modifier.foundMark(section: String?, row: String?, close: Boolean =
     val density = LocalDensity.current
     val stock = Stock.on
     val narrow = LocalStockNarrow.current
+    val sign = LocalSignRoom.current
     LaunchedEffect(t) {
         if (!SettingsFound.isFor(t, section, row, option = option)) { SettingsFound.done(t); return@LaunchedEffect }
         t.taken = true
@@ -242,7 +243,9 @@ internal fun Modifier.foundMark(section: String?, row: String?, close: Boolean =
         val a = light.value
         if (a <= 0f) return@drawBehind
         val x = (if (stock) 12.dp else 10.dp).toPx(); val y = (if (!stock) 5.dp else if (close) 6.dp else 14.dp).toPx()
-        val at = Offset(-x, -y); val full = Size(size.width + 2 * x, size.height + 2 * y); val round = CornerRadius((if (stock) 20.dp else 12.dp).toPx())
+        // round the sign in the margin too
+        val left = x + if (sign) (if (stock) 28.dp else SIGN + SIGN_AIR - 4.dp).toPx() else 0f
+        val at = Offset(-left, -y); val full = Size(size.width + left + x, size.height + 2 * y); val round = CornerRadius((if (stock) 20.dp else 12.dp).toPx())
         drawRoundRect(c.copy(alpha = (if (stock) .22f else .10f) * a), at, full, round)
         drawRoundRect(c.copy(alpha = (if (stock) 1f else .75f) * a), at, full, round, style = Stroke((if (stock) 3.dp else 2.dp).toPx()))
     }

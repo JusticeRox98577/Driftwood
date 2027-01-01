@@ -16,9 +16,9 @@ import androidx.compose.ui.unit.Dp
 
 /**
  * Line icons on a 24-unit grid, drawn with round 1.8-unit strokes (the same set as the launcher mock-up).
- * [filled] icons (media buttons) are drawn solid.
+ * [filled] icons (media buttons) are drawn solid; [wound]: their parts may lie over each other, and the openings run the other way round.
  */
-enum class NovaIcon(d: String, val filled: Boolean = false) {
+enum class NovaIcon(d: String, val filled: Boolean = false, private val wound: Boolean = false) {
     HOME("M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8M10 20v-5.5h4V20"),
     NAVIGATE("M12 2.8 19.5 21 12 16.8 4.5 21z"),
     MUSIC("M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0"),
@@ -111,12 +111,40 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     /** Pulse, the screen: its square wave, always yellow. */
     PULSE_UNIT("M0.00 11.34L6.98 11.34L6.98 4.64L14.49 4.64L14.49 16.75L16.74 16.75L16.74 11.34L23.97 11.34L23.97 13.94L19.35 13.94L19.35 19.36L11.88 19.36L11.88 7.25L9.58 7.25L9.58 13.94L0.00 13.94z", filled = true),
     CAR_UNIT("M4.5 4h15A1.5 1.5 0 0 1 21 5.5V18.5A1.5 1.5 0 0 1 19.5 20H4.5A1.5 1.5 0 0 1 3 18.5V5.5A1.5 1.5 0 0 1 4.5 4zM7.5 15.5V12.5L9 8.5h6l1.5 4v3zM7.5 12.5h9M9 15.5v1.300M15 15.5v1.300"),
+    /** Before the names in Settings (ui/SettingSigns.kt), drawn for them. */
+    POWER("M12 3.5v8M7.2 6.6a7.5 7.5 0 1 0 9.6 0"),
+    BATTERY("M5 7.5h11.5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM21.3 10.8v2.4M7 10.8v2.4M10.8 10.8v2.4"),
+    BATTERY_12V("M5 8h14a1.5 1.5 0 0 1 1.5 1.5V17.5A1.5 1.5 0 0 1 19 19H5A1.5 1.5 0 0 1 3.5 17.5V9.5A1.5 1.5 0 0 1 5 8zM6 8V5.5H9.5V8M14.5 8V5.5H18V8M6.5 13.5H10M14 13.5H17.5M15.75 11.75V15.25"),
+    TIRE("M6.5 4.5C3.8 8.5 3.8 13 6.5 17H17.5C20.2 13 20.2 8.5 17.5 4.5M12 5.5V10.8M12 13.9v.1M8.5 17V19.8M12 17V19.8M15.5 17V19.8"),
+    GLOBE("M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M3.5 9.2H20.5M3.5 14.8H20.5M12 3C7.2 8 7.2 16 12 21C16.8 16 16.8 8 12 3"),
+    MAP("M3.5 6.5 9 4 15 6.5 20.5 4V17.5L15 20 9 17.5 3.5 20zM9 4V17.5M15 6.5V20"),
+    PIN("M12 21C7.5 16 5.2 12.7 5.2 9.8a6.8 6.8 0 0 1 13.6 0C18.8 12.7 16.5 16 12 21zM14.5 9.8a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0"),
+    PALETTE("M12 3a9 9 0 0 0 0 18C13.5 21 14.2 20 13.8 18.7C13.3 17.1 14.2 15.8 15.9 15.8H18.2C19.9 15.8 21 14.4 21 12.3C21 7 17 3 12 3zM7.3 12.6v.1M9.3 8.2v.1M14 7.3v.1M17.2 10.9v.1"),
+    FONT("M2.8 18.5 7.8 6 12.8 18.5M4.6 14.2H11M20.8 12V18.5M20.8 15.25a2.9 3.25 0 1 1-5.8 0a2.9 3.25 0 1 1 5.8 0"),
+    RULER("M3.5 8H20.5A.5.5 0 0 1 21 8.5V15.5A.5.5 0 0 1 20.5 16H3.5A.5.5 0 0 1 3 15.5V8.5A.5.5 0 0 1 3.5 8zM6.6 8V11M10.2 8V12.3M13.8 8V11M17.4 8V12.3"),
+    CLOCK("M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 7V12.2L15.5 14.2"),
+    KEY_LIGHT("M9.5 8h5a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 14.5v-5A1.5 1.5 0 0 1 9.5 8zM12 2.5V4.5M12 19.5V21.5M2.5 12H4.5M19.5 12H21.5M5 5 6.2 6.2M17.8 17.8 19 19M5 19 6.2 17.8M17.8 6.2 19 5"),
+    LAMP("M9 17V15.8C9 14.8 8.4 14.1 7.7 13.3a6 6 0 1 1 8.6 0C15.6 14.1 15 14.8 15 15.8V17zM9.8 20.5H14.2"),
+    PRICE("M3.5 4.5V11.3L12.3 20.1a1.4 1.4 0 0 0 2 0L20.1 14.3a1.4 1.4 0 0 0 0-2L11.3 3.5H4.5a1 1 0 0 0-1 1zM8 8v.1"),
+    IMAGE("M5 4.5H19A1.5 1.5 0 0 1 20.5 6V18A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5zM3.8 16.5 8.5 11.8 12.5 15.8 15.2 13.3 20.2 17.8M15.8 8.7v.1"),
+    GIFT("M4.8 11.5V20H19.2V11.5M3.5 7.5H20.5V11.5H3.5zM12 7.5V20M12 7.5C9 7.5 6.9 6 7.6 4.3S11 3.6 12 7.5C13 3.6 15.7 2.6 16.4 4.3S15 7.5 12 7.5"),
+    FILE("M6.5 3H14L18.5 7.5V19A2 2 0 0 1 16.5 21H6.5A2 2 0 0 1 4.5 19V5A2 2 0 0 1 6.5 3zM14 3V7.5H18.5M11.5 17.5V11.8M8.9 14.2 11.5 11.6 14.1 14.2"),
+    SIGNAL("M5 19V16M9.7 19V12.8M14.3 19V9.3M19 19V5.5"),
+    /** The car from above, its glass roof in the middle. */
+    ROOF("M8.8 2.8H15.2A3.2 3.2 0 0 1 18.4 6V18A3.2 3.2 0 0 1 15.2 21.2H8.8A3.2 3.2 0 0 1 5.6 18V6A3.2 3.2 0 0 1 8.8 2.8zM9 8.5H15V16.5H9zM5.6 7.5 3.8 8.5M18.4 7.5 20.2 8.5"),
+    LIST("M8.5 6H20.5M8.5 12H20.5M8.5 18H20.5M4 6v.1M4 12v.1M4 18v.1"),
+    BELL("M6.5 16.5V10.3a5.5 5.5 0 0 1 11 0V16.5L19 18H5zM10.3 21H13.7M12 4.8V3"),
+    CHAT("M5.5 4.5H18.5A2 2 0 0 1 20.5 6.5V14.5A2 2 0 0 1 18.5 16.5H11L6.5 20.5V16.5H5.5A2 2 0 0 1 3.5 14.5V6.5A2 2 0 0 1 5.5 4.5z"),
+    SPARK("M12 3Q12.9 11.1 21 12Q12.9 12.9 12 21Q11.1 12.9 3 12Q11.1 11.1 12 3z"),
+    FLASK("M9.3 3.5H14.7M10.3 3.5V9.5L5 18.7a1.4 1.4 0 0 0 1.2 2.1H17.8A1.4 1.4 0 0 0 19 18.7L13.7 9.5V3.5M7.8 15.3H16.2"),
+    /** The car's radio, and only that: a station without a logo. */
+    RADIO("M4.95,7.83L17.35,2.33A0.625,0.625 0 0 1 17.85,3.47L5.45,8.97A0.625,0.625 0 0 1 4.95,7.83ZM3.9,8H18.9A2.5,2.5 0 0 1 21.4,10.5V19.1A2.5,2.5 0 0 1 18.9,21.6H3.9A2.5,2.5 0 0 1 1.4,19.1V10.5A2.5,2.5 0 0 1 3.9,8ZM21.4,10.4A1.2,1.2 0 0 1 22.6,11.6V13.6A1.2,1.2 0 0 1 21.4,14.8ZM7.1,11.7A1.5,1.5 0 0 0 4.1,11.7A1.5,1.5 0 0 0 7.1,11.7ZM10.4,10.3A1.4,1.4 0 0 0 10.4,13.1H13.4V10.3ZM14.6,10.3V13.1H18.2A1.4,1.4 0 0 0 18.2,10.3ZM4.8,15A0.7,0.7 0 0 0 4.1,15.7V18.7A0.7,0.7 0 0 0 4.8,19.4H4.8A0.7,0.7 0 0 0 5.5,18.7V15.7A0.7,0.7 0 0 0 4.8,15ZM7.5,15A0.7,0.7 0 0 0 6.8,15.7V18.7A0.7,0.7 0 0 0 7.5,19.4H7.5A0.7,0.7 0 0 0 8.2,18.7V15.7A0.7,0.7 0 0 0 7.5,15ZM10.2,15A0.7,0.7 0 0 0 9.5,15.7V18.7A0.7,0.7 0 0 0 10.2,19.4H10.2A0.7,0.7 0 0 0 10.9,18.7V15.7A0.7,0.7 0 0 0 10.2,15ZM18.9,17.2A2.5,2.5 0 0 0 13.9,17.2A2.5,2.5 0 0 0 18.9,17.2Z", filled = true, wound = true),
     ;
 
     /** Made when it is first drawn: the plain unit tests name icons and tabs without Android's graphics. */
     val path: Path by lazy(LazyThreadSafetyMode.PUBLICATION) {
         PathParser().parsePathString(d).toPath().also {
-            if (filled) it.fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+            if (filled && !wound) it.fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
             // the Ocean is long and low: a little larger than the others, or it looks small beside them
             if (d == CarIcons.CAR) it.asAndroidPath().transform(android.graphics.Matrix().apply { setScale(1.22f, 1.22f, 12f, 12f) })
         }

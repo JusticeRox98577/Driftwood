@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -64,7 +65,7 @@ import org.oceanlive.nova.media.Media
 import org.oceanlive.nova.media.NowPlaying
 import kotlin.random.Random
 
-/** Album art, or (no art) a slowly turning colour swirl in the Ocean Live palette. */
+/** Album art, or (no art) a slowly turning colour swirl in the Ocean Live palette, with a radio on it for a station of the car's. */
 @Composable
 fun Artwork(n: NowPlaying?, size: Dp, corner: Dp, modifier: Modifier = Modifier) {
     val shape = rounded(corner)   // scaled with the look, like the card around it
@@ -89,6 +90,7 @@ fun Artwork(n: NowPlaying?, size: Dp, corner: Dp, modifier: Modifier = Modifier)
             )
         }
         drawRect(Brush.radialGradient(listOf(Color(0x73FFFFFF), Color.Transparent), center = Offset(this.size.width * .3f, this.size.height * .25f), radius = this.size.width * .55f))
+        if (n?.radio == true) radio(Color.White, .5f)
     }
 }
 
@@ -125,13 +127,13 @@ internal fun songTime(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
 @Composable
 fun ProgressLine(n: NowPlaying?) {
     val pos = rememberPosition(n)
-    val f = if (n != null && n.durationMs > 0) pos.toFloat() / n.durationMs else 0f
+    val f = songFraction(n)
     // square ends on the square fun looks (Terminal, Arcade, Carbon), round elsewhere
     val square = LocalNovaLook.current.squareControls
     val ends = if (square) androidx.compose.ui.graphics.RectangleShape else CircleShape
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().height(5.dp).background(NovaColors.haze(0x1A), ends)) {
-            Box(Modifier.fillMaxWidth(f).fillMaxHeight()
+            Box(Modifier.layout { m, c -> val p = m.measure(androidx.compose.ui.unit.Constraints.fixed((c.maxWidth * f()).toInt(), c.maxHeight)); layout(p.width, p.height) { p.place(0, 0) } }
                 .drawBehind { drawRoundRect(NovaColors.Cyan.copy(alpha = .35f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(if (square) 0f else size.height), topLeft = Offset(0f, -3f), size = size.copy(height = size.height + 6f)) }
                 .background(Brush.horizontalGradient(listOf(NovaColors.Cyan, Color.White)), ends))
         }
@@ -326,12 +328,12 @@ fun MediaScreen() {
 @Composable
 private fun SongWave(n: NowPlaying?, modifier: Modifier) {
     val pos = rememberPosition(n)
-    val f = if (n != null && n.durationMs > 0) (pos.toFloat() / n.durationMs).coerceIn(0f, 1f) else 0f
+    val f = songFraction(n)
     val look = LocalNovaLook.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         WaveProgress(f, if (look.scenery) (if (look.palette.light) LAGOON else SEA_FOAM) else NovaColors.Cyan, NovaColors.haze(0x26),
             Modifier.fillMaxWidth().height(26.dp), stroke = 6.dp, thumb = NovaColors.Ink,
-            label = if (n != null && n.durationMs > 0) "${songTime(pos)} of ${songTime(n.durationMs)}" else "No song")
+            label = { if (n != null && n.durationMs > 0) "${songTime(pos)} of ${songTime(n.durationMs)}" else "No song" })
         if (n != null && n.durationMs > 0) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(liveNumbers(songTime(pos)), fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Muted)
             Text(liveNumbers(songTime(n.durationMs)), fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Muted)

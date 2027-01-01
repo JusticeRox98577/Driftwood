@@ -77,7 +77,7 @@ private fun l(vararg names: String): List<String> = names.asList()
  * for both), and when it is on (none: the same one, asked for its "selected" state). Of several names the first one that
  * works counts. Whatever can't be had is drawn by us instead, that one picture alone (ui/StockDrawings.kt,
  * stockFallback). Some are always ours and have no name here: [HOME], the menu's Home key, is Driftwood's own mark, [PHONE] a
- * handset, [CAR_TOP] a picture of our own (res/drawable-nodpi/car_top.webp) in the car's paint ([CarPaint]), and the four keys of a song: the ones the
+ * handset, [CAR_TOP] a picture of our own (res/drawable-nodpi/car_top.webp) in the car's paint ([CarPaint]), [WHEEL_HEAT] the Ocean's own wheel, and the four keys of a song: the ones the
  * launcher has by such names have sharp corners, those on its media bar round ones.
  *
  * Only names are here. The files stay on the car: nothing of the launcher's is in Driftwood, its tests or its logs.
@@ -103,7 +103,7 @@ enum class StockPic(
 
     POWER(l("fisker_hvac_icon_power_off"), nightOn = l("fisker_hvac_icon_power_on")),
     RECIRC(l("fisker_hvac_icon_air_circulation")),
-    WHEEL_HEAT(l("fisker_hvac_icon_heated_steering_off"), nightOn = l("fisker_hvac_icon_heated_steering_on")),
+    WHEEL_HEAT(emptyList()),
     AIR_FLOOR(l("fisker_hvac_icon_fan_direction_floor_selector", "fisker_hvac_icon_fan_direction_floor")),
     AIR_FACE(l("fisker_hvac_icon_fan_direction_face_selector", "fisker_hvac_icon_fan_direction_face")),
     AIR_FACE_FLOOR(l("fisker_hvac_icon_fan_direction_face_floor_selector", "fisker_hvac_icon_fan_direction_face_floor")),

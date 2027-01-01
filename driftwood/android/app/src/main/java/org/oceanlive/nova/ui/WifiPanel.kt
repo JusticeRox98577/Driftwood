@@ -24,24 +24,29 @@ import org.oceanlive.nova.icc.Wifi
 import org.oceanlive.nova.ui.kit.Button
 import org.oceanlive.nova.ui.kit.OutlinedButton
 
-/** Settings, Wi-Fi: switch it on, pick a network (a phone's hotspot or home Wi-Fi), type the password. [ask]: asks Android at once for what the list needs. */
+/** Tests and previews: the Wi-Fi as it should look in Settings. */
+internal data class WifiSeen(val on: Boolean, val network: String? = null)
+internal val LocalWifiSeen = staticCompositionLocalOf<WifiSeen?> { null }
+
+/** Settings, Wi-Fi: switch it or the car's hotspot on (one chip: only one of them at a time), pick a network (a phone's hotspot or home Wi-Fi), type the password. [ask]: asks Android at once for what the list needs. */
 @Composable
 fun WifiPanel(ask: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    if (!Wifi.available(context)) {
+    val given = LocalWifiSeen.current
+    if (given == null && !Wifi.available(context)) {
         SettingStatus("This screen has no Wi-Fi of its own.")
         return
     }
     // Every WifiManager call is a binder call into system_server: none of them runs on the main thread.
-    var on by remember { mutableStateOf(true) }
-    var current by remember { mutableStateOf<String?>(null) }
+    var on by remember { mutableStateOf(given?.on ?: true) }
+    var current by remember { mutableStateOf(given?.network) }
     var nets by remember { mutableStateOf(emptyList<Wifi.Network>()) }
     var picked by remember { mutableStateOf<String?>(null) }   // by name and lock (Network.key): a poll that changes the signal level keeps it open
     var note by remember { mutableStateOf("") }
     var connecting by remember { mutableStateOf(false) }
     var throughCar by remember { mutableStateOf(false) }   // online over the car's modem, not over this Wi-Fi
-    var loaded by remember { mutableStateOf(false) }   // until the first read comes back from IO
+    var loaded by remember { mutableStateOf(given != null) }   // until the first read comes back from IO
     var blind by remember { mutableStateOf<Wifi.Blind?>(null) }     // why nothing is listed
     if (ask) LaunchedEffect(Unit) { if (withContext(Dispatchers.IO) { Wifi.blind(context) } == Wifi.Blind.PERMISSION) Wifi.askToSee(context) }
     var currentLock by remember { mutableStateOf<Wifi.Security?>(null) }
@@ -51,7 +56,7 @@ fun WifiPanel(ask: Boolean = false) {
     LaunchedEffect(want) { if (want != null) { delay(8_000); want = null } }
     // Scan every 10 s while this is open; read the state every 2 s. A state is only set when it changed, so a poll
     // that finds the same networks recomposes nothing.
-    WhileShown {
+    if (given == null) WhileShown {
         var scanned = Long.MIN_VALUE / 2
         while (true) {
             val now = android.os.SystemClock.elapsedRealtime()
@@ -74,11 +79,36 @@ fun WifiPanel(ask: Boolean = false) {
     }
     val now = when { !loaded -> "Checking…"; want == true && !on -> "Switching on…"; want == false && on -> "Switching off…"; !on -> "Off"
         else -> WayOnline.words(current, throughCar, "On, not connected") { "Connected to $it" } }
+    val session by coastPlayRuns()
+    val hotspot = rememberHotspot()
+    var question by remember { mutableStateOf<StockAsk?>(null) }
+    fun turnWifi(turn: Boolean) { want = turn; scope.launch { withContext(Dispatchers.IO) { Wifi.setOn(context, turn) } } }
     SettingSwitch("Wi-Fi", now, loaded && (want ?: on), { turn ->
-        want = turn; note = ""
-        scope.launch { withContext(Dispatchers.IO) { Wifi.setOn(context, turn) } }
+        note = ""
+        scope.launch {
+            val q = if (turn) StockAsk.wifiOn(withContext(Dispatchers.IO) { Wifi.hotspotOn(context) }) else StockAsk.wifiOff(session?.session != null)
+            question = q
+            if (q == null) turnWifi(turn)
+        }
     }, line = now, noteColor = if (current != null) NovaColors.Good else NovaColors.Muted)
     SettingNote("Use your phone's hotspot or home Wi-Fi, for video and downloads without the car's own data.", Modifier.padding(top = 4.dp), color = NovaColors.Dim)
+    val hot = hotspot.state
+    if (hot.on != null) {
+        val line = when { hot.want == true -> "Switching on…"; hot.want == false -> "Switching off…"; hot.on -> "On"; else -> "Off" }
+        SettingSwitch("Hotspot", line, hot.want ?: hot.on, { turn ->
+            val q = StockAsk.hotspot(turn, session?.session != null)
+            question = q
+            if (q == null) hotspot.turn(turn)
+        }, Modifier.padding(top = 12.dp), line = line, enabled = hot.want == null)
+        if (hot.refused) SettingStatus(HOTSPOT_REFUSED, Modifier.padding(top = 10.dp))
+    }
+    question?.let { q ->
+        SettingStatus(q.words, Modifier.padding(top = 10.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            OutlinedButton(onClick = { question = null }) { Text("Cancel") }
+            Button(onClick = { question = null; if (q.hotspot) hotspot.turn(q.on) else turnWifi(q.on) }) { Text(if (q.on) "Turn on" else "Turn off") }
+        }
+    }
     if (!on || !loaded) return
     if (nets.isEmpty()) SettingStatus(when (blind) {
         Wifi.Blind.PERMISSION -> "Android only lists networks for an app that may use the location."

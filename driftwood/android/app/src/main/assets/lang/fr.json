@@ -1,4 +1,5 @@
 {
+ "Running": "Actives",
  "The words on Driftwood's screens": "Les textes des écrans de Driftwood",
  "  (Driftwood uses this)": "  (Driftwood l'utilise)",
  "  (driving)": "  (en roulant)",
@@ -3966,6 +3967,7 @@
  "{0} is available. Switch on Automatic updates to get it": "{0} est disponible. Activez les Mises à jour automatiques pour l'obtenir",
  "{0} is driving": "{0} conduit",
  "{0} is missing from this build.": "{0} manque dans cette version.",
+ "{0} is turned off": "{0} est désactivée",
  "{0} kW": "{0} kW",
  "{0} kWh": "{0} kWh",
  "{0} km": "{0} km",
@@ -4370,5 +4372,14 @@
  "Other apps end above it too": "Les autres apps s'arrêtent aussi au-dessus",
  "The dock and controls move to the driver's side": "Le dock et les commandes passent côté conducteur",
  "Top first. Video apps start in Park only": "La première d'abord. Les apps vidéo ne démarrent qu'en Park",
- "Button actions": "Actions des boutons"
+ "Button actions": "Actions des boutons",
+ "Only one": "Un seul",
+ "Hotspot": "Point d'accès",
+ "Hotspot on": "Point d'accès activé",
+ "Hotspot didn't switch. Try the car's own settings.": "Le point d'accès n'a pas basculé. Essayez les réglages de la voiture.",
+ "Tap again to turn on": "Touchez encore pour activer",
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Touchez à nouveau Wi-Fi pour l'activer. Cela arrête le point d'accès de la voiture.",
+ "How long they stay after a touch": "Durée d'affichage après un toucher",
+ "Home stays where it is needed": "Accueil reste là où il le faut",
+ "Floating buttons are off": "Les boutons flottants sont désactivés"
 }

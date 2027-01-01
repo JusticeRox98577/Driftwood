@@ -246,7 +246,7 @@ fun iccOnly(buildType: String?): Boolean = buildType == "iccFast" || buildType =
 // 2.1.1 for a round of fixes, 2.2.0 for new features or screens, 3.0.0 for a redesign or a big rework. The build
 // counts go on; they don't start again. Its notes go into src/main/assets/help/whats_new.txt ("What's new" in Settings;
 // StockFirstTest fails while they are missing).
-val driftwoodVersion = "2.22.1"
+val driftwoodVersion = "2.23.1"
 
 // The owner's car is one version ahead while something is tried there first (now the Phone page, which has no notes yet).
 // When it goes to everybody, raise driftwoodVersion to this, with its notes.
@@ -338,7 +338,7 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         val bundle = tasks.register<BundleDarkSettings>("bundleDarkSettings" + variant.name.replaceFirstChar { it.uppercase() }) {
             dependsOn(":darksettings:assembleRelease")
-            flavors.set(listOf("settings", "carsettings", "files", "installerdark", "installerlight"))
+            flavors.set(listOf("settings", "carsettings", "files", "fileslight", "installerdark", "installerlight"))
             apks.from(flavors.get().map { project(":darksettings").layout.buildDirectory.dir("outputs/apk/$it") })
         }
         variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleDarkSettings::outputDir)

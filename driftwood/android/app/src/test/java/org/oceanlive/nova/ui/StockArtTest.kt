@@ -81,9 +81,11 @@ class StockArtTest {
         val names = StockPic.entries.flatMap { p -> (p.night + p.day + p.nightOn + p.dayOn).distinct() }
         assertEquals(emptyList<String>(), names.groupBy { it }.filter { it.value.size > 1 }.keys.toList())
         assertTrue(names.all { Regex("[a-z0-9_]+").matches(it) })
-        for (p in StockPic.entries) assertEquals(p.name, p in setOf(StockPic.CAR_TOP, StockPic.HOME, StockPic.PHONE, StockPic.PREV, StockPic.PLAY, StockPic.PAUSE, StockPic.NEXT), p.night.isEmpty())
-        // the strip asks the car for the windshield alone only where no build's own drawing comes first
-        assertEquals(listOf(StripPic.WHEEL, StripPic.AIR_WINDOW, StripPic.AIR_NONE), StripPic.entries.filter { it.own }); assertTrue(StripPic.entries.all { it.own || it.car != null })
+        for (p in StockPic.entries) assertEquals(p.name, p in setOf(StockPic.CAR_TOP, StockPic.HOME, StockPic.PHONE, StockPic.PREV, StockPic.PLAY, StockPic.PAUSE, StockPic.NEXT, StockPic.WHEEL_HEAT), p.night.isEmpty())
+        // the strip's wheel, recirculation and air are Driftwood's own icons, as large as the seats, in every build
+        val ours = StripPic.entries.filter { it.car == null }
+        assertEquals(listOf("WHEEL", "RECIRC", "AIR_FACE", "AIR_FACE_FLOOR", "AIR_FLOOR", "AIR_FLOOR_WINDOW", "AIR_WINDOW", "AIR_NONE"), ours.map { it.name })
+        assertTrue(ours.all { it.w == 68 && it.h == 68 })
     }
 
     @Test fun theNamesForEachState() {

@@ -229,4 +229,14 @@ class QuickSettingsLogicTest {
         assertEquals(5_000L, QuickStrip.replayMs(60_000))
         assertTrue(QuickStrip.STRIP_DP in 16..24)
     }
+
+    /** One chip: the car's hotspot shows on the Wi-Fi tile, and is never ended by one stray tap. */
+    @Test fun theHotspotOnTheWifiTile() {
+        val i = QsInputs(wifiOn = false, hotspot = true)
+        val t = QsTiles.build(i)[0]; assertEquals("Hotspot on", t.state); assertEquals(false, t.on)
+        assertEquals(QsConfirm.AGAIN_ON, QsTiles.build(i, armed = QsTileId.WIFI)[0].state)
+        val c = QsConfirm()
+        assertEquals(QsConfirm.Do.ASK, c.tap(QsTileId.WIFI, false, 0, cuts = true)); assertEquals(QsConfirm.Do.SWITCH, c.tap(QsTileId.WIFI, false, 500, cuts = true))
+        assertTrue("hotspot" in QsConfirm.hint(QsTileId.WIFI, on = false))
+    }
 }

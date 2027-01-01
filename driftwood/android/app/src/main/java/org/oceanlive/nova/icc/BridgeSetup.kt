@@ -50,7 +50,7 @@ object BridgeSetup {
      * starts while that app may run: the driver chooses which of the two has the car's data ([PulseCompanionOff]).
      */
     fun companionHere(context: Context): Boolean = appOn(context, PulseCompanionOff.PKG) == true
-    const val COMPANION_HAS_IT = "Off: the car's data goes to Pulse Companion"
+    const val COMPANION_HAS_IT = "Off: the car's data goes to Pulse"
 
     /** Whether the bridge is answering now (the cached availability, safe anywhere). */
     fun bridgeUp(): Boolean = runCatching { VhalBridge.available() }.getOrDefault(false)
@@ -281,7 +281,7 @@ object BridgeSetup {
         return here
     }
     private const val TOLD = "bridgeCompanionTold"
-    internal const val COMPANION_WHY = "Pulse Companion and Driftwood's car data bridge can't run together. The bridge is off now. Choose which one gets the car's data in Settings, Updates."
+    internal const val COMPANION_WHY = "Pulse and Driftwood's car data bridge can't run together. The bridge is off now. Choose which one gets the car's data in Settings, Updates."
 
     /**
      * Starts the installed bridge by itself, which has no start of its own, after a car restart and whenever it is gone (the

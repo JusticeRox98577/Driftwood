@@ -42,7 +42,6 @@ import org.oceanlive.nova.icc.FloatingGroup
 import org.oceanlive.nova.icc.FloatingSign
 import org.oceanlive.nova.icc.FloatingGroup.Anchor
 import org.oceanlive.nova.icc.FloatingGroup.Side
-import org.oceanlive.nova.icc.IDLE_ALPHA
 import org.oceanlive.nova.icc.LookDrawables
 import org.oceanlive.nova.icc.MicDrawable
 import org.oceanlive.nova.icc.SwapIcon
@@ -191,18 +190,17 @@ class FloatingButtonsScreensTest {
         assertNull(SwapIcon.draw(ColorDrawable(0), NovaLooks.Ocean, size, .8f))
     }
 
-    /** Every look's buttons are clear inside, and their signs and line are read on black and on white, faded too. */
+    /** Every look's buttons are clear inside, and their signs and line are read on black and on white. */
     @Test fun seenThroughAndRead() {
         val size = 51
-        for (l in NovaLooks.all) for (night in listOf(false, true)) for (sign in listOf("mic_", "home_")) for (faded in listOf(false, true)) {
+        for (l in NovaLooks.all) for (night in listOf(false, true)) for (sign in listOf("mic_", "home_")) {
             Themes.setForPreview(l, night = night)
             fun over(ground: Int): Pair<Double, Double> {
                 val v = FloatingSign(paparazzi.context).apply { gravity = Gravity.CENTER; styleFloatingButton(this, size); if (sign == "mic_") foreground = MicDrawable(.8f) else { text = "⌂"; textSize = 28f } }
                 v.measure(View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)); v.layout(0, 0, size, size)
                 val b = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
                 val c = Canvas(b); c.drawColor(ground)
-                if (faded) c.saveLayerAlpha(0f, 0f, 51f, 51f, (IDLE_ALPHA * 255).toInt()) else c.save()
-                v.draw(c); c.restore()
+                v.draw(c)
                 assertEquals("${l.name}: nothing inside", ground, b.getPixel(size / 2, 9))
                 val all = (0 until size * size).map { LookDrawables.light(b.getPixel(it % size, it / size)) }
                 return all.min() to all.max()
