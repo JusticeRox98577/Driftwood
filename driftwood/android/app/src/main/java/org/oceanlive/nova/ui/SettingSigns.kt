@@ -93,7 +93,7 @@ internal val SETTING_SIGNS: Map<String, Sign> = buildMap {
     NovaIcon.PLUG.on("Charging", "Charge limit", "Chargers", "Charger status key")
     NovaIcon.BATTERY.on("Battery at arrival")
     NovaIcon.ROUTE_CHARGE.on("Route planner", "Battery at charging stops", "ABRP live data")
-    NovaIcon.BOLT.on("Minimum charger power", "Charge rate")
+    NovaIcon.BOLT.on("Minimum charger power", "Charging current")
     NovaIcon.PRICE.on("Electricity price")
     NovaIcon.ROAD.on("Road view", "Road view on Home")
     NovaIcon.ROUTE.on("Trips", "Trip history")

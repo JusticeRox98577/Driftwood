@@ -9,13 +9,13 @@ import kotlin.math.min
 
 /**
  * The climate strip of the Stock look: as the car draws its own, on black by day and at night, with a thin scroll bar at
- * its foot and two more views beside it for what the car's own doesn't have. The pure parts (where everything is, what it
+ * its foot and up to two more views beside it for what the car's own doesn't have. The pure parts (where everything is, what it
  * shows, what a tap does), tested in StockStripPagesTest; icc/StockStripFace.kt draws them, and icc/ClimateOverlay.kt has
  * the window, the readings and the presses, the same as for every other look.
  *
- *  1. As in the car: driver temperature, fan, windshield and rear defrost, volume, passenger temperature.
- *  2. Comfort: driver seat heat, wheel heat, A/C, AUTO, SYNC, recirculation, air direction, passenger seat heat.
- *  3. Adjust: minus and plus for both temperatures, the fan and the volume; MAX A/C, and Climate (the page on the main screen).
+ *  1. As in the car: driver temperature, fan, windshield defrost, Climate, rear defrost, volume, passenger temperature.
+ *  2. Comfort: driver seat heat, wheel heat, A/C, AUTO, Climate, SYNC, recirculation, air direction, passenger seat heat.
+ *  3. Adjust (optional): minus and plus for both temperatures, the fan and the volume; MAX A/C, and Climate (the page on the main screen).
  *
  * In a car with the wheel on the right the two temperatures change ends, and the fan, the defrosts and the volume stay
  * where they are: over the car's own keys, which are in the same order in every car. The second view, which no key belongs
@@ -50,19 +50,19 @@ object StockStripPages {
     const val BAR_W = 240f
     const val BAR_TOP = 59f
     const val BAR_BOTTOM = 63f
-    const val THUMB_W = BAR_W / PAGES
+    fun pageCount(adjustEnabled: Boolean) = if (adjustEnabled) PAGES else PAGES - 1
 
     /** Pure: the left end of the bar's bright part while the strip stands at [at] (0 the first view, 2 the last, and between them). */
-    fun thumb(at: Float): Float = BAR_LEFT + at.coerceIn(0f, PAGES - 1f) * THUMB_W
+    fun thumb(at: Float, count: Int = PAGES): Float = BAR_LEFT + at.coerceIn(0f, count - 1f) * (BAR_W / count)
 
     /**
      * Pure: where the strip stands while a finger that came down at [from] has moved [dx] (past the tap slop): it goes with
      * the finger, a little stiffly past its ends.
      */
-    fun follow(from: Float, dx: Float): Float {
+    fun follow(from: Float, dx: Float, count: Int = PAGES): Float {
         val slop = ClimatePages.TAP_SLOP_PX
         val at = from - (if (dx > slop) dx - slop else if (dx < -slop) dx + slop else 0f) / W
-        val last = PAGES - 1f
+        val last = count - 1f
         return when { at < 0f -> at / 4f; at > last -> last + (at - last) / 4f; else -> at }
     }
 
@@ -82,10 +82,19 @@ object StockStripPages {
 
     /** From the driver's side, for a car with the wheel on the left. */
     private fun boxes(page: Int, has: StockClimate.Offers): List<Box> = when (page) {
-        STOCK -> listOf(dp(Item.DRIVER, 0f, 215f), dp(Item.FAN, 370f, 160f), dp(Item.FRONT, 688f, 116f), dp(Item.REAR, 944f, 116f),
+        STOCK -> listOf(dp(Item.DRIVER, 0f, 215f), dp(Item.FAN, 370f, 160f), round(Item.FRONT, 490f, 43f),
+            round(Item.CLIMATE, 640f, 89f), round(Item.REAR, 790f, 43f),
             dp(Item.VOLUME, 1205f, 200f), Box(Item.PASSENGER, W - EDGE - 215f * DP, W - EDGE))
-        COMFORT -> listOf(Item.DRIVER_SEAT, Item.WHEEL, Item.AC, Item.AUTO, Item.SYNC, Item.RECIRC, Item.AIR, Item.PASSENGER_SEAT)
-            .filter { it != Item.SYNC || has.sync }.let { l -> l.mapIndexed { i, s -> Box(s, W / l.size * i, W / l.size * (i + 1)) } }
+        COMFORT -> buildList {
+            // Keep the shortcut centered even when this car has no SYNC reading.
+            fun side(start: Float, items: List<Item>) {
+                val step = 551f / items.size
+                items.forEachIndexed { i, item -> add(Box(item, start + i * step, start + (i + 1) * step)) }
+            }
+            side(0f, listOf(Item.DRIVER_SEAT, Item.WHEEL, Item.AC, Item.AUTO))
+            add(round(Item.CLIMATE, 640f, 89f))
+            side(729f, listOf(Item.SYNC, Item.RECIRC, Item.AIR, Item.PASSENGER_SEAT).filter { it != Item.SYNC || has.sync })
+        }
         // the same space between all of them, so that no plus looks like a pair with the next one's minus
         else -> listOf(round(Item.DRIVER, 116f, 102f), round(Item.FAN, 352.8f, 112f), round(Item.MAX_AC, 561.6f, 74f), round(Item.CLIMATE, 720.4f, 62f),
             round(Item.VOLUME, 922.2f, 117f), round(Item.PASSENGER, W - 116f, 102f))
@@ -118,6 +127,7 @@ object StockStripPages {
         data object Mute : Act
         data object Sync : Act
         data object Power : Act
+        data object AutoOn : Act
         /** Slides to the third view, where the value under the finger has its minus and plus. */
         data object ToAdjust : Act
         /** Nothing: a figure between its minus and its plus, where nobody could say which way a tap goes. */
@@ -156,7 +166,7 @@ object StockStripPages {
     /**
      * Pure: where [page] takes taps and what each one does, from left to right without a gap. On the first view a
      * temperature is SYNC on and off and the fan the climate on and off, as in the car; for one that this car hasn't got
-     * ([has]) nothing is sent and the strip slides to the third view instead.
+     * ([has]) nothing is sent and the strip can slide to the optional third view instead.
      */
     fun targets(page: Int, rhd: Boolean, has: StockClimate.Offers): List<Target> = places(page, rhd, has).flatMap { p ->
         fun whole(a: Act) = listOf(Target(p.left, p.right, a))
@@ -184,7 +194,12 @@ object StockStripPages {
     const val LIT_BOTTOM = 56f
 
     /** Pure: the stretch that lights up behind the sign of [t]; an end place's goes on past the display's edge. */
-    fun lit(t: Target, page: Int, rhd: Boolean, has: StockClimate.Offers): Pair<Float, Float> {
+    fun lit(t: Target, page: Int, rhd: Boolean, has: StockClimate.Offers, temperatureWidth: Float? = null): Pair<Float, Float> {
+        // Leave the link clear. The tap target still includes the full temperature and link.
+        if (page == STOCK && t.act == Act.Sync && temperatureWidth != null) {
+            val end = EDGE + temperatureWidth.coerceIn(36f, TEMP_ROOM) + 5f
+            return if (t.left == 0f) -5f to end else W - end to W + 5f
+        }
         val p = places(page, rhd, has).first { (t.left + t.right) / 2 < it.right }
         val (from, to) = when {
             t.act is Act.Step -> (if (t.act.dir < 0) p.from + SIGN_IN else p.to - SIGN_IN).let { it - 30f to it + 30f }
@@ -206,10 +221,18 @@ object StockStripPages {
     /** Two more of the car's readings in the strip's own request, asked for only while this one shows. */
     val MORE_STATUS: List<String> = listOf(ClimateControl.StockControl.POWER.status, ClimateControl.StockControl.SYNC.status)
 
+    val SEAT_STATUS = listOf(Control.DRIVER_SEAT_HEAT, Control.PASSENGER_SEAT_HEAT)
+        .map { LiveCatalog.CLIMATE_STATUS.getValue(it) }
+
     /** Pure: [r] with them, from the raw texts of ClimatePages.STATUS_PROPS + [MORE_STATUS]; not asked for or not answered: not known. */
     fun more(raw: List<String?>, r: Readings): Readings {
         fun on(i: Int) = StockClimateReader.oneIsOn(raw.getOrNull(ClimatePages.STATUS_PROPS.size + i))
-        return r.copy(power = on(0), sync = on(1))
+        val first = ClimatePages.STATUS_PROPS.size + MORE_STATUS.size
+        fun level(i: Int) = ClimateControl.seatLevel(ClimatePages.intOf(raw.getOrNull(first + i), 1..4))
+        var seats = r.seats
+        level(0)?.let { seats = seats + (true to it) }
+        level(1)?.let { seats = seats + (false to it) }
+        return r.copy(power = on(0), sync = on(1), seats = seats)
     }
 
     /** Pure: which of the names in the strip's request brought something, as StockClimate.heard wants it: the two count as asked for also once they are left out. */
@@ -274,7 +297,7 @@ object StockStripPages {
         val places = places(page, rhd, has)
         val temps = mapOf(Item.DRIVER to temp(r.driverT, off, fahrenheit), Item.PASSENGER to temp(r.passengerT, off, fahrenheit))
         val tempPx = fit(TEXT_PX, width, *temps.values.map { it.first to TEMP_ROOM }.toTypedArray())
-        // the words of one view are of one size
+        // Fit switch labels together. The navigation shortcut has less visual weight.
         val wordPx = fit(if (page == ADJUST) SMALL_WORD_PX else WORD_PX, width, *places.filter { it.item in WORDS }.map { word(it.item) to it.to - it.from - (if (page == ADJUST) 0f else WORD_GAP) }.toTypedArray())
         for (p in places) {
             fun number(text: String, at: Float, room: Float, ink: Ink) = add(Word(text, at, Align.LEFT, fit(TEXT_PX, width, text to room), ink))
@@ -294,11 +317,14 @@ object StockStripPages {
                     }
                 }
                 Item.FAN -> {
-                    val at = if (page == ADJUST) p.mid - 52f else p.from + (p.to - p.from - StripPic.FAN.w) * .3f
                     val still = off || r.fanOff || r.fan == 0
                     val known = still || r.fan != null
+                    val text = r.fan?.toString() ?: NOT_READ
+                    // Centre the whole group over the physical fan rocker. The bitmap includes side padding.
+                    val digits = if (still) 0f else width(text, TEXT_PX).coerceAtMost(60f)
+                    val at = if (page == ADJUST) p.mid - 52f else 303f - (StripPic.FAN.w + digits) / 2f
                     add(Pic(if (still) StripPic.FAN_OFF else StripPic.FAN, at, 0f, if (still || !known) Ink.GREY else Ink.WHITE))
-                    if (!still) number(r.fan?.toString() ?: NOT_READ, at + StripPic.FAN.w, 60f, if (known) Ink.WHITE else Ink.GREY)
+                    if (!still) number(text, at + StripPic.FAN.w, 60f, if (known) Ink.WHITE else Ink.GREY)
                 }
                 Item.VOLUME -> {
                     val at = if (page == ADJUST) p.mid - 64f else p.from + (p.to - p.from - StripPic.SPEAKER.w) * .3f
@@ -308,7 +334,7 @@ object StockStripPages {
                 }
                 Item.FRONT -> sign(StripPic.FRONT, lit(r.toggles[Control.FRONT_DEFROST]))
                 Item.REAR -> sign(StripPic.REAR, lit(r.toggles[Control.REAR_DEFROST]))
-                // the level last sent from here, as on every other strip; the picture is the one for its side of the car
+                // Use the physical side for the icon and the driver designation for the level.
                 Item.DRIVER_SEAT, Item.PASSENGER_SEAT -> sign(StripPic.seat(left = p.left == 0f, level = r.seats[p.item == Item.DRIVER_SEAT] ?: 0), null, 1f)
                 Item.WHEEL -> sign(StripPic.WHEEL, lit(r.toggles[Control.WHEEL_HEAT], Ink.HEAT))
                 Item.RECIRC -> sign(StripPic.RECIRC, lit(r.toggles[Control.RECIRC]))
@@ -317,15 +343,19 @@ object StockStripPages {
                 Item.AUTO -> add(Word(word(p.item), p.mid, Align.MIDDLE, wordPx, lit(r.toggles[Control.AUTO])))
                 Item.SYNC -> add(Word(word(p.item), p.mid, Align.MIDDLE, wordPx, lit(r.sync)))
                 Item.MAX_AC -> add(Word(word(p.item), p.mid, Align.MIDDLE, wordPx, if (r.maxAc) Ink.ON else Ink.WHITE))
-                Item.CLIMATE -> add(Word(word(p.item), p.mid, Align.MIDDLE, wordPx, Ink.WHITE))
+                Item.CLIMATE -> {
+                    val label = word(p.item)
+                    val size = fit(wordPx * .85f, width, label to p.to - p.from - WORD_GAP)
+                    add(Word(label, p.mid, Align.MIDDLE, size, Ink.WHITE))
+                }
             }
         }
     }
 
-    private val WORDS = setOf(Item.AC, Item.AUTO, Item.SYNC, Item.MAX_AC, Item.CLIMATE)
+    private val WORDS = setOf(Item.AC, Item.AUTO, Item.SYNC, Item.MAX_AC)
     /** What stays free between two words whose boxes meet. */
     private const val WORD_GAP = 16f
-    private fun word(i: Item): String = when (i) { Item.AC -> "A/C"; Item.AUTO -> "AUTO"; Item.SYNC -> "SYNC"; Item.MAX_AC -> "MAX A/C"; else -> "Climate" }
+    private fun word(i: Item): String = when (i) { Item.AC -> "A/C"; Item.AUTO -> "AUTO"; Item.SYNC -> "SYNC"; Item.MAX_AC -> "MAX A/C"; else -> "CLIMATE" }
 
     // ---- a note ----
 
@@ -416,13 +446,20 @@ internal class StripRequest(private val left: () -> Unit = {}, private val read:
     var asksMore = true
         private set
     private var alone = 0
+    private var seatsAvailable = true
 
     /** One thread at a time. [stock]: the Stock look's strip shows. */
     fun raw(stock: Boolean): List<String?> {
         fun List<VhalBridge.Result>.texts() = map { (it as? VhalBridge.Result.Ok)?.value }
         if (!stock || !asksMore) return read(ClimatePages.STATUS_PROPS).texts()
-        val all = read(ClimatePages.STATUS_PROPS + StockStripPages.MORE_STATUS)
-        if (all.any { (it as? VhalBridge.Result.Err)?.message != VhalBridge.NO_REPLY }) { alone = 0; return all.texts() }
+        val names = ClimatePages.STATUS_PROPS + StockStripPages.MORE_STATUS
+        fun answered(results: List<VhalBridge.Result>) = results.any { (it as? VhalBridge.Result.Err)?.message != VhalBridge.NO_REPLY }
+        // Normally a single batch of 15. If seats alone break a batch, preserve the other controls.
+        val all = if (seatsAvailable) {
+            val full = read(names + StockStripPages.SEAT_STATUS)
+            if (answered(full)) full else read(names).also { if (it.any { result -> result.isOk }) seatsAvailable = false }
+        } else read(names)
+        if (answered(all)) { alone = 0; return all.texts() }
         val without = read(ClimatePages.STATUS_PROPS)
         if (without.any { it.isOk } && ++alone == 2) { asksMore = false; left() }
         return without.texts()

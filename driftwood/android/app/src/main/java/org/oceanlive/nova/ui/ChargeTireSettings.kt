@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,8 +46,7 @@ private fun rememberChargeTireSnapshot(pause: Boolean): ChargeTireRunner.Snapsho
 }
 
 /**
- * Settings, "Charging" (ICC only; icc/ChargeTire.kt): the AC charge rate (8 / 16 / 32 A, sent once: its status isn't
- * read) and the charge limit (one step per press, checked against the car's status and undone if the car doesn't
+ * Settings, "Charging" (ICC only; icc/ChargeTire.kt): the AC charge rate (8 / 16 / 32 A, sent as a code and read in amps) and the charge limit (one step per press, checked against the car's status and undone if the car doesn't
  * follow). Park only, never in Demo.
  */
 @Composable
@@ -118,52 +118,39 @@ internal fun ChargeLimitRow(snap: ChargeTireRunner.Snapshot?, onBusy: (Boolean) 
     }
 }
 
-/**
- * Settings, "Charging" (and the Battery page's charging card): the AC charge rate as three choices, 8 A, 16 A and 32 A (codes 1, 2, 3). The car's rate status
- * isn't read, so the choice last sent from Driftwood is the one marked; while charging, the power change goes in the
- * Drive log as a hint.
- */
+/** The live limit is in amps. Only the outgoing command uses a 1..3 code. */
 @Composable
 internal fun ChargeRateRow(snap: ChargeTireRunner.Snapshot?, stepper: Boolean = false) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var working by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var chosen by remember { mutableStateOf<ChargeTire.Rate?>(null) }
-    LaunchedEffect(Unit) { chosen = withContext(Dispatchers.IO) { ChargeTireRunner.savedRate(context) } }
-    val why = if (snap == null) "…" else ChargeTire.rateDisabledWhy(snap.parked, snap.demo)
+    val context = LocalContext.current.applicationContext
+    val edit by energyRate.state.collectAsState()
+    val actual = if (snap != null && snap.sampledAt < edit.finishedAt && edit.verified != null)
+        ChargeTire.Rate.ofAmps(edit.verified) else snap?.rate
+    val chosen = ChargeTire.Rate.ofAmps(edit.desired) ?: actual
+    val why = snap?.let { ChargeTire.rateDisabledWhy(it.parked, it.demo) }
+    val enabled = snap != null && why == null
+    val rates = ChargeTire.Rate.entries
     fun press(r: ChargeTire.Rate) {
-        working = true
-        message = "Sending ${r.label}…"
-        scope.launch {
-            val o = withContext(Dispatchers.IO) { ChargeTireRunner.engine(context).setRate(r) }
-            if (o is ChargeTire.RateOutcome.Set) chosen = r
-            message = ChargeTire.rateOutcomeText(o)
-            working = false
+        if (!enabled) return
+        energyRate.rate(actual, r) { target ->
+            withContext(Dispatchers.IO) { ChargeTireRunner.engine(context).setRate(target) }
         }
     }
-    val rates = ChargeTire.Rate.entries
-    val previousRate = chosen
-    if (stepper && previousRate != null) {
-        val i = previousRate.ordinal
-        val can = why == null && !working
-        EnergyStepper(previousRate.label, can && i > 0, can && i < rates.lastIndex) { plus ->
-            rates.getOrNull(i + if (plus) 1 else -1)?.let { press(it) }
+    if (stepper && chosen != null) {
+        val i = chosen.ordinal
+        EnergyStepper(chosen.label, enabled && i > 0, enabled && i < rates.lastIndex) { plus ->
+            val current = ChargeTire.Rate.ofAmps(energyRate.state.value.desired) ?: chosen
+            rates.getOrNull(current.ordinal + if (plus) 1 else -1)?.let { press(it) }
         }
-    } else if (Stock.on) StockSetting("Charge rate", null) {
-        StockChoices(rates.map { it.label }, setOfNotNull(chosen?.ordinal), enabled = why == null && !working) { press(rates[it]) }
+    } else if (Stock.on) StockSetting("Charging current", null) {
+        StockChoices(rates.map { it.label }, setOfNotNull(chosen?.ordinal), enabled = enabled) { press(rates[it]) }
     } else Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        RowTitle("Charge rate", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
-        for (r in ChargeTire.Rate.entries) {
-            val enabled = why == null && !working
+        if (!stepper) RowTitle("Charging current", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
+        for (r in rates) {
             if (r == chosen) Button(onClick = { press(r) }, enabled = enabled, modifier = Modifier.padding(end = 8.dp)) { Text(r.label) }
             else OutlinedButton(onClick = { press(r) }, enabled = enabled, modifier = Modifier.padding(end = 8.dp)) { Text(r.label) }
         }
     }
-    LaunchedEffect(why) { if (!working) message = null }
-    (message?.takeIf { working } ?: why?.takeIf { it != "…" } ?: message ?: if (chosen != null) "Last sent from Driftwood: ${chosen!!.label}" else null)?.let {
-        SettingStatus(it, Modifier.padding(top = 4.dp), size = NovaType.Label)
-    }
+    (why ?: edit.error)?.let { SettingStatus(it, Modifier.padding(top = 4.dp), size = NovaType.Label) }
 }
 
 /** Reads the charging state every 2 s while [pause] is off (off the main thread); null until the first read. */

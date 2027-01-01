@@ -211,8 +211,7 @@ object ClimatePages {
     enum class Tone(val alpha: Float) { ACTIVE(1f), PLAIN(.7f), UNAVAILABLE(.3f) }
 
     /**
-     * The climate as the strip last read it (null: not read). Seat levels are the last sent from here (their status
-     * reading is unconfirmed). [airflow] is the climate module's reading (1..5).
+     * The climate as the strip last read it (null: not read). The stock strip reads front seat levels, falling back to the last sent level. [airflow] is the climate module's reading (1..5).
      */
     data class Readings(
         val driverT: Double? = null,

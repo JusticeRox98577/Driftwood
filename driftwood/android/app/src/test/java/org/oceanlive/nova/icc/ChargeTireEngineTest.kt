@@ -1,5 +1,7 @@
 package org.oceanlive.nova.icc
 
+import org.junit.Assert.assertNull
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -130,13 +132,27 @@ class ChargeTireEngineTest {
 
     // ---- the charge rate: a code sent once, the power change logged as a hint ----
 
+    @Test fun limitIsReadInAmpsAndSentAsOneCode() {
+        for (amps in listOf(8,16,32)) {
+            val r = Rate.ofAmps(amps)!!
+            status[ChargeTire.RATE_STATUS] = amps
+            val before = clock
+            val outcome = engine.setRate(r) as RateOutcome.Set
+            assertTrue(outcome.verified)
+            assertEquals("", ChargeTire.rateOutcomeText(outcome))
+            assertEquals(ChargeTire.POLL_MS, clock - before)
+        }
+        assertEquals(listOf(1,2,3), writes.map { it.third })
+        for (v in listOf(null,0,1,2,3,15,31)) assertNull(Rate.ofAmps(v))
+    }
+
     @Test fun aRateWhileNotChargingIsSentOnceAndRemembered() {
         power = { -1.5 }                         // plugged in but stopped: power flows out
         val o = engine.setRate(Rate.A16)
         assertEquals(RateOutcome.Set(Rate.A16, -1.5, null), o)
         assertEquals(listOf(WriteRules.CHARGE_RATE_SET to 2), writes.map { it.second to it.third })
         assertEquals(listOf(Rate.A16), rates)
-        assertEquals(0L, clock)                  // nothing to watch
+        assertEquals(ChargeTire.RATE_WATCH_MS, clock) // no limit reading
         assertTrue(armed.isEmpty())              // never written back
     }
 
@@ -147,7 +163,7 @@ class ChargeTireEngineTest {
         val o = engine.setRate(Rate.A8)
         assertEquals(RateOutcome.Set(Rate.A8, 5.6, 1.6), o)
         assertEquals(listOf(WriteRules.CHARGE_RATE_SET to 1), writes.map { it.second to it.third })
-        assertTrue(clock <= ChargeTire.POLL_MS)  // stopped watching once the power moved
+        assertEquals(ChargeTire.RATE_WATCH_MS, clock) // a power change alone does not confirm amps
         assertTrue(logs.any { "charging power 5.6 kW before, 1.6 kW after" in it })
     }
 

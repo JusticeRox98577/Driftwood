@@ -60,14 +60,14 @@ class ChargeTireTest {
         assertEquals("Not in Demo", ChargeTire.rateDisabledWhy(parked = true, demo = true))
         assertEquals("Park to change", ChargeTire.rateDisabledWhy(parked = false, demo = false))
         assertNull(ChargeTire.rateDisabledWhy(parked = true, demo = false))
-        assertEquals("Charge rate set to 16 A (not confirmed on this car yet)",
+        assertEquals("Couldn’t verify the 16 A AC limit.",
             ChargeTire.rateOutcomeText(ChargeTire.RateOutcome.Set(ChargeTire.Rate.A16, null, null)))
-        assertEquals("Charge rate set to 16 A (not confirmed on this car yet). Charging power 5.6 kW → 2.7 kW",
+        assertEquals("Couldn’t verify the 16 A AC limit.",
             ChargeTire.rateOutcomeText(ChargeTire.RateOutcome.Set(ChargeTire.Rate.A16, 5.6, 2.7)))
         assertEquals("Only in Park", ChargeTire.rateOutcomeText(ChargeTire.RateOutcome.Refused("Only in Park")))
         assertNull(ChargeTire.rateHint(ChargeTire.Rate.A16, null, 2.0))
         assertNull(ChargeTire.rateHint(ChargeTire.Rate.A16, -1.5, 2.0))       // plugged in but stopped: not charging
-        assertEquals("Charge rate 16 A: charging power 5.6 kW before, 2.7 kW after (a hint; the rate status isn't read)",
+        assertEquals("Charge rate 16 A: charging power 5.6 kW before, 2.7 kW after (AC limit unverified)",
             ChargeTire.rateHint(ChargeTire.Rate.A16, 5.6, 2.7))
     }
 

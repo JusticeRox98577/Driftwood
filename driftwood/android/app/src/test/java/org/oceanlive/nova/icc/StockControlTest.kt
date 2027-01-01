@@ -78,12 +78,12 @@ class StockControlTest {
         assertNull(ClimateControl.of(ClimateControl.MARKER))
     }
 
-    @Test fun nothingIsConfirmedBeforeItsTestInTheCar() {
-        assertTrue(StockControl.entries.none { it.confirmed }); assertFalse(ClimateControl.AIRBAG_CONFIRMED)
+    @Test fun confirmedControlsDoNotTriggerTheFirstUseNotice() {
+        assertEquals(setOf(StockControl.POWER, StockControl.SYNC), StockControl.entries.filter { it.confirmed }.toSet()); assertFalse(ClimateControl.AIRBAG_CONFIRMED)
         // so the page says it, once, by the names on it; and nothing any more of one that is confirmed, or that the car hasn't got
         val all = StockClimate.Offers.ALL; val logic = org.oceanlive.nova.ui.StockClimateLogic
-        assertEquals("New, not tried in every car yet: Power, SYNC, Rear and the rear seats", logic.news(all))
-        assertEquals("New, not tried in every car yet: Power and SYNC", logic.news(StockClimate.Offers.FIRST))
+        assertEquals("New, not tried in every car yet: Rear and the rear seats", logic.news(all))
+        assertNull(logic.news(StockClimate.Offers.FIRST))
         assertEquals("New, not tried in every car yet: Rear", logic.news(all.copy(power = false, sync = false, rearLeft = false, rearRight = false)))
         assertEquals("New, not tried in every car yet: SYNC", logic.news(all) { it != StockControl.SYNC }); assertNull(logic.news(all) { true })
     }
@@ -185,6 +185,33 @@ class StockControlTest {
         press { r = it; done.countDown() }
         assertTrue("no answer", done.await(5, TimeUnit.SECONDS))
         return r!!
+    }
+
+    @Test fun fanHoldWakesClimateWithoutTogglingAutoOff() {
+        val mode = ClimateControl.Control.AUTO
+        val autoRead = "GETI ${VhalProps.byName.getValue(LiveCatalog.CLIMATE_STATUS.getValue(mode)).id}"
+        val powerRead = "GETI ${VhalProps.byName.getValue(StockControl.POWER.status).id}"
+        val commands = ClimateControl.commands(mode, 1)
+        for (startingAuto in listOf(true, false)) for (startingPower in listOf(false, true)) {
+            StockClimate.setForPreview(null); sent.clear()
+            var enabled = startingAuto
+            var powered = startingPower
+            bridge { line ->
+                when (line) {
+                    autoRead -> if (enabled) "OK 1" else "OK 0"
+                    powerRead -> if (powered) "OK 1" else "OK 2"
+                    commands.first() -> { powered = true; "OK" }
+                    commands.last() -> { enabled = !enabled; "OK" }
+                    else -> "OK"
+                }
+            }
+            assertTrue(press { StockClimate.autoOn(false, it) }.isOk)
+            assertTrue(powered && enabled)
+            assertEquals(when { !startingAuto -> commands; !startingPower -> commands.take(1); else -> emptyList() }, sets)
+        }
+        sent.clear(); bridge { "OK" }
+        assertEquals(StockClimate.NOT_READ, (press { StockClimate.autoOn(false, it) } as VhalBridge.Result.Err).message)
+        assertTrue(sets.isEmpty())
     }
 
     @Test fun powerOffTakesTheFrontDefrostAlong() {

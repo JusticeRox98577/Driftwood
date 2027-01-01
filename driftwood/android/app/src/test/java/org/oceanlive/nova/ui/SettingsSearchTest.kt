@@ -55,7 +55,7 @@ class SettingsSearchTest {
             // nor do those longer words come after it ("access", "account"); with the third letter they are there
             assertTrue("$q: $hits", "Accessibility key service" !in hits && "Copilot" !in hits)
         }
-        assertTrue("Charge rate" in titles("ac charging")); assertEquals("ac", SettingsSearch.fold("A/C").lowercase())
+        assertTrue("Charging current" in titles("ac charging")); assertTrue("Charging current" in titles("charge rate")); assertEquals("ac", SettingsSearch.fold("A/C").lowercase())
     }
 
     @Test fun aWholeWordComesBeforeTheBeginningOfALongerOne() {
@@ -303,6 +303,9 @@ class SettingsSearchTest {
         assertEquals(StockFirst.TURN, meant("side camera", StockFirst.TURN.title))
         assertNull("behind More", meant("clear history", "Clear history")); assertNull(meant("miles", "Units", oops(list = true)))
         assertEquals(StockFirst.LAYOUT, meant("one list", "Settings layout", oops(list = true)))
+        for (list in listOf(false, true)) {
+            assertEquals(StockFirst.ADJUST_PAGE, meant("climate bar", StockFirst.ADJUST_PAGE.title, oops(list = list)))
+        }
         // a plain link means the option only when that is all there is in the section
         assertEquals(StockFirst.THEME, StockFirst.meant(SettingsFocus.Request("Theme", 1, 0))); assertNull(StockFirst.meant(SettingsFocus.Request("Voice", 1, 0)))
         // every option can be asked for by its name, and none of them by another one's

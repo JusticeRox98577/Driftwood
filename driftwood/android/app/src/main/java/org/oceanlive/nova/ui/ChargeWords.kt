@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import org.oceanlive.nova.car.CarKeys
+import org.oceanlive.nova.car.ChargeInput
 import org.oceanlive.nova.car.LiveRecording
 import org.oceanlive.nova.car.TripLog
 import org.oceanlive.nova.icc.ChargeCodes
@@ -134,7 +135,7 @@ object ChargeWords {
 }
 
 /** What Battery and Home say about charging now ([ChargeWords]). [headline] is null when nothing is known. */
-internal class ChargeNow(val doing: ChargeWords.Doing?, val headline: String?, val home: String?, val brief: String? = null, /** "7:40", when it is done. */ val time: String? = null, /** The same as a time in ms. */ val doneAt: Long? = null) {
+internal class ChargeNow(val doing: ChargeWords.Doing?, val headline: String?, val home: String?, val brief: String? = null, /** "7:40", when it is done. */ val time: String? = null, /** The same as a time in ms. */ val doneAt: Long? = null, val input: ChargeInput? = null) {
     val charging: Boolean get() = doing == ChargeWords.Doing.CHARGING
     /** Said large, in a place of its own: a charge that runs, or one that went wrong. */
     val matters: Boolean get() = charging || doing == ChargeWords.Doing.ERROR
@@ -153,8 +154,10 @@ internal fun rememberChargeNow(signals: Map<String, Double>, live: Map<String, L
     val hours24 = remember { fixed != null || runCatching { android.text.format.DateFormat.is24HourFormat(context) }.getOrDefault(true) }
     val state = reads?.startStop?.state ?: ChargeWords.stateOf(live)
     val bridge = if (reads != null) reads.bridge else if (live.isEmpty()) false else true
-    val doing = ChargeWords.doing(BatteryCharging.kind(bridge, state), state?.powerKw, state?.status,
-        live[LiveCatalog.CHARGE_MODE]?.raw?.trim()?.toDoubleOrNull()?.roundToInt(), signals[CarKeys.CHARGING])
+    fun code(key: String) = live[key]?.raw?.trim()?.toDoubleOrNull()?.takeIf { it in 0.0..6.0 && it % 1 == 0.0 }?.toInt()
+    val mode = code(LiveCatalog.CHARGE_MODE)
+    val doing = ChargeWords.doing(BatteryCharging.kind(bridge, state), state?.powerKw, state?.status, mode, signals[CarKeys.CHARGING])
+    val input = ChargeInput.reported(state?.status ?: code(LiveCatalog.CHARGE_STATE), mode)
     val limit = reads?.tire?.limit ?: live[LiveCatalog.CHARGE_LIMIT]?.number?.roundToInt()
     val left = live[LiveCatalog.TIME_TO_LIMIT]
     val done = if (doing != ChargeWords.Doing.CHARGING) null else remember(left?.number, left?.at) {
@@ -163,7 +166,7 @@ internal fun rememberChargeNow(signals: Map<String, Double>, live: Map<String, L
     }
     val time = done?.let { ChargeWords.clock(it, hours24) }
     val short = done?.let { ChargeWords.clock(it, hours24, short = true) }
-    return ChargeNow(doing, doing?.let { ChargeWords.headline(it, limit, time) }, ChargeWords.home(doing, limit, short), ChargeWords.brief(doing, short), short, done)
+    return ChargeNow(doing, doing?.let { ChargeWords.headline(it, limit, time) }, ChargeWords.home(doing, limit, short), ChargeWords.brief(doing, short), short, done, input)
 }
 
 /** "6.2 kWh so far, cost 0.93" of the charge that runs, or how to help one that went wrong; null: nothing to add. */
