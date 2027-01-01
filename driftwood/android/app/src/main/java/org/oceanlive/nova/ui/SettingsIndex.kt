@@ -303,6 +303,8 @@ object SettingsIndex {
                 line = "The same swipe over maps, music and other apps", only = { icc })
             row("Automatic brightness", "The center screen follows the light outside.", "bright dim auto light sensor day night screen display",
                 line = "The center screen follows the light outside", first = StockFirst.BRIGHTNESS, only = { icc })
+            row("Driver display follows brightness", "As bright and as dark as the center screen.", "cluster instrument dim speedometer",
+                line = "As bright and as dark as the center screen", within = StockFirst.BRIGHTNESS, only = { icc })
             row("Show notifications", "The latest notifications under the buttons, with the notification access Driftwood already has.", "messages alerts",
                 line = "The latest ones under the buttons, never saved or sent")
         }
