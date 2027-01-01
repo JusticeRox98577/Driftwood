@@ -4755,7 +4755,7 @@
  "Android's windows are off. Choose {0} again.": "Android'in pencereleri kapalı. Yeniden seçin: {0}.",
  "Restart the screen to finish": "Bitirmek için ekranı yeniden başlatın",
  "Home map": "Ana ekran haritası",
- "Experimental · CoastPlay in its own window, in Park": "Deneysel · CoastPlay kendi penceresinde, Park konumunda",
+ "Experimental · CoastPlay in its own window": "Deneysel · CoastPlay kendi penceresinde",
  "Color inversion is on": "Renkleri ters çevirme açık",
  "Every color on the screen is flipped, on the backup camera too.": "Ekrandaki tüm renkler terstir, geri görüş kamerasında da.",
  "Keep it": "Böyle kalsın",
