@@ -55,7 +55,7 @@ internal fun StockCarArea(modifier: Modifier = Modifier, cameras: Boolean = came
         if (cameras) {
             @Composable fun camera(view: LiveCamera.View, x: Float, y: Float, turn: Float) {
                 // the picture's own pixels, from the car's front edge
-                CameraKey(view, turn, Modifier.absoluteOffset(maxWidth / 2 + px * x - 30.dp, top + px * y - 30.dp)) {
+                CameraKey(view, turn, Modifier.absoluteOffset(maxWidth / 2 + px * x - 30.dp, StockSensors.cameraCenterY(maxHeight.value, px.value, y).dp - 30.dp)) {
                     LiveCamera.open(context, view)
                 }
             }

@@ -42,6 +42,10 @@ object ButtonsHide {
     /** Pure: the setting for the button [tag]. With Off, Home stays where nothing else leads back to Driftwood ([wayHome]: it is in front, or the car's Home button opens it). */
     fun of(tag: String, after: Int, wayHome: Boolean): Int = if (after == OFF && tag == "home_" && !wayHome) DEFAULT else after
 
+    /** Pure: whether the button [tag] leads out of Driftwood's full-screen CoastPlay, hidden for now or not. [leftOut]: the look doesn't show it. */
+    fun leadsBack(tag: String, after: Int, leftOut: Boolean): Boolean =
+        (tag == "home_" || tag == "swap_") && !leftOut && of(tag, after, wayHome = true) != OFF      // (Driftwood is in front there)
+
     /** Pure: the words on the setting. */
     fun label(v: Int): String = when (v) { OFF -> "Off"; ALWAYS -> "Always"; else -> "${v}s" }
 }

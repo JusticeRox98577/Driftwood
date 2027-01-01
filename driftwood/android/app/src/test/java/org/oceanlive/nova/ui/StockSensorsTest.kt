@@ -9,6 +9,15 @@ import org.oceanlive.nova.icc.ParkSensors.Side
 
 /** The arcs round the car: how many rings a zone lights, and where they are. */
 class StockSensorsTest {
+    @Test fun cameraTargetsStayAboveStatusRow() {
+        for (height in listOf(160f, 184f, 240f, 320f, 430f, 560f, 880f)) {
+            val scale = 1.25f * minOf(1f, height / 430f)
+            val center = StockSensors.cameraCenterY(height, scale, 234f)
+            assertTrue(center >= 30f)
+            assertTrue(center + 30f <= height - 8f)
+        }
+    }
+
     @Test fun ringsAreLitFromTheFarthestInToTheZone() {
         // front and sides tell four zones apart: one ring each
         assertEquals(listOf(4, 3, 2, 1), (1..4).map { StockSensors.rings(Sensor.F0, it).count() })

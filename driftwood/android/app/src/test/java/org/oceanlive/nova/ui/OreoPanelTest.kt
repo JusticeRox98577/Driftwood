@@ -20,7 +20,7 @@ class OreoPanelTest {
     @org.junit.Test fun parkedHandoffExpiresAndNeverReplaysInDriveOrOverCamera() {
         for (state in OreoPanel.Entry.entries) {
             org.junit.Assert.assertEquals(state == OreoPanel.Entry.PANEL, OreoPanel.acceptHandoff(400, state))
-            org.junit.Assert.assertFalse(OreoPanel.acceptHandoff(3501, state))
+            org.junit.Assert.assertFalse(OreoPanel.acceptHandoff(OreoPanel.HANDOFF_MS + 1, state))
         }
     }
 
@@ -102,12 +102,20 @@ class OreoPanelTest {
     private val list = """Stack id=2 bounds=[0,0][1080,1920] displayId=0 userId=0
         taskId=9: $name bounds=[0,133][1080,926] displayId=0 userId=0 visible=true"""
 
-    @Test fun drivingUsesStandardCoastPlayAndNeverResizes() {
-        for (gear in listOf(Gear.D, Gear.N, Gear.UNKNOWN, null))
+    @Test fun thePanelAlsoOpensWhileDrivingButNeverInReverseOrOverACamera() {
+        for (gear in listOf(Gear.UNKNOWN, null))
             assertEquals(OreoPanel.Entry.STANDARD, OreoPanel.entry(gear, false))
-        assertEquals(OreoPanel.Entry.PANEL, OreoPanel.entry(Gear.P, false))
+        for (gear in listOf(Gear.P, Gear.D, Gear.N))
+            assertEquals(OreoPanel.Entry.PANEL, OreoPanel.entry(gear, false))
         assertEquals(OreoPanel.Entry.BLOCKED, OreoPanel.entry(Gear.R, false))
         for (gear in Gear.entries) assertEquals(OreoPanel.Entry.BLOCKED, OreoPanel.entry(gear, true))
+    }
+
+    @Test fun aReplacedScreenDoesNotReleaseItsSuccessorsWindow() {
+        val old = Any(); val new = Any()
+        HeldPanel.take(old); assertTrue(HeldPanel.held)
+        HeldPanel.take(new); HeldPanel.release(old); assertTrue(HeldPanel.held)
+        HeldPanel.release(new); assertFalse(HeldPanel.held)
     }
 
     @Test fun restoreOnlyTheExistingMatchingWindow() {
@@ -235,6 +243,53 @@ class OreoPanelTest {
         mCurrentFocus=Window{5098df1 u0 $name}
     """.trimIndent()
 
+    private val panelArea = "[0,64][1080,864]"
+    private val overflow = captionDump.replace(player.area, panelArea).replace("1080,753", "1080,800")
+        .substringBefore("android.widget.LinearLayout") + """
+          android.view.SurfaceView{abc123 V.E...... ........ 0,0-1080,1856}
+          Window #4 Window{7f66b29 u0 org.oceanlive.nova/org.oceanlive.nova.ui.MainActivity}:
+            mAttrs=WM.LayoutParams{(0,0)(fillxfill) sim=#10 ty=1 surfaceInsets=Rect(32, 32 - 32, 32) (manual)
+          Window #5 Window{5098df1 u0 $name}:
+            mAttrs=WM.LayoutParams{(0,0)(fillxfill) sim=#30 ty=1 surfaceInsets=Rect(60, 60 - 60, 60) (manual)
+        mCurrentFocus=Window{5098df1 u0 $name}
+        TouchStates: <no displays touched>
+        PendingEvent: <none>
+        InboundQueue: <empty>
+    """.trimIndent()
+
+    @Test fun onlyRecoverAnIdlePlayerWithTheFullHeightVideoInTheShortPanel() {
+        assertTrue(OreoPanel.overhang(overflow, 440, panelArea))
+        assertFalse(OreoPanel.overhang(overflow, 441, panelArea))
+        assertFalse(OreoPanel.overhang(overflow, 440, player.area))
+        val full = "[0,64][1080,1920]"
+        assertFalse(OreoPanel.overhang(overflow.replace(panelArea, full).replace("1080,800", "1080,1856"), 440, full))
+        for (other in listOf(
+            "1080,1856" to "1080,800", "1080,1856" to "1080,810",
+            "1080,800" to "1080,736", "1080,1856" to "900,1856",
+            "V.E......" to "G.E......", "visible=true" to "visible=false",
+            "ACTIVITY $name" to "ACTIVITY other/app", "u0 $name}" to "u0 other/app}",
+            "t429}" to "t430}", "displayId=0" to "displayId=1", "userId=0" to "userId=1",
+            "no displays touched" to "touch active", "PendingEvent: <none>" to "PendingEvent: touch",
+            "InboundQueue: <empty>" to "InboundQueue: 1", "TouchStates:" to "unknown:"
+        )) assertFalse(other.toString(), OreoPanel.overhang(overflow.replace(other.first, other.second), 440, panelArea))
+        for (row in listOf("ACTIVITY ", "SurfaceView", "id/content", "mCurrentFocus", "TouchStates")) {
+            val duplicate = overflow.lines().single { row in it }
+            assertFalse(row, OreoPanel.overhang(overflow + "\n" + duplicate, 440, panelArea))
+        }
+    }
+
+    @Test fun aPlayerWithoutAShadowKeepsTheFocusHoweverTallItsVideoIs() {
+        val shadow = "surfaceInsets=Rect(60, 60 - 60, 60)"
+        // still there on Driftwood's own window: only the player's counts
+        for (gone in listOf("surfaceInsets=Rect(0, 0 - 0, 0)", "")) {
+            val fixed = overflow.replace(shadow, gone)
+            assertTrue("1080,1856" in fixed && "Rect(32, 32 - 32, 32)" in fixed)
+            assertFalse(gone, OreoPanel.overhang(fixed, 440, panelArea))
+        }
+        assertFalse(OreoPanel.overhang(overflow.replace("Window #5 Window{5098df1", "Window #5 Window{0000001"), 440, panelArea))
+        assertEquals(60, OreoPanel.shadowBelow(overflow.lines().map { it.trim() }))
+    }
+
     @Test fun refreshOnlyOnReturnAndOnceAfterValidation() {
         val hidden = captionDump.replace("31c651 V", "31c651 G")
         val refresh = OreoPanel.ReturnRefresh(true)
@@ -248,6 +303,32 @@ class OreoPanelTest {
         assertEquals("trap '$resize 880' EXIT; $resize 872 && sleep 0.4; $resize 880 && trap - EXIT",
             refresh.command(duplicate, 440, player))
         assertNull(refresh.command(hidden, 440, player))
+    }
+
+    /** After a return the player is only moved again where the caption's height was really kept; the page doesn't wait for that. */
+    @Test fun aReturnShowsThePageAtOnceAndMovesThePlayerOnce() {
+        val whole = captionDump.replace("0,0-1080,753", "0,0-1080,800")
+        assertFalse("fills its window", OreoPanel.insetKept(whole, player.area))
+        assertTrue("shorter", OreoPanel.insetKept(captionDump, player.area))
+        assertTrue("lower", OreoPanel.insetKept(captionDump.replace("0,0-1080,753", "0,47-1080,800"), player.area))
+        assertFalse("unknown", OreoPanel.insetKept("", player.area)); assertFalse(OreoPanel.insetKept(captionDump, "null"))
+        val src = java.io.File("src/main/java/org/oceanlive/nova/ui/HomeProjection.kt").readText()
+        val tap = src.substringAfter("returning = true\n").substringBefore("BindPanelShortcut")
+        assertTrue(tap.indexOf("HomeProjection.arrive(") in 0 until tap.indexOf("finish(true)"))
+        val arrive = src.substringAfter("fun arrive(").substringBefore("/** The page to go to")
+        assertTrue(arrive.indexOf("OreoPanel.fit(") in 0 until arrive.indexOf("OreoPanel.tidy("))
+    }
+
+    /** To the tall view the page stays until CoastPlay covers it, on both layouts. */
+    @Test fun coastPlayGrowsOverThePage() {
+        fun src(f: String) = java.io.File("src/main/java/org/oceanlive/nova/ui/$f").readText()
+        val grow = src("HomeProjection.kt").substringAfter("internal fun rememberGrow(").substringBefore("internal fun ExpandedCoastPlay(")
+        val at = listOf("OreoPanel.fit(", "host.slide(place, target)", "HomeProjection.grown = target", "HomeProjection.stopGrowing = {").map { grow.indexOf(it) }
+        assertTrue(at.toString(), at.all { it >= 0 } && at == at.sorted())
+        assertTrue("HomeProjection.stopGrowing?.invoke()" in src("DockStrip.kt").substringAfter("internal fun openDriftwoodAt("))
+        for (f in listOf("StockFrame.kt", "MainActivity.kt")) {
+            assertTrue(f, "BindPanelShortcut(host, expanded = false, onTap = grow)" in src(f))
+        }
     }
 
     @Test fun clearVisibleCaptionAndRestoreExactTaskBounds() {
@@ -276,5 +357,17 @@ class OreoPanelTest {
         )) assertNull(OreoPanel.captionCommand(bad, 440, player))
         assertNull(OreoPanel.captionCommand(captionDump, 440, player.copy(id=430)))
         assertNull(OreoPanel.captionCommand(captionDump, 441, player))
+    }
+
+    /** A place kept open for a CoastPlay that ended would be a hole in Driftwood: only a clear answer says so. */
+    @Test fun aPlayerThatIsGone() {
+        val name = "com.coastplay/com.shilapi.xcertplay.CarPlayHostActivity"
+        fun list(stack: Int) = "Stack id=$stack bounds=[0,0][1080,1920] displayId=0 userId=0\n" +
+            "  taskId=9: $name bounds=[0,64][1080,864] userId=0 visible=true\n * Hist #0: ActivityRecord{165f89e u0 $name t9}"
+        org.junit.Assert.assertEquals(false, OreoPanel.gone(list(2)))
+        org.junit.Assert.assertEquals("in the ordinary stack", true, OreoPanel.gone(list(1)))
+        // Android keeps the old task's record, but nothing runs in it
+        org.junit.Assert.assertEquals(true, OreoPanel.gone(list(2).substringBefore("\n * Hist")))
+        org.junit.Assert.assertNull(OreoPanel.gone("")); org.junit.Assert.assertNull(OreoPanel.gone("error: closed"))
     }
 }

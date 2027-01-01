@@ -497,6 +497,15 @@ internal fun openFiskerApp(c: Context): Boolean = openApp(c, BackButtonService.F
 internal fun openDriftwoodAt(c: Context, tab: Tab, focus: String?) {
     LiveCamera.leave()                                          // the Cameras page lies over every tab
     if (focus != null) SettingsFocus.request(focus)
+    // Driftwood is in front already, but CoastPlay fills it: first back into its place, then the page (the car's Home button did nothing there)
+    if (PanelShortcut.current.expanded() == true) {
+        HomeProjection.returnTo = tab
+        // (with the gear unread CoastPlay gets no place in the page, and the page has to come forward by itself)
+        val placed = OreoPanel.usable()
+        if (PanelShortcut.current.tap(returnOnly = true) && placed) return
+        HomeProjection.returnTo = null
+    }
+    HomeProjection.stopGrowing?.invoke()                        // on its way to the full screen: the driver wants the page
     OpenTab.flow.value = tab
     if (BackButtonService.showNovaAnywhere("climate display strip")) return
     if (org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)) return      // never over the camera, also without that service
