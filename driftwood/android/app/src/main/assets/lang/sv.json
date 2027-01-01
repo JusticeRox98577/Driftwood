@@ -4377,5 +4377,8 @@
  "Hotspot on": "Internetdelning på",
  "Hotspot didn't switch. Try the car's own settings.": "Internetdelningen växlade inte. Försök i bilens egna inställningar.",
  "Tap again to turn on": "Tryck igen för att slå på",
- "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Tryck på Wi-Fi igen för att slå på. Detta stänger av bilens internetdelning."
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Tryck på Wi-Fi igen för att slå på. Detta stänger av bilens internetdelning.",
+ "How long they stay after a touch": "Hur länge de är kvar efter en beröring",
+ "Home stays where it is needed": "Hem finns kvar där den behövs",
+ "Floating buttons are off": "De flytande knapparna är av"
 }

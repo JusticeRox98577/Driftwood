@@ -4377,5 +4377,8 @@
  "Hotspot on": "Hotspot til",
  "Hotspot didn't switch. Try the car's own settings.": "Hotspot skiftede ikke. Prøv bilens egne indstillinger.",
  "Tap again to turn on": "Tryk igen for at slå til",
- "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Tryk på Wi-Fi igen for at slå det til. Det stopper bilens hotspot."
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Tryk på Wi-Fi igen for at slå det til. Det stopper bilens hotspot.",
+ "How long they stay after a touch": "Hvor længe de bliver efter et tryk",
+ "Home stays where it is needed": "Hjem bliver, hvor den er nødvendig",
+ "Floating buttons are off": "De svævende knapper er slået fra"
 }

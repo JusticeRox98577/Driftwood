@@ -334,7 +334,7 @@ object SettingsIndex {
         }
         section("Driving side", "The dock and controls move to the driver's side",
             "left right hand rhd lhd uk steering wheel", line = "Which side the steering wheel is on") {
-            row("Floating buttons", words = "home back bubble move drag", line = "Drag one to move them all; they snap to the edge", only = { oops && icc })
+            row("Floating buttons", "How long they stay after a touch", "home back bubble hide off always seconds overlay", line = "How long they stay after a touch", only = { icc })
             row("Reset floating buttons position", "Drag any floating button to move them all; they snap to the nearest spot on the left or right edge.",
                 "home back bubble move", only = { icc })
         }

@@ -69,6 +69,7 @@ internal val SETTING_SIGNS: Map<String, Sign> = buildMap {
     NovaIcon.POWER.on("Start with the car")
     NovaIcon.KEYPAD.on("Button actions")
     NovaIcon.KEY_LIGHT.on("Button lights")
+    NovaIcon.EYE.on("Floating buttons")
     NovaIcon.LAMP.on("Ambient lighting")
     NovaIcon.PALETTE.on("Theme")
     NovaIcon.FONT.on("Font")

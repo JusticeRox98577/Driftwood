@@ -4378,5 +4378,8 @@
  "Hotspot on": "Точка доступу увімк.",
  "Hotspot didn't switch. Try the car's own settings.": "Точка доступу не перемкнулася. Спробуйте власні налаштування авто.",
  "Tap again to turn on": "Натисніть ще раз, щоб увімкнути",
- "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Торкніться Wi-Fi ще раз, щоб увімкнути. Це зупинить точку доступу авто."
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Торкніться Wi-Fi ще раз, щоб увімкнути. Це зупинить точку доступу авто.",
+ "How long they stay after a touch": "Скільки вони видимі після дотику",
+ "Home stays where it is needed": "Додому лишається, де це потрібно",
+ "Floating buttons are off": "Плаваючі кнопки вимкнено"
 }

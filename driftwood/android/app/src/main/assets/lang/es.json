@@ -4377,5 +4377,8 @@
  "Hotspot on": "Punto de acceso activo",
  "Hotspot didn't switch. Try the car's own settings.": "El punto de acceso no cambió. Pruebe en los ajustes del vehículo.",
  "Tap again to turn on": "Toque otra vez para encender",
- "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Toque Wi-Fi otra vez para encenderlo. Esto detiene el punto de acceso del vehículo."
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Toque Wi-Fi otra vez para encenderlo. Esto detiene el punto de acceso del vehículo.",
+ "How long they stay after a touch": "Cuánto siguen visibles tras un toque",
+ "Home stays where it is needed": "Inicio sigue donde hace falta",
+ "Floating buttons are off": "Los botones flotantes están desactivados"
 }

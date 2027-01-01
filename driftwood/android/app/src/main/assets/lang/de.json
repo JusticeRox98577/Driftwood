@@ -4377,5 +4377,8 @@
  "Hotspot on": "Hotspot ein",
  "Hotspot didn't switch. Try the car's own settings.": "Hotspot ließ sich nicht umschalten. In den Einstellungen des Autos versuchen.",
  "Tap again to turn on": "Erneut tippen: ein",
- "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "WLAN erneut tippen schaltet es ein. Das stoppt den Hotspot des Autos."
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "WLAN erneut tippen schaltet es ein. Das stoppt den Hotspot des Autos.",
+ "How long they stay after a touch": "So lange bleiben sie nach einer Berührung",
+ "Home stays where it is needed": "Home bleibt, wo es nötig ist",
+ "Floating buttons are off": "Die schwebenden Tasten sind aus"
 }

@@ -4377,5 +4377,8 @@
  "Hotspot on": "핫스팟 켬",
  "Hotspot didn't switch. Try the car's own settings.": "핫스팟이 전환되지 않았습니다. 차량 자체 설정을 사용해 보세요.",
  "Tap again to turn on": "켜려면 다시 누르세요",
- "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "켜려면 Wi-Fi를 다시 누르세요. 차량 핫스팟이 중지됩니다."
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "켜려면 Wi-Fi를 다시 누르세요. 차량 핫스팟이 중지됩니다.",
+ "How long they stay after a touch": "터치 후 표시되는 시간",
+ "Home stays where it is needed": "필요한 곳에서는 홈이 남습니다",
+ "Floating buttons are off": "플로팅 버튼이 꺼져 있습니다"
 }

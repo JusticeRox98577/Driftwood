@@ -4377,5 +4377,8 @@
  "Hotspot on": "テザリング オン",
  "Hotspot didn't switch. Try the car's own settings.": "テザリングを切り替えられません。車の設定をお試しください。",
  "Tap again to turn on": "もう一度タップでオン",
- "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Wi-Fiをもう一度タップするとオン。車のテザリングを停止します。"
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Wi-Fiをもう一度タップするとオン。車のテザリングを停止します。",
+ "How long they stay after a touch": "タッチ後に表示しておく時間",
+ "Home stays where it is needed": "必要な画面ではホームが残ります",
+ "Floating buttons are off": "フローティングボタンはオフです"
 }

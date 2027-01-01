@@ -437,14 +437,16 @@ fun StockSearch(value: String, onValueChange: (String) -> Unit, hint: String, mo
 /**
  * A number in the stock shape: the black pill with a minus and a plus bubble and the value between them, grey as an "Off"
  * bubble (periwinkle is for what is on or chosen). A side with nothing further that way is darker and does nothing.
+ * [widest]: values that are words; the pill has room for each, so it keeps its width.
  */
 @Composable
-fun StockStepper(value: String, modifier: Modifier = Modifier, less: String = "Less", more: String = "More", canLess: Boolean = true, canMore: Boolean = true, onStep: (Boolean) -> Unit) {
+fun StockStepper(value: String, modifier: Modifier = Modifier, less: String = "Less", more: String = "More", canLess: Boolean = true, canMore: Boolean = true, widest: List<String> = emptyList(), onStep: (Boolean) -> Unit) {
     val c = Stock.colours
     val small = LocalStockCompact.current
     Row(modifier.background(c.ground, RoundedCornerShape(35.dp)).height(if (small) 60.dp else 70.dp).padding(PILL_INSET), verticalAlignment = Alignment.CenterVertically) {
         StepBubble(false, less, canLess) { onStep(false) }
-        StockWord(value, c.ink, modifier = Modifier.widthIn(min = if (small) 110.dp else 130.dp).padding(horizontal = 12.dp))
+        val room = Modifier.widthIn(min = if (small) 110.dp else 130.dp).padding(horizontal = 12.dp)
+        OneWidth(widest, word = { StockWord(it, c.ink, modifier = room) }) { StockWord(value, c.ink, modifier = room) }
         StepBubble(true, more, canMore) { onStep(true) }
     }
 }

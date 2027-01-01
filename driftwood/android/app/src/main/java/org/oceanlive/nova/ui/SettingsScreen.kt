@@ -356,8 +356,9 @@ fun SettingsScreen() {
         if (shows("Driving side")) Group("Driving side") {
             OnFirst(StockFirst.SIDE) { DriveSidePicker() }
             if (icc) {
-                if (Stock.on) SettingTitle("Floating buttons", line = "Drag one to move them all; they snap to the edge")
-                SettingNote("Drag any floating button to move them all; they snap to the nearest spot on the left or right edge.", Modifier.padding(top = 12.dp))
+                FloatingButtonsSetting(Modifier.padding(top = 16.dp))
+                SettingNote("Drag any floating button to move them all; they snap to the nearest spot on the left or right edge.", Modifier.padding(top = 12.dp),
+                    line = "Drag one to move them all; they snap to the edge")
                 OutlinedButton(onClick = { org.oceanlive.nova.icc.BackButtonService.resetFloatingPosition(context) },
                     modifier = Modifier.padding(top = 6.dp)) { RowTitle("Reset floating buttons position") }
             }

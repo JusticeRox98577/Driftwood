@@ -4377,5 +4377,8 @@
  "Hotspot on": "热点已开",
  "Hotspot didn't switch. Try the car's own settings.": "热点未能切换。请尝试车辆自带设置。",
  "Tap again to turn on": "再次点按开启",
- "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "再次点按 Wi-Fi 即可开启。这将停止车辆热点。"
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "再次点按 Wi-Fi 即可开启。这将停止车辆热点。",
+ "How long they stay after a touch": "触摸后显示多久",
+ "Home stays where it is needed": "需要时保留主页按钮",
+ "Floating buttons are off": "悬浮按钮已关闭"
 }
