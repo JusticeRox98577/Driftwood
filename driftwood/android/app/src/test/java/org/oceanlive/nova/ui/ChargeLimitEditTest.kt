@@ -78,4 +78,19 @@ class ChargeLimitEditTest {
         assertNull(edit.state.value.verified)
         assertEquals("Bridge unavailable", edit.state.value.error)
     }
+
+    /** A choice made while the one before it is being checked goes out also when that one isn't confirmed. */
+    @Test fun aNewerChoiceSurvivesAnUnconfirmedOne() = runBlocking {
+        val edit = ChargeLimitEdit(this, 0)
+        val writes = mutableListOf<Rate>(); val reply = CompletableDeferred<Unit>()
+        fun tap(r: Rate) = edit.rate(Rate.A32, r) { target ->
+            writes += target
+            if (target == Rate.A16) { reply.await(); RateOutcome.Set(target, null, null) } else RateOutcome.Set(target, null, null, verified = true)
+        }
+        tap(Rate.A16); yield()
+        tap(Rate.A8); reply.complete(Unit)
+        repeat(5) { yield() }
+        assertEquals(listOf(Rate.A16, Rate.A8), writes)
+        assertEquals(8, edit.state.value.verified); assertNull(edit.state.value.error)
+    }
 }

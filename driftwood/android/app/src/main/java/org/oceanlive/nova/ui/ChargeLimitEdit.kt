@@ -40,19 +40,22 @@ internal class ChargeLimitEdit(private val scope: CoroutineScope, private val qu
         scope.launch {
             var from = current
             var problem: String? = null
+            var unsure = false                                   // the car may have taken a value that wasn't confirmed
             try {
                 while (true) {
                     val before = taps
                     delay(quietMs)
                     if (before != taps) continue
                     val target = edits.value.desired ?: break
-                    if (target == from) break
+                    if (target == from && !unsure) break
                     val outcome = send(from, target)
                     if (outcome !is Outcome.Confirmed) {
+                        // the driver has chosen another one meanwhile: that one still goes out, by the same rules
+                        if (edits.value.desired != target) { unsure = true; continue }
                         problem = ChargeTire.outcomeText(Target.LIMIT, outcome)
                         break
                     }
-                    from = outcome.value
+                    from = outcome.value; unsure = false
                     if (edits.value.desired == from) break
                 }
             } catch (e: CancellationException) {

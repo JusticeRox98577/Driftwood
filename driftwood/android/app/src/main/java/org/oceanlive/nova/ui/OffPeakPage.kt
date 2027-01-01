@@ -81,7 +81,8 @@ internal fun OffPeakControls(c: ChargeStartStop.State?) {
     StepRow("Starts at", OffPeak.clock(want.start, h.h24), "When your night rate begins", canLess = parked, canMore = parked) { set(OffPeak.start(want, it)) }
     StepRow("Ends at", OffPeak.clock(want.end, h.h24), "The car stops charging then", canLess = parked, canMore = parked) { set(OffPeak.end(want, it)) }
     DayBar(want, h.h24, h.minute)
-    if (!parked) SettingNote("In Park only", Modifier.padding(top = 12.dp), line = "In Park only")
+    val new = if (OffPeak.CONFIRMED) "" else "${org.oceanlive.nova.OwnerPreview.NEW}: look whether it waits, and whether it is charged in the morning"
+    if (new.isNotEmpty() || !parked) SettingNote("In Park only. $new".trim(), Modifier.padding(top = 12.dp), line = if (parked) new else "In Park only")
 }
 
 /** One timeline for both scheduling and pricing. Only scheduling shows the current time. */

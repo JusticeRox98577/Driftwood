@@ -104,9 +104,12 @@ data class ChargeDetail(
 internal class ChargeRecorder {
     private val counters = EnergyCounters()
     private var detail = ChargeDetail()
+    /** The last mode read: it comes with some samples only, while the status is there with each and may be older. */
+    private var mode: Int? = null
     fun add(sample: TripSample) {
         val data = sample.chargeReadings
-        val input = ChargeInput.reported(sample.chargeStatus, data["mode"]?.toInt())
+        data["mode"]?.let { mode = it.toInt() }
+        val input = ChargeInput.reported(sample.chargeStatus, mode)
         if (input != null && input != detail.input) detail = detail.copy(input = input)
         if (data.isNotEmpty()) {
             counters.sample(data - "temp" - "mode", sample.mono)

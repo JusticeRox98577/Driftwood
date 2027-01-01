@@ -152,4 +152,23 @@ class EnergyChargingTest {
         assertEquals(1,stats.matched.size)
         assertNull(stats.cost)
     }
+    /** The mode comes with some samples only: a status that contradicts it doesn't win on the next one, which has none. */
+    @Test fun anOlderStatusDoesNotOutweighTheModeReadAfterIt() {
+        val r = ChargeRecorder()
+        r.add(TripSample(at=0, chargeStatus=3, chargeReadings=mapOf("mode" to 4.0)))
+        r.add(TripSample(at=1000, chargeStatus=3))
+        assertNull(r.snapshot().input)
+        r.add(TripSample(at=2000, chargeStatus=2))
+        assertEquals(ChargeInput.AC, r.snapshot().input)
+    }
+    /** What the car said about a session without a peak power: in one column of the chart, not in two. */
+    @Test fun everySessionIsInOneColumn() {
+        val day=java.time.LocalDate.of(2027,1,1); val at=day.atTime(12,0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        fun one(input: ChargeInput?, kw: Double = 0.0)=org.oceanlive.nova.ui.chargingBins(day,day,ZoneOffset.UTC,
+            listOf(ChargeSession(at,at+3600000,5.0,peakKw=kw,cost=3.0,detail=ChargeDetail(input=input))),false,"Energy").single()
+        one(ChargeInput.DC).let { assertEquals(listOf(0.0,5.0,0.0),listOf(it.ac,it.dc,it.unknown)); assertEquals(5.0,it.value!!,.0) }
+        one(ChargeInput.AC).let { assertEquals(listOf(5.0,0.0,0.0),listOf(it.ac,it.dc,it.unknown)) }
+        one(null).let { assertEquals(listOf(0.0,0.0,5.0),listOf(it.ac,it.dc,it.unknown)) }
+        one(null,50.0).let { assertEquals(listOf(0.0,5.0,0.0),listOf(it.ac,it.dc,it.unknown)) }
+    }
 }

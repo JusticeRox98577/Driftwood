@@ -35,9 +35,11 @@ internal fun chargingBins(first: LocalDate, today: LocalDate, zone: ZoneId, sess
             supplied -> requireNotNull(c.supplied)
             else -> c.addedKwh
         }
-        val ac = rows.filter { it.peakKw > 0 && !it.dc }.sumOf(::amount)
-        val dc = rows.filter { it.dc }.sumOf(::amount)
-        val unknown = rows.filter { it.peakKw <= 0 }.sumOf(::amount)
+        // each session in one of the three: what the car said counts also without a peak power
+        val (known, rest) = rows.partition { it.hasInput }
+        val ac = known.filter { !it.dc }.sumOf(::amount)
+        val dc = known.filter { it.dc }.sumOf(::amount)
+        val unknown = rest.sumOf(::amount)
         val value = when {
             rows.isEmpty() -> null
             metric == "Efficiency" -> ChargingStats(rows).efficiency
