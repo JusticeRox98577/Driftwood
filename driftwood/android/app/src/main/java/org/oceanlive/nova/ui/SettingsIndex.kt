@@ -238,7 +238,7 @@ object SettingsIndex {
         section("Fisker's launcher", "Hides Fisker's own home app for this profile, so only Driftwood is left, or brings it back.", "home app hide remove disable restore original",
             line = "Reversible. Needs Driftwood as the home screen")
         section("Charging", words = "charge amps plug") {
-            row("Charge rate", words = "ac amps current speed 8 a 16 a 32 a")
+            row("Charging current", words = "ac limit charge rate amps current speed 8 a 16 a 32 a")
             row("Charge limit", words = "percent soc maximum target", first = StockFirst.LIMIT)
             row("Charging now", words = "start stop")
             row(StockMore.OFF_PEAK.title, words = "night rate off peak tariff schedule timer cheap electricity")

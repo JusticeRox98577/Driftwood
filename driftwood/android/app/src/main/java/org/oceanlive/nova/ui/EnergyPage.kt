@@ -119,9 +119,11 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Use the space freed by removing the map. Keep the chart independent of incoming data.
         val chartHeight = if (Stock.on && maxHeight > 1250.dp) 510.dp else 267.dp
-        EnergyContent(page, select, openDetail, units, live.withSignals(signals), if (demo) emptyList() else draw,
-            reading, forecast, phoneRoute, nativeArrival, stops, trips, charges, demo, chartHeight,
-            if (demo) OutlookState() else outlook, effects.takeUnless { demo })
+        EnergyNumberHost {
+            EnergyContent(page, select, openDetail, units, live.withSignals(signals), if (demo) emptyList() else draw,
+                reading, forecast, phoneRoute, nativeArrival, stops, trips, charges, demo, chartHeight,
+                if (demo) OutlookState() else outlook, effects.takeUnless { demo })
+        }
     }
 }
 
@@ -319,7 +321,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                                 } else if (example != null) Column(tile) {
                                     Heading("Settings · Preview")
                                     Row {
-                                        for ((name,value) in listOf("Charge limit" to "80%", "AC current" to "32 A"))
+                                        for ((name,value) in listOf("Charge limit" to "80%", "AC limit" to "32 A"))
                                             Column(Modifier.weight(1f)) {
                                                 Heading(name)
                                                 EnergyStepper(value,false,false) {}
@@ -346,7 +348,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
 }
 
 @Composable internal fun ElectricityRateButton(price: Double?, ink: Color, edit: () -> Unit) {
-    EnergyLink(price?.let { "Edit electricity rate  ·  %.3f / kWh".format(it) } ?: "Set price per kWh", ink, edit)
+    EnergyLink(price?.let { "Edit electricity rate  ·  " + energyMoney.rate(it) } ?: "Set price per kWh", ink, edit)
 }
 
 @Composable internal fun EnergyLink(label: String, ink: Color, open: () -> Unit) {
@@ -383,7 +385,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val field: @Composable (Boolean, Modifier) -> Unit = { isRate, modifier ->
                 Column(modifier.heightIn(min = 160.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                    Heading(if (isRate) "AC current" else "Charge limit")
+                    Heading(if (isRate) "AC limit" else "Charge limit")
                     if ((isRate && !rate) || (!isRate && !limit)) Box(Modifier.height(78.dp)) { Text("—",color=energyQuiet) }
                     else if (isRate) ChargeRateRow(reads.tire, stepper = true)
                     else if (target != null) {
@@ -436,34 +438,6 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
         }
     }
     Column(panel) { EnergyFact("Odometer", km?.let { BatteryText.odometer(it, units) } ?: "—") }
-}
-
-@Composable internal fun EnergyPriceDialog(close: () -> Unit) {
-    EnergyNumberDialog("Price per kWh", { TripLog.setPricePerKwh(it) }, close)
-}
-
-@Composable internal fun EnergyNumberDialog(title: String, save: (Double)->Unit, close: () -> Unit) {
-    var input by remember { mutableStateOf("") }
-    val rate = TripText.parsePrice(input)
-    NovaAlertDialog(
-        onDismissRequest = { close() }, title = { Text(title) },
-        text = {
-            Column {
-                Text(input, fontSize = 30.sp)
-                for (line in listOf("123", "456", "789", ".0⌫")) Row {
-                    for (digit in line) androidx.compose.material3.TextButton(modifier = Modifier.weight(1f), onClick = {
-                        if (digit == '⌫') input = input.dropLast(1)
-                        else if (input.length < 8 && (digit != '.' || '.' !in input)) input += digit
-                    }) { Text(digit.toString(), fontSize = 24.sp) }
-                }
-            }
-        },
-        confirmButton = { androidx.compose.material3.TextButton(enabled = rate != null, onClick = {
-            rate?.let(save)
-            close()
-        }) { Text("Save") } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { close() }) { Text("Cancel") } }
-    )
 }
 
 @Composable

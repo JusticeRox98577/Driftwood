@@ -72,8 +72,9 @@ data class ChargeSession(
     /** How long of it no pack power was read, so that [addedKwh] misses what went in then. */
     val gapMs: Long = 0,
 ) {
-    /** A guess: the Ocean's on-board charger tops out at 11 kW, so anything clearly above is a DC fast charger. */
-    val dc: Boolean get() = peakKw > TripDetector.DC_KW
+    /** Peak power is only a fallback for sessions without a vehicle reading. */
+    val dc: Boolean get() = detail.input?.let { it == ChargeInput.DC } ?: (peakKw > TripDetector.DC_KW)
+    val hasInput: Boolean get() = detail.input != null || peakKw > 0
     val durationMs: Long get() = (end - start).coerceAtLeast(0)
 }
 
@@ -101,6 +102,7 @@ data class TripSample(
     val chargerKwh: Double? = null,
     val counters: Map<String, Double> = emptyMap(),
     val chargeReadings: Map<String,Double> = emptyMap(),
+    val chargeStatus: Int? = null,
 ) {
     /** Nothing at all known: the car is asleep or no source is live; treated as no reading. */
     val empty: Boolean get() = gear == null && speedKmh == null && powerKw == null && odometerKm == null && soc == null &&
@@ -719,6 +721,8 @@ object TripLog {
     val charges: StateFlow<List<ChargeSession>> = _charges.asStateFlow()
     private val _live = MutableStateFlow<LiveRecording?>(null)
     val live: StateFlow<LiveRecording?> = _live.asStateFlow()
+    private val _currencyCode = MutableStateFlow<String?>(null)
+    val currencyCode = _currencyCode.asStateFlow()
     private val _price = MutableStateFlow<Double?>(null)
     /** Price per kWh for the cost of charging sessions (in the driver's own currency); null = not set. */
     val pricePerKwh: StateFlow<Double?> = _price.asStateFlow()
@@ -744,6 +748,7 @@ object TripLog {
         ChargeFeed.start()
         SolarHistory.start(context.applicationContext, scope)
         app = context.applicationContext
+        _currencyCode.value = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("energyCurrency", null)
         scope.launch { EnergyOutlook(app).run() }
         scope.launch {
             val file = File(app.filesDir, FILE)
@@ -863,6 +868,12 @@ object TripLog {
         scope.launch(Dispatchers.IO) { runCatching { f.delete() } }
     }
 
+    fun setCurrencyCode(code: String) {
+        if (!::app.isInitialized || runCatching { java.util.Currency.getInstance(code).defaultFractionDigits }.getOrDefault(-1) < 0) return
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("energyCurrency", code).apply()
+        _currencyCode.value = code
+    }
+
     fun setPricePerKwh(price: Double?) {
         val p = price?.takeIf { it.isFinite() && it >= 0 }
         _price.value = p
@@ -884,8 +895,10 @@ object TripLog {
         ).let { sample ->
             val counters = EnergyCounterFeed.take(sample.mono)
             val charge = ChargeFeed.take(sample.mono)
-            if ((counters.isEmpty() && charge.isEmpty()) || org.oceanlive.nova.Demo.on.value) sample
-            else sample.copy(counters = counters, chargeReadings = charge)
+            if (org.oceanlive.nova.Demo.on.value) sample
+            else sample.copy(counters = counters, chargeReadings = charge,
+                chargeStatus = BackgroundCar.raw(LiveCatalog.CHARGE_STATE)?.trim()?.toDoubleOrNull()
+                    ?.takeIf { it in 0.0..5.0 && it % 1 == 0.0 }?.toInt())
         }
     }
 

@@ -55,7 +55,7 @@ class SettingsSearchTest {
             // nor do those longer words come after it ("access", "account"); with the third letter they are there
             assertTrue("$q: $hits", "Accessibility key service" !in hits && "Copilot" !in hits)
         }
-        assertTrue("Charge rate" in titles("ac charging")); assertEquals("ac", SettingsSearch.fold("A/C").lowercase())
+        assertTrue("Charging current" in titles("ac charging")); assertTrue("Charging current" in titles("charge rate")); assertEquals("ac", SettingsSearch.fold("A/C").lowercase())
     }
 
     @Test fun aWholeWordComesBeforeTheBeginningOfALongerOne() {

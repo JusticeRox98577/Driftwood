@@ -35,9 +35,11 @@ internal fun chargingBins(first: LocalDate, today: LocalDate, zone: ZoneId, sess
             supplied -> requireNotNull(c.supplied)
             else -> c.addedKwh
         }
-        val ac = rows.filter { it.peakKw > 0 && !it.dc }.sumOf(::amount)
-        val dc = rows.filter { it.dc }.sumOf(::amount)
-        val unknown = rows.filter { it.peakKw <= 0 }.sumOf(::amount)
+        // each session in one of the three: what the car said counts also without a peak power
+        val (known, rest) = rows.partition { it.hasInput }
+        val ac = known.filter { !it.dc }.sumOf(::amount)
+        val dc = known.filter { it.dc }.sumOf(::amount)
+        val unknown = rest.sumOf(::amount)
         val value = when {
             rows.isEmpty() -> null
             metric == "Efficiency" -> ChargingStats(rows).efficiency
@@ -58,7 +60,7 @@ internal fun chargingBins(first: LocalDate, today: LocalDate, zone: ZoneId, sess
 
 @Composable internal fun ChargingBars(bins: List<ChargeBin>, monthly: Boolean, metric: String, supplied: Boolean) {
     if (bins.isEmpty()) return
-    val unit = when (metric) { "Energy" -> "kWh"; "Efficiency" -> "%"; else -> "" }
+    val unit = when (metric) { "Energy" -> "kWh"; "Efficiency" -> "%"; "Cost" -> energyMoney.code; else -> "" }
     val eff = metric == "Efficiency"
     val ticks = remember(bins,metric) { energyTicks(0.0, if (eff) 100.0 else bins.maxOf { it.value ?: 0.0 }) }
     val positions = remember(bins.size) { List(bins.size) { tickFraction(it,bins.size,true) } }
@@ -66,7 +68,7 @@ internal fun chargingBins(first: LocalDate, today: LocalDate, zone: ZoneId, sess
     val index = cursor?.let { tripPick(it,positions) } ?: bins.indexOfLast { it.value != null }.coerceAtLeast(0)
     val b = bins[index]
     val date = b.date.format(DateTimeFormatter.ofPattern(if (monthly) "MMM yyyy" else "MMM d"))
-    val v = b.value?.let { if (metric == "Cost") TripText.money(it) else "%.1f".format(it) + " " + unit } ?: "No reading"
+    val v = b.value?.let { if (metric == "Cost") energyMoney.money(it) else "%.1f".format(it) + " " + unit } ?: "No reading"
     val quiet = energyQuiet
     val ac = mint
     val dc = energyAccent

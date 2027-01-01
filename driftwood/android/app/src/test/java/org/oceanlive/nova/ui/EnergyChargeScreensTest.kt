@@ -93,7 +93,7 @@ class EnergyChargeScreensTest {
                     bins.forEachIndexed { i,b ->
                         val date=b.date.format(java.time.format.DateTimeFormatter.ofPattern(if(monthly)"MMM yyyy" else "MMM d"))
                         val value=b.value?.let { when(metric) {
-                            "Cost" -> TripText.money(it)
+                            "Cost" -> EnergyMoney(null).money(it)
                             "Efficiency" -> "%.1f%%".format(it)
                             else -> "%.1f kWh".format(it)
                         }} ?: "No reading"

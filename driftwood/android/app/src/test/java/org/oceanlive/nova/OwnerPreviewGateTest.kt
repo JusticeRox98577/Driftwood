@@ -112,7 +112,7 @@ class OwnerPreviewGateTest {
         assertEquals(setOf("POWER", "SYNC"), ClimateControl.StockControl.entries.filter { it.confirmed }.map { it.name }.toSet())
         for ((what, c) in listOf("airbag" to ClimateControl.AIRBAG_CONFIRMED, "sleep" to ScreenSleep.CONFIRMED, "cheap hours" to OffPeak.CONFIRMED, "turn signal" to TurnCamera.CONFIRMED, "sound" to SoundRules.CONFIRMED, "mute" to WriteRules.MUTE_CONFIRMED)) assertFalse(what, c)
         assertEquals("New, not tried in every car yet", OwnerPreview.NEW)
-        assertEquals(mapOf("StockClimateLogic.kt" to 1, "ScreenSleepSettings.kt" to 1, "OffPeakPage.kt" to 1, "TurnCameraSettings.kt" to 1, "SoundPage.kt" to 1),
+        assertEquals(mapOf("OffPeakPage.kt" to 1, "StockClimateLogic.kt" to 1, "ScreenSleepSettings.kt" to 1, "TurnCameraSettings.kt" to 1, "SoundPage.kt" to 1),
             everything.filter { it.key != "OwnerPreview.kt" }.mapValues { Regex("OwnerPreview\\.NEW\\b").findAll(it.value).count() }.filter { it.value > 0 })
         val climate = code("ui/StockClimateScreen.kt")
         assertFalse("No generic footer on the full climate page", climate.contains("StockClimateLogic.news("))
