@@ -649,9 +649,13 @@ fun DriveSettings() {
         var strip by remember { mutableStateOf(org.oceanlive.nova.icc.ClimateOverlay.enabled(context)) }
         SettingSwitch("Driftwood climate strip", "Driftwood's own climate strip on the climate display: " +
             (if (Stock.on) "with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). "
-            else "swipe it for its pages (Climate, Heat, Air). ") +
+            else "swipe it for its pages. ") +
             "Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.",
             strip, { strip = it; org.oceanlive.nova.icc.ClimateOverlay.setEnabled(context, it) }, Modifier.padding(top = 10.dp), line = "Driftwood's own strip on the climate display", size = NovaType.Body)
+        var adjust by remember { mutableStateOf(org.oceanlive.nova.icc.ClimateOverlay.adjustPageEnabled(context)) }
+        if (!Stock.on) SettingSwitch("Show Adjust on the climate bar", "Add a third page with touch controls for temperature, fan and volume",
+            adjust, { adjust = it; org.oceanlive.nova.icc.ClimateOverlay.setAdjustPageEnabled(context, it) }, Modifier.padding(top = 10.dp),
+            line = "Add a third page with touch controls for temperature, fan and volume", size = NovaType.Body)
     }
 }
 

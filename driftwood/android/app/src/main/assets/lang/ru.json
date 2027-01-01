@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: «Режим модема», работает и по Bluetooth; Android: Bluetooth-модем), затем подключитесь к его ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "(нужна кнопка «Назад» Driftwood, включённая в специальных возможностях Android). Другие приложения тоже можно открыть, но автомобиль может закрыть их вне режима P.",
  "(shown only, never moved)": "(только показывается, не двигается)",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "(листайте): «Климат», «Обогрев» и «Воздух». Выбранные здесь ярлыки находятся в полосе внизу дока.",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "(новейшие {0} показаны ниже) с названиями открытых приложений, время, передачу, скорость и команды удалённой ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* По названиям этих значений в самой BMS; на автомобиле ещё не проверено.",
  "+\nUse my\nown Image": "+\nСвоё\nизображение",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "Самые новые сборки Driftwood раньше всех, но меньше проверены",
  "Driftwood's own climate strip on the climate display": "Полоса климата Driftwood на экране климата",
  "Driftwood's own climate strip on the climate display: ": "Полоса климата Driftwood на экране климата: ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Полоса климата Driftwood на экране климата: листайте её страницы («Климат», «Обогрев», «Воздух»). Плитка «Панель климата» в быстрых настройках меняет её на полосу Fisker, пока лаунчер Fisker на месте.",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Полоса климата Driftwood на экране климата: листайте её страницы. Плитка «Панель климата» в быстрых настройках меняет её на полосу Fisker, пока лаунчер Fisker на месте.",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Полоса климата Driftwood на экране климата: с OV Oops она выглядит как штатная, а сдвиг вбок открывает ещё два вида (сиденья, A/C и воздух; плюс и минус). Плитка «Панель климата» в быстрых настройках меняет её на полосу Fisker, пока лаунчер Fisker на месте.",
  "Driftwood's own strip on the climate display": "Полоса Driftwood на экране климата",
  "Driftwood's three pages: climate, heat, air": "Три страницы Driftwood: климат, обогрев, воздух",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "Панель климата не изменится, пока Driftwood не продолжит работу после безопасного запуска",
  "The climate can't be read right now": "Климат сейчас не читается",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "На экране климата (под этим экраном) — полоса климата Driftwood с тремя страницами ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "На экране климата (под этим экраном) — полоса климата Driftwood с тремя страницами (листайте): «Климат», «Обогрев» и «Воздух». Выбранные здесь ярлыки находятся в полосе внизу дока.",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "На экране климата (под этим экраном) — полоса климата Driftwood. Листайте её, чтобы сменить страницу. Выбранные здесь ярлыки находятся в полосе внизу дока.",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "Климат остаётся как есть; чтобы беречь батарею, выключите его на экране климата.",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "Климат выключен и стоит на рециркуляции, свежий воздух не поступает. Оставьте окно приоткрытым.",
  "The climate is off, so nothing is changed": "Климат выключен, поэтому ничего не изменено",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "удаляется, как только начнётся запись на накопитель.",
  "straight ahead": "прямо",
  "support help upload": "поддержка помощь отправить",
- "swipe it for its pages (Climate, Heat, Air). ": "листайте её страницы («Климат», «Обогрев», «Воздух»). ",
+ "swipe it for its pages. ": "листайте её страницы. ",
  "switch that off in Settings, Quick settings.": "выключить в «Настройки», «Быстрые настройки».",
  "sync account send destination": "синхронизация аккаунт отправить пункт назначения",
  "tabs unhide reset": "вкладки показать сбросить",
@@ -5186,5 +5185,7 @@
  "Calling...": "Вызов...",
  "This car (head unit)": "Этот автомобиль (головное устройство)",
  "Car + OBD adapter": "Автомобиль + адаптер OBD",
- "Battery overview": "Обзор батареи"
+ "Battery overview": "Обзор батареи",
+ "Show Adjust on the climate bar": "Показывать «Настройку» на панели климата",
+ "Add a third page with touch controls for temperature, fan and volume": "Добавляет третью страницу с кнопками температуры, вентилятора и громкости"
 }

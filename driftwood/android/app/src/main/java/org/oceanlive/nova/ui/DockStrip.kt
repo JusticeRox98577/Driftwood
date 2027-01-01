@@ -657,8 +657,8 @@ fun DockShortcutsSettings() {
     val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC
     val climate by org.oceanlive.nova.icc.ClimateOverlay.shown.collectAsState()
     val dockOn = rememberDockStripOn()
-    Text(if (icc && climate) "The climate display (the screen under this one) has Driftwood's climate strip with three pages " +
-            "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot."
+    Text(if (icc && climate) "The climate display (the screen under this one) has Driftwood's climate strip. " +
+            "Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot."
         else "The strip at the foot of the dock has two pages. Climate: Fisker's climate screen, AUTO and defrost. " +
             "Shortcuts: the ones you choose here. Long press the strip to change them there.",
         color = NovaColors.Muted, fontSize = NovaType.Secondary)

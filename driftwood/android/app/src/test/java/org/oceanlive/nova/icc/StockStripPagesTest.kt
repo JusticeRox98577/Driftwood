@@ -146,11 +146,10 @@ class StockStripPagesTest {
         assertTrue(p.targets(p.ADJUST, false, hasnt).none { it.act == Act.ToAdjust })
     }
 
-    /** Nothing the other looks' strip can do is missing (its places for seat cooling only say that there is none). */
+    /** Nothing the other looks' strip can do is missing. */
     @Test fun nothingIsLost() {
         val here = (0 until p.PAGES).flatMap { p.targets(it, rhd = false, has = hasnt) }.map { it.act }
         for (page in 0 until ClimatePages.PAGES) for (s in ClimatePages.page(page)) when {
-            s is Slot.SeatCool -> {}
             s is Slot.Airflow -> assertTrue(Act.Press(Slot.Airflow(true)) in here)
             ClimatePages.adjustable(s) -> assertTrue("$s", Act.Step(s, -1) in here && Act.Step(s, 1) in here)
             else -> assertTrue("$s", Act.Press(s) in here)
@@ -188,8 +187,9 @@ class StockStripPagesTest {
         assertTrue(p.follow(0f, 400f).let { it < 0f && it > -.1f }); assertTrue(p.follow(2f, -400f).let { it > 2f && it < 2.1f })
         assertEquals(p.BAR_LEFT, p.thumb(-.2f), 0f); assertEquals(680f, p.thumb(2.3f), 0f)
         assertEquals(640f, p.BAR_LEFT + p.BAR_W / 2, 0f)
-        // the same snap as on the other looks' strip: as many views
-        assertEquals(ClimatePages.PAGES, p.PAGES)
+        // the same snap as on the other looks' strip, which has fewer views: the third one is still reached
+        assertEquals(p.ADJUST, ClimatePages.afterSwipe(p.COMFORT, -400f, pages = p.PAGES))
+        assertEquals(p.COMFORT, ClimatePages.afterSwipe(p.COMFORT, -400f, pages = p.pageCount(false)))
     }
 
     // ---- what is shown ----
@@ -321,20 +321,20 @@ class StockStripPagesTest {
             }
             val r = StripRequest({ left++ }) { names -> VhalBridge.readBatch(names.map { VhalProps.byName.getValue(it) }) }
             val base = ClimatePages.STATUS_PROPS.size
-            assertEquals(base + 4, r.raw(stock = true).size); assertEquals("not for another look", base, r.raw(stock = false).size)
+            assertEquals(base + 4, r.raw().size)
             // the two don't answer: the others still come, with no reading for these
             answers = { l -> if (more.any { "$it" in l }) throw VhalBridge.NoReplyException() else "OK 21" }
             asked.clear()
-            assertEquals(List(base) { "21" }, r.raw(true)); assertEquals(listOf(base + 4, base + 2, base), asked); assertTrue(r.asksMore)
+            assertEquals(List(base) { "21" }, r.raw()); assertEquals(listOf(base + 4, base + 2, base), asked); assertTrue(r.asksMore)
             // an answer in between: it wasn't them
-            answers = { "OK 21" }; r.raw(true); assertEquals(0, left)
+            answers = { "OK 21" }; r.raw(); assertEquals(0, left)
             answers = { l -> if (more.any { "$it" in l }) throw VhalBridge.NoReplyException() else "OK 21" }
-            r.raw(true); assertTrue(r.asksMore); assertEquals(List(base) { "21" }, r.raw(true)); assertFalse(r.asksMore); assertEquals(1, left)
-            asked.clear(); assertEquals(List(base) { "21" }, r.raw(true)); assertEquals(listOf(base), asked)
+            r.raw(); assertTrue(r.asksMore); assertEquals(List(base) { "21" }, r.raw()); assertFalse(r.asksMore); assertEquals(1, left)
+            asked.clear(); assertEquals(List(base) { "21" }, r.raw()); assertEquals(listOf(base), asked)
             // nobody answers at all: that is no reason to leave them out, and an error is an answer
             for (all in listOf<(String) -> String?>({ throw VhalBridge.NoReplyException() }, { "ERR busy" })) {
                 answers = all
-                StripRequest({ left++ }) { names -> VhalBridge.readBatch(names.map { VhalProps.byName.getValue(it) }) }.let { q -> repeat(4) { q.raw(true) }; assertTrue(q.asksMore) }
+                StripRequest({ left++ }) { names -> VhalBridge.readBatch(names.map { VhalProps.byName.getValue(it) }) }.let { q -> repeat(4) { q.raw() }; assertTrue(q.asksMore) }
             }
             assertEquals(1, left)
         } finally { VhalBridge.resetForTest() }

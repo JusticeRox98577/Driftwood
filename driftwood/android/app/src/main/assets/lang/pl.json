@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: Hotspot osobisty, który działa też przez Bluetooth; Android: tethering Bluetooth), a potem dołącz tutaj ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "(wymaga włączonego przycisku Wstecz Driftwood w ułatwieniach dostępu Androida). Inne aplikacje też można otworzyć, ale po opuszczeniu P samochód może je zasłonić.",
  "(shown only, never moved)": "(tylko pokazywane, nigdy nie przesuwane)",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "(przesuń go): Klimatyzacja, Ogrzewanie i Nawiew. Wybrane tu skróty są na pasku doku, na jego dole.",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "(najnowsze {0} są poniżej) z nazwami otwieranych aplikacji, godzinami, biegiem, prędkością i poleceniami zdalnej ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* Według nazw, które tym wartościom nadaje BMS; jeszcze nie sprawdzono z samochodem.",
  "+\nUse my\nown Image": "+\nUżyj własnego\nobrazu",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "Najnowsze kompilacje Driftwood jako pierwsze, mniej sprawdzone",
  "Driftwood's own climate strip on the climate display": "Własny pasek klimatyzacji Driftwood na ekranie klimatyzacji",
  "Driftwood's own climate strip on the climate display: ": "Własny pasek klimatyzacji Driftwood na ekranie klimatyzacji: ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Własny pasek klimatyzacji Driftwood na ekranie klimatyzacji: przesuwaj go, aby zmieniać strony (Klimatyzacja, Ogrzewanie, Nawiew). Kafelek Pasek klimatyzacji w szybkich ustawieniach zamienia go na pasek Fiskera, dopóki jest launcher Fiskera.",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Własny pasek klimatyzacji Driftwood na ekranie klimatyzacji: przesuwaj go, aby zmieniać strony. Kafelek Pasek klimatyzacji w szybkich ustawieniach zamienia go na pasek Fiskera, dopóki jest launcher Fiskera.",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Własny pasek klimatyzacji Driftwood na ekranie klimatyzacji: z OV Oops wygląda jak pasek samochodu, a przesunięcie w bok odsłania dwa kolejne widoki (fotele, A/C i nawiew; plus i minus). Kafelek Pasek klimatyzacji w szybkich ustawieniach zamienia go na pasek Fiskera, dopóki jest launcher Fiskera.",
  "Driftwood's own strip on the climate display": "Własny pasek Driftwood na ekranie klimatyzacji",
  "Driftwood's three pages: climate, heat, air": "Trzy strony Driftwood: klimatyzacja, ogrzewanie, nawiew",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "Pasek klimatyzacji zostaje bez zmian, dopóki Driftwood nie wznowi pracy po bezpiecznym starcie",
  "The climate can't be read right now": "Nie można teraz odczytać klimatyzacji",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "Ekran klimatyzacji (pod tym ekranem) ma pasek klimatyzacji Driftwood z trzema stronami ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "Ekran klimatyzacji (pod tym ekranem) ma pasek klimatyzacji Driftwood z trzema stronami (przesuń go): Klimatyzacja, Ogrzewanie i Nawiew. Wybrane tu skróty są na pasku doku, na jego dole.",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "Ekran klimatyzacji (pod tym ekranem) ma pasek klimatyzacji Driftwood. Przesuń go, aby zmienić stronę. Wybrane tu skróty są na pasku doku, na jego dole.",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "Klimatyzacja pozostaje bez zmian; wyłącz ją na ekranie klimatyzacji, aby oszczędzać baterię.",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "Klimatyzacja jest wyłączona i ustawiona na obieg wewnętrzny, więc świeże powietrze nie napływa. Zostaw lekko uchylone okno.",
  "The climate is off, so nothing is changed": "Klimatyzacja jest wyłączona, więc nic się nie zmienia",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "samochodu jest usuwana, gdy zacznie się nagrywanie na pendrive.",
  "straight ahead": "na wprost",
  "support help upload": "wsparcie pomoc wyślij",
- "swipe it for its pages (Climate, Heat, Air). ": "przesuwaj go, aby zmieniać strony (Klimatyzacja, Ogrzewanie, Nawiew). ",
+ "swipe it for its pages. ": "przesuwaj go, aby zmieniać strony. ",
  "switch that off in Settings, Quick settings.": "to wyłączyć w Ustawieniach, Szybkie ustawienia.",
  "sync account send destination": "synchronizacja konto wyślij cel",
  "tabs unhide reset": "karty odkryj reset",
@@ -5186,5 +5185,7 @@
  "Calling...": "Dzwonię...",
  "This car (head unit)": "Ten samochód (jednostka główna)",
  "Car + OBD adapter": "Samochód + adapter OBD",
- "Battery overview": "Przegląd baterii"
+ "Battery overview": "Przegląd baterii",
+ "Show Adjust on the climate bar": "Pokaż Regulację na pasku klimatyzacji",
+ "Add a third page with touch controls for temperature, fan and volume": "Dodaje trzecią stronę z przyciskami temperatury, nawiewu i głośności"
 }

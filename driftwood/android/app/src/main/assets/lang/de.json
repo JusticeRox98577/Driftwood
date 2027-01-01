@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: Persönlicher Hotspot, der auch über Bluetooth teilt; Android: Bluetooth-Tethering), dann verbinden mit ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "(die Zurück-Taste von Driftwood muss in den Bedienungshilfen von Android aktiv sein). Auch andere Apps lassen sich öffnen, das Auto kann sie aber nach Verlassen von P verdecken.",
  "(shown only, never moved)": "(nur Anzeige, nie verschoben)",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "(wischen): Klima, Heizung und Luft. Die hier gewählten Kurzbefehle liegen unten im Streifen des Docks.",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "(die neuesten {0} unten) mit den Namen der geöffneten Apps, Uhrzeiten, Gang, Tempo und jeder Fern- ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* Aus den Namen des BMS für diese Werte; noch nicht am Auto geprüft.",
  "+\nUse my\nown Image": "+\nEigenes\nBild",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "Neueste Driftwood-Builds zuerst, weniger getestet",
  "Driftwood's own climate strip on the climate display": "Eigener Klimastreifen von Driftwood auf der Klimaanzeige",
  "Driftwood's own climate strip on the climate display: ": "Eigener Klimastreifen von Driftwood auf der Klimaanzeige: ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Eigener Klimastreifen von Driftwood auf der Klimaanzeige: Seiten (Klima, Heizung, Luft) per Wischen. Die Kachel „Klimaleiste“ der Schnelleinstellungen wechselt zum Fisker-Streifen, solange Fiskers Launcher da ist.",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Eigener Klimastreifen von Driftwood auf der Klimaanzeige: Seiten per Wischen. Die Kachel „Klimaleiste“ der Schnelleinstellungen wechselt zum Fisker-Streifen, solange Fiskers Launcher da ist.",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Eigener Klimastreifen von Driftwood auf der Klimaanzeige: mit OV Oops sieht er wie der des Autos aus, seitliches Wischen bringt zwei weitere Ansichten (Sitze, A/C und Luft; Plus und Minus). Die Kachel „Klimaleiste“ der Schnelleinstellungen wechselt zum Fisker-Streifen, solange Fiskers Launcher da ist.",
  "Driftwood's own strip on the climate display": "Eigener Streifen von Driftwood auf der Klimaanzeige",
  "Driftwood's three pages: climate, heat, air": "Driftwoods drei Seiten: Klima, Heizung, Luft",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "Die Klimaleiste bleibt, bis Driftwood nach dem sicheren Start fortfährt",
  "The climate can't be read right now": "Das Klima ist gerade nicht lesbar",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "Die Klimaanzeige (der Bildschirm darunter) hat den Klimastreifen von Driftwood mit drei Seiten ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "Die Klimaanzeige (der Bildschirm darunter) hat den Klimastreifen von Driftwood mit drei Seiten (wischen): Klima, Heizung und Luft. Die hier gewählten Kurzbefehle liegen unten im Streifen des Docks.",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "Die Klimaanzeige (der Bildschirm darunter) hat den Klimastreifen von Driftwood. Wischen wechselt die Seite. Die hier gewählten Kurzbefehle liegen unten im Streifen des Docks.",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "Das Klima bleibt wie es ist; zum Sparen im Klimabildschirm ausschalten.",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "Das Klima ist aus und auf Umluft, also kommt keine Frischluft. Lassen Sie ein Fenster leicht offen.",
  "The climate is off, so nothing is changed": "Das Klima ist aus, daher wird nichts geändert",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "speicher wird gelöscht, sobald die Aufnahme auf den Stick läuft.",
  "straight ahead": "geradeaus",
  "support help upload": "support hilfe hochladen",
- "swipe it for its pages (Climate, Heat, Air). ": "wischen für die Seiten (Klima, Heizung, Luft). ",
+ "swipe it for its pages. ": "wischen für die Seiten. ",
  "switch that off in Settings, Quick settings.": "das in Einstellungen, Schnelleinstellungen ausschalten.",
  "sync account send destination": "sync konto senden ziel",
  "tabs unhide reset": "tabs einblenden zurücksetzen",
@@ -5186,5 +5185,7 @@
  "Calling...": "Wird angerufen...",
  "This car (head unit)": "Dieses Auto (Zentraleinheit)",
  "Car + OBD adapter": "Auto + OBD-Adapter",
- "Battery overview": "Batterieübersicht"
+ "Battery overview": "Batterieübersicht",
+ "Show Adjust on the climate bar": "Anpassen in der Klimaleiste zeigen",
+ "Add a third page with touch controls for temperature, fan and volume": "Fügt eine dritte Seite mit Tasten für Temperatur, Gebläse und Lautstärke hinzu"
 }

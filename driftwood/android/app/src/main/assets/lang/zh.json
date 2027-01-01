@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "（iPhone：个人热点，也可通过蓝牙共享；Android：蓝牙网络共享），然后加入其 ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "（需在 Android 的无障碍设置中开启 Driftwood 返回按钮）。其他应用也可以打开，但挂出P挡后车辆可能会覆盖它们。",
  "(shown only, never moved)": "（仅显示，从不移动）",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "（滑动它）：空调、加热和出风。您在此选择的快捷方式位于程序坞底部的条带中。",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "（最新的 {0} 条如下），包含打开过的应用名称、时间、挡位、车速和任何远程 ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* 依据 BMS 自身对这些值的命名；尚未在车上核对。",
  "+\nUse my\nown Image": "+\n使用我\n自己的图片",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "优先获取 Driftwood 的最新版本，测试较少",
  "Driftwood's own climate strip on the climate display": "空调显示区上的 Driftwood 自有空调条",
  "Driftwood's own climate strip on the climate display: ": "空调显示区上的 Driftwood 自有空调条： ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "空调显示区上的 Driftwood 自有空调条：滑动切换页面（空调、加热、出风）。Fisker 桌面存在时，快捷设置中的“空调栏”磁贴可切换为 Fisker 原车空调条。",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "空调显示区上的 Driftwood 自有空调条：滑动切换页面。Fisker 桌面存在时，快捷设置中的“空调栏”磁贴可切换为 Fisker 原车空调条。",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "空调显示区上的 Driftwood 自有空调条：配合 OV Oops 时外观与原车相同，左右滑动还有两个视图（座椅、A/C 和出风；加减）。Fisker 桌面存在时，快捷设置中的“空调栏”磁贴可切换为 Fisker 原车空调条。",
  "Driftwood's own strip on the climate display": "空调显示区上的 Driftwood 自有空调条",
  "Driftwood's three pages: climate, heat, air": "Driftwood 的三个页面：空调、加热、出风",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "Driftwood 安全启动后恢复之前，空调栏保持原样",
  "The climate can't be read right now": "目前无法读取空调",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "空调显示区（本屏幕下方的屏幕）上有 Driftwood 的三页空调条 ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "空调显示区（本屏幕下方的屏幕）上有 Driftwood 的三页空调条（滑动切换）：空调、加热和出风。您在此选择的快捷方式位于程序坞底部的条带中。",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "空调显示区（本屏幕下方的屏幕）上有 Driftwood 的空调条。滑动可切换页面。您在此选择的快捷方式位于程序坞底部的条带中。",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "空调保持原状；如需节电请在空调界面关闭。",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "空调已关闭且设为内循环，因此没有新鲜空气进入。请将车窗稍开一点。",
  "The climate is off, so nothing is changed": "空调已关闭，因此未做任何更改",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "开始向 U 盘录制后，存储中的录像会被删除。",
  "straight ahead": "正前方",
  "support help upload": "支持 帮助 上传",
- "swipe it for its pages (Climate, Heat, Air). ": "滑动切换页面（空调、加热、出风）。 ",
+ "swipe it for its pages. ": "滑动切换页面。 ",
  "switch that off in Settings, Quick settings.": "可在“设置 > 快捷设置”中关闭。",
  "sync account send destination": "同步 账户 发送 目的地",
  "tabs unhide reset": "标签 取消隐藏 重置",
@@ -5186,5 +5185,7 @@
  "Calling...": "正在呼叫...",
  "This car (head unit)": "本车（车机）",
  "Car + OBD adapter": "车辆 + OBD 适配器",
- "Battery overview": "电池概览"
+ "Battery overview": "电池概览",
+ "Show Adjust on the climate bar": "在空调栏显示“调节”页",
+ "Add a third page with touch controls for temperature, fan and volume": "增加第三页，可触控调节温度、风量和音量"
 }
