@@ -749,7 +749,7 @@ object ClimateOverlay {
         fun setAdjustPage(enabled: Boolean) {
             (face as? StockStripFace)?.setAdjustPage(enabled)
             count = ClimatePages.pageCount(enabled)
-            removeCallbacks(hold); downHit = null; anim?.cancel(); from = null; offset = 0f
+            removeCallbacks(hold); downHit = null; over = true; anim?.cancel(); from = null; offset = 0f
             if (page >= count) page = ClimatePages.CLIMATE
             invalidate()
         }
@@ -879,12 +879,13 @@ object ClimateOverlay {
                 val line = when {
                     p != ClimatePages.CLIMATE -> null
                     s is ClimatePages.Slot.Temp && rd.sync == true -> "SYNC"
-                    s == ClimatePages.Slot.Fan && rd.toggles[ClimateControl.Control.AUTO] == true -> "AUTO"
+                    s == ClimatePages.Slot.Fan && rd.toggles[ClimateControl.Control.AUTO] == true && l.text != "Off" -> "AUTO"
                     else -> null
                 }
                 val lift = if (line != null || design == null && s == ClimatePages.Slot.Fan) 7f else 0f
                 design?.place(cv, ground, s, l, rd, cx, w, DriveSide.rhd, f, steps, lift) ?: draw(cv, s, l, cx, bar.centerY() - 2f, rd, w, steps, lift, levels = line == null)
-                if (line != null) { small.color = lit; small.alpha = 255; small.textSize = 14f; cv.drawText(line, cx, bar.centerY() + 17f, small) }
+                // (in a theme of the driver's own the highlight may be too dark for words)
+                if (line != null) { small.color = if (design == null) lit else ink; small.alpha = 255; small.textSize = 14f; cv.drawText(line, cx, bar.centerY() + 17f, small) }
             }
         }
 
@@ -1028,6 +1029,8 @@ object ClimateOverlay {
         /** What the finger came down on (the page as it was then, the place, and where in it). */
         private var downHit: ClimatePages.Hit? = null
         private var horizontal = false
+        /** The pages changed under the finger: what it does until it comes down again means nothing. */
+        private var over = false
         /** The finger stayed on the fan: AUTO was asked for, and lifting it is no tap. */
         private var held = false
         private val hold = Runnable {
@@ -1040,6 +1043,7 @@ object ClimateOverlay {
         override fun onTouchEvent(e: MotionEvent): Boolean {
             if (onStock { it.touch(e) } != null) return true
             if (e.actionMasked != MotionEvent.ACTION_MOVE || ClimatePages.gesture(e.x - downX, e.y - downY) != ClimatePages.Gesture.TAP) removeCallbacks(hold)
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) over = false else if (over) return true
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     anim?.cancel(); from = null; offset = 0f

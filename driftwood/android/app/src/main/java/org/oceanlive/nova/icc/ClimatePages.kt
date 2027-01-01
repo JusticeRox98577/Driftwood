@@ -247,7 +247,7 @@ object ClimatePages {
                     else if (r.sync == true) "Linked with the other side. Tap to separate them" else "Tap to link both sides")
         }
         Slot.OpenClimate -> Look("Climate", Tone.PLAIN, null, "Open the climate screen")
-        Slot.Fan -> if (r.fanOff || r.fan == 0) Look("Off", Tone.PLAIN, null, if (steps) "Fan off. Tap plus to turn it on" else "Fan off. Tap to turn the climate on")
+        Slot.Fan -> if (r.fanOff || r.fan == 0 || StockClimate.off(r.power, r.fan, r.toggles[ClimateControl.Control.AC])) Look("Off", Tone.PLAIN, null, if (steps) "Fan off. Tap plus to turn it on" else "Fan off. Tap to turn the climate on")
             else Look(r.fan?.toString() ?: "-", Tone.PLAIN, null,
             "Fan ${r.fan?.let { "$it of 7" } ?: "not known"}. " + if (steps) "Tap minus for slower, plus for faster" else "Tap to turn the climate off, hold for AUTO")
         Slot.Volume -> if (r.muted) Look("Off", Tone.PLAIN, null,
