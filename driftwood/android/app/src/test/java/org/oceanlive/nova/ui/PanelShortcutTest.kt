@@ -59,6 +59,6 @@ class PanelShortcutTest {
         fun src(f: String) = java.io.File("src/main/java/org/oceanlive/nova/$f").readText()
         val open = src("ui/DockStrip.kt").substringAfter("internal fun openDriftwoodAt(").substringBefore("\n}")
         assertTrue(open.indexOf("PanelShortcut.current.tap(returnOnly = true) && placed) return") in 0 until open.indexOf("OpenTab.flow.value = tab"))
-        assertTrue("if (s.drivingKnown() && (s.reversing() || !s.panelHolds())) s.showOverlay() else s.openNova(reason)" in src("icc/BackButtonService.kt"))
+        assertTrue("if (s.reversing() || s.drivingKnown() && !s.panelHolds()) s.showOverlay() else s.openNova(reason)" in src("icc/BackButtonService.kt"))
     }
 }

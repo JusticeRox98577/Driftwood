@@ -508,6 +508,7 @@ internal fun openDriftwoodAt(c: Context, tab: Tab, focus: String?) {
     HomeProjection.stopGrowing?.invoke()                        // on its way to the full screen: the driver wants the page
     OpenTab.flow.value = tab
     if (BackButtonService.showNovaAnywhere("climate display strip")) return
+    if (org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)) return      // never over the camera, also without that service
     val i = c.packageManager.getLaunchIntentForPackage(c.packageName) ?: return
     org.oceanlive.nova.icc.NovaLaunch.start(c, i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT), mainDisplay = true)
 }

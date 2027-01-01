@@ -38,8 +38,8 @@ internal object OreoPanel {
     /** [usable], and Driftwood's own screen, which holds the window, is there ([host]) or can come up. */
     fun reachable(host: Any?) = movable() && (host != null || parked() || org.oceanlive.nova.icc.BackButtonService.appsShow())
 
-    /** [usable], and really in Park. For what may take the focus or pass through the full screen stack. */
-    fun parked() = usable() && org.oceanlive.nova.car.Driving.parked(Hub.state.value.vehicle)
+    /** [usable], and really in Park: not a P still read as the car's lock comes up. For what may take the focus or pass through the full screen stack. */
+    fun parked() = usable() && org.oceanlive.nova.car.Driving.parked(Hub.state.value.vehicle) && !org.oceanlive.nova.icc.BackButtonService.lockJustCame()
 
     /** [usable], and the car's lock isn't up: no window is moved under it, one could end up over it. (In Park it is on its way out.) */
     fun movable() = usable() && !org.oceanlive.nova.icc.BackButtonService.lockJustCame() &&
@@ -198,7 +198,7 @@ internal object OreoPanel {
             val list = LocalAdb.exec("am stack list", timeoutMs = 3500, limit = 32768, waitMs = 500, retry = false)
             val command = defaultHomeCommand(list, homeId) ?: return@withContext
             ensureActive()
-            if (parked()) LocalAdb.exec(command, timeoutMs = 3500, waitMs = 500, retry = false)
+            if (parked()) LocalAdb.exec(command, timeoutMs = 3500, waitMs = 500, retry = false, before = { check(parked()) })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

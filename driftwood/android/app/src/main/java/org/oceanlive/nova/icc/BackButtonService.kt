@@ -202,7 +202,8 @@ class BackButtonService : AccessibilityService() {
             tap = {
                 QuickStrip.close()
                 LiveCamera.leave()
-                if (!panelTap(returnOnly = true)) openNova("Nova button")
+                val placed = org.oceanlive.nova.ui.OreoPanel.usable()      // as [swap]
+                if (!panelTap(returnOnly = true) || !placed) openNova("Nova button")
             },
             long = { openFisker() })
         // Swap: Nova <-> CoastPlay, also while driving (CoastPlaySwap.kt). Only while CoastPlay is installed.
@@ -2163,10 +2164,10 @@ class BackButtonService : AccessibilityService() {
         /**
          * Nova to the front from the quick settings sheet over another app: the app in Park (or with the gear unknown),
          * its drive overlay while driving is known (the car's lock covers apps then; never over the camera), but not over a CoastPlay
-         * that stands in Driftwood's own screen: that screen is there. In Reverse as without one: nothing comes up over the camera.
+         * that stands in Driftwood's own screen: that screen is there. In Reverse nothing comes up over the camera, also standing still: [showOverlay] waits until it is out of it.
          */
         fun showNovaAnywhere(reason: String): Boolean = running?.get()?.let { s ->
-            s.main.post { if (!s.destroyed) { if (s.drivingKnown() && (s.reversing() || !s.panelHolds())) s.showOverlay() else s.openNova(reason) } }; true } ?: false
+            s.main.post { if (!s.destroyed) { if (s.reversing() || s.drivingKnown() && !s.panelHolds()) s.showOverlay() else s.openNova(reason) } }; true } ?: false
 
         /** Safe start ended (the home screen's Resume, CrashGuard.kt): the voice panel and quick settings strip come back. */
         fun resumeAfterSafeStart() {
