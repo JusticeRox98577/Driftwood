@@ -79,13 +79,16 @@ fun StockClimateScreen(bridge: Boolean?) {
     val r = rememberStockClimate()
     // MAX A/C and the two programs let go of the climate they remember once the owner changes it, as on the other climate screens
     LaunchedEffect(r) {
-        ClimateActions.observe(ClimatePages.Readings(driverT = r.driverC, passengerT = r.passengerC, fan = r.fan, airflow = r.airflow, power = r.power,
-            toggles = mapOf(Control.AC to r.ac, Control.RECIRC to r.recirc, Control.AUTO to r.auto, Control.FRONT_DEFROST to r.frontDefrost,
-                Control.REAR_DEFROST to r.rearDefrost, Control.WHEEL_HEAT to r.wheel)))
+        ClimateActions.observe(r.forPages())
     }
     var view by rememberSaveable { mutableStateOf(if (drivers) StockClimateView.DRIVERS else StockClimateView.PAGE) }
     StockClimateViews(r, view) { view = it }
 }
+
+/** The page's readings in the shape the climate strip and ClimateActions have them. */
+internal fun StockClimate.Readings.forPages() = ClimatePages.Readings(driverT = driverC, passengerT = passengerC, fan = fan, airflow = airflow, power = power, sync = sync,
+    toggles = mapOf(Control.AC to ac, Control.RECIRC to recirc, Control.AUTO to auto, Control.FRONT_DEFROST to frontDefrost,
+        Control.REAR_DEFROST to rearDefrost, Control.WHEEL_HEAT to wheel))
 
 @Composable
 internal fun StockClimateViews(r: StockClimate.Readings, view: StockClimateView, onView: (StockClimateView) -> Unit) {

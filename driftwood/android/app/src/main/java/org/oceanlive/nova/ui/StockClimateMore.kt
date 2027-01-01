@@ -266,7 +266,7 @@ internal fun StockClimateDrivers(onBack: () -> Unit) {
 
 /**
  * Dog mode (icc/DogMode.kt): the same question before it starts, the same start and the same page as the other looks'
- * card (DogModeEntry), as one stock option.
+ * (DogModeStart), as one stock option.
  */
 @Composable
 private fun Dog(note: (String) -> Unit, trigger: @Composable (Boolean, () -> Unit) -> Unit) {

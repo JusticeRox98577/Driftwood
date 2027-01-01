@@ -142,7 +142,7 @@ class StockClimateScreensTest {
                     Themes.setForPreview(look, hour = 20f, night = true)
                     paparazzi.snapshot("climate-panel-$name-${look.name.lowercase()}") {
                         CompositionLocalProvider(LocalMotion provides false, androidx.compose.ui.platform.LocalInspectionMode provides true) {
-                            NovaTheme { Box(Modifier.fillMaxSize().background(NovaColors.Deep).padding(24.dp)) { ClimateFullPanel(emptyMap(), fahrenheit = true) } }
+                            NovaTheme { Box(Modifier.fillMaxSize().background(NovaColors.Deep).padding(24.dp)) { ClimateFullPanel(Readings(), fahrenheit = true) } }
                         }
                     }
                 }

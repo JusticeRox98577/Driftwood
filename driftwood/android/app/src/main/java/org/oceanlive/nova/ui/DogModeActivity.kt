@@ -292,32 +292,24 @@ fun DogClusterCard(st: DogMode.State) {
 }
 
 /**
- * The Climate screen's "Dog mode" button: Park only; then the confirm sheet (the warning, the battery threshold,
- * Start / Cancel); Start turns AUTO on when it reads off and opens [DogModeActivity].
+ * Dog mode from the climate page of the looks that don't follow the car's own (ui/ClimatePanel.kt): [trigger] is its key, lit
+ * while it runs. Park only; then the confirm sheet (the warning, the battery threshold, Start / Cancel); Start turns AUTO on
+ * when it reads off and opens [DogModeActivity]. [note]: why it doesn't start.
  */
 @Composable
-fun DogModeEntry(modifier: Modifier = Modifier) {
+internal fun DogModeStart(note: (String) -> Unit, trigger: @Composable (Boolean, () -> Unit) -> Unit) {
     val context = LocalContext.current
     val left = remember { java.util.concurrent.atomic.AtomicBoolean() }
     DisposableEffect(Unit) { onDispose { left.set(true) } }
     var confirm by remember { mutableStateOf(false) }
-    var msg by remember { mutableStateOf("") }
     var starting by remember { mutableStateOf(false) }
     val running by DogMode.state.collectAsState()
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth().glass(rounded(24.dp), CardFill).press {
-            msg = ""
-            if (running.active) { DogModeActivity.open(context); return@press }
+    trigger(running.active) {
+        if (running.active) DogModeActivity.open(context)
+        else {
             val why = DogMode.mayStart()
-            if (why != null) msg = why else confirm = true
-        }.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Dog mode", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = NovaColors.Ink)
-                Text(if (running.active) "Running · tap to show it" else "Keeps a calm message on the screens while a pet waits in the car. Park only.",
-                    fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
-            }
+            if (why != null) note(why) else confirm = true
         }
-        if (msg.isNotEmpty()) Text(msg, fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Warn, modifier = Modifier.padding(top = 8.dp))
     }
     if (confirm) {
         var min by remember { mutableIntStateOf(DogMode.batteryMin(context)) }
@@ -342,14 +334,14 @@ fun DogModeEntry(modifier: Modifier = Modifier) {
                     DogMode.setBatteryMin(context, min)
                     val app = context.applicationContext
                     val main = android.os.Handler(android.os.Looper.getMainLooper())
-                    // not in this card's scope: dog mode starts even if the screen is left meanwhile, and then its page
+                    // not in this page's scope: dog mode starts even if the screen is left meanwhile, and then its page
                     // (or the reason it didn't start) still has to show
                     kotlin.concurrent.thread(isDaemon = true, name = "dog-mode-start") {
                         val why = runCatching { DogMode.start(app) }.getOrElse { "Dog mode didn't start: ${it.message}" }
                         main.post {
                             starting = false; confirm = false
                             if (why == null) runCatching { DogModeActivity.open(app) }
-                            else { msg = why; if (left.get()) Messages.show(app, why, MessageIcon.WARNING) }
+                            else { note(why); if (left.get()) Messages.show(app, why, MessageIcon.WARNING) }
                         }
                     }
                 }) { Text("Start") }

@@ -58,17 +58,16 @@ fun ClimateScreen() {
         val f = cabinFahrenheit()
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Label("Climate")
-            LiveText.climateLine(car, f)?.let {
+            // (the set temperatures stand in the panel, where a tap shows at once)
+            LiveText.climateLine(car.filterKeys { it == org.oceanlive.nova.icc.LiveCatalog.OUTSIDE }, f)?.let {
                 Text(it, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = NovaColors.Ink,
                     modifier = Modifier.padding(top = 10.dp))
             }
-            ClimateFullPanel(car, f, Modifier.fillMaxWidth().padding(top = 18.dp))
+            ClimateFullPanel(rememberStockClimate(), f, Modifier.fillMaxWidth().padding(top = 18.dp))
             // the four electric vents: open, closed, and where they point (ui/VentsCard.kt)
             VentsCard(Modifier.fillMaxWidth().padding(top = 22.dp))
             // each driver's climate and seat snapshot (icc/CarProfiles.kt); applying only presses climate controls
             CarProfilesSection(Modifier.fillMaxWidth().padding(top = 22.dp))
-            // a calm message on both screens while a pet waits in the car (Park only; ui/DogModeActivity.kt)
-            DogModeEntry(Modifier.fillMaxWidth().padding(top = 22.dp))
             LiveGroupCard(org.oceanlive.nova.icc.LiveCatalog.Group.CLIMATE, car, Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp),
                 title = "Climate · from the car")
         }
