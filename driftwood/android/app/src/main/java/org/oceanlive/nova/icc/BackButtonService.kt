@@ -2030,10 +2030,11 @@ class BackButtonService : AccessibilityService() {
 
         /**
          * Nova to the front from the quick settings sheet over another app: the app in Park (or with the gear unknown),
-         * its drive overlay while driving is known (the car's lock covers apps then; never over the camera).
+         * its drive overlay while driving is known (the car's lock covers apps then). In Reverse nothing comes up over the camera,
+         * also standing still: [showOverlay] waits until it is out of it.
          */
         fun showNovaAnywhere(reason: String): Boolean = running?.get()?.let { s ->
-            s.main.post { if (!s.destroyed) { if (s.drivingKnown()) s.showOverlay() else s.openNova(reason) } }; true } ?: false
+            s.main.post { if (!s.destroyed) { if (s.reversing() || s.drivingKnown()) s.showOverlay() else s.openNova(reason) } }; true } ?: false
 
         /** Safe start ended (the home screen's Resume, CrashGuard.kt): the voice panel and quick settings strip come back. */
         fun resumeAfterSafeStart() {
