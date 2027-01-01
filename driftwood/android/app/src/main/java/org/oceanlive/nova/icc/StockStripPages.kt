@@ -216,9 +216,9 @@ object StockStripPages {
     /** Pure: what a tap on the fan asks of the climate: true on, false off ([StockClimate.runs]); a fan that stands is to blow. Null: not read, nothing is sent. */
     fun powerPress(r: Readings): Boolean? = StockClimate.runs(r.power, r.fan, r.toggles[Control.AC])?.let { !it || r.fan == 0 }
 
-    // ---- the readings only this strip shows ----
+    // ---- the climate's switch, SYNC and the seats ----
 
-    /** Two more of the car's readings in the strip's own request, asked for only while this one shows. */
+    /** Two more of the car's readings in the strip's own request. */
     val MORE_STATUS: List<String> = listOf(ClimateControl.StockControl.POWER.status, ClimateControl.StockControl.SYNC.status)
 
     val SEAT_STATUS = listOf(Control.DRIVER_SEAT_HEAT, Control.PASSENGER_SEAT_HEAT)
@@ -437,8 +437,7 @@ object StockStripPages {
 }
 
 /**
- * The strip's request to the car, [read] with the names it asks for. With [StockStripPages.MORE_STATUS] in it while the
- * Stock look's strip shows; but the car answers a request as a whole, and one reading it never answers would take all the
+ * The strip's request to the car, [read] with the names it asks for. With [StockStripPages.MORE_STATUS] in it; but the car answers a request as a whole, and one reading it never answers would take all the
  * others along. When nothing comes back, the request goes out again without the two; if that one is answered, twice in a
  * row, they are left out for as long as Driftwood runs ([left]). The strip shows them as not read then.
  */
@@ -448,10 +447,10 @@ internal class StripRequest(private val left: () -> Unit = {}, private val read:
     private var alone = 0
     private var seatsAvailable = true
 
-    /** One thread at a time. [stock]: the Stock look's strip shows. */
-    fun raw(stock: Boolean): List<String?> {
+    /** One thread at a time. */
+    fun raw(): List<String?> {
         fun List<VhalBridge.Result>.texts() = map { (it as? VhalBridge.Result.Ok)?.value }
-        if (!stock || !asksMore) return read(ClimatePages.STATUS_PROPS).texts()
+        if (!asksMore) return read(ClimatePages.STATUS_PROPS).texts()
         val names = ClimatePages.STATUS_PROPS + StockStripPages.MORE_STATUS
         fun answered(results: List<VhalBridge.Result>) = results.any { (it as? VhalBridge.Result.Err)?.message != VhalBridge.NO_REPLY }
         // Normally a single batch of 15. If seats alone break a batch, preserve the other controls.

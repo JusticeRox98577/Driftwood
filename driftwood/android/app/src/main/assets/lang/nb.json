@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: Delt Internett, som også deler over Bluetooth; Android: internettdeling via Bluetooth), og koble deretter til dens ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "(krever at Driftwoods tilbakeknapp er slått på i Androids tilgjengelighetsinnstillinger). Andre apper kan også åpnes, men bilen kan dekke dem når du går ut av P.",
  "(shown only, never moved)": "(vises bare, flyttes aldri)",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "(sveip): Klima, Varme og Luft. Snarveiene du velger her, ligger i dockens stripe, nederst.",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "(de nyeste {0} er nedenfor) med navnene på appene som ble åpnet, tidspunktene, giret, farten og eventuell ekstern ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* Fra BMS-ens egne navn på disse verdiene; ennå ikke kontrollert mot bilen.",
  "+\nUse my\nown Image": "+\nBruk\neget bilde",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "Driftwoods nyeste bygg først, mindre testet",
  "Driftwood's own climate strip on the climate display": "Driftwoods egen klimastripe på klimaskjermen",
  "Driftwood's own climate strip on the climate display: ": "Driftwoods egen klimastripe på klimaskjermen: ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Driftwoods egen klimastripe på klimaskjermen: sveip for å bla mellom sidene (Klima, Varme, Luft). Klimalinje-flisen i hurtiginnstillingene bytter den med Fiskers egen stripe så lenge Fiskers startprogram finnes.",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Driftwoods egen klimastripe på klimaskjermen: sveip for å bla mellom sidene. Klimalinje-flisen i hurtiginnstillingene bytter den med Fiskers egen stripe så lenge Fiskers startprogram finnes.",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Driftwoods egen klimastripe på klimaskjermen: med OV Oops ser den ut som bilens egen, og skyver du den sidelengs, får du to visninger til (seter, A/C og luft; pluss og minus). Klimalinje-flisen i hurtiginnstillingene bytter den med Fiskers egen stripe så lenge Fiskers startprogram finnes.",
  "Driftwood's own strip on the climate display": "Driftwoods egen stripe på klimaskjermen",
  "Driftwood's three pages: climate, heat, air": "Driftwoods tre sider: klima, varme, luft",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "Klimalinjen forblir som den er til Driftwood fortsetter etter sikker oppstart",
  "The climate can't be read right now": "Klimaet kan ikke leses akkurat nå",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "Klimaskjermen (skjermen under denne) har Driftwoods klimastripe med tre sider ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "Klimaskjermen (skjermen under denne) har Driftwoods klimastripe med tre sider (sveip): Klima, Varme og Luft. Snarveiene du velger her, ligger i dockens stripe, nederst.",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "Klimaskjermen (skjermen under denne) har Driftwoods klimastripe. Sveip for å bytte side. Snarveiene du velger her, ligger i dockens stripe, nederst.",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "Klimaet blir stående som det er; slå det av på klimaskjermen for å spare batteri.",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "Klimaet er av og satt til resirkulering, så det kommer ikke inn friskluft. Ha et vindu litt åpent.",
  "The climate is off, so nothing is changed": "Klimaet er av, så ingenting endres",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "lagring slettes når opptaket til minnepinnen har startet.",
  "straight ahead": "rett frem",
  "support help upload": "støtte hjelp opplasting",
- "swipe it for its pages (Climate, Heat, Air). ": "sveip for å bla mellom sidene (Klima, Varme, Luft). ",
+ "swipe it for its pages. ": "sveip for å bla mellom sidene. ",
  "switch that off in Settings, Quick settings.": "slå det av i Innstillinger, Hurtiginnstillinger.",
  "sync account send destination": "synk konto send mål",
  "tabs unhide reset": "faner vis igjen nullstill",
@@ -5186,5 +5185,7 @@
  "Calling...": "Ringer...",
  "This car (head unit)": "Denne bilen (hovedenhet)",
  "Car + OBD adapter": "Bil + OBD-adapter",
- "Battery overview": "Batterioversikt"
+ "Battery overview": "Batterioversikt",
+ "Show Adjust on the climate bar": "Vis Justering på klimalinjen",
+ "Add a third page with touch controls for temperature, fan and volume": "Legger til en tredje side med knapper for temperatur, vifte og volum"
 }

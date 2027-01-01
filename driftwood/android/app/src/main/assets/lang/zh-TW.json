@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "（iPhone：個人熱點，也會透過藍牙分享；Android：藍牙網路共用），然後在這裡加入 ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "（需在 Android 的無障礙設定中開啟 Driftwood 返回鍵）。其他 App 也能開啟，但離開 P 檔後車輛可能會蓋住它們。",
  "(shown only, never moved)": "（僅顯示，絕不移動）",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "（滑動切換）：空調、加熱和氣流。你在這裡選的捷徑會出現在 Dock 底部的列中。",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "（最新的 {0} 行列於下方），包括開啟過的 App 名稱、時間、檔位、速度和任何遠端 ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* 依 BMS 本身對這些數值的名稱；尚未與車輛核對。",
  "+\nUse my\nown Image": "+\n使用\n自己的圖片",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "搶先取得 Driftwood 最新版本，測試較少",
  "Driftwood's own climate strip on the climate display": "空調螢幕上 Driftwood 自己的空調列",
  "Driftwood's own climate strip on the climate display: ": "空調螢幕上 Driftwood 自己的空調列： ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "空調螢幕上 Driftwood 自己的空調列：滑動可切換頁面（空調、加熱、氣流）。Fisker 的啟動器還在時，快速設定裡的「空調列」方塊可換回 Fisker 自己的空調列。",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "空調螢幕上 Driftwood 自己的空調列：滑動可切換頁面。Fisker 的啟動器還在時，快速設定裡的「空調列」方塊可換回 Fisker 自己的空調列。",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "空調螢幕上 Driftwood 自己的空調列：搭配 OV Oops 時，外觀與車輛原本的一樣，左右滑動還有兩個檢視（座椅、A/C 和氣流；加減鍵）。Fisker 的啟動器還在時，快速設定裡的「空調列」方塊可換回 Fisker 自己的空調列。",
  "Driftwood's own strip on the climate display": "空調螢幕上 Driftwood 自己的空調列",
  "Driftwood's three pages: climate, heat, air": "Driftwood 的三個頁面：空調、加熱、氣流",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "安全啟動後，空調列會維持現狀，直到 Driftwood 恢復正常",
  "The climate can't be read right now": "目前讀不到空調",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "空調螢幕（這個螢幕下方的那個）有 Driftwood 的空調列，共三頁 ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "空調螢幕（這個螢幕下方的那個）有 Driftwood 的空調列，共三頁（滑動切換）：空調、加熱和氣流。你在這裡選的捷徑會出現在 Dock 底部的列中。",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "空調螢幕（這個螢幕下方的那個）有 Driftwood 的空調列。滑動可切換頁面。你在這裡選的捷徑會出現在 Dock 底部的列中。",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "空調維持現狀；要節省電力，請在空調畫面關閉。",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "空調已關閉且設為內循環，沒有新鮮空氣進入。請讓車窗保持微開。",
  "The climate is off, so nothing is changed": "空調已關閉，所以沒有任何變更",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "車輛儲存空間裡的循環錄影就會刪除。",
  "straight ahead": "正前方",
  "support help upload": "支援 說明 上傳",
- "swipe it for its pages (Climate, Heat, Air). ": "滑動可切換頁面（空調、加熱、氣流）。 ",
+ "swipe it for its pages. ": "滑動可切換頁面。 ",
  "switch that off in Settings, Quick settings.": "在「設定」的「快速設定」中關閉。",
  "sync account send destination": "同步 帳號 傳送 目的地",
  "tabs unhide reset": "分頁 取消隱藏 重設",
@@ -5186,5 +5185,7 @@
  "Calling...": "正在撥打...",
  "This car (head unit)": "這輛車（車機）",
  "Car + OBD adapter": "車輛 + OBD 轉接器",
- "Battery overview": "電池總覽"
+ "Battery overview": "電池總覽",
+ "Show Adjust on the climate bar": "在空調列顯示「調整」頁",
+ "Add a third page with touch controls for temperature, fan and volume": "新增第三頁，可觸控調整溫度、風量和音量"
 }

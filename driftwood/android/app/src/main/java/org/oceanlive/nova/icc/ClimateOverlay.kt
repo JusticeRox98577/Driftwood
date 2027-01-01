@@ -8,7 +8,6 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -32,7 +31,7 @@ import kotlin.concurrent.thread
 /**
  * Driftwood's climate strip on the climate display (display 1, 1280 x 400; only its top 66 rows show and take
  * touches). Where Fisker's home app and its strip are hidden on the car, this is the strip: a single rounded bar in
- * the look's deep teal (icc/ClimateColours.kt), thin white line icons, exactly three pages (icc/ClimatePages.kt) changed by swiping the
+ * the look's deep teal (icc/ClimateColours.kt), thin white line icons, two pages and one that can be switched on (icc/ClimatePages.kt) changed by swiping the
  * bar left or right, with tiny page dots at its foot. No swap button, no page switch, nothing pressed underneath.
  *
  * Every press goes through Driftwood's own confirmed paths: VhalBridge.writeClimate (ClimateControl's list, any gear,
@@ -423,8 +422,8 @@ object ClimateOverlay {
                 val submitted = runCatching { reader.execute {
                     val asked = SystemClock.elapsedRealtime()
                     try {
-                        // the Stock look's strip also reads power, SYNC and seat levels: in the same request, and only while it shows
-                        val raw = if (VhalBridge.available()) runCatching { request.raw(stock) }.getOrDefault(emptyList()) else emptyList()
+                        // with power, SYNC and the seat levels in the same request
+                        val raw = if (VhalBridge.available()) runCatching { request.raw() }.getOrDefault(emptyList()) else emptyList()
                         var r = StockStripPages.more(raw, ClimatePages.readings(raw, readings).copy(seats = ClimateActions.seats.value))
                         // what is heard is the amplifier's volume (read above); Android's only without it
                         val amp = AmpVolume.reading(raw.getOrNull(ClimatePages.VOLUME_INDEX))
@@ -435,7 +434,7 @@ object ClimateOverlay {
                         }
                         if (raw.isNotEmpty()) ClimateActions.observe(r)
                         val had = StockClimate.offers.value
-                        if (stock) StockClimate.heard(StockStripPages.heard(raw))
+                        StockClimate.heard(StockStripPages.heard(raw))
                         val changed = StockClimate.offers.value != had
                         r = r.copy(maxAc = ClimateActions.maxAc.value.engaged)
                         // only the car itself says whether the speakers are on again, and whether it kept the level sent last
@@ -528,7 +527,6 @@ object ClimateOverlay {
             (s.control == ClimateControl.Control.FRONT_DEFROST || s.control == ClimateControl.Control.AUTO)) cancelAirflow()
         when (s) {
             ClimatePages.Slot.OpenClimate -> runCatching { org.oceanlive.nova.ui.openDriftwoodAt(app, Tab.CLIMATE, null) }
-            is ClimatePages.Slot.SeatCool -> note(ClimatePages.UNAVAILABLE_NOTE)
             ClimatePages.Slot.MaxAc -> ClimateActions.pressMaxAc { note(it); main.post { readings = readings.copy(maxAc = ClimateActions.maxAc.value.engaged); strip?.invalidate() }; reread() }
             is ClimatePages.Slot.Toggle, is ClimatePages.Slot.Seat, is ClimatePages.Slot.Airflow -> {
                 val control = ClimatePages.control(s) ?: return
@@ -707,10 +705,9 @@ object ClimateOverlay {
     // ---- the view ----
 
     /**
-     * The whole strip, drawn in its own pixels: the black strip, the rounded bar, seven places, the page dots and
-     * a note. It handles its touches itself: a tap on a place (on a temperature, the fan or the volume: its "−", its
-     * "+" or, for the volume, the speaker in the middle), and a horizontal swipe (the page follows the finger once it
-     * is past the tap slop, then slides into place).
+     * The whole strip, drawn in its own pixels: the black strip, the rounded bar, its places, the page dots and
+     * a note. It handles its touches itself: a tap on a place (ClimatePages.tapAction), a finger that stays on the fan, and a
+     * horizontal swipe (the page follows the finger once it is past the tap slop, then slides into place).
      */
     @SuppressLint("ViewConstructor")
     private class StripView(c: Context) : View(c) {
@@ -726,6 +723,8 @@ object ClimateOverlay {
         private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
         private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private var page = ClimatePages.CLIMATE
+        /** How many pages there are: the third only where the driver wants it. */
+        private var count = ClimatePages.pageCount(adjustPageEnabled(c))
         /** The page's offset while it follows a finger or slides in (px, 0 at rest). */
         private var offset = 0f
         private var from: Int? = null
@@ -747,7 +746,13 @@ object ClimateOverlay {
         fun showsAlready(v: ClimatePages.Sent): Boolean = face?.let { it.used(); StockStripPages.inSight(it.page, v, readings) } ?: false
         /** The screens are dark. */
         fun rest() { face?.rest() }
-        fun setAdjustPage(enabled: Boolean) { (face as? StockStripFace)?.setAdjustPage(enabled) }
+        fun setAdjustPage(enabled: Boolean) {
+            (face as? StockStripFace)?.setAdjustPage(enabled)
+            count = ClimatePages.pageCount(enabled)
+            removeCallbacks(hold); downHit = null; over = true; anim?.cancel(); from = null; offset = 0f
+            if (page >= count) page = ClimatePages.CLIMATE
+            invalidate()
+        }
 
         /** Runs [what] on the Stock look's strip; null: another look, or it failed, and the strip below draws and takes the touch. */
         private inline fun <T : Any> onStock(what: (StripFace) -> T): T? {
@@ -768,12 +773,13 @@ object ClimateOverlay {
         }
         init { refont() }
 
-        override fun onDetachedFromWindow() { super.onDetachedFromWindow(); face?.let { f -> face = null; runCatching { f.gone() } } }
+        override fun onDetachedFromWindow() { super.onDetachedFromWindow(); removeCallbacks(hold); face?.let { f -> face = null; runCatching { f.gone() } } }
 
         /** The look [fill], [notePaint] and [lit] are made for; null: to make again. */
         private var shownLook: org.oceanlive.nova.ui.NovaLook? = null
-        /** The glow behind an icon that is on. */
+        /** What stands behind a sign that is on, and the sign's own colour there. */
         private var lit = Color.WHITE
+        private var onLit = Color.BLACK
         /** The words and icons. */
         private var ink = Color.WHITE
         private var radius = ClimatePages.Sizes.RADIUS
@@ -792,7 +798,7 @@ object ClimateOverlay {
             val end = c.end.toArgb(); val mid = c.mid.toArgb()
             fill.shader = LinearGradient(bar.left, 0f, bar.right, 0f, intArrayOf(end, mid, end), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
             notePaint.color = c.note.copy(alpha = .94f).toArgb()
-            lit = c.onFill.toArgb()
+            lit = c.onFill.toArgb(); onLit = c.onText.toArgb()
             ink = c.ink.toArgb()
             radius = ClimatePages.Sizes.RADIUS * (look.strip?.corners ?: 1f)
             design = look.strip?.takeIf { it.drawn }?.let { s -> painter.also { it.wear(s, c) } }
@@ -837,9 +843,9 @@ object ClimateOverlay {
             from?.let { drawPage(cv, it, offset + (if (offset > 0) -bar.width() else bar.width())) }
             cv.restore()
             // the page dots, tiny, at the bar's foot
-            for (i in 0 until ClimatePages.PAGES) {
+            for (i in 0 until count) {
                 small.color = ink; small.alpha = if (i == page) 255 else 90
-                cv.drawCircle(bar.centerX() + (i - 1) * 12f, design?.dotsAt(ground) ?: (bar.bottom - 5f), 2.6f, small)
+                cv.drawCircle(bar.centerX() + (i - (count - 1) / 2f) * 12f, design?.dotsAt(ground) ?: (bar.bottom - 3.5f), 2.2f, small)
             }
             small.alpha = 255
             noteText?.let { t ->
@@ -867,79 +873,154 @@ object ClimateOverlay {
             for ((i, s) in slots.withIndex()) {
                 val cx = bar.left + w * (i + .5f) + dx
                 if (cx < bar.left - w || cx > bar.right + w) continue
-                val l = ClimatePages.look(s, rd, f)
-                design?.place(cv, ground, s, l, rd, cx, w, DriveSide.rhd, f) ?: draw(cv, s, l, cx, bar.centerY() - 2f, rd, w)
+                val steps = ClimatePages.steps(p, s)
+                val l = ClimatePages.look(s, rd, f, steps)
+                // what a tap or holding it does is said under the figure while it is on
+                val line = when {
+                    p != ClimatePages.CLIMATE -> null
+                    s is ClimatePages.Slot.Temp && rd.sync == true -> "SYNC"
+                    s == ClimatePages.Slot.Fan && rd.toggles[ClimateControl.Control.AUTO] == true && l.text != "Off" -> "AUTO"
+                    else -> null
+                }
+                val lift = if (line != null || design == null && s == ClimatePages.Slot.Fan) 7f else 0f
+                design?.place(cv, ground, s, l, rd, cx, w, DriveSide.rhd, f, steps, lift) ?: draw(cv, s, l, cx, bar.centerY() - 2f, rd, w, steps, lift, levels = line == null)
+                // (in a theme of the driver's own the highlight may be too dark for words)
+                if (line != null) { small.color = if (design == null) lit else ink; small.alpha = 255; small.textSize = 14f; cv.drawText(line, cx, bar.centerY() + 17f, small) }
             }
         }
 
-        private fun draw(cv: Canvas, s: ClimatePages.Slot, l: ClimatePages.Look, cx: Float, cy: Float, rd: ClimatePages.Readings, w: Float) {
-            val a = (l.tone.alpha * 255).toInt()
-            val grey = l.tone == ClimatePages.Tone.UNAVAILABLE
-            stroke.color = if (grey) Color.rgb(170, 175, 190) else ink
-            stroke.alpha = a; text.alpha = a; text.color = stroke.color; text.alpha = a
-            // a seat or the wheel that is warm
-            if (l.tone == ClimatePages.Tone.ACTIVE && (s is ClimatePages.Slot.Seat || s is ClimatePages.Slot.Toggle && s.control == ClimateControl.Control.WHEEL_HEAT)) stroke.color = ClimatePages.Sizes.WARM
-            stroke.strokeWidth = if (l.tone == ClimatePages.Tone.ACTIVE) 3.2f else 2.6f
-            val sz = ClimatePages.Sizes.ICON_PX
-            if (l.tone == ClimatePages.Tone.ACTIVE) {
-                glowPaint.shader = RadialGradient(cx, cy, sz * .95f, lit and 0xFFFFFF or (ClimateColours.GLOW_ALPHA shl 24), lit and 0xFFFFFF, Shader.TileMode.CLAMP)
-                cv.drawCircle(cx, cy, sz * .95f, glowPaint)
+        /**
+         * One place, [w] wide round [cx]. A value with its "−" and "+" stands in a tray of its own; what is on stands on the
+         * look's bright colour with dark signs, as the tiles of the climate page do; what warms on [ClimatePages.Sizes.WARM].
+         */
+        private fun draw(cv: Canvas, s: ClimatePages.Slot, l: ClimatePages.Look, cx: Float, cy: Float, rd: ClimatePages.Readings, w: Float, steps: Boolean, lift: Float, levels: Boolean) {
+            val on = l.tone == ClimatePages.Tone.ACTIVE
+            val warm = on && (s is ClimatePages.Slot.Seat || s is ClimatePages.Slot.Toggle && s.control == ClimateControl.Control.WHEEL_HEAT)
+            val sz = z.ICON_PX
+            val sign = when (s) {
+                ClimatePages.Slot.OpenClimate -> 14f
+                ClimatePages.Slot.Fan -> 27f
+                ClimatePages.Slot.Volume -> 24f
+                ClimatePages.Slot.MaxAc -> 25f
+                is ClimatePages.Slot.Toggle -> if (s.control == ClimateControl.Control.AC) 25f else 0f
+                else -> 0f
             }
-            val mirror = DriveSide.rhd
+            val words = if (s is ClimatePages.Slot.Seat) null else l.text
+            val size = when (s) {
+                is ClimatePages.Slot.Temp -> if (lift > 0f) 40f else if (fahrenheit()) z.WARMTH_F_PX else z.VALUE_PX
+                ClimatePages.Slot.Fan -> 35f                                // (its steps, or AUTO, stand under it)
+                ClimatePages.Slot.Volume -> z.VALUE_PX
+                ClimatePages.Slot.OpenClimate -> z.NAME_PX
+                else -> z.WORD_PX
+            }
+            val wide = if (words != null) measured(words, sign, size, if (steps) w - 2 * (ClimatePages.STEP_HIT_PX / 2 + STEP_R + 5f) else w - 2 * (GAP + PAD)) else if (s is ClimatePages.Slot.Seat) sz + SEAT_BARS else sz
+            // what it stands on
+            when {
+                steps -> tray(cv, cx, cy, w / 2f - GAP, ink, 20)
+                ClimatePages.adjustable(s) -> tray(cv, cx, cy, maxOf(wide / 2f + PAD + 6f, 54f), ink, 20)
+                s == ClimatePages.Slot.OpenClimate -> tray(cv, cx, cy, wide / 2f + PAD + 4f, ink, 46)
+                warm -> tray(cv, cx, cy, wide / 2f + PAD, z.WARM, 255)
+                on && s !is ClimatePages.Slot.Airflow -> tray(cv, cx, cy, wide / 2f + PAD, lit, 255)
+            }
+            val own = when { warm -> WARM_INK; on && s !is ClimatePages.Slot.Airflow -> onLit; else -> ink }
+            stroke.color = own; stroke.alpha = if (on || steps || words != null || s is ClimatePages.Slot.Airflow) 255 else 200
+            stroke.strokeWidth = if (on) 3f else 2.6f
+            text.color = own; text.alpha = 255
+            val y = cy - lift
+            val left = cx - wide / 2f
+            val at = left + sign / 2f
+            if (words != null) {
+                text.textSize = measuredSize
+                cv.drawText(words, left + (if (sign > 0f) sign + 7f else 0f) + measuredWords / 2f, y + text.textSize * .355f, text)
+                text.textSize = z.TEXT_PX
+            }
             when (s) {
-                is ClimatePages.Slot.Temp -> {
-                    said(cv, l.text ?: "", cx, cy, 0f, if (fahrenheit()) z.WARMTH_F_PX else z.VALUE_PX) {}
-                    steps(cv, cx, cy, w)
+                is ClimatePages.Slot.Temp -> {}
+                ClimatePages.Slot.OpenClimate -> StripIcons.thermometer(cv, stroke, at, y, sz * .77f)
+                ClimatePages.Slot.Fan -> {
+                    StripIcons.fan(cv, stroke, at, y, sz * .62f)
+                    if (levels) levels(cv, cx, cy + 14f, if (rd.fanOff) 0 else rd.fan ?: 0)
                 }
-                ClimatePages.Slot.OpenClimate -> {
-                    said(cv, l.text ?: "Climate", cx, cy, 14f, z.NAME_PX) { StripIcons.thermometer(cv, stroke, it, cy, sz * .77f) }
-                }
-                ClimatePages.Slot.Fan -> { said(cv, l.text ?: "", cx, cy, 27f, z.VALUE_PX) { StripIcons.fan(cv, stroke, it, cy, sz * .68f) }; steps(cv, cx, cy, w) }
-                ClimatePages.Slot.Volume -> {
-                    said(cv, l.text ?: "", cx, cy, 24f, z.VALUE_PX) { StripIcons.speaker(cv, stroke, it + 3f, cy, sz * .68f, muted = rd.muted) }
-                    steps(cv, cx, cy, w)
-                }
+                ClimatePages.Slot.Volume -> StripIcons.speaker(cv, stroke, at + 3f, y, sz * .68f, muted = rd.muted)
+                ClimatePages.Slot.MaxAc -> StripIcons.snowflake(cv, stroke, at, y, sz * .64f)
                 is ClimatePages.Slot.Toggle -> when (s.control) {
-                    ClimateControl.Control.FRONT_DEFROST -> StripIcons.frontDefrost(cv, stroke, cx, cy, sz)
-                    ClimateControl.Control.REAR_DEFROST -> StripIcons.rearDefrost(cv, stroke, cx, cy, sz)
-                    ClimateControl.Control.WHEEL_HEAT -> StripIcons.wheelHeat(cv, stroke, cx, cy, sz)
-                    ClimateControl.Control.RECIRC -> StripIcons.recirc(cv, stroke, cx, cy, sz)
-                    ClimateControl.Control.AC -> said(cv, "A/C", cx, cy, 27f, z.WORD_PX) { StripIcons.snowflake(cv, stroke, it, cy, sz * .68f) }
-                    else -> said(cv, l.text ?: s.control.label, cx, cy, 0f, z.WORD_PX) {}
+                    ClimateControl.Control.FRONT_DEFROST -> StripIcons.frontDefrost(cv, stroke, cx, y, sz)
+                    ClimateControl.Control.REAR_DEFROST -> StripIcons.rearDefrost(cv, stroke, cx, y, sz)
+                    ClimateControl.Control.WHEEL_HEAT -> StripIcons.wheelHeat(cv, stroke, cx, y, sz)
+                    ClimateControl.Control.RECIRC -> StripIcons.recirc(cv, stroke, cx, y, sz)
+                    ClimateControl.Control.AC -> StripIcons.snowflake(cv, stroke, at, y, sz * .64f)
+                    else -> {}
                 }
-                is ClimatePages.Slot.Seat -> StripIcons.seatHeat(cv, stroke, cx, cy - 2f, sz * .92f, l.dots ?: 0, mirror = !s.driver xor mirror)
-                is ClimatePages.Slot.SeatCool -> StripIcons.seatCool(cv, stroke, cx, cy, sz, mirror = !s.driver xor mirror)
-                ClimatePages.Slot.MaxAc -> said(cv, "MAX", cx, cy, 27f, z.WORD_PX) { StripIcons.snowflake(cv, stroke, it, cy, sz * .68f) }
-                is ClimatePages.Slot.Airflow -> StripIcons.airflow(cv, stroke, cx, cy, sz, rd.airflow, mirror = !s.driver xor mirror)
+                is ClimatePages.Slot.Seat -> {
+                    // the level as a gauge on the side of the middle, filling from below
+                    val right = s.driver == DriveSide.rhd
+                    val inward = if (right) -1f else 1f
+                    StripIcons.seatHeat(cv, stroke, cx - inward * SEAT_BARS / 2f, y, sz, null, mirror = right)
+                    for (i in 0..2) {
+                        plain.color = own; plain.alpha = if (i < (l.dots ?: 0)) 255 else 70
+                        val foot = y + 17f - 12f * i; val x = cx + inward * sz / 2f
+                        cv.drawRoundRect(x - 4f, foot - 9f, x + 4f, foot, 3f, 3f, plain)
+                    }
+                }
+                is ClimatePages.Slot.Airflow -> StripIcons.airflow(cv, stroke, cx, y, sz, rd.airflow, mirror = !s.driver xor DriveSide.rhd)
+            }
+            if (steps) steps(cv, cx, cy, w)
+        }
+
+        private var measuredSize = 0f
+        private var measuredWords = 0f
+        /** How wide [words] of [size] are with a sign [sign] wide before them (0: none), smaller where that is more than [room]. */
+        private fun measured(words: String, sign: Float, size: Float, room: Float): Float {
+            val before = if (sign > 0f) sign + 7f else 0f
+            text.textSize = size
+            val full = text.measureText(words)
+            measuredSize = if (before + full > room) size * (room - before) / full else size
+            text.textSize = measuredSize
+            measuredWords = text.measureText(words)
+            text.textSize = z.TEXT_PX
+            return before + measuredWords
+        }
+
+        private val plain = Paint(Paint.ANTI_ALIAS_FLAG)
+        private fun tray(cv: Canvas, cx: Float, cy: Float, half: Float, color: Int, alpha: Int) {
+            plain.color = color; plain.alpha = alpha
+            val r = minOf(TRAY_R, radius)
+            cv.drawRoundRect(cx - half, cy - TRAY_H / 2f, cx + half, cy + TRAY_H / 2f, r, r, plain)
+        }
+
+        /** The fan's seven steps under its number. */
+        private fun levels(cv: Canvas, cx: Float, y: Float, level: Int) {
+            for (i in 0..6) {
+                plain.color = if (i < level) lit else ink; plain.alpha = if (i < level) 255 else 60
+                val x = cx + (i - 3) * 9f
+                cv.drawRoundRect(x - 3.2f, y - 1.6f, x + 3.2f, y + 1.6f, 1.6f, 1.6f, plain)
             }
         }
 
-        /** [words] of [size] centred on [cx] together with a sign [sign] wide before them (0: none), which [draw] gets the middle of. */
-        private fun said(cv: Canvas, words: String, cx: Float, cy: Float, sign: Float, size: Float, draw: (Float) -> Unit) {
-            text.textSize = size
-            val before = if (sign > 0f) sign + 7f else 0f
-            // a wide font: between "−" and "+" all the same
-            val room = z.slotW() - 2 * (ClimatePages.STEP_HIT_PX / 2 + ClimatePages.STEP_CLEAR_PX) - before
-            text.measureText(words).let { if (it > room) text.textSize = size * room / it }
-            val left = cx - (before + text.measureText(words)) / 2f
-            if (sign > 0f) draw(left + sign / 2f)
-            cv.drawText(words, left + before + text.measureText(words) / 2f, cy + text.textSize * .355f, text)
-            text.textSize = z.TEXT_PX
-        }
-
-        private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val notePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val notePill = RectF()
 
-        /** The "−" and "+" of a place [w] wide centred on [cx]: each in the middle of its STEP_HIT_PX hit area. */
+        /** The "−" and "+" of a place [w] wide centred on [cx]: round keys, each in the middle of its STEP_HIT_PX hit area. */
         private fun steps(cv: Canvas, cx: Float, cy: Float, w: Float) {
             val hit = minOf(ClimatePages.STEP_HIT_PX, w / 3f)
-            val sw = stroke.strokeWidth
-            stroke.strokeWidth = 3.2f; stroke.alpha = 255
-            StripIcons.minus(cv, stroke, cx - w / 2f + hit / 2f, cy, 18f)
-            StripIcons.plus(cv, stroke, cx + w / 2f - hit / 2f, cy, 18f)
-            stroke.strokeWidth = sw
+            stroke.color = ink; stroke.strokeWidth = 3.2f; stroke.alpha = 255
+            for (dir in listOf(-1, 1)) {
+                val x = cx + dir * (w / 2f - hit / 2f)
+                plain.color = ink; plain.alpha = 38
+                cv.drawCircle(x, cy, STEP_R, plain)
+                if (dir < 0) StripIcons.minus(cv, stroke, x, cy, 16f) else StripIcons.plus(cv, stroke, x, cy, 16f)
+            }
         }
+
+        // a place's tray: how high, how round, how far from the next one, and the air beside what it holds
+        private val TRAY_H = 46f
+        private val TRAY_R = 23f
+        private val GAP = 5f
+        private val PAD = 12f
+        private val STEP_R = 17f
+        private val SEAT_BARS = 12f
+        /** The signs on [ClimatePages.Sizes.WARM]. */
+        private val WARM_INK = 0xFF2A0A06.toInt()
 
         // ---- touches ----
 
@@ -948,15 +1029,27 @@ object ClimateOverlay {
         /** What the finger came down on (the page as it was then, the place, and where in it). */
         private var downHit: ClimatePages.Hit? = null
         private var horizontal = false
+        /** The pages changed under the finger: what it does until it comes down again means nothing. */
+        private var over = false
+        /** The finger stayed on the fan: AUTO was asked for, and lifting it is no tap. */
+        private var held = false
+        private val hold = Runnable {
+            if (downHit == null || horizontal) return@Runnable
+            held = true
+            if (act(StockStripPages.Act.AutoOn)) performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        }
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean {
             if (onStock { it.touch(e) } != null) return true
+            if (e.actionMasked != MotionEvent.ACTION_MOVE || ClimatePages.gesture(e.x - downX, e.y - downY) != ClimatePages.Gesture.TAP) removeCallbacks(hold)
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) over = false else if (over) return true
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     anim?.cancel(); from = null; offset = 0f
-                    downX = e.x; downY = e.y; horizontal = false
+                    downX = e.x; downY = e.y; horizontal = false; held = false
                     downHit = ClimatePages.hitAt(e.x, bar.left, bar.right, page, DriveSide.rhd)
+                    if (downHit?.slot?.let { ClimatePages.holds(page, it) } == true) postDelayed(hold, ClimatePages.HOLD_MS)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.x - downX; val dy = e.y - downY
@@ -964,7 +1057,7 @@ object ClimateOverlay {
                         horizontal = true
                         // the page follows the finger (from where it passed the tap slop), a little stiffly at the ends
                         val follow = dx - Math.signum(dx) * ClimatePages.TAP_SLOP_PX
-                        val atEnd = (dx > 0 && page == 0) || (dx < 0 && page == ClimatePages.PAGES - 1)
+                        val atEnd = (dx > 0 && page == 0) || (dx < 0 && page == count - 1)
                         offset = if (atEnd) follow / 4f else follow
                         invalidate()
                     }
@@ -973,10 +1066,10 @@ object ClimateOverlay {
                     val dx = e.x - downX; val dy = e.y - downY
                     when (ClimatePages.gesture(dx, dy)) {
                         ClimatePages.Gesture.NEXT_PAGE, ClimatePages.Gesture.PREVIOUS_PAGE -> {
-                            val next = ClimatePages.afterSwipe(page, dx)
+                            val next = ClimatePages.afterSwipe(page, dx, pages = count)
                             if (next != page) slideTo(next, dx, offset) else settle()
                         }
-                        ClimatePages.Gesture.TAP -> { settle(); if (ClimatePages.tapAfter(horizontal)) downHit?.let { tapped(it) } }
+                        ClimatePages.Gesture.TAP -> { settle(); if (!held && ClimatePages.tapAfter(horizontal)) downHit?.let { tapped(it) } }
                         ClimatePages.Gesture.NONE -> settle()
                     }
                     downHit = null
@@ -987,13 +1080,21 @@ object ClimateOverlay {
         }
 
         private fun tapped(h: ClimatePages.Hit) {
-            val action = ClimatePages.tapAction(h.slot, h.zone)
+            val action = ClimatePages.tapAction(h.slot, h.zone, ClimatePages.steps(page, h.slot))
+            val has = StockClimate.offers.value
+            // a car without the one or the other: the page with "−" and "+" instead, where there is one
+            if (action == ClimatePages.TapAction.SYNC && !has.sync || action == ClimatePages.TapAction.POWER && !has.power) {
+                if (count == ClimatePages.PAGES) slideTo(ClimatePages.ADJUST, -1f, 0f)
+                return
+            }
             if (action == ClimatePages.TapAction.NONE) return
             blink()
             when (action) {
                 ClimatePages.TapAction.STEP_DOWN, ClimatePages.TapAction.STEP_UP -> step(h.slot, ClimatePages.stepDir(action))
                 ClimatePages.TapAction.MUTE -> toggleMute()
                 ClimatePages.TapAction.PRESS -> tap(h.slot)
+                ClimatePages.TapAction.SYNC -> act(StockStripPages.Act.Sync)
+                ClimatePages.TapAction.POWER -> act(StockStripPages.Act.Power)
                 ClimatePages.TapAction.NONE -> {}
             }
         }
@@ -1029,7 +1130,7 @@ object ClimateOverlay {
                 })
                 start()
             }
-            contentDescription = "Climate strip, page ${page + 1} of ${ClimatePages.PAGES}: ${ClimatePages.title(page)}"
+            contentDescription = "Climate strip, page ${page + 1} of $count: ${ClimatePages.title(page)}"
         }
     }
 }

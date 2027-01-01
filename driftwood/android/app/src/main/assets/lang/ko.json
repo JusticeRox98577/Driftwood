@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: 개인용 핫스팟, Bluetooth로도 공유됨. Android: Bluetooth 테더링) 그런 다음 연결할 네트워크: ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "(Android 접근성 설정에서 Driftwood 뒤로 버튼을 켜야 합니다). 다른 앱도 열 수 있지만, P에서 벗어나면 차량이 가릴 수 있습니다.",
  "(shown only, never moved)": "(표시만 하며 움직이지 않음)",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "(밀어서 전환): 공조, 열선, 공기. 여기서 고른 바로가기는 독 아래쪽 줄에 표시됩니다.",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "(최신 {0}개는 아래에 있음) 열었던 앱 이름, 시각, 기어, 속도, 원격 ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* BMS가 쓰는 값 이름 그대로이며, 아직 차량과 대조 확인하지 않았습니다.",
  "+\nUse my\nown Image": "+\n내 이미지\n사용",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "Driftwood 최신 빌드를 먼저 받음, 덜 검증됨",
  "Driftwood's own climate strip on the climate display": "공조 화면에 Driftwood 자체 공조 띠",
  "Driftwood's own climate strip on the climate display: ": "공조 화면에 Driftwood 자체 공조 띠: ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "공조 화면에 Driftwood 자체 공조 띠: 밀어서 페이지(공조, 열선, 공기) 전환. 빠른 설정의 공조 바 타일은 Fisker 런처가 있을 때 Fisker 띠로 바꿉니다.",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "공조 화면에 Driftwood 자체 공조 띠: 밀어서 페이지 전환. 빠른 설정의 공조 바 타일은 Fisker 런처가 있을 때 Fisker 띠로 바꿉니다.",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "공조 화면에 Driftwood 자체 공조 띠: OV Oops에서는 차량 기본처럼 보이며, 옆으로 밀면 보기 두 개(시트, A/C와 공기; 플러스와 마이너스)가 더 나옵니다. 빠른 설정의 공조 바 타일은 Fisker 런처가 있을 때 Fisker 띠로 바꿉니다.",
  "Driftwood's own strip on the climate display": "공조 화면의 Driftwood 자체 띠",
  "Driftwood's three pages: climate, heat, air": "Driftwood의 세 페이지: 공조, 열선, 공기",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "안전 시작 후 Driftwood가 다시 시작할 때까지 공조 바는 그대로",
  "The climate can't be read right now": "지금은 공조를 읽을 수 없음",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "공조 화면(이 화면 아래)에는 Driftwood 공조 띠가 세 페이지로 있음 ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "공조 화면(이 화면 아래)에는 Driftwood 공조 띠가 세 페이지로 있습니다(밀어서 전환): 공조, 열선, 공기. 여기서 고른 바로가기는 독 아래쪽 줄에 표시됩니다.",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "공조 화면(이 화면 아래)에는 Driftwood 공조 띠가 있습니다. 밀어서 페이지를 바꿉니다. 여기서 고른 바로가기는 독 아래쪽 줄에 표시됩니다.",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "공조는 그대로 둡니다. 배터리를 아끼려면 공조 화면에서 끄세요.",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "공조가 꺼져 있고 내기 순환이라 신선한 공기가 들어오지 않습니다. 창문을 살짝 열어 두세요.",
  "The climate is off, so nothing is changed": "공조가 꺼져 있어 아무것도 바꾸지 않음",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "저장 장치에 녹화가 시작되면 저장 공간은 삭제됩니다.",
  "straight ahead": "직진",
  "support help upload": "지원 도움말 업로드",
- "swipe it for its pages (Climate, Heat, Air). ": "밀어서 페이지(공조, 열선, 공기) 전환. ",
+ "swipe it for its pages. ": "밀어서 페이지 전환. ",
  "switch that off in Settings, Quick settings.": "설정, 빠른 설정에서 끌 수 있습니다.",
  "sync account send destination": "동기화 계정 보내기 목적지",
  "tabs unhide reset": "탭 표시 초기화",
@@ -5186,5 +5185,7 @@
  "Calling...": "전화 거는 중...",
  "This car (head unit)": "이 차량(헤드 유닛)",
  "Car + OBD adapter": "차량 + OBD 어댑터",
- "Battery overview": "배터리 개요"
+ "Battery overview": "배터리 개요",
+ "Show Adjust on the climate bar": "공조 바에 조절 페이지 표시",
+ "Add a third page with touch controls for temperature, fan and volume": "온도, 팬, 음량을 터치로 조절하는 세 번째 페이지를 추가합니다"
 }

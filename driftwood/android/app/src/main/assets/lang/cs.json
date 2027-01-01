@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: Osobní hotspot, který sdílí i přes Bluetooth; Android: tethering přes Bluetooth), pak se zde připojte ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "(v nastavení Usnadnění Androidu musí být zapnuté tlačítko Zpět Driftwoodu). Otevřít lze i jiné aplikace, ale auto je po vyřazení z P může zakrýt.",
  "(shown only, never moved)": "(jen zobrazeno, nikdy se nepohne)",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "(přejeďte po něm): Klimatizace, Vyhřívání a Vzduch. Zkratky vybrané zde jsou v pruhu dole v doku.",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "(nejnovějších {0} je níže) s názvy otevřených aplikací, časy, převod, rychlost a případné příkazy vzdálené ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* Podle vlastních názvů těchto hodnot v BMS; zatím neověřeno s autem.",
  "+\nUse my\nown Image": "+\nVlastní\nobrázek",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "Nejnovější sestavení Driftwoodu jako první, méně otestovaná",
  "Driftwood's own climate strip on the climate display": "Vlastní pruh klimatizace Driftwoodu na displeji klimatizace",
  "Driftwood's own climate strip on the climate display: ": "Vlastní pruh klimatizace Driftwoodu na displeji klimatizace: ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Vlastní pruh klimatizace Driftwoodu na displeji klimatizace: přejetím listujte jeho stránkami (Klimatizace, Vyhřívání, Vzduch). Dlaždice Pruh klimatizace v rychlém nastavení ho vymění za vlastní pruh Fiskeru, dokud je k dispozici launcher Fiskeru.",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Vlastní pruh klimatizace Driftwoodu na displeji klimatizace: přejetím listujte jeho stránkami. Dlaždice Pruh klimatizace v rychlém nastavení ho vymění za vlastní pruh Fiskeru, dokud je k dispozici launcher Fiskeru.",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Vlastní pruh klimatizace Driftwoodu na displeji klimatizace: s OV Oops vypadá jako ten z auta a posunutím do strany ukáže další dva pohledy (sedadla, A/C a vzduch; plus a minus). Dlaždice Pruh klimatizace v rychlém nastavení ho vymění za vlastní pruh Fiskeru, dokud je k dispozici launcher Fiskeru.",
  "Driftwood's own strip on the climate display": "Vlastní pruh Driftwoodu na displeji klimatizace",
  "Driftwood's three pages: climate, heat, air": "Tři stránky Driftwoodu: klimatizace, vyhřívání, vzduch",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "Pruh klimatizace zůstane, jak je, dokud Driftwood po bezpečném startu nepokračuje",
  "The climate can't be read right now": "Klimatizaci teď nelze přečíst",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "Displej klimatizace (obrazovka pod touto) má pruh klimatizace Driftwoodu se třemi stránkami ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "Displej klimatizace (obrazovka pod touto) má pruh klimatizace Driftwoodu se třemi stránkami (přejeďte po něm): Klimatizace, Vyhřívání a Vzduch. Zkratky vybrané zde jsou v pruhu dole v doku.",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "Displej klimatizace (obrazovka pod touto) má pruh klimatizace Driftwoodu. Přejetím listujte jeho stránkami. Zkratky vybrané zde jsou v pruhu dole v doku.",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "Klimatizace zůstává, jak je; pro úsporu baterie ji vypněte na obrazovce klimatizace.",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "Klimatizace je vypnutá s vnitřní cirkulací, takže nejde dovnitř čerstvý vzduch. Nechte okno pootevřené.",
  "The climate is off, so nothing is changed": "Klimatizace je vypnutá, takže se nic nemění",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "úložišti auta se smaže, jakmile začne nahrávání na disk.",
  "straight ahead": "rovně",
  "support help upload": "podpora pomoc odeslat",
- "swipe it for its pages (Climate, Heat, Air). ": "přejetím listujte jeho stránkami (Klimatizace, Vyhřívání, Vzduch). ",
+ "swipe it for its pages. ": "přejetím listujte jeho stránkami. ",
  "switch that off in Settings, Quick settings.": "to vypnout v Nastavení, Rychlé nastavení.",
  "sync account send destination": "synchronizace účet odeslat cíl",
  "tabs unhide reset": "karty odkrýt reset",
@@ -5186,5 +5185,7 @@
  "Calling...": "Volání...",
  "This car (head unit)": "Toto auto (jednotka)",
  "Car + OBD adapter": "Auto + adaptér OBD",
- "Battery overview": "Přehled baterie"
+ "Battery overview": "Přehled baterie",
+ "Show Adjust on the climate bar": "Zobrazit Úpravy na pruhu klimatizace",
+ "Add a third page with touch controls for temperature, fan and volume": "Přidá třetí stránku s dotykovým ovládáním teploty, ventilátoru a hlasitosti"
 }

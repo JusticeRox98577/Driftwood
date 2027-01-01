@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: Persoonlijke hotspot, die ook via Bluetooth deelt; Android: Bluetooth-tethering), en verbind dan met de ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "(vereist dat de terugknop van Driftwood aan staat in de Toegankelijkheidsinstellingen van Android). Andere apps kunnen ook worden geopend, maar de auto kan ze afdekken zodra je uit P schakelt.",
  "(shown only, never moved)": "(alleen getoond, nooit verplaatst)",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "(veeg erover): Klimaat, Verwarming en Lucht. De snelkoppelingen die je hier kiest, staan in de strook van het dock, onderaan.",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "(de nieuwste {0} staan hieronder) met de namen van de geopende apps, de tijden, de versnelling, de snelheid en eventuele externe ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* Volgens de eigen namen van het BMS voor deze waarden; nog niet in de auto gecontroleerd.",
  "+\nUse my\nown Image": "+\nEigen\nafbeelding",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "De nieuwste builds van Driftwood eerst, minder getest",
  "Driftwood's own climate strip on the climate display": "Driftwoods eigen klimaatstrook op het klimaatscherm",
  "Driftwood's own climate strip on the climate display: ": "Driftwoods eigen klimaatstrook op het klimaatscherm: ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Driftwoods eigen klimaatstrook op het klimaatscherm: veeg erover voor de pagina's (Klimaat, Verwarming, Lucht). De tegel Klimaatbalk in de snelle instellingen wisselt hem voor de strook van Fisker zelf zolang de launcher van Fisker er is.",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Driftwoods eigen klimaatstrook op het klimaatscherm: veeg erover voor de pagina's. De tegel Klimaatbalk in de snelle instellingen wisselt hem voor de strook van Fisker zelf zolang de launcher van Fisker er is.",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Driftwoods eigen klimaatstrook op het klimaatscherm: met OV Oops lijkt hij op die van de auto zelf, en opzij schuiven geeft nog twee weergaven (stoelen, A/C en lucht; plus en min). De tegel Klimaatbalk in de snelle instellingen wisselt hem voor de strook van Fisker zelf zolang de launcher van Fisker er is.",
  "Driftwood's own strip on the climate display": "Driftwoods eigen strook op het klimaatscherm",
  "Driftwood's three pages: climate, heat, air": "De drie pagina's van Driftwood: klimaat, verwarming, lucht",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "De klimaatbalk blijft zoals hij is tot Driftwood hervat na zijn veilige start",
  "The climate can't be read right now": "Het klimaat kan nu niet worden gelezen",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "Het klimaatscherm (het scherm onder dit) heeft de klimaatstrook van Driftwood met drie pagina's ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "Het klimaatscherm (het scherm onder dit) heeft de klimaatstrook van Driftwood met drie pagina's (veeg erover): Klimaat, Verwarming en Lucht. De snelkoppelingen die je hier kiest, staan in de strook van het dock, onderaan.",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "Het klimaatscherm (het scherm onder dit) heeft de klimaatstrook van Driftwood. Veeg erover om van pagina te wisselen. De snelkoppelingen die je hier kiest, staan in de strook van het dock, onderaan.",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "Het klimaat blijft zoals het is; zet het uit op het klimaatscherm om accu te sparen.",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "Het klimaat staat uit en op recirculatie, dus er komt geen buitenlucht binnen. Houd een raam op een kier.",
  "The climate is off, so nothing is changed": "Het klimaat staat uit, dus er wordt niets gewijzigd",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "opslag van de auto wordt gewist zodra het opnemen naar de stick is begonnen.",
  "straight ahead": "rechtdoor",
  "support help upload": "support hulp uploaden",
- "swipe it for its pages (Climate, Heat, Air). ": "veeg erover voor de pagina's (Klimaat, Verwarming, Lucht). ",
+ "swipe it for its pages. ": "veeg erover voor de pagina's. ",
  "switch that off in Settings, Quick settings.": "dat uitzetten in Instellingen, Snelle instellingen.",
  "sync account send destination": "sync account verzenden bestemming",
  "tabs unhide reset": "tabs tonen resetten",
@@ -5186,5 +5185,7 @@
  "Calling...": "Bellen...",
  "This car (head unit)": "Deze auto (head-unit)",
  "Car + OBD adapter": "Auto + OBD-adapter",
- "Battery overview": "Batterijoverzicht"
+ "Battery overview": "Batterijoverzicht",
+ "Show Adjust on the climate bar": "Aanpassen op de klimaatbalk tonen",
+ "Add a third page with touch controls for temperature, fan and volume": "Voegt een derde pagina toe met knoppen voor temperatuur, ventilator en volume"
 }

@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: نقطة الاتصال الشخصية، وتشارك عبر Bluetooth أيضًا؛ Android: التوصيل عبر Bluetooth)، ثم انضم إلى ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "(يتطلب تفعيل زر الرجوع من Driftwood في إعدادات إمكانية الوصول في Android). يمكن فتح تطبيقات أخرى أيضًا، لكن قد تغطيها السيارة عند الخروج من وضع الوقوف.",
  "(shown only, never moved)": "(للعرض فقط، لا يُحرَّك أبدًا)",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "(مرّره): المناخ والتدفئة والهواء. الاختصارات التي تختارها هنا تظهر في الشريط أسفل شريط التطبيقات.",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "(أحدثها أدناه، وعددها {0}) مع أسماء التطبيقات التي فُتحت والأوقات ووضع الناقل والسرعة وأي أوامر تشخيص ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* بحسب أسماء نظام BMS لهذه القيم؛ لم تُطابَق مع السيارة بعد.",
  "+\nUse my\nown Image": "+\nاستخدام\nصورتي",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "أحدث نسخ Driftwood أولًا، أقل اختبارًا",
  "Driftwood's own climate strip on the climate display": "شريط المناخ الخاص بـ Driftwood على شاشة المناخ",
  "Driftwood's own climate strip on the climate display: ": "شريط المناخ الخاص بـ Driftwood على شاشة المناخ: ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "شريط المناخ الخاص بـ Driftwood على شاشة المناخ: مرّره للتنقل بين صفحاته (المناخ، التدفئة، الهواء). مربع «شريط المناخ» في الإعدادات السريعة يستبدله بشريط Fisker ما دام مشغّل Fisker موجودًا.",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "شريط المناخ الخاص بـ Driftwood على شاشة المناخ: مرّره للتنقل بين صفحاته. مربع «شريط المناخ» في الإعدادات السريعة يستبدله بشريط Fisker ما دام مشغّل Fisker موجودًا.",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "شريط المناخ الخاص بـ Driftwood على شاشة المناخ: مع OV Oops يبدو كشريط السيارة نفسه، وتمريره جانبيًا يعرض طريقتي عرض إضافيتين (المقاعد، وA/C والهواء؛ وزائد وناقص). مربع «شريط المناخ» في الإعدادات السريعة يستبدله بشريط Fisker ما دام مشغّل Fisker موجودًا.",
  "Driftwood's own strip on the climate display": "شريط Driftwood الخاص على شاشة المناخ",
  "Driftwood's three pages: climate, heat, air": "صفحات Driftwood الثلاث: المناخ، التدفئة، الهواء",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "يبقى شريط المناخ كما هو حتى يستأنف Driftwood العمل بعد بدئه الآمن",
  "The climate can't be read right now": "لا يمكن قراءة المناخ الآن",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "تحتوي شاشة المناخ (الشاشة أسفل هذه) على شريط المناخ من Driftwood بثلاث صفحات ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "تحتوي شاشة المناخ (الشاشة أسفل هذه) على شريط المناخ من Driftwood بثلاث صفحات (مرّره): المناخ والتدفئة والهواء. الاختصارات التي تختارها هنا تظهر في الشريط أسفل شريط التطبيقات.",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "تحتوي شاشة المناخ (الشاشة أسفل هذه) على شريط المناخ من Driftwood. مرّره للتنقل بين صفحاته. الاختصارات التي تختارها هنا تظهر في الشريط أسفل شريط التطبيقات.",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "يُترك المناخ كما هو؛ أوقفه من شاشة المناخ لتوفير البطارية.",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "المناخ متوقف ومضبوط على إعادة التدوير، فلا يدخل هواء نقي. اترك نافذة مفتوحة قليلًا.",
  "The climate is off, so nothing is changed": "المناخ متوقف، لذا لم يتغير شيء",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "السيارة بمجرد بدء التسجيل على ذاكرة USB.",
  "straight ahead": "إلى الأمام مباشرة",
  "support help upload": "دعم مساعدة رفع",
- "swipe it for its pages (Climate, Heat, Air). ": "مرّره للتنقل بين صفحاته (المناخ، التدفئة، الهواء). ",
+ "swipe it for its pages. ": "مرّره للتنقل بين صفحاته. ",
  "switch that off in Settings, Quick settings.": "إيقاف ذلك في الإعدادات، الإعدادات السريعة.",
  "sync account send destination": "مزامنة حساب إرسال وجهة",
  "tabs unhide reset": "علامات تبويب إظهار إعادة ضبط",
@@ -5186,5 +5185,7 @@
  "Calling...": "جارٍ الاتصال...",
  "This car (head unit)": "هذه السيارة (وحدة الشاشة)",
  "Car + OBD adapter": "السيارة + محوّل OBD",
- "Battery overview": "نظرة عامة على البطارية"
+ "Battery overview": "نظرة عامة على البطارية",
+ "Show Adjust on the climate bar": "إظهار صفحة الضبط في شريط المناخ",
+ "Add a third page with touch controls for temperature, fan and volume": "يضيف صفحة ثالثة بأزرار لمس للحرارة والمروحة ومستوى الصوت"
 }

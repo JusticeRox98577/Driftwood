@@ -122,13 +122,6 @@ object StripIcons {
         if (level != null) dots(c, p, cx, cy + s * .52f, s, level)
     }
 
-    /** Seat cooling: the same with air rising. */
-    fun seatCool(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, mirror: Boolean) {
-        val k = s / 21f; val m = if (mirror) -k else k
-        shape(c, p, seated, cx, cy, s, mirror)
-        for (x in listOf(3.7f, 7.8f)) arrow(c, p, cx + m * x, cy - 4.4f * k, cx + m * x, cy - 9.8f * k, 1.8f * k)
-    }
-
     /** Level dots, 3 in a row, the first [level] filled. */
     fun dots(c: Canvas, p: Paint, cx: Float, y: Float, s: Float, level: Int) {
         val r = s * .045f

@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: Hotspot pessoal, que também partilha por Bluetooth; Android: ligação à Internet por Bluetooth) e depois ligue-se à ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "(requer o botão Voltar do Driftwood ativado nas definições de Acessibilidade do Android). Também é possível abrir outras apps, mas o carro pode tapá-las quando sair de P.",
  "(shown only, never moved)": "(só mostrado, nunca movido)",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "(deslize): Clima, Aquecimento e Ar. Os atalhos que escolher aqui ficam na faixa do dock, na parte inferior.",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "(os {0} mais recentes estão abaixo) com os nomes das apps abertas, as horas, a mudança, a velocidade e qualquer acesso remoto ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* Segundo os nomes que o próprio BMS dá a estes valores; ainda não verificados no carro.",
  "+\nUse my\nown Image": "+\nUsar a\nminha imagem",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "As versões mais recentes do Driftwood primeiro, menos testadas",
  "Driftwood's own climate strip on the climate display": "A faixa de clima do próprio Driftwood no ecrã de clima",
  "Driftwood's own climate strip on the climate display: ": "A faixa de clima do próprio Driftwood no ecrã de clima: ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "A faixa de clima do próprio Driftwood no ecrã de clima: deslize para ver as páginas (Clima, Aquecimento, Ar). O mosaico Barra de clima das definições rápidas troca-a pela faixa da Fisker enquanto o launcher da Fisker estiver presente.",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "A faixa de clima do próprio Driftwood no ecrã de clima: deslize para ver as páginas. O mosaico Barra de clima das definições rápidas troca-a pela faixa da Fisker enquanto o launcher da Fisker estiver presente.",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "A faixa de clima do próprio Driftwood no ecrã de clima: com o OV Oops parece a do próprio carro, e deslizar para o lado traz mais duas vistas (bancos, A/C e ar; mais e menos). O mosaico Barra de clima das definições rápidas troca-a pela faixa da Fisker enquanto o launcher da Fisker estiver presente.",
  "Driftwood's own strip on the climate display": "A faixa do próprio Driftwood no ecrã de clima",
  "Driftwood's three pages: climate, heat, air": "As três páginas do Driftwood: clima, aquecimento, ar",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "A barra de clima fica como está até o Driftwood retomar após o arranque seguro",
  "The climate can't be read right now": "Não é possível ler o clima neste momento",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "O ecrã de clima (o ecrã por baixo deste) tem a faixa de clima do Driftwood com três páginas ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "O ecrã de clima (o ecrã por baixo deste) tem a faixa de clima do Driftwood com três páginas (deslize): Clima, Aquecimento e Ar. Os atalhos que escolher aqui ficam na faixa do dock, na parte inferior.",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "O ecrã de clima (o ecrã por baixo deste) tem a faixa de clima do Driftwood. Deslize para mudar de página. Os atalhos que escolher aqui ficam na faixa do dock, na parte inferior.",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "O clima fica como está; desligue-o no ecrã de clima para poupar bateria.",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "O clima está desligado e definido para recircular, por isso não entra ar fresco. Mantenha uma janela ligeiramente aberta.",
  "The climate is off, so nothing is changed": "O clima está desligado, por isso nada é alterado",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "armazenamento é eliminado assim que começar a gravação na pen.",
  "straight ahead": "em frente",
  "support help upload": "apoio ajuda enviar",
- "swipe it for its pages (Climate, Heat, Air). ": "deslize para ver as páginas (Clima, Aquecimento, Ar). ",
+ "swipe it for its pages. ": "deslize para ver as páginas. ",
  "switch that off in Settings, Quick settings.": "desligar isso em Definições, Definições rápidas.",
  "sync account send destination": "sincronizar conta enviar destino",
  "tabs unhide reset": "separadores mostrar repor",
@@ -5186,5 +5185,7 @@
  "Calling...": "A ligar...",
  "This car (head unit)": "Este carro (unidade central)",
  "Car + OBD adapter": "Carro + adaptador OBD",
- "Battery overview": "Resumo da bateria"
+ "Battery overview": "Resumo da bateria",
+ "Show Adjust on the climate bar": "Mostrar Ajustar na barra de clima",
+ "Add a third page with touch controls for temperature, fan and volume": "Adiciona uma terceira página com controlos táteis de temperatura, ventoinha e volume"
 }

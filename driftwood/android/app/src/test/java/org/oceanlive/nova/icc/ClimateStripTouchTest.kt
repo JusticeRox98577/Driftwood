@@ -32,6 +32,9 @@ class ClimateStripTouchTest {
     @Test fun fanOffShownAsOff() {
         val l = ClimatePages.look(Slot.Fan, ClimatePages.Readings(fan = 0), false)
         assertEquals("Off", l.text)
+        // the climate's own switch says it where the fan isn't read
+        assertEquals("Off", ClimatePages.look(Slot.Fan, ClimatePages.Readings(power = false), false).text)
+        assertEquals("3", ClimatePages.look(Slot.Fan, ClimatePages.Readings(power = false, fan = 3), false).text)
     }
 
     @Test fun fanTurnedOffFromTheStripShowsOffAndPlusTurnsItBackOn() {

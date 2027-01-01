@@ -170,6 +170,7 @@ object SettingsIndex {
             row("Which vents", words = "air vent left right center")
             row("Driftwood climate strip", "Driftwood's own climate strip on the climate display", "bar temperature fan bottom lower screen display",
                 line = "Driftwood's own strip on the climate display")
+            row("Show Adjust on the climate bar", "Add a third page with touch controls for temperature, fan and volume", "strip plus minus", only = { !oops })
         }
         section("Driver warnings", words = "isa speed limit adas blind spot traffic light door exit driver attention drowsiness warning chime tsr turn off",
             line = "Turn off the ISA chime and the other alert-only driver warnings")

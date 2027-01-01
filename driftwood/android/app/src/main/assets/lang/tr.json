@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: Kişisel Erişim Noktası, Bluetooth üzerinden de paylaşır; Android: Bluetooth ile internet paylaşımı), sonra ağına ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "(Android'in Erişilebilirlik ayarlarında Driftwood geri düğmesinin açık olması gerekir). Diğer uygulamalar da açılabilir, ama Park konumundan çıkınca araç üzerlerini örtebilir.",
  "(shown only, never moved)": "(yalnızca gösterilir, asla hareket ettirilmez)",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "(kaydırın): Klima, Isıtma ve Hava. Burada seçtiğiniz kısayollar dock'un altındaki şerittedir.",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "(en yeni {0} tanesi aşağıda), açılan uygulamaların adları, saatler, vites, hız ve varsa uzaktan ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* Bu değerler için BMS'nin kendi adlarından; araçla henüz karşılaştırılmadı.",
  "+\nUse my\nown Image": "+\nKendi\nresmim",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "Driftwood'un en yeni sürümleri önce size gelir, daha az test edilmiştir",
  "Driftwood's own climate strip on the climate display": "Klima ekranında Driftwood'un kendi klima şeridi",
  "Driftwood's own climate strip on the climate display: ": "Klima ekranında Driftwood'un kendi klima şeridi: ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Klima ekranında Driftwood'un kendi klima şeridi: sayfaları için kaydırın (Klima, Isıtma, Hava). Hızlı ayarlardaki Klima çubuğu kutucuğu, Fisker'ın başlatıcısı oradayken bunu Fisker'ın kendi şeridiyle değiştirir.",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Klima ekranında Driftwood'un kendi klima şeridi: sayfaları için kaydırın. Hızlı ayarlardaki Klima çubuğu kutucuğu, Fisker'ın başlatıcısı oradayken bunu Fisker'ın kendi şeridiyle değiştirir.",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Klima ekranında Driftwood'un kendi klima şeridi: OV Oops ile aracınki gibi görünür, yana kaydırınca iki görünüm daha gelir (koltuklar, A/C ve hava; artı ve eksi). Hızlı ayarlardaki Klima çubuğu kutucuğu, Fisker'ın başlatıcısı oradayken bunu Fisker'ın kendi şeridiyle değiştirir.",
  "Driftwood's own strip on the climate display": "Klima ekranında Driftwood'un kendi şeridi",
  "Driftwood's three pages: climate, heat, air": "Driftwood'un üç sayfası: klima, ısıtma, hava",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "Driftwood güvenli başlangıçtan sonra devam edene kadar klima çubuğu olduğu gibi kalır",
  "The climate can't be read right now": "Klima şu anda okunamıyor",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "Klima ekranında (bunun altındaki ekran) Driftwood'un üç sayfalı klima şeridi vardır ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "Klima ekranında (bunun altındaki ekran) Driftwood'un üç sayfalı klima şeridi vardır (kaydırın): Klima, Isıtma ve Hava. Burada seçtiğiniz kısayollar dock'un altındaki şerittedir.",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "Klima ekranında (bunun altındaki ekran) Driftwood'un klima şeridi vardır. Sayfa değiştirmek için kaydırın. Burada seçtiğiniz kısayollar dock'un altındaki şerittedir.",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "Klima olduğu gibi bırakılır; bataryadan tasarruf için klima ekranından kapatın.",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "Klima kapalı ve iç hava sirkülasyonunda, bu yüzden içeri temiz hava girmiyor. Bir camı hafif aralık bırakın.",
  "The climate is off, so nothing is changed": "Klima kapalı, bu yüzden hiçbir şey değiştirilmedi",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "araç deposundaki döngü silinir.",
  "straight ahead": "dümdüz karşıya",
  "support help upload": "destek yardım gönder",
- "swipe it for its pages (Climate, Heat, Air). ": "sayfaları için kaydırın (Klima, Isıtma, Hava). ",
+ "swipe it for its pages. ": "sayfaları için kaydırın. ",
  "switch that off in Settings, Quick settings.": "Ayarlar, Hızlı ayarlar bölümünden kapatabilirsiniz.",
  "sync account send destination": "eşitleme hesap gönder varış yeri",
  "tabs unhide reset": "sekmeler göster sıfırla",
@@ -5186,5 +5185,7 @@
  "Calling...": "Aranıyor...",
  "This car (head unit)": "Bu araç (ana ünite)",
  "Car + OBD adapter": "Araç + OBD adaptörü",
- "Battery overview": "Batarya özeti"
+ "Battery overview": "Batarya özeti",
+ "Show Adjust on the climate bar": "Klima çubuğunda Ayarla sayfasını göster",
+ "Add a third page with touch controls for temperature, fan and volume": "Sıcaklık, fan ve ses için dokunmatik düğmeler içeren üçüncü bir sayfa ekler"
 }

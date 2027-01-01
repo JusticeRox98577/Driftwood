@@ -51,7 +51,6 @@ internal fun stripWords(s: ClimatePages.Slot, l: ClimatePages.Look, r: ClimatePa
         else -> s.control.label
     }
     is ClimatePages.Slot.Seat -> (l.dots ?: 0).let { if (it > 0) "Seat $it" else "Seat" }
-    is ClimatePages.Slot.SeatCool -> "Seat cooling"
     ClimatePages.Slot.MaxAc -> "Max A/C"
     is ClimatePages.Slot.Airflow -> when (r.airflow) { 1 -> "Face"; 2 -> "Face and feet"; 3 -> "Feet"; 4 -> "Feet and glass"; 5 -> "Windshield"; else -> "Air" }
 }
@@ -95,21 +94,19 @@ internal class StripPainter(private val context: Context) {
     /** Where the page dots are: at the foot, but for the design that has its line there. */
     fun dotsAt(bar: RectF): Float = when (design) { StripDesign.STANDARD -> bar.bottom - 5f; StripDesign.JOURNEY -> bar.top + 6f; else -> bar.bottom - 6f }
 
-    /** One place, [w] wide round [cx] on [bar]. */
-    fun place(cv: Canvas, bar: RectF, s: ClimatePages.Slot, l: ClimatePages.Look, rd: ClimatePages.Readings, cx: Float, w: Float, rhd: Boolean, fahrenheit: Boolean = false) {
+    /** One place, [w] wide round [cx] on [bar]; [step]: with its "−" and "+"; [lift]: so much higher, for a line under it. */
+    fun place(cv: Canvas, bar: RectF, s: ClimatePages.Slot, l: ClimatePages.Look, rd: ClimatePages.Readings, cx: Float, w: Float, rhd: Boolean, fahrenheit: Boolean = false, step: Boolean = ClimatePages.adjustable(s), lift: Float = 0f) {
         val on = l.tone == ClimatePages.Tone.ACTIVE
-        val gone = l.tone == ClimatePages.Tone.UNAVAILABLE
-        val cy = bar.centerY() - when (design) { StripDesign.JOURNEY -> 5f; StripDesign.STANDARD -> 2f; else -> 0f }
-        val step = ClimatePages.adjustable(s)
+        val cy = bar.centerY() - when (design) { StripDesign.JOURNEY -> 5f; StripDesign.STANDARD -> 2f; else -> 0f } - lift
         val at = ClimatePages.stepAt(w)
-        val what = shown(s, l, rd, if (fahrenheit) z.WARMTH_F_PX else z.VALUE_PX)
+        val what = shown(s, l, rd, if (fahrenheit) z.WARMTH_F_PX else z.VALUE_PX).let { if (lift > 0f) What(it.icon, it.words, LIFTED, it.bars, it.level) else it }
         // between the "−" and the "+", clear of both; a place without them has all of its width
         val room = if (step) 2f * (w / 2f - at - STEP / 2f - CLEAR) else w - 16f
         measure(what, room)
         if (on) behind(cv, bar, cx, cy, w, maxOf(26f, wide / 2f + 9f)) else if (design == StripDesign.SLATE) tile(cv, bar, cx, w, tile)
-        val picture = when { !on -> if (gone) at(quiet, 120) else quiet; else -> litColor(mark) }
+        val picture = when { !on -> quiet; else -> litColor(mark) }
         // numbers and words are what is read at a glance: bright also where the icon beside them is quiet
-        val words = when { on -> litColor(ink); gone || design == StripDesign.INDEX && !step -> picture; else -> ink }
+        val words = when { on -> litColor(ink); design == StripDesign.INDEX && !step && !ClimatePages.adjustable(s) -> picture; else -> ink }
         icon.color = picture; icon.strokeWidth = if (on) LINE + .4f else LINE
         draw(cv, what, s, l, rd, cx, cy, words, rhd)
         if (step) {
@@ -137,7 +134,7 @@ internal class StripPainter(private val context: Context) {
                 else -> What(0f, l.text ?: s.control.label, z.WORD_PX)
             }
             is ClimatePages.Slot.Seat -> l.dots?.takeIf { design == StripDesign.NOCTURNE && it > 0 }?.let { What(sz, null, bars = 3, level = it) } ?: What(sz, null)
-            is ClimatePages.Slot.SeatCool, is ClimatePages.Slot.Airflow -> What(sz, null)
+            is ClimatePages.Slot.Airflow -> What(sz, null)
             ClimatePages.Slot.MaxAc -> What(23f, "MAX", z.WORD_PX)
         }
     }
@@ -194,7 +191,6 @@ internal class StripPainter(private val context: Context) {
                     for (i in 0..2) { fill.color = if (i < (l.dots ?: 0)) icon.color else at(icon.color, 90); cv.drawCircle(x + (i - 1) * 8f, 15f, 2.4f, fill) }
                 }
             }
-            is ClimatePages.Slot.SeatCool -> StripIcons.seatCool(cv, icon, x, 0f, sz, mirror = !s.driver xor rhd)
             ClimatePages.Slot.MaxAc -> StripIcons.snowflake(cv, icon, x, 0f, sz * .8f)
             is ClimatePages.Slot.Airflow -> StripIcons.airflow(cv, icon, x, 0f, sz, rd.airflow, mirror = !s.driver xor rhd)
             is ClimatePages.Slot.Temp -> {}
@@ -264,6 +260,8 @@ internal class StripPainter(private val context: Context) {
         /** How far the line of [StripDesign.JOURNEY] is from the bar's foot. */
         const val RAIL = 9f
         const val SMALLEST = 17f
+        /** A figure with a line under it. */
+        const val LIFTED = 34f
         /** The "−" and "+": how wide, and how far what is between them stays away. */
         const val STEP = 18f
         const val CLEAR = 9f

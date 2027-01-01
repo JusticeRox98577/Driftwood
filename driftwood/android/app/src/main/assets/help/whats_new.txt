@@ -1,3 +1,16 @@
+2.23.0
+• CoastPlay's panel stays while you drive, in every gear but Reverse, and comes back after the car's driving lock. Full screen ends above the climate bar, and the floating buttons or the car's Home button lead back.
+• The title bar stays at the top over CoastPlay's panel in every look, with Hide CoastPlay at the left.
+• Climate bar in Driftwood's looks: two clearer pages. Tap a temperature to link both sides, the fan to switch the climate on or off, the volume to mute. Hold the fan for AUTO. Minus and plus are on a third page: turn on Show Adjust on the climate bar in Settings, Driftwood while driving.
+• Climate page: a tap shows at once. Dog mode is beside Warm me up, and Recirculate is lit when the cabin's air goes round.
+• OV Oops: a climate button on both pages of the climate bar, and defrost, Dog mode, MAX A/C and Warm me up on the climate page. The vents remember where they stood.
+• OV Oops music: one Source menu, a larger player with a timeline, and karaoke across the page.
+• Charging: the AC limit as the car has it, simpler rates, and your currency.
+• The driver display follows the center screen's brightness. Turn it off under Automatic brightness.
+• Floating buttons hide 3 seconds after the last touch and come back with the next one. Change it in Settings, Driving side.
+• 21 languages, now with Finnish, Czech, Polish, Russian, Turkish, Arabic and Traditional Chinese.
+• Wi-Fi and the car's hotspot each have a switch of their own, and every look shows Wi-Fi, mobile signal and Bluetooth in its header.
+
 2.22.2
 • Climate: the temperature can be changed in every region. Where numbers are written with a comma, such as 21,5, the car didn't take it, and Driftwood wrongly said that an older car data bridge was running.
 • Sound: cars with ELS STUDIO 3D have all five tones, with deep bass and high treble.
