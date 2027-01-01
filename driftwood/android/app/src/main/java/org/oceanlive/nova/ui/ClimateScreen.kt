@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,9 @@ fun ClimateScreen() {
         // the car's own climate readings (outside, set temperatures, each control's state), read-only (LiveCar.kt)
         val car = rememberLiveCar()
         val f = cabinFahrenheit()
+        var note by remember { mutableStateOf("") }
+        LaunchedEffect(note) { if (note.isNotEmpty()) { delay(4_000); note = "" } }
+        Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Label("Climate")
             // (the set temperatures stand in the panel, where a tap shows at once)
@@ -63,13 +67,15 @@ fun ClimateScreen() {
                 Text(it, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = NovaColors.Ink,
                     modifier = Modifier.padding(top = 10.dp))
             }
-            ClimateFullPanel(rememberStockClimate(), f, Modifier.fillMaxWidth().padding(top = 18.dp))
+            ClimateFullPanel(rememberStockClimate(), f, Modifier.fillMaxWidth().padding(top = 18.dp)) { note = it }
             // the four electric vents: open, closed, and where they point (ui/VentsCard.kt)
             VentsCard(Modifier.fillMaxWidth().padding(top = 22.dp))
             // each driver's climate and seat snapshot (icc/CarProfiles.kt); applying only presses climate controls
             CarProfilesSection(Modifier.fillMaxWidth().padding(top = 22.dp))
             LiveGroupCard(org.oceanlive.nova.icc.LiveCatalog.Group.CLIMATE, car, Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp),
                 title = "Climate · from the car")
+        }
+            if (note.isNotEmpty()) ClimateNote(note, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
         }
         return
     }

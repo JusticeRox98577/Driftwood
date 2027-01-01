@@ -72,12 +72,10 @@ private val Quiet = Color.White.copy(alpha = .92f)
  * recirculation, front and rear defrost, both seat heats, wheel heat, the five airflow modes and MAX A/C. Everything
  * goes through the confirmed paths only (VhalBridge.writeClimate, ClimateControl.setTemp through CarButtonsRunner.temp,
  * ClimateActions, StockClimate.frontSeat), any gear, never in Demo. The states shown are the car's readings ([car]), and for a
- * moment what was just tapped (ui/ClimateTaps.kt).
+ * moment what was just tapped (ui/ClimateTaps.kt). [note] hears why something didn't go out, and what a program does (any thread).
  */
 @Composable
-fun ClimateFullPanel(car: StockClimate.Readings, fahrenheit: Boolean, modifier: Modifier = Modifier) {
-    var msg by remember { mutableStateOf("") }
-    LaunchedEffect(msg) { if (msg.isNotEmpty()) { delay(4000); msg = "" } }
+fun ClimateFullPanel(car: StockClimate.Readings, fahrenheit: Boolean, modifier: Modifier = Modifier, note: (String) -> Unit = {}) {
     val sent by ClimateActions.seats.collectAsState()
     val max by ClimateActions.maxAc.collectAsState()
     LaunchedEffect(car) { ClimateActions.observe(car.forPages()) }
@@ -88,37 +86,36 @@ fun ClimateFullPanel(car: StockClimate.Readings, fahrenheit: Boolean, modifier: 
     val taps = remember { ClimateTaps() }
     val r = taps.shown(read)
     fun on(c: Control): Boolean? = r.toggles[c]
-    fun result(label: String): (VhalBridge.Result) -> Unit = { r -> if (r is VhalBridge.Result.Err) msg = "$label: ${r.message}" }
+    fun result(label: String): (VhalBridge.Result) -> Unit = { r -> if (r is VhalBridge.Result.Err) note("$label: ${r.message}") }
     val scope = rememberCoroutineScope()
     var followUp by remember { mutableStateOf<Job?>(null) }
     // from when it went out: shown until the car has had its time; read once more just before, so the reading that takes over is a new one
-    fun hold(tap: ClimateTaps.Tap?) {
+    fun hold(tap: ClimateTaps.Tap?, ms: Long = CarButtons.PENDING_MS) {
         StockClimate.soon()
         followUp?.cancel()
-        followUp = scope.launch { delay(FOLLOW_UP_MS); StockClimate.soon() }
-        if (tap != null) scope.launch { delay(CarButtons.PENDING_MS); taps.drop(tap) }
+        followUp = scope.launch { delay(ms - FRESH_MS); StockClimate.soon() }
+        if (tap != null) scope.launch { delay(ms); taps.drop(tap) }
     }
     fun press(s: Slot, value: Int, label: String, send: ((VhalBridge.Result) -> Unit) -> Unit) {
         val tap = taps.press(s, value, read, SystemClock.elapsedRealtime())
         // others may be sent first; one that a newer press replaced before its turn never hears how it went
-        if (tap != null) scope.launch { delay(UNSENT_MS); taps.drop(tap) }
-        send { res -> result(label)(res); scope.launch { if (tap != null && res is VhalBridge.Result.Err) taps.drop(tap) else hold(tap) } }
+        val unsent = tap?.let { scope.launch { delay(UNSENT_MS); taps.drop(it) } }
+        send { res -> result(label)(res); scope.launch { unsent?.cancel(); if (tap != null && res is VhalBridge.Result.Err) taps.drop(tap) else hold(tap) } }
     }
     fun toggle(c: Control, label: String) = press(Slot.Toggle(c), 1, label) { done ->
         if (c == Control.FRONT_DEFROST) ClimateActions.frontDefrost(car.frontDefrost, done) else ClimateActions.send(c, 1, done)
     }
-    fun step(s: Slot, dir: Int, go: () -> Boolean) { if (go()) hold(taps.step(s, dir, read, fahrenheit)) else msg = "Busy, tap again" }
+    fun step(s: Slot, dir: Int, go: () -> Boolean) { if (go()) hold(taps.step(s, dir, read, fahrenheit), STEP_MS) else note("Busy, tap again") }
 
     // MAX A/C is several commands: lit as asked for until they went out, or didn't
-    var maxAsked by remember { mutableStateOf<Boolean?>(null) }
+    var maxAsked by remember { mutableStateOf<MaxAsked?>(null) }
     LaunchedEffect(maxAsked) { if (maxAsked != null) { delay(UNSENT_MS); maxAsked = null } }
 
     val look = LocalNovaLook.current
     val colours = remember(look) { ClimateColours.of(look) }
     val ground = remember(colours) { Brush.horizontalGradient(listOf(colours.end, colours.mid, colours.end)) }
     CompositionLocalProvider(LocalClimateColours provides colours) {
-    Box(modifier, contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.fillMaxWidth().background(ground, RoundedCornerShape(28.dp)).background(Sheen, RoundedCornerShape(28.dp)).padding(22.dp)) {
+    Column(modifier.background(ground, RoundedCornerShape(28.dp)).background(Sheen, RoundedCornerShape(28.dp)).padding(22.dp)) {
         // temperatures and fan
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             TempBlock("Driver", r.driverT, fahrenheit) { d -> step(Slot.Temp(true), d) { CarButtonsRunner.temp(true, d) } }
@@ -144,11 +141,11 @@ fun ClimateFullPanel(car: StockClimate.Readings, fahrenheit: Boolean, modifier: 
                 val runs = ClimatePrograms.shows(k, program, busy)
                 Tile(if (runs && program.kind == k) "${k.title}: ${programLine(k, program)}" else k.title, runs, Modifier.weight(1f),
                     if (k == ClimateProgram.Kind.WARM) ({ c, p, x, y, s -> StripIcons.seatHeat(c, p, x, y, s, 0, mirror = false) }) else ({ c, p, x, y, s -> StripIcons.frontDefrost(c, p, x, y, s) })) {
-                    ClimatePrograms.press(k) { _, words -> msg = words }
+                    ClimatePrograms.press(k) { _, words -> note(words) }
                 }
             }
             // a calm message on both screens while a pet waits in the car (Park only; ui/DogModeActivity.kt)
-            DogModeStart({ msg = it }) { active, open ->
+            DogModeStart(note) { active, open ->
                 Tile("Dog mode", active, Modifier.weight(1f), null, symbol = { ProfileIconLines(ProfileIcon.PAW, 34.dp, it) }, onClick = open)
             }
         }
@@ -157,9 +154,9 @@ fun ClimateFullPanel(car: StockClimate.Readings, fahrenheit: Boolean, modifier: 
             Tile("A/C", on(Control.AC), Modifier.weight(1f), { c, p, x, y, s -> StripIcons.snowflake(c, p, x, y, s) }) { toggle(Control.AC, "A/C") }
             Tile("AUTO", on(Control.AUTO), Modifier.weight(1f), null) { toggle(Control.AUTO, "AUTO") }
             Tile("Recirculate", on(Control.RECIRC), Modifier.weight(1f), { c, p, x, y, s -> StripIcons.recirc(c, p, x, y, s) }) { toggle(Control.RECIRC, "Recirculate") }
-            Tile("MAX A/C", maxAsked ?: max.engaged, Modifier.weight(1f), { c, p, x, y, s -> StripIcons.snowflake(c, p, x, y, s) }) {
-                maxAsked = !(maxAsked ?: max.engaged)
-                ClimateActions.pressMaxAc { words -> msg = words; scope.launch { maxAsked = null; hold(null) } }
+            Tile("MAX A/C", maxAsked?.on ?: max.engaged, Modifier.weight(1f), { c, p, x, y, s -> StripIcons.snowflake(c, p, x, y, s) }) {
+                val mine = MaxAsked(!(maxAsked?.on ?: max.engaged)).also { maxAsked = it }
+                ClimateActions.pressMaxAc { words -> note(words); scope.launch { if (maxAsked === mine) maxAsked = null; hold(null) } }
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -192,16 +189,24 @@ fun ClimateFullPanel(car: StockClimate.Readings, fahrenheit: Boolean, modifier: 
             }
         }
     }
-        // over the first rows, in sight wherever the page is scrolled to them; what it covers can still be tapped
-        if (msg.isNotEmpty()) Text(msg, color = Color(0xFFFFE6B0), fontSize = NovaType.Secondary, textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp).background(colours.note, RoundedCornerShape(18.dp)).padding(horizontal = 20.dp, vertical = 8.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite })
-    }
     }
 }
 
-/** When the car is read a second time after a tap: shortly before the tap stops being shown (CarButtons.PENDING_MS). */
-private const val FOLLOW_UP_MS = 1_300L
+/** MAX A/C as the last tap asked for it. */
+private class MaxAsked(val on: Boolean)
+
+/** What [ClimateFullPanel] says, for four seconds: for the page to put where it is in sight however far it is scrolled. */
+@Composable
+internal fun ClimateNote(text: String, modifier: Modifier = Modifier) {
+    val colours = ClimateColours.of(LocalNovaLook.current)
+    Text(text, color = Color(0xFFFFE6B0), fontSize = NovaType.Secondary, textAlign = TextAlign.Center,
+        modifier = modifier.background(colours.note, RoundedCornerShape(18.dp)).padding(horizontal = 20.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
+}
+
+/** The car is read a second time after a tap, so long before the tap stops being shown. */
+private const val FRESH_MS = 1_200L
+/** A temperature's or the fan's step, whose sending isn't heard of: with up to three requests to the car before it is there. */
+private const val STEP_MS = 4_000L
 /** How long a tap is shown at most while it waits to be sent. */
 private const val UNSENT_MS = 8_000L
 
