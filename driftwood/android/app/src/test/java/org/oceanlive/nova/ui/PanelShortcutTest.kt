@@ -70,6 +70,8 @@ class PanelShortcutTest {
         // the screen's own code asks them
         assertTrue("PanelShortcut.answers(expanded, OreoPanel.entry())" in src("ui/PanelShortcut.kt"))
         val leave = src("ui/HomeProjection.kt").substringAfter("!OreoPanel.usable() -> {").substringBefore("}")
+        assertTrue("first of all: not over the car's own camera", src("ui/HomeProjection.kt").substringBefore("!OreoPanel.usable() -> {").trimEnd().endsWith("!OreoPanel.usable() && OreoPanel.carShowsCamera() -> Unit"))
+        assertTrue(OreoPanel.showsCamera(1)); assertFalse(OreoPanel.showsCamera(0)); assertFalse("never read", OreoPanel.showsCamera(null))
         assertTrue(leave.indexOf("finish(false)") in 0 until leave.indexOf("OreoPanel.pageMayCome(") && "host.comeForward()" in leave)
     }
 
