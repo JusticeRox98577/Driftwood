@@ -153,6 +153,7 @@
  ],
 
  "addLines": [
+  {"section": "spaces", "entry": "The floating buttons", "lines": ["• They hide 3 seconds after the last touch and come back when you touch the screen anywhere. Settings → Driving side → Floating buttons sets the time, or Off or Always. With Off, Home stays where no other button opens Driftwood."]},
   {"section": "settings", "entry": "Theme", "lines": [
     "Theme Android Settings: On the car, Android's own Settings are dark when your theme is dark and as usual when it's light. Its questions about installing, removing and allowing apps follow too, as a popup with large buttons. The first time it starts after the screen's next restart. Default: On."],
    "actions": ["settings:Theme"]},
