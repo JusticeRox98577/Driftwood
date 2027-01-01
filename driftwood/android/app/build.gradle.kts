@@ -327,7 +327,7 @@ abstract class BundleDarkSettings : DefaultTask() {
         val out = outputDir.get().asFile
         out.deleteRecursively()
         for (flavor in flavors.get()) {
-            val found = apks.files.filter { it.name == flavor }.flatMap { File(it, "release").listFiles()?.filter { f -> f.name.endsWith(".apk") }.orEmpty() }
+            val found = apks.files.filter { it.parentFile.name == flavor }.flatMap { it.listFiles()?.filter { f -> f.name.endsWith(".apk") }.orEmpty() }
             if (found.size != 1) throw GradleException("Dark Settings: expected one $flavor APK from :darksettings, found ${found.map { it.name }}")
             found[0].copyTo(File(out, "darksettings/$flavor.apk"))
         }
@@ -339,7 +339,8 @@ androidComponents {
         val bundle = tasks.register<BundleDarkSettings>("bundleDarkSettings" + variant.name.replaceFirstChar { it.uppercase() }) {
             dependsOn(":darksettings:assembleRelease")
             flavors.set(listOf("settings", "carsettings", "files", "fileslight", "installerdark", "installerlight"))
-            apks.from(flavors.get().map { project(":darksettings").layout.buildDirectory.dir("outputs/apk/$it") })
+            // (only the release ones: beside them :darksettings puts its debug builds, which this must not wait for)
+            apks.from(flavors.get().map { project(":darksettings").layout.buildDirectory.dir("outputs/apk/$it/release") })
         }
         variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleDarkSettings::outputDir)
     }
