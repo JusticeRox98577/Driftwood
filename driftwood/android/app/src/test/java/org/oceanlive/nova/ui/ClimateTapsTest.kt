@@ -52,10 +52,10 @@ class ClimateTapsTest {
         taps.step(Slot.Temp(true), 1, read, false)
         assertTrue(taps.shown(read).driverT!! > 20.0)
         assertEquals(22.0, taps.shown(read).passengerT!!, 0.0)
-        val linked = read.copy(sync = true)
-        taps.step(Slot.Temp(false), 1, linked, false)
-        assertEquals(taps.shown(linked).driverT!!, taps.shown(linked).passengerT!!, 0.0)
-        assertTrue(taps.shown(linked).passengerT!! > 22.0)
+        // linked, the driver's is what both get, also where the two still read differently and the passenger's was tapped
+        val linked = read.copy(sync = true); val both = ClimateTaps()
+        both.step(Slot.Temp(false), 1, linked, false)
+        assertEquals(20.5, both.shown(linked).driverT!!, 0.0); assertEquals(20.5, both.shown(linked).passengerT!!, 0.0)
     }
 
     @Test fun seatsAndAirShowTheLastTap() {

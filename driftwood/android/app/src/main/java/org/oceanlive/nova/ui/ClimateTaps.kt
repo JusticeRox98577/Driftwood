@@ -13,7 +13,7 @@ import org.oceanlive.nova.icc.StripFeedback
 /**
  * What was just tapped on the climate page (ui/ClimatePanel.kt), shown at once in place of the car's reading, which takes a
  * moment to follow: the same rules as the climate strip's (icc/StripFeedback.kt, ClimatePages.stepped). Display only: nothing
- * is sent from here. Each tap is shown until [drop]: after CarButtons.PENDING_MS, or when it didn't go out. Main thread only.
+ * is sent from here. Each tap is shown until [drop]: once the car has had its time, or when it didn't go out. Main thread only.
  */
 internal class ClimateTaps {
     /** One tap's hold; a newer one on the same control takes its place. */
@@ -43,10 +43,10 @@ internal class ClimateTaps {
     /** "+" or "−" on a temperature (both sides while they are linked) or the fan. */
     fun step(s: Slot, dir: Int, read: Readings, fahrenheit: Boolean): Tap? {
         val own = ClimatePages.heldFor(s) ?: return null
-        var next = ClimatePages.stepped(shown(read), s, dir, fahrenheit)
         val linked = s is Slot.Temp && read.sync == true
-        if (linked) (if ((s as Slot.Temp).driver) next.driverT else next.passengerT).let { next = next.copy(driverT = it, passengerT = it) }
-        stepped = next
+        // linked, both sides get the driver's, one step on, whichever was tapped (CarButtons.tempTargets)
+        val next = ClimatePages.stepped(shown(read), if (linked) Slot.Temp(true) else s, dir, fahrenheit)
+        stepped = if (linked) next.copy(passengerT = next.driverT) else next
         val tap = Step(if (linked) setOf(Held.DRIVER_T, Held.PASSENGER_T) else setOf(own))
         for (h in tap.held) steps[h] = tap
         turn = Any()
