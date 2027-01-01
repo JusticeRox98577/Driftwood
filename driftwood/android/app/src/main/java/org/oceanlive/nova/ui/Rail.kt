@@ -352,13 +352,13 @@ private fun HeaderStatus(compact: Boolean = false) {
  * the rest a straight line in [rest], with a dot at the playhead when [thumb]. [f] is 0..1.
  */
 @Composable
-fun WaveProgress(f: Float, played: Color, rest: Color, modifier: Modifier = Modifier, stroke: Dp = 5.dp, thumb: Color? = null, label: String? = null) {
-    Canvas(modifier.then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)) {
+fun WaveProgress(f: () -> Float, played: Color, rest: Color, modifier: Modifier = Modifier, stroke: Dp = 5.dp, thumb: Color? = null, label: (() -> String)? = null) {
+    Canvas(modifier.then(if (label != null) Modifier.semantics { contentDescription = label() } else Modifier)) {
         val w = stroke.toPx()
         val r = if (thumb != null) w * 1.6f else 0f
         val x0 = r.coerceAtLeast(w / 2); val x1 = size.width - x0
         val y = size.height / 2
-        val at = x0 + (x1 - x0) * f.coerceIn(0f, 1f)
+        val at = x0 + (x1 - x0) * f().coerceIn(0f, 1f)
         drawLine(rest, Offset(at, y), Offset(x1, y), w, StrokeCap.Round)
         if (at > x0 + 1f) {
             val crest = 22.dp.toPx()

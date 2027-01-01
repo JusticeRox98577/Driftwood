@@ -121,8 +121,9 @@ private fun artist(n: NowPlaying): String = if (n.playing) n.artist else listOf(
 
 @Composable
 private fun SongProgress(n: NowPlaying, ink: BoardInk, height: Dp = 6.dp) {
-    val f = songFraction(n)
-    Spacer(Modifier.fillMaxWidth().height(height).semantics { contentDescription = "Song progress ${(f * 100).roundToInt()} percent" }.drawBehind {
+    val at = songFraction(n)
+    Spacer(Modifier.fillMaxWidth().height(height).semantics { contentDescription = "Song progress ${(at() * 100).roundToInt()} percent" }.drawBehind {
+        val f = at()
         val r = CornerRadius(size.height / 2)
         drawRoundRect(ink.track, cornerRadius = r)
         if (f > 0f) drawRoundRect(ink.on, size = Size(maxOf(size.height, size.width * f), size.height), cornerRadius = r)

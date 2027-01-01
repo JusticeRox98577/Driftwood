@@ -224,10 +224,11 @@ private fun cover(art: Bitmap, px: Int): ImageBitmap {
  */
 @Composable
 internal fun StockSongLine(n: NowPlaying?, round: Dp? = null) {
-    val f = songFraction(n)
+    val at = songFraction(n)
     val c = Stock.colours
-    Spacer(Modifier.fillMaxWidth().height(5.dp).semantics { contentDescription = if (n != null && n.durationMs > 0) "Song progress ${(f * 100).roundToInt()} percent" else "No song" }
+    Spacer(Modifier.fillMaxWidth().height(5.dp).semantics { contentDescription = if (n != null && n.durationMs > 0) "Song progress ${(at() * 100).roundToInt()} percent" else "No song" }
         .drawBehind {
+            val f = at()
             if (round != null) {
                 val r = CornerRadius(round.toPx())
                 drawRoundRect(c.track, cornerRadius = r)
