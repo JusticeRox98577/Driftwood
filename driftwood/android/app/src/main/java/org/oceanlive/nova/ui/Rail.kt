@@ -248,10 +248,11 @@ internal fun CabinTempControl(c: DockColours, tall: Boolean, modifier: Modifier,
 /**
  * The top of every page: the space's segments as chips (when it has more than one), then the car's state on the right
  * (link, voice, who's driving, 12 V, the car-data source), and before it the radios' signs that fit beside all that
- * (ui/HeaderRadios.kt). [brand]: the Driftwood mark first (portrait, no side dock).
+ * (ui/HeaderRadios.kt). [brand]: the Driftwood mark first (portrait, no side dock). [onHideCoastPlay]: the header stands over
+ * CoastPlay's panel: that button first, as on OV Oops, and the space's name in place of the chips, which stay with the page.
  */
 @Composable
-fun SpaceHeader(space: Space, segments: List<Tab>, open: Tab, brand: Boolean, modifier: Modifier = Modifier, onPick: (Tab) -> Unit) {
+fun SpaceHeader(space: Space, segments: List<Tab>, open: Tab, brand: Boolean, modifier: Modifier = Modifier, onHideCoastPlay: (() -> Unit)? = null, onPick: (Tab) -> Unit) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // narrow pages (800 x 480, under ~760 dp): slimmer chips and the status down to dots and the 12 V, so every
         // segment chip fits whole instead of hiding behind the status
@@ -259,11 +260,13 @@ fun SpaceHeader(space: Space, segments: List<Tab>, open: Tab, brand: Boolean, mo
         val radios = rememberRadios()
         val all = HeaderSigns.of(radios)
         val word = all.word?.let { androidx.compose.ui.text.rememberTextMeasurer().measure(it, HeaderWord, maxLines = 1, softWrap = false).size.width } ?: 0
-        HeaderRow(if (narrow) 8.dp else 12.dp, all, word, { if (brand) DriftwoodMark(36.dp) }, {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(if (narrow) 8.dp else 10.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (segments.size > 1) for (t in segments) SegmentChip(Spaces.segmentLabel(t), t == open, slim = narrow) { onPick(t) }
-                else Text(if (space == Space.HOME) brandName() else space.label, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 26.sp,
+        HeaderRow(if (narrow) 8.dp else 12.dp, all, word, {
+            if (onHideCoastPlay != null) PanelReturnButton("Hide CoastPlay", onClick = onHideCoastPlay)
+            if (brand) DriftwoodMark(36.dp)
+        }, {
+            if (segments.size > 1 && onHideCoastPlay == null) SegmentChips(segments, open, slim = narrow, onPick = onPick)
+            else Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (space == Space.HOME) brandName() else space.label, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 26.sp,
                     color = NovaColors.Ink, maxLines = 1, modifier = Modifier.semantics { heading() })
             }
         }, { HeaderStatus(compact = narrow) }) { HeaderRadios(it, radios) }
@@ -299,6 +302,15 @@ private fun brandName(): String {
     val context = LocalContext.current
     return remember {
         when (runCatching { Prefs(context).product }.getOrNull()) { "supernova" -> "Driftwood Harbor"; "quasar" -> "Driftwood Quasar"; "flare" -> "Driftwood Flare"; else -> "Driftwood" }
+    }
+}
+
+/** A space's segments in a row, which scrolls where they don't all fit. */
+@Composable
+internal fun SegmentChips(segments: List<Tab>, open: Tab, slim: Boolean = false, onPick: (Tab) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(if (slim) 8.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        for (t in segments) SegmentChip(Spaces.segmentLabel(t), t == open, slim = slim) { onPick(t) }
     }
 }
 
