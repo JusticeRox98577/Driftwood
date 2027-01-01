@@ -783,7 +783,7 @@ private fun miniShape(look: NovaLook, dp: androidx.compose.ui.unit.Dp): androidx
 fun DockTabsPanel() {
     val context = LocalContext.current
     val hidden by DockTabs.flow(context).collectAsState()
-    val offered = DockTabs.hideable(DockTabs.platformTabs(LocalHardware.current, LocalPlatform.current))
+    val offered = DockTabs.hideable(DockTabs.platformTabs(LocalHardware.current, LocalPlatform.current), Stock.on)
     for (t in offered.sortedBy { Spaces.of(it).ordinal }) {
         if (Stock.on) { StockListRow(t.label) { NovaSwitch(t.name !in hidden, { DockTabs.setShown(context, t, it) }) }; continue }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -795,7 +795,7 @@ fun DockTabsPanel() {
             NovaSwitch(checked = t.name !in hidden, onCheckedChange = { DockTabs.setShown(context, t, it) })
         }
     }
-    if (hidden.isNotEmpty()) OutlinedButton(onClick = { DockTabs.reset(context) }, modifier = Modifier.padding(top = 12.dp)) {
+    if (offered.any { it.name in hidden }) OutlinedButton(onClick = { DockTabs.reset(context) }, modifier = Modifier.padding(top = 12.dp)) {
         RowTitle("Show all pages")
     }
 }
