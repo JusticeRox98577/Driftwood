@@ -270,8 +270,11 @@ object ClimateControl {
         else -> null
     }
 
-    /** Pure: the value text sent ("21.5", "22.0"). */
-    fun tempText(celsius: Double): String = String.format(java.util.Locale.ROOT, "%.1f", celsius)
+    /**
+     * Pure: the value text sent ("21.5", "22.0"), put together from whole numbers. Not by String.format, whatever the locale:
+     * on a car set to English (Denmark) Android 8.1 wrote "21,5" for Locale.ROOT, which the bridge can't read (2027-01-01).
+     */
+    fun tempText(celsius: Double): String = Math.round(celsius * 10).let { n -> (if (n < 0) "-" else "") + Math.abs(n) / 10 + "." + Math.abs(n) % 10 }
 
     /**
      * Pure: a set temperature as the strip and the climate screen show it: "HI" / "LO" at the car's ends, else in the
