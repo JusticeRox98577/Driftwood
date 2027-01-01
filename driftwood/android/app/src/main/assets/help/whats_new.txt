@@ -1,3 +1,7 @@
+2.23.1
+• Your own theme and OV Oops: day and night each have their own colors. Choose which under "Colors for" in Settings, Theme.
+• The Home map can be changed in any gear.
+
 2.23.0
 • CoastPlay stays in its panel while you drive, and Driftwood's map and CoastPlay share one place on every page. Full screen opens without a black screen.
 • OV Oops: a new Music page, with one Source menu, last played and favorites on the player, and larger karaoke.
