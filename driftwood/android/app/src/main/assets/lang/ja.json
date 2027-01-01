@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone:「インターネット共有」はBluetoothでも共有します。Android: Bluetoothテザリング)次に接続します ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "(Androidのユーザー補助設定でDriftwoodの戻るボタンをオンにする必要があります)。他のアプリも開けますが、Pを外すと車の画面に隠れることがあります。",
  "(shown only, never moved)": "(表示のみ、移動不可)",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "(スワイプ): 空調、暖房、風量。ここで選んだショートカットはドック下部の帯に表示されます。",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "(最新{0}件は下)開いたアプリの名前、時刻、ギア、速度、遠隔の ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* BMSのこれらの値の名称に基づくもので、実車ではまだ確認していません。",
  "+\nUse my\nown Image": "+\n自分の画像\nを使う",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "Driftwoodの最新版を優先、テスト少なめ",
  "Driftwood's own climate strip on the climate display": "空調画面にDriftwoodの空調の帯",
  "Driftwood's own climate strip on the climate display: ": "空調画面にDriftwoodの空調の帯: ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "空調画面にDriftwoodの空調の帯: スワイプでページ切替(空調、暖房、送風)。クイック設定の「空調バー」タイルで、Fiskerのランチャーがある間は純正の帯に切り替えます。",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "空調画面にDriftwoodの空調の帯: スワイプでページ切替。クイック設定の「空調バー」タイルで、Fiskerのランチャーがある間は純正の帯に切り替えます。",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "空調画面にDriftwoodの空調の帯: OV Oopsでは純正風の見た目で、横スライドで2つの表示(シート、A/Cと風量、プラスマイナス)が出ます。クイック設定の「空調バー」タイルで、Fiskerのランチャーがある間は純正の帯に切り替えます。",
  "Driftwood's own strip on the climate display": "空調画面にDriftwoodの帯",
  "Driftwood's three pages: climate, heat, air": "Driftwoodの3ページ: 空調、暖房、送風",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "安全起動後にDriftwoodが再開するまで、空調バーはそのままです",
  "The climate can't be read right now": "今は空調を読めません",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "空調画面(この下の画面)に、3ページのDriftwoodの空調の帯 ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "空調画面(この下の画面)に、3ページのDriftwoodの空調の帯があります(スワイプ): 空調、暖房、送風。ここで選んだショートカットはドック下部の帯に表示されます。",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "空調画面(この下の画面)に、Driftwoodの空調の帯があります。スワイプでページが切り替わります。ここで選んだショートカットはドック下部の帯に表示されます。",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "空調はそのままです。電池を節約するには空調画面でオフにしてください。",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "空調がオフで内気循環のため、外気が入りません。窓を少し開けてください。",
  "The climate is off, so nothing is changed": "空調がオフのため、何も変更しません",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "メモリーへの録画が始まると車内ストレージの分は削除します。",
  "straight ahead": "直進",
  "support help upload": "サポート ヘルプ 送信",
- "swipe it for its pages (Climate, Heat, Air). ": "スワイプでページ切替(空調、暖房、送風)。 ",
+ "swipe it for its pages. ": "スワイプでページ切替。 ",
  "switch that off in Settings, Quick settings.": "設定の「クイック設定」でオフにできます。",
  "sync account send destination": "同期 アカウント 送る 目的地",
  "tabs unhide reset": "タブ 再表示 リセット",
@@ -5186,5 +5185,7 @@
  "Calling...": "発信中...",
  "This car (head unit)": "この車(ヘッドユニット)",
  "Car + OBD adapter": "車 + OBDアダプター",
- "Battery overview": "バッテリーの概要"
+ "Battery overview": "バッテリーの概要",
+ "Show Adjust on the climate bar": "空調バーに「調整」を表示",
+ "Add a third page with touch controls for temperature, fan and volume": "温度、ファン、音量をタッチで操作する3ページ目を追加します"
 }

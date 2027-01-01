@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone : Partage de connexion, qui partage aussi en Bluetooth ; Android : partage de connexion Bluetooth), puis rejoignez son ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "(nécessite d'activer le bouton retour Driftwood dans les paramètres d'accessibilité Android). D'autres applis peuvent aussi être ouvertes, mais la voiture peut les recouvrir dès que vous quittez P.",
  "(shown only, never moved)": "(seulement affiché, jamais déplacé)",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "(balayez-la) : Clim, Chauffage et Air. Les raccourcis choisis ici sont dans la bande du dock, à son pied.",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "(les {0} plus récents sont ci-dessous) avec les noms des applis ouvertes, les heures, le rapport engagé, la vitesse et toute télécommande ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* D'après les noms que le BMS donne à ces valeurs ; pas encore vérifié sur la voiture.",
  "+\nUse my\nown Image": "+\nUtiliser\nmon image",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "Les versions les plus récentes de Driftwood d'abord, moins testées",
  "Driftwood's own climate strip on the climate display": "Le bandeau clim de Driftwood sur l'écran clim",
  "Driftwood's own climate strip on the climate display: ": "Le bandeau clim de Driftwood sur l'écran clim : ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Le bandeau clim de Driftwood sur l'écran clim : balayez-le pour ses pages (Clim, Chauffage, Air). La tuile Barre de clim des réglages rapides le remplace par celui de Fisker tant que le lanceur Fisker est présent.",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Le bandeau clim de Driftwood sur l'écran clim : balayez-le pour ses pages. La tuile Barre de clim des réglages rapides le remplace par celui de Fisker tant que le lanceur Fisker est présent.",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Le bandeau clim de Driftwood sur l'écran clim : avec OV Oops il ressemble à celui de la voiture, et le glisser de côté ajoute deux vues (sièges, A/C et air ; plus et moins). La tuile Barre de clim des réglages rapides le remplace par celui de Fisker tant que le lanceur Fisker est présent.",
  "Driftwood's own strip on the climate display": "Le bandeau de Driftwood sur l'écran clim",
  "Driftwood's three pages: climate, heat, air": "Les trois pages de Driftwood : clim, chauffage, air",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "La barre de clim reste en l'état jusqu'à la reprise de Driftwood après son démarrage sûr",
  "The climate can't be read right now": "La clim est illisible pour le moment",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "L'écran clim (l'écran sous celui-ci) affiche le bandeau clim de Driftwood avec trois pages ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "L'écran clim (l'écran sous celui-ci) affiche le bandeau clim de Driftwood avec trois pages (balayez-le) : Clim, Chauffage et Air. Les raccourcis choisis ici sont dans la bande du dock, à son pied.",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "L'écran clim (l'écran sous celui-ci) affiche le bandeau clim de Driftwood. Balayez-le pour changer de page. Les raccourcis choisis ici sont dans la bande du dock, à son pied.",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "La clim reste en l'état ; éteignez-la sur l'écran clim pour économiser la batterie.",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "La clim est éteinte et réglée sur recyclage, aucun air frais n'entre. Gardez une vitre légèrement ouverte.",
  "The climate is off, so nothing is changed": "La clim est éteinte, rien n'est donc modifié",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "stockage est supprimée dès que l'enregistrement sur la clé a commencé.",
  "straight ahead": "tout droit",
  "support help upload": "assistance aide envoi",
- "swipe it for its pages (Climate, Heat, Air). ": "balayez-le pour ses pages (Clim, Chauffage, Air). ",
+ "swipe it for its pages. ": "balayez-le pour ses pages. ",
  "switch that off in Settings, Quick settings.": "le désactiver dans Réglages, Réglages rapides.",
  "sync account send destination": "synchro compte envoyer destination",
  "tabs unhide reset": "onglets réafficher réinitialiser",
@@ -5186,5 +5185,7 @@
  "Calling...": "Appel en cours...",
  "This car (head unit)": "Cette voiture (système multimédia)",
  "Car + OBD adapter": "Voiture + adaptateur OBD",
- "Battery overview": "Vue d'ensemble de la batterie"
+ "Battery overview": "Vue d'ensemble de la batterie",
+ "Show Adjust on the climate bar": "Afficher Réglages sur la barre de clim",
+ "Add a third page with touch controls for temperature, fan and volume": "Ajoute une troisième page avec des touches pour la température, le ventilateur et le volume"
 }

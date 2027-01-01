@@ -57,8 +57,9 @@ class ClimateColoursTest {
         val r = ClimatePages.Readings(driverT = 21.0, fan = 3, volume = 12, volumeMax = 30, seats = mapOf(true to 2), airflow = 2)
         fun words(page: Int, r: ClimatePages.Readings) = ClimatePages.page(page).map { stripWords(it, ClimatePages.look(it, r, false), r) }
         assertEquals(listOf("21°", "Fan 3", "Defrost", "Climate", "Rear defrost", "Vol 12"), words(ClimatePages.CLIMATE, r).dropLast(1))
-        assertEquals(listOf("Seat 2", "Seat cooling", "Wheel heat", "Climate", "Max A/C", "Seat cooling", "Seat"), words(ClimatePages.HEAT, r))
-        assertEquals(listOf("Face and feet", "A/C", "Recirculate", "Climate", "Auto", "Fan off", "Face and feet"), words(ClimatePages.AIR, r.copy(fanOff = true)))
+        assertEquals(listOf("Seat 2", "Wheel heat", "A/C", "Auto", "Climate", "Max A/C", "Recirculate", "Face and feet", "Seat"), words(ClimatePages.COMFORT, r))
+        assertEquals("Fan off", words(ClimatePages.CLIMATE, r.copy(fanOff = true))[1])
+        assertEquals(listOf("21°", "Fan 3", "Max A/C", "Climate", "Auto", "Vol 12"), words(ClimatePages.ADJUST, r).dropLast(1))
         assertEquals("Muted", words(ClimatePages.CLIMATE, r.copy(muted = true))[5])
         for (p in 0 until ClimatePages.PAGES) for (w in words(p, ClimatePages.Readings())) assertTrue(w.isNotBlank())
     }

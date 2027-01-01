@@ -13,29 +13,29 @@ import org.oceanlive.nova.icc.ClimatePages.Tone
 import org.oceanlive.nova.ui.BarSizes
 import org.oceanlive.nova.ui.RailSizes
 
-/** The climate display strip: exactly three pages, swipes only, the places on each page, looks, gestures, sizes. */
+/** The climate display strip: two pages and one that can be switched on, swipes only, the places on each page, looks, gestures, sizes. */
 class ClimatePagesTest {
 
-    @Test fun exactlyThreePagesAndNoSwapOrPageSwitch() {
-        assertEquals(3, ClimatePages.PAGES)
-        assertEquals(listOf("Climate", "Heat", "Air"), (0 until ClimatePages.PAGES).map { ClimatePages.title(it) })
+    @Test fun twoPagesAThirdIfWantedAndNoSwapOrPageSwitch() {
+        assertEquals(3, ClimatePages.PAGES); assertEquals(2, ClimatePages.pageCount(adjust = false)); assertEquals(3, ClimatePages.pageCount(adjust = true))
+        assertEquals(listOf("Climate", "Comfort", "Adjust"), (0 until ClimatePages.PAGES).map { ClimatePages.title(it) })
         // nothing on any page swaps to Fisker's strip, switches the page, or presses anything underneath
         for (p in 0 until ClimatePages.PAGES) {
             val names = ClimatePages.page(p).map { it.toString().lowercase() }
             assertTrue(names.none { "swap" in it || "switch" in it || "fisker" in it || "shortcut" in it || "more" in it })
-            assertEquals(ClimatePages.SLOTS, ClimatePages.page(p).size)
+            assertEquals(if (p == ClimatePages.COMFORT) ClimatePages.COMFORT_SLOTS else ClimatePages.SLOTS, ClimatePages.page(p).size)
         }
     }
 
-    @Test fun swipesChangeThePageWithinTheThree() {
+    @Test fun swipesChangeThePageWithinThoseThereAre() {
         val t = ClimatePages.SWIPE_PX
-        assertEquals(ClimatePages.HEAT, ClimatePages.afterSwipe(ClimatePages.CLIMATE, -t - 1))
-        assertEquals(ClimatePages.AIR, ClimatePages.afterSwipe(ClimatePages.HEAT, -t - 1))
-        assertEquals(ClimatePages.AIR, ClimatePages.afterSwipe(ClimatePages.AIR, -t - 1))            // never past the end
-        assertEquals(ClimatePages.HEAT, ClimatePages.afterSwipe(ClimatePages.AIR, t + 1))
+        assertEquals(ClimatePages.COMFORT, ClimatePages.afterSwipe(ClimatePages.CLIMATE, -t - 1))
+        assertEquals(ClimatePages.COMFORT, ClimatePages.afterSwipe(ClimatePages.COMFORT, -t - 1, pages = ClimatePages.pageCount(false)))    // never past the end
+        assertEquals(ClimatePages.ADJUST, ClimatePages.afterSwipe(ClimatePages.COMFORT, -t - 1, pages = ClimatePages.pageCount(true)))
+        assertEquals(ClimatePages.CLIMATE, ClimatePages.afterSwipe(ClimatePages.COMFORT, t + 1))
         assertEquals(ClimatePages.CLIMATE, ClimatePages.afterSwipe(ClimatePages.CLIMATE, 500f))
         assertEquals(ClimatePages.CLIMATE, ClimatePages.afterSwipe(ClimatePages.CLIMATE, -t + 1))   // too short
-        for (dx in listOf(0f, 7f, -7f, 40f, -79f, 79f)) assertEquals(ClimatePages.HEAT, ClimatePages.afterSwipe(ClimatePages.HEAT, dx))
+        for (dx in listOf(0f, 7f, -7f, 40f, -79f, 79f)) assertEquals(ClimatePages.COMFORT, ClimatePages.afterSwipe(ClimatePages.COMFORT, dx))
     }
 
     @Test fun gestures() {
@@ -56,20 +56,11 @@ class ClimatePagesTest {
             Slot.Toggle(Control.REAR_DEFROST), Slot.Volume, Slot.Temp(false)), ClimatePages.page(ClimatePages.CLIMATE))
     }
 
-    @Test fun theHeatPage() {
-        assertEquals(listOf(Slot.Seat(true), Slot.SeatCool(true), Slot.Toggle(Control.WHEEL_HEAT), Slot.OpenClimate,
-            Slot.MaxAc, Slot.SeatCool(false), Slot.Seat(false)), ClimatePages.page(ClimatePages.HEAT))
-        // seat cooling: greyed, and a tap only says so
-        val cool = ClimatePages.look(Slot.SeatCool(true), ClimatePages.Readings(), false)
-        assertEquals(Tone.UNAVAILABLE, cool.tone)
-        assertEquals("Seat cooling isn't available yet", cool.description)
-        assertFalse(ClimatePages.available(Slot.SeatCool(false)))
-        assertNull(ClimatePages.control(Slot.SeatCool(true)))
-    }
-
-    @Test fun theAirPage() {
-        assertEquals(listOf(Slot.Airflow(true), Slot.Toggle(Control.AC), Slot.Toggle(Control.RECIRC), Slot.OpenClimate,
-            Slot.Toggle(Control.AUTO), Slot.Fan, Slot.Airflow(false)), ClimatePages.page(ClimatePages.AIR))
+    @Test fun theComfortPage() {
+        assertEquals(listOf(Slot.Seat(true), Slot.Toggle(Control.WHEEL_HEAT), Slot.Toggle(Control.AC), Slot.Toggle(Control.AUTO), Slot.OpenClimate,
+            Slot.MaxAc, Slot.Toggle(Control.RECIRC), Slot.Airflow(true), Slot.Seat(false)), ClimatePages.page(ClimatePages.COMFORT))
+        // no place has a "−" and a "+" there: they are narrower
+        assertTrue(ClimatePages.page(ClimatePages.COMFORT).none { ClimatePages.adjustable(it) })
         // both airflow places send the driver's (confirmed) request: the sides are linked on this car
         assertEquals(Control.AIRFLOW, ClimatePages.control(Slot.Airflow(true)))
         assertEquals(Control.AIRFLOW, ClimatePages.control(Slot.Airflow(false)))
@@ -84,7 +75,7 @@ class ClimatePagesTest {
     @Test fun rightHandDriveMirrorsThePlaces() {
         for (p in 0 until ClimatePages.PAGES) {
             assertEquals(ClimatePages.page(p), ClimatePages.laidOut(p, rhd = false))
-            if (p != ClimatePages.CLIMATE) assertEquals(ClimatePages.page(p).reversed(), ClimatePages.laidOut(p, rhd = true))
+            if (p == ClimatePages.COMFORT) assertEquals(ClimatePages.page(p).reversed(), ClimatePages.laidOut(p, rhd = true))
         }
         // the car's own keys under the first page are in the same order in every car: only the temperatures change ends
         val l = ClimatePages.laidOut(ClimatePages.CLIMATE, rhd = false); val r = ClimatePages.laidOut(ClimatePages.CLIMATE, rhd = true)
@@ -144,8 +135,6 @@ class ClimatePagesTest {
         assertEquals(Tone.PLAIN, ClimatePages.look(Slot.MaxAc, r, false).tone)
         assertEquals(Tone.ACTIVE, ClimatePages.look(Slot.MaxAc, r.copy(maxAc = true), false).tone)
         assertEquals("--°", ClimatePages.look(Slot.Temp(true), ClimatePages.Readings(), false).text)
-        assertTrue(Tone.ACTIVE.alpha > Tone.PLAIN.alpha && Tone.PLAIN.alpha > Tone.UNAVAILABLE.alpha)
-        assertEquals(.7f, Tone.PLAIN.alpha, .01f); assertEquals(.3f, Tone.UNAVAILABLE.alpha, .01f)
     }
 
     @Test fun readingsFromABatch() {
@@ -197,7 +186,7 @@ class ClimatePagesTest {
         val z = ClimatePages.Sizes
         val min = z.minTouchPx()
         assertEquals(39, min)
-        assertTrue(z.slotW() >= min)
+        assertTrue(z.slotW() >= min && z.slotW(ClimatePages.COMFORT_SLOTS) >= min)
         assertTrue(z.barH() >= min)
         assertTrue(z.barH() <= z.STRIP_H)
         assertTrue(z.mm(z.TEXT_PX) >= 4.5f)

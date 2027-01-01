@@ -264,7 +264,7 @@ internal class StockStripFace(
                 down = false
                 val dx = x - downX; val dy = e.y - downY
                 when (ClimatePages.gesture(dx, dy)) {
-                    ClimatePages.Gesture.NEXT_PAGE, ClimatePages.Gesture.PREVIOUS_PAGE -> slideTo(ClimatePages.afterSwipe(page, dx))
+                    ClimatePages.Gesture.NEXT_PAGE, ClimatePages.Gesture.PREVIOUS_PAGE -> slideTo(ClimatePages.afterSwipe(page, dx, pages = count))
                     ClimatePages.Gesture.TAP -> { slideTo(page); if (!heldFan && ClimatePages.tapAfter(swiped)) { if (onNote) noteOff() else if (!caught) tap(downX) } }
                     ClimatePages.Gesture.NONE -> slideTo(page)
                 }

@@ -122,7 +122,7 @@ internal val SETTING_SIGNS: Map<String, Sign> = buildMap {
     NovaIcon.PLUS.on("Add a driver")
     NovaIcon.PIN.on("Favorite places", "Places and the trip planner's choices")
     // ---- the car
-    NovaIcon.CLIMATE.on("Climate bar", "Driftwood climate strip", "My climate", "Climate by voice", "Climate on Auto at start", "Set climate to Auto at start")
+    NovaIcon.CLIMATE.on("Climate bar", "Driftwood climate strip", "Show Adjust on the climate bar", "My climate", "Climate by voice", "Climate on Auto at start", "Set climate to Auto at start")
     NovaIcon.BATTERY_12V.on("12 V battery")
     NovaIcon.PULSE.on("Car health")
     NovaIcon.WINDOWS.on("Tell me what's open")

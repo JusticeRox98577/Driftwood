@@ -45,7 +45,6 @@
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: Oma yhteyspiste, joka jakaa myös Bluetoothilla; Android: Bluetooth-jako) ja liity sitten sen ",
  "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.": "(vaatii, että Driftwoodin takaisin-painike on käytössä Androidin esteettömyysasetuksissa). Muitakin sovelluksia voi avata, mutta auto voi peittää ne, kun poistut P-asennosta.",
  "(shown only, never moved)": "(vain näytetään, ei koskaan liikuteta)",
- "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "(pyyhkäise): Ilmastointi, Lämpö ja Ilma. Täällä valitut pikavalinnat ovat telakan palkissa sen alareunassa.",
  "(the newest {0} are below) with the names of the apps that were opened, the times, the gear, the speed and any remote ": "(uusimmat {0} alla) ja niissä avattujen sovellusten nimet, ajat, vaihteen, nopeuden ja mahdolliset ",
  "* From the BMS's own names for these values; not yet checked against the car.": "* BMS:n omat nimet näille arvoille; ei vielä tarkistettu autosta.",
  "+\nUse my\nown Image": "+\nKäytä\nomaa kuvaa",
@@ -1021,7 +1020,7 @@
  "Driftwood's newest builds first, less tested": "Driftwoodin uusimmat versiot ensin, vähemmän testattuja",
  "Driftwood's own climate strip on the climate display": "Driftwoodin oma ilmastointipalkki ilmastointinäytöllä",
  "Driftwood's own climate strip on the climate display: ": "Driftwoodin oma ilmastointipalkki ilmastointinäytöllä: ",
- "Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Driftwoodin oma ilmastointipalkki ilmastointinäytöllä: pyyhkäisemällä näet sen sivut (Ilmastointi, Lämpö, Ilma). Pika-asetusten Ilmastointipalkki-ruutu vaihtaa sen Fiskerin omaan palkkiin, kun Fiskerin käynnistin on paikalla.",
+ "Driftwood's own climate strip on the climate display: swipe it for its pages. Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Driftwoodin oma ilmastointipalkki ilmastointinäytöllä: pyyhkäisemällä näet sen sivut. Pika-asetusten Ilmastointipalkki-ruutu vaihtaa sen Fiskerin omaan palkkiin, kun Fiskerin käynnistin on paikalla.",
  "Driftwood's own climate strip on the climate display: with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.": "Driftwoodin oma ilmastointipalkki ilmastointinäytöllä: OV Oopsin kanssa se näyttää auton omalta, ja sivulle liu'uttamalla saa kaksi muuta näkymää (istuimet, A/C ja ilma; plus ja miinus). Pika-asetusten Ilmastointipalkki-ruutu vaihtaa sen Fiskerin omaan palkkiin, kun Fiskerin käynnistin on paikalla.",
  "Driftwood's own strip on the climate display": "Driftwoodin oma palkki ilmastointinäytöllä",
  "Driftwood's three pages: climate, heat, air": "Driftwoodin kolme sivua: ilmastointi, lämpö, ilma",
@@ -2970,7 +2969,7 @@
  "The climate bar stays as it is until Driftwood resumes after its safe start": "Ilmastointipalkki pysyy ennallaan, kunnes Driftwood jatkaa turvakäynnistyksen jälkeen",
  "The climate can't be read right now": "Ilmastointia ei voi nyt lukea",
  "The climate display (the screen under this one) has Driftwood's climate strip with three pages ": "Ilmastointinäytöllä (tämän alla) on Driftwoodin ilmastointipalkki, jossa on kolme sivua ",
- "The climate display (the screen under this one) has Driftwood's climate strip with three pages (swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot.": "Ilmastointinäytöllä (tämän alla) on Driftwoodin ilmastointipalkki, jossa on kolme sivua (pyyhkäise): Ilmastointi, Lämpö ja Ilma. Täällä valitut pikavalinnat ovat telakan palkissa sen alareunassa.",
+ "The climate display (the screen under this one) has Driftwood's climate strip. Swipe it to change pages. The shortcuts you choose here are in the dock's strip, at its foot.": "Ilmastointinäytöllä (tämän alla) on Driftwoodin ilmastointipalkki. Vaihda sivua pyyhkäisemällä. Täällä valitut pikavalinnat ovat telakan palkissa sen alareunassa.",
  "The climate is left as it is; turn it off on the climate screen to save battery.": "Ilmastointi jätetään ennalleen; säästä akkua sammuttamalla se ilmastointinäytöltä.",
  "The climate is off and set to recirculate, so no fresh air comes in. Keep a window slightly open.": "Ilmastointi on pois ja sisäkierrolla, joten raitista ilmaa ei tule. Pidä ikkuna hieman raollaan.",
  "The climate is off, so nothing is changed": "Ilmastointi on pois, joten mitään ei muuteta",
@@ -3850,7 +3849,7 @@
  "storage is deleted once recording to the stick has started.": "tallennustilassa poistetaan, kun tallennus tikulle on alkanut.",
  "straight ahead": "suoraan eteen",
  "support help upload": "tuki apu lähetä",
- "swipe it for its pages (Climate, Heat, Air). ": "pyyhkäisemällä näet sen sivut (Ilmastointi, Lämpö, Ilma). ",
+ "swipe it for its pages. ": "pyyhkäisemällä näet sen sivut. ",
  "switch that off in Settings, Quick settings.": "poistaa tämän käytöstä kohdassa Asetukset, Pika-asetukset.",
  "sync account send destination": "synkronointi tili lähetä määränpää",
  "tabs unhide reset": "välilehdet näytä palauta",
@@ -5186,5 +5185,7 @@
  "Calling...": "Soitetaan...",
  "This car (head unit)": "Tämä auto (pääyksikkö)",
  "Car + OBD adapter": "Auto + OBD-sovitin",
- "Battery overview": "Akuston yleiskuva"
+ "Battery overview": "Akuston yleiskuva",
+ "Show Adjust on the climate bar": "Näytä Säätö ilmastointipalkissa",
+ "Add a third page with touch controls for temperature, fan and volume": "Lisää kolmannen sivun, jolla on painikkeet lämpötilalle, puhaltimelle ja äänenvoimakkuudelle"
 }

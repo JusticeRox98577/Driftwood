@@ -823,7 +823,7 @@ private fun ClimateBarChoices(d: org.oceanlive.nova.icc.ClimateBar.Decision, onB
             val sub = when {
                 fisker && d.note != null -> d.note
                 fisker -> "Fisker's own climate strip"
-                else -> "Driftwood's three pages: climate, heat, air"
+                else -> "Driftwood's own strip on the climate display"
             }
             Row(Modifier.fillMaxWidth().heightIn(min = 88.dp).clip(shape).background(if (lit) col.on else col.card, shape)
                 .then(if (!lit) Modifier.edge(1.dp, col.edge, shape) else Modifier)

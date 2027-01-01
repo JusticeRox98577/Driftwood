@@ -205,7 +205,7 @@ private fun ClimateBarPicture(draft: MyLook, look: NovaLook) {
             cv.save(); cv.scale(k, k)
             val bar = android.graphics.RectF(0f, 0f, size.width / k, ClimatePages.Sizes.STRIP_H.toFloat())
             painter.ground(cv, bar)
-            for ((i, s) in shown.withIndex()) painter.place(cv, bar, s, ClimatePages.look(s, SAMPLED, false), SAMPLED, w * (i + .5f), w, rhd = false)
+            for ((i, s) in shown.withIndex()) painter.place(cv, bar, s, ClimatePages.look(s, SAMPLED, false), SAMPLED, w * (i + .5f), w, rhd = false, step = ClimatePages.steps(ClimatePages.CLIMATE, s))
             cv.restore()
         }
     }
