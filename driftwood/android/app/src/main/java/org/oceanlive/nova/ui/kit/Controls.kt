@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.oceanlive.nova.ui.InButton
 import org.oceanlive.nova.ui.NovaSwitch
 import org.oceanlive.nova.ui.Stock
 import org.oceanlive.nova.ui.StockChipBox
@@ -30,24 +31,24 @@ import org.oceanlive.nova.ui.StockPill
 @Composable
 fun Button(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
     if (Stock.on) StockPill(onClick, modifier.padding(vertical = 8.dp), true, enabled, content = content)
-    else androidx.compose.material3.Button(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
+    else androidx.compose.material3.Button(onClick = onClick, modifier = modifier, enabled = enabled, content = { InButton { content() } })
 
 /** On Stock the same pill as [Button]: an action is an action there. (The grey pill is for Cancel and Back: [TextButton].) */
 @Composable
 fun OutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
     if (Stock.on) StockPill(onClick, modifier.padding(vertical = 8.dp), true, enabled, content = content)
-    else androidx.compose.material3.OutlinedButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
+    else androidx.compose.material3.OutlinedButton(onClick = onClick, modifier = modifier, enabled = enabled, content = { InButton { content() } })
 
 /** A second, less important action beside a [Button] (Refresh, Use another): Material's outlined one, on Stock the car's grey pill. */
 @Composable
 fun SecondButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
     if (Stock.on) StockPill(onClick, modifier, false, enabled, content = content)
-    else androidx.compose.material3.OutlinedButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
+    else androidx.compose.material3.OutlinedButton(onClick = onClick, modifier = modifier, enabled = enabled, content = { InButton { content() } })
 
 @Composable
 fun TextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
     if (Stock.on) StockPill(onClick, modifier.padding(vertical = 8.dp), false, enabled, content = content)
-    else androidx.compose.material3.TextButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
+    else androidx.compose.material3.TextButton(onClick = onClick, modifier = modifier, enabled = enabled, content = { InButton { content() } })
 
 /** One chip on its own (on or off by itself). A choice of one of several is SettingChoices (ui/Components.kt). */
 @Composable

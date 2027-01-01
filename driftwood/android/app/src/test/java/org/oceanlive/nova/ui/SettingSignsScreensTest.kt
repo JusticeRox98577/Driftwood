@@ -1,20 +1,30 @@
 package org.oceanlive.nova.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
 import com.android.resources.ScreenOrientation
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.oceanlive.nova.CarSource
 import org.oceanlive.nova.Platform
 import org.oceanlive.nova.Source
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.OutlinedButton
+import org.oceanlive.nova.ui.kit.SecondButton
+import org.oceanlive.nova.ui.kit.TextButton
 
 /** Pictures of Settings with the signs before the names (ui/SettingSigns.kt): the longest languages, the two layouts of OV Oops, another look, and small screens. */
 class SettingSignsScreensTest {
@@ -60,6 +70,21 @@ class SettingSignsScreensTest {
             for (n in listOf(StockName.DISPLAY, StockName.SOFTWARE)) shot("stock-$lang-${n.name.lowercase()}", NovaLooks.Stock, true, page(n))
             shot("stock-$lang-list", NovaLooks.Stock, true, StockSettingsState(StockName.GENERAL, StockSettingsState.ALL, list = true, at = 20)) }
         speak("en"); shot("stock-day", NovaLooks.Stock, false, page(StockName.DISPLAY))
+    }
+
+    /** "Add a driver" and its like are names in a button: their sign would lie across its edge. */
+    @Test fun noneInAButton() {
+        for (look in listOf(NovaLooks.Stock, NovaLooks.Driftwood)) { Themes.setForPreview(look, hour = 20f, night = true)
+            val room = mutableMapOf<String, Boolean>()
+            val say: @Composable (String) -> Unit = { room[it] = LocalSignRoom.current; RowTitle("Add a driver") }
+            paparazzi.snapshot("signs-button-${look.name}") {
+                CompositionLocalProvider(LocalInspectionMode provides true, LocalContext provides context, LocalSignRoom provides true) { NovaTheme { Column(Modifier.padding(80.dp)) {
+                    say("row")
+                    Button({}) { say("button") }; OutlinedButton({}) { say("outlined") }; SecondButton({}) { say("second") }; TextButton({}) { say("text") }
+                } } }
+            }
+            assertEquals(look.name, mapOf("row" to true, "button" to false, "outlined" to false, "second" to false, "text" to false), room)
+        }
     }
 
     @Test fun otherLook() {
