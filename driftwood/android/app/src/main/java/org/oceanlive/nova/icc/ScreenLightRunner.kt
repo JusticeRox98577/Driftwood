@@ -140,12 +140,14 @@ object ScreenLightRunner {
                 state.value = state.value.copy(allowed = allowed, level = null)
             }
         }
-        if (!state.value.on) { QuickControls.brightness(c)?.let { driver(Math.round(it * 100)) }; return ScreenLight.LOOK_MS * 2 }
-        if (!state.value.allowed) return FAR_MS
-        if (!VhalBridge.available()) return FAR_MS                   // a car without a bridge isn't asked for one all the time
+        // without the light the driver display has the center screen's level as it stands
+        fun asItStands() { QuickControls.brightness(c)?.let { driver(Math.round(it * 100)) } }
+        if (!state.value.on) { asItStands(); return ScreenLight.LOOK_MS * 2 }
+        if (!state.value.allowed) { asItStands(); return FAR_MS }
+        if (!VhalBridge.available()) { asItStands(); return FAR_MS }                   // a car without a bridge isn't asked for one all the time
         val lux = ScreenLight.lux((VhalBridge.read(ScreenLight.SENSOR) as? VhalBridge.Result.Ok)?.value)
         if (!state.value.seen) {
-            if (lux == null || lux == 0) return FAR_MS
+            if (lux == null || lux == 0) { asItStands(); return FAR_MS }
             prefs(c).edit().putBoolean(K_SEEN, true).apply()
             state.value = state.value.copy(seen = true)
             log("this car tells the light ($lux lux)")
@@ -163,8 +165,8 @@ object ScreenLightRunner {
         }
         val level = next ?: synchronized(lock) { follow.set } ?: at
         state.value = state.value.copy(seen = true, lux = lux, level = level, allowed = true)
-        // a light that isn't known changes nothing there either
-        if (level != null && synchronized(lock) { follow.known }) driver(level)
+        // not while the slider moves, which sends its own: this level may be from before it; a light that isn't known changes nothing there either
+        if (SystemClock.elapsedRealtime() - handAt >= HAND_MS) { if (level != null && synchronized(lock) { follow.known }) driver(level) else asItStands() }
         return ScreenLight.LOOK_MS
     }
 }

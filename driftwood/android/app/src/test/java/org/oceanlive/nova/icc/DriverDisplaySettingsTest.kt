@@ -50,7 +50,9 @@ class DriverDisplaySettingsTest {
     @Test fun onlyWhereItMayBeTried() {
         fun all() = Setting.entries.map { DriverDisplaySettings.send(it, it.values.first) }
         owner = false; all().forEach { assertNotNull(it) }; assertFalse(DriverDisplaySettings.here())
-        owner = true; demo = true; all().forEach { assertNotNull(it) }
+        owner = true; assertNotNull("its switch counts on the owner's car too", DriverDisplaySettings.send(Setting.BRIGHTNESS, 5)); assertFalse(DriverDisplaySettings.here())
+        DriverDisplaySettings.follows = true
+        demo = true; all().forEach { assertNotNull(it) }
         demo = false; gone = false; all().forEach { assertNotNull(it) }
         assertEquals(emptyList<Any>(), out)
         gone = true; all().forEach { assertNull(it) }; assertEquals(2, out.size)

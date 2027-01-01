@@ -67,7 +67,7 @@ object DriverDisplaySettings {
         forget()                                                  // on again: sent anew, whatever it was given before
     }
 
-    private fun may(s: Setting): Boolean = owner() || s == Setting.BRIGHTNESS && follows
+    private fun may(s: Setting): Boolean = if (s == Setting.BRIGHTNESS) follows else owner()
 
     /** Whether this build and car set [s] of the driver display at all. */
     fun here(s: Setting = Setting.BRIGHTNESS): Boolean = may(s) && !demo() && launcherGone()
