@@ -152,7 +152,7 @@ class PlayedTest {
     @Test fun nothingOfItLeavesTheCar() {
         val src = java.io.File("src/main/java/org/oceanlive/nova")
         val media = java.io.File(src, "media/Media.kt").readText().substringAfter("private fun publish()").substringBefore("private fun same(")
-        assertTrue(media.indexOf("if (!changed(prev, next)) return") in 0 until media.indexOf("PlayedStore.heard("))
+        assertTrue(media.indexOf("if (!changed(prev, next) &&") in 0 until media.indexOf("PlayedStore.heard("))
         for (f in listOf("media/Played.kt", "media/PlayAgain.kt", "media/SleepTimer.kt", "ui/PlayedPage.kt")) {
             val c = java.io.File(src, f).readText()
             for (w in listOf("Log.", "DriveLog", "Timer(", "scheduleWithFixedDelay", "http")) assertFalse("$f: $w", w in c)
