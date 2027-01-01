@@ -294,7 +294,7 @@ class CastStartActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode == RESULT_OK && data != null) {
             val i = Intent(this, CastService::class.java).putExtra("code", resultCode).putExtra("data", data)
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+            org.oceanlive.nova.ServiceStart.start(this, i)
         }
         finish()
     }

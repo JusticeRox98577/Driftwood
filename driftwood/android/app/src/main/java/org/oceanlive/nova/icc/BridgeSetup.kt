@@ -50,7 +50,7 @@ object BridgeSetup {
      * starts while that app may run: the driver chooses which of the two has the car's data ([PulseCompanionOff]).
      */
     fun companionHere(context: Context): Boolean = appOn(context, PulseCompanionOff.PKG) == true
-    const val COMPANION_HAS_IT = "Off: the car's data goes to Pulse Companion"
+    const val COMPANION_HAS_IT = "Off: the car's data goes to Pulse"
 
     /** Whether the bridge is answering now (the cached availability, safe anywhere). */
     fun bridgeUp(): Boolean = runCatching { VhalBridge.available() }.getOrDefault(false)
@@ -257,11 +257,13 @@ object BridgeSetup {
         start(app)
         val until = SystemClock.elapsedRealtime() + WAIT_MS
         while (!bridgeUp() && SystemClock.elapsedRealtime() < until) Thread.sleep(1_000)
-        if (bridgeUp()) {
-            runCatching { BridgeInject.removeOldInjector(app) }
-            return true
-        }
-        return false
+        return finishStartup(bridgeUp(), { BridgeInject.hasDex(app) }) { BridgeInject.removeOldInjector(app) }
+    }
+
+    // The standalone app may be the very bridge that answered. Only retire it if we have its replacement.
+    internal fun finishStartup(up: Boolean, hasDex: () -> Boolean, removeOldInjector: () -> Unit): Boolean {
+        if (up && hasDex()) runCatching { removeOldInjector() }
+        return up
     }
 
     /** [companionHere], and the driver is told why the car data stops: once, and again only after that app was gone. */
@@ -279,7 +281,7 @@ object BridgeSetup {
         return here
     }
     private const val TOLD = "bridgeCompanionTold"
-    internal const val COMPANION_WHY = "Pulse Companion and Driftwood's car data bridge can't run together. The bridge is off now. Choose which one gets the car's data in Settings, Updates."
+    internal const val COMPANION_WHY = "Pulse and Driftwood's car data bridge can't run together. The bridge is off now. Choose which one gets the car's data in Settings, Updates."
 
     /**
      * Starts the installed bridge by itself, which has no start of its own, after a car restart and whenever it is gone (the
@@ -289,8 +291,17 @@ object BridgeSetup {
     fun keepRunning(context: Context, wanted: () -> Boolean) {
         val app = context.applicationContext
         keepRunning(wanted, on = { installed(app) && StartWithCar.bridgeOn(StartWithCar.load(app)) && !leftToCompanion(app) }, up = ::bridgeUp,
-            may = { mayStartNow() || mayStartOverCarHome() }, start = { ensureStarted(app) }, sleep = Thread::sleep)
+            may = { mayTry(mayStartNow() && org.oceanlive.nova.update.NovaFront.steady(), ::mayStartOverCarHome, LocalAdb::answersNow) }, start = { ensureStarted(app) }, sleep = Thread::sleep)
     }
+
+    /**
+     * Pure: whether a try by itself has a chance now; until then it waits, and no try is used up. The car's driving lock is on
+     * from the start of the screen until the first speed is read, which can take minutes. With Fisker's launcher removed it
+     * closes Driftwood's screen several times a second all that time (2026-12-31), and tries made then left a pause of
+     * minutes for when the lock was gone. [adb]: the car's ADB answers, which the start goes over; asked last.
+     */
+    internal fun mayTry(steadyInFront: Boolean, overCarHome: () -> Boolean, adb: () -> Boolean): Boolean =
+        (steadyInFront || overCarHome()) && adb()
 
     /** [keepRunning] without Android. After [TRY_PAUSES_MS] it goes on with one try every [LATER_MS]; once it was up, all tries are there again. */
     internal fun keepRunning(wanted: () -> Boolean, on: () -> Boolean, up: () -> Boolean, may: () -> Boolean, start: () -> Boolean, sleep: (Long) -> Unit) {
@@ -464,6 +475,8 @@ object BridgeSetup {
         }
         kotlin.concurrent.thread(name = "bridge-setup", isDaemon = true) {
             val said = runCatching { setUp(app, auto = !byHand) { p -> setUpState.value = SetUp(busy = true, said = p) } }.getOrElse { DID_NOT_START }
+            // set up here, it also starts with the car from now on; only the Pulse Companion mode keeps it off
+            if (said == null && !PulseCompanion.active(app)) runCatching { StartWithCar.bridgeOnAgain(app) }
             setUpState.value = SetUp(said = said)
         }
     }

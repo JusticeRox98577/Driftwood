@@ -95,6 +95,8 @@ class NovaService : Service() {
             // that handled them is disabled (icc/CarButtonsRunner.kt): read-only polling through the VHAL bridge, nothing
             // without the bridge; Settings, Car buttons switches it off or changes what each button does.
             Step("car buttons", { org.oceanlive.nova.icc.CarButtonsRunner.stop() }) { org.oceanlive.nova.icc.CarButtonsRunner.start(c) },
+            // The rear passengers' climate panel, which only Fisker's launcher answered (icc/RearPanelRunner.kt)
+            Step("rear panel", { org.oceanlive.nova.icc.RearPanelRunner.stop() }) { org.oceanlive.nova.icc.RearPanelRunner.start(c) },
             // Car, Steering wheel: a move left running because Driftwood was stopped during it gets its 0 now
             // (icc/SteeringAdjust.kt); nothing sent otherwise.
             Step("steering wheel") { org.oceanlive.nova.icc.SteeringAdjustRunner.atServiceStart(c) },

@@ -321,6 +321,7 @@ object SettingsIndex {
             row("Open Accessibility", words = "touch taps link")
         }
         section("Wi-Fi", "Use your phone's hotspot or home Wi-Fi, for video and downloads without the car's own data.", "wireless network internet hotspot password wlan") {
+            row("Hotspot", words = "car's own wireless tethering", only = { icc })
             row("Android's Wi-Fi settings", words = "wireless network system")
         }
         section("Car's internet", "The hotspot the car itself uses for its internet. It isn't the screen's own Wi-Fi.", "hotspot modem tbox network password connection ssid",
@@ -333,7 +334,7 @@ object SettingsIndex {
         }
         section("Driving side", "The dock and controls move to the driver's side",
             "left right hand rhd lhd uk steering wheel", line = "Which side the steering wheel is on") {
-            row("Floating buttons", words = "home back bubble move drag", line = "Drag one to move them all; they snap to the edge", only = { oops && icc })
+            row("Floating buttons", "How long they stay after a touch", "home back bubble hide off always seconds overlay", line = "How long they stay after a touch", only = { icc })
             row("Reset floating buttons position", "Drag any floating button to move them all; they snap to the nearest spot on the left or right edge.",
                 "home back bubble move", only = { icc })
         }
@@ -413,7 +414,7 @@ object SettingsIndex {
                 only = { beta && !hardware && !org.oceanlive.nova.BuildConfig.NOVA_ICC_TEST })
             row("Car data bridge", "The small app that gives Driftwood the car's live data.", "vehicle data vhal injector version update install restart",
                 line = "Its version, and a button to update it", first = StockFirst.BRIDGE, only = { icc })
-            row("Car data goes to", words = "pulse companion app off disable stop boot start conflict bridge", line = "One at a time. The other one doesn't start, not with the car either",
+            row("Car data goes to", words = "pulse companion app off disable stop boot start conflict bridge", line = "Only one",
                 within = StockFirst.BRIDGE, only = { icc })
             row("Check for updates now", words = "version upgrade refresh", first = StockFirst.VERSION, only = { !hardware })
             row("What's new", words = "release notes news changes version changelog", first = StockFirst.VERSION)
@@ -511,6 +512,9 @@ object SettingsIndex {
             row("Open Accessibility settings", words = "service")
         }
         section("System screens", "Screens of the head unit that any app may open (from the car probe).", "hidden engineering menu", dev = true)
+        section("Spotify test", "Whether the car's Spotify lets Driftwood show its playlists.", "music library search", dev = true, only = { OwnerPreview.untriedCommands }) {
+            row("Ask Spotify", words = "playlists")
+        }
         section("Network check", "This unit's addresses, whether ADB answers on it, and whether your computer is reachable from here.", "ip wifi address", dev = true) {
             row("Run network check", words = "ip ping")
         }

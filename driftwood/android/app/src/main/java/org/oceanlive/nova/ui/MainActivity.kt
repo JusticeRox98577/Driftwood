@@ -286,7 +286,8 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
     val hiddenTabs by DockTabs.flow(context).collectAsState()
     val sharedTab by OpenTab.flow.collectAsState()
     val hiddenNow = DockTabs.forCall(hiddenTabs, rememberInCall(), sharedTab)
-    val tabs = remember(hw, platform, hiddenNow) { DockTabs.filter(DockTabs.platformTabs(hw, platform), hiddenNow) }
+    val stock = Stock.on
+    val tabs = remember(hw, platform, hiddenNow, stock) { DockTabs.filter(DockTabs.platformTabs(hw, platform), hiddenNow, stock) }
     // The last tab opened in either Nova (the real one or the floating one, which is made again each time it comes
     // back): a new one opens on it, and each follows the other's changes (OpenTab.kt).
     var tab by rememberSaveable { mutableStateOf(OpenTab.startTab(OpenTab.flow.value, start, tabs)) }
@@ -365,14 +366,6 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                         }
                     }
                 }
-                var expanded by remember(shown, stock, host) { mutableStateOf(false) }
-                if (!stock && expanded && host != null && region != null) {
-                    ExpandedCoastPlay(host, region, region.y) { restore ->
-                        if (restore != null) restorePanel = restore
-                        expanded = false
-                    }
-                    return@BoxWithConstraints
-                }
                 val panel = when {
                     stock || region == null || !shown.supportsPanel() -> null
                     preview != null -> preview
@@ -442,16 +435,22 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         if (panel != null && region != null) {
-                            val expand = rememberPanelRequest(rememberFullScreen { expanded = true })
-                            DockedCoastPlay(region, panel, if (host != null) expand else null) {
-                                host?.dismiss { restorePanel = it } ?: run { restorePanel = false }
+                            DockedCoastPlay(region, panel) {
+                                SpaceHeader(space, segments, shown, brand = true, onHideCoastPlay = {
+                                    host?.dismiss { restorePanel = it } ?: run { restorePanel = false }
+                                }) { tab = it }
                             }
                         }
                         // Only CoastPlay reaches the screen edges. Keep the original page and dock margins.
                         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp)) {
                             Spacer(Modifier.height(18.dp))
-                            SpaceHeader(space, segments, shown, brand = true) { tab = it }
-                            Spacer(Modifier.height(14.dp))
+                            if (panel == null || region == null) {
+                                SpaceHeader(space, segments, shown, brand = true) { tab = it }
+                                Spacer(Modifier.height(14.dp))
+                            } else if (segments.size > 1) {     // the header is over CoastPlay, its chips stay with their page
+                                SegmentChips(segments, shown) { tab = it }
+                                Spacer(Modifier.height(14.dp))
+                            }
                             pages(Modifier.weight(1f).fillMaxWidth())
                             // On the Ocean's screen the owner sets how high the bar sits (Settings, Dock position),
                             // so it lands just above Fisker's climate buttons.
@@ -467,12 +466,12 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
         }
             ToastBar(toast, Modifier.align(Alignment.TopCenter))
             // Safe start after repeated crashes (CrashGuard.kt): what is paused, and Resume
-            Column(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 72.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+            Column(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 72.dp).overPanel(), verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) { SafeStartNotice(); ColorInversionNotice() }
             // Whether trips are shared with CoastPlay: asked once, in Park, in the real Driftwood only (TripsSharedHint.kt).
             // Under the panels below ("Who's driving?", the voice, the tour): it waits for an answer, so it can wait behind them.
             if (LocalDialogsAllowed.current && !LocalInspectionMode.current)
-                TripsSharedHint(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 150.dp),
+                TripsSharedHint(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 150.dp).overPanel(),
                     tourShowing = platform == org.oceanlive.nova.Platform.ICC && Tour.flow(context).collectAsState().value != false)
             // The 12 V battery guard's alerts: a toast and the Home card's highlight, once per worse grade.
             V12AlertHost()
@@ -485,13 +484,13 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                 hide = { j -> jobsShown.hidesCard(tab == Tab.SETTINGS) || (tab == Tab.STORE && org.oceanlive.nova.icc.Store.pkgOfJob(j.id) != null) },
             )
             // A phone call away from its page: here only when the buttons service can't show it in its own window (CallWindow.kt).
-            if (!LocalInspectionMode.current && org.oceanlive.nova.phone.Calls.OFFERED) CallHere(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 80.dp))
+            if (!LocalInspectionMode.current && org.oceanlive.nova.phone.Calls.OFFERED) CallHere(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 80.dp).overPanel())
             // The voice panel (ui/VoiceOverlay.kt): drawn here only when the buttons service can't show it in its own window.
             if (!LocalInspectionMode.current) VoiceOverlay()
             // "Who's driving?" when Nova starts or the car wakes (more than one driver), or from the top bar's driver button.
             if (!LocalInspectionMode.current) ProfilePickerHost()
             // who got in, when the car knew them by their phone or key (profile/WhoDrives.kt)
-            if (!LocalInspectionMode.current) ProfileKnownHost(knownPlace())
+            if (!LocalInspectionMode.current) ProfileKnownHost(knownPlace().overPanel())
             // First start on the Ocean: the tour, over everything (Settings, About replays it).
             if (platform == org.oceanlive.nova.Platform.ICC) {
                 val tour by Tour.flow(context).collectAsState()
@@ -499,7 +498,7 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                 // Fisker's home (or nobody yet) is the default home: once, how to make it Driftwood (HomeHint.kt). Only
                 // in the real Driftwood the owner opened, never in the floating window (no dialogs there either).
                 if (LocalDialogsAllowed.current && !LocalInspectionMode.current)
-                    HomeHint(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 110.dp), icc = true,
+                    HomeHint(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 110.dp).overPanel(), icc = true,
                         tourShowing = tour == true)
             }
             // The owner's test build on a car that isn't his (the update server says so): the move to public Nova, in Park only.

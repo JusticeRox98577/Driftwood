@@ -249,4 +249,19 @@ class StartWithCarTest {
         val p = StartWithCar.plan(StartWithCar.Config(listOf(StartWithCar.Entry(b, on = true), other), front = b), apps, "nova", true, { false }, { true })
         assertEquals(listOf(other.pkg, "nova"), p.steps.map { it.pkg })
     }
+
+    /** The old bridge app is taken off the car by Driftwood: the bridge's switch stays, and what it says is kept. */
+    @Test fun theBridgeKeepsItsSwitchWithoutTheOldApp() {
+        val b = StartWithCar.BRIDGE; val music = StartWithCar.Entry("org.example.music", on = false)
+        val off = listOf(StartWithCar.Entry(b, on = false), music)
+        for (apps in listOf(listOf(music.pkg), listOf(b, music.pkg)))
+            assertEquals("its own switch, never a second one in the list", listOf(music), StartWithCar.rows(StartWithCar.Config(off), apps, "org.oceanlive.nova"))
+        // another app switched on: the bridge stays off, and on again it is on
+        val saved = StartWithCar.Config(StartWithCar.kept(listOf(music.copy(on = true)), off))
+        assertFalse(StartWithCar.bridgeOn(StartWithCar.withBridge(saved, again = false)))
+        assertTrue(StartWithCar.bridgeOn(StartWithCar.setOn(saved, b, true)))
+        assertTrue(saved.entries.first { it.pkg == music.pkg }.on)
+        val src = java.io.File("src/main/java/org/oceanlive/nova/ui/StartWithCarSettings.kt").readText()
+        assertTrue("if (BridgeSetup.installed(context)) Row(" in src)
+    }
 }

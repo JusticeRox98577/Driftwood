@@ -111,6 +111,8 @@ enum class QsTileId { WIFI, BLUETOOTH, DND, LOOK, CAR_DATA, DRIVER_DISPLAY, CLIM
  */
 data class QsInputs(
     val wifiOn: Boolean? = null,
+    /** The screen is the car's hotspot now: Wi-Fi is off meanwhile, and turning it on ends the hotspot. */
+    val hotspot: Boolean = false,
     val wifiNetwork: String? = null,
     /** Online over the car's modem, not over this Wi-Fi (icc/WayOnline.kt). */
     val throughCar: Boolean = false,
@@ -154,7 +156,8 @@ object QsTiles {
         // first while it shows: it is there to be found quickly, and only while the car charges
         i.stopCharging?.let { add(QsTile(QsTileId.STOP_CHARGING, "Stop charging", it, null)) }
         i.wifiOn?.let { on ->
-            add(QsTile(QsTileId.WIFI, "Wi-Fi", when { !on -> "Off"; armed == QsTileId.WIFI -> QsConfirm.AGAIN
+            add(QsTile(QsTileId.WIFI, "Wi-Fi", when { armed == QsTileId.WIFI && (on || i.hotspot) -> if (on) QsConfirm.AGAIN else QsConfirm.AGAIN_ON
+                !on -> org.oceanlive.nova.icc.Wifi.offWords(i.hotspot)
                 else -> org.oceanlive.nova.icc.WayOnline.words(i.wifiNetwork, i.throughCar, "On, not connected") }, on, more = true))
         }
         i.bluetoothOn?.let { on ->
@@ -204,7 +207,7 @@ object QsTiles {
 /**
  * Turning Wi-Fi or Bluetooth off from the sheet takes a second tap: on the ICC Bluetooth carries calls, phone audio and
  * the phone's internet, and Wi-Fi the phone hotspot that maps, CoastPlay and wireless CarPlay use, so one stray touch
- * from a moving car must not cut them. Turning on stays one tap. Pure; times in ms.
+ * from a moving car must not cut them. Turning on stays one tap, unless that ends the car's hotspot. Pure; times in ms.
  */
 class QsConfirm(val windowMs: Long = WINDOW_MS) {
     enum class Do { SWITCH, ASK }
@@ -214,9 +217,9 @@ class QsConfirm(val windowMs: Long = WINDOW_MS) {
         private set
     private var armedAt = 0L
 
-    /** A tap on [id], which is [on] now. [SWITCH]: switch it; [ASK]: say "tap again" and wait. */
-    fun tap(id: QsTileId, on: Boolean, atMs: Long): Do {
-        if (!on || id !in GUARDED) { armed = null; return Do.SWITCH }
+    /** A tap on [id], which is [on] now. [SWITCH]: switch it; [ASK]: say "tap again" and wait. [cuts]: turning it on ends something too. */
+    fun tap(id: QsTileId, on: Boolean, atMs: Long, cuts: Boolean = false): Do {
+        if (!(on || cuts) || id !in GUARDED) { armed = null; return Do.SWITCH }
         if (armed == id && atMs - armedAt in 0..windowMs) { armed = null; return Do.SWITCH }
         armed = id; armedAt = atMs
         return Do.ASK
@@ -236,9 +239,10 @@ class QsConfirm(val windowMs: Long = WINDOW_MS) {
         val GUARDED = setOf(QsTileId.WIFI, QsTileId.BLUETOOTH)
         /** What the armed tile says. */
         const val AGAIN = "Tap again to turn off"
+        const val AGAIN_ON = "Tap again to turn on"
 
         /** Pure: the line under the sheet while [id] waits for its second tap. */
-        fun hint(id: QsTileId): String = when (id) {
+        fun hint(id: QsTileId, on: Boolean = true): String = if (!on) "Tap Wi-Fi again to turn it on. This stops the car's hotspot." else when (id) {
             QsTileId.BLUETOOTH -> "Tap Bluetooth again to turn it off. Calls and phone audio in the car stop."
             QsTileId.WIFI -> "Tap Wi-Fi again to turn it off. Internet over Wi-Fi or the phone hotspot stops."
             else -> ""

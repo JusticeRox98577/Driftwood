@@ -67,7 +67,7 @@ internal fun OneLine(title: String, modifier: Modifier = Modifier, line: String?
     if (Stock.on) StockSettingAs(title, title, line, page, control = control)
     else Beside(modifier.fillMaxWidth().settingsRow(title), alone = line == null || title in PLAIN_NAMES, {
         androidx.compose.foundation.layout.Column {
-            Text(title, color = NovaColors.Ink, fontSize = NovaType.Body)
+            Text(title, Modifier.rowSign(title), color = NovaColors.Ink, fontSize = NovaType.Body)
             if (line != null && title !in PLAIN_NAMES) Text(line, color = NovaColors.Muted, fontSize = NovaType.Secondary)
         }
     }, control)
@@ -133,7 +133,7 @@ internal fun ColorLine(title: String, now: Int, theme: Int, own: Boolean, ready:
             ColorButton("Theme", theme, own, title) { if (!own) { LastColor.keep(context, title, now); onPick(null) } }
         }
     }
-    if (open) NovaAlertDialog(onDismissRequest = { open = false }, title = { Text(title) }, text = { ColorPicker(now, ready, looks, onDraft, onPick) },
+    if (open) NovaAlertDialog(onDismissRequest = { open = false }, title = { Text(title) }, text = { AsDriven { ColorPicker(now, ready, looks, onDraft, onPick) } },
         confirmButton = { OutlinedButton(onClick = { open = false }) { Text("Done") } })
 }
 

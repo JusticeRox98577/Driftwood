@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import org.oceanlive.nova.icc.BridgeSetup
 import org.oceanlive.nova.icc.StartWithCar
 import org.oceanlive.nova.ui.kit.FilterChip
 import org.oceanlive.nova.ui.kit.OutlinedButton
@@ -45,7 +46,7 @@ fun StartWithCarSettings() {
     fun save(c: StartWithCar.Config) {
         // the shown order is saved, so the off apps keep their place too
         val merged = StartWithCar.rows(c, apps.map { it.first }, context.packageName)
-        val keep = c.copy(entries = merged + c.entries.filter { e -> merged.none { it.pkg == e.pkg } })
+        val keep = c.copy(entries = StartWithCar.kept(StartWithCar.kept(merged, c.entries), config.entries))
         config = keep; StartWithCar.save(context, keep)
     }
 
@@ -53,6 +54,13 @@ fun StartWithCarSettings() {
         "them. Driftwood comes back to the front at the end, unless you pick another app to show first. Video apps start " +
         "in Park only. In background: the app's service where it has one, otherwise its screen opens for a moment.",
         line = "Top first. Video apps start in Park only")
+    // Driftwood's own bridge: always here, whether or not the old bridge app is
+    if (BridgeSetup.installed(context)) Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Car data bridge", fontSize = if (Stock.on) StockType.Body else NovaType.Body,
+            color = if (StartWithCar.bridgeOn(config)) NovaColors.Ink else NovaColors.Muted,
+            modifier = Modifier.weight(1f).padding(start = if (Stock.on) 10.dp else 0.dp))
+        NovaSwitch(checked = StartWithCar.bridgeOn(config), onCheckedChange = { on -> save(StartWithCar.setOn(config, StartWithCar.BRIDGE, on)) })
+    }
     val front = config.front?.takeIf { f -> rows.any { it.pkg == f } }
     SettingStatus("Shown first: " + (front?.let { labels[it] ?: it } ?: "Driftwood"), Modifier.padding(top = 8.dp), NovaColors.Ink, NovaType.Body)
     if (rows.isEmpty()) SettingStatus("No other apps installed.")

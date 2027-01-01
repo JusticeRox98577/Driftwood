@@ -609,7 +609,7 @@ object VoiceActions {
 
     /** Whether [tab] is in the dock right now (the owner may hide tabs in Settings, Dock). */
     private fun tabShown(context: Context, tab: Tab): Boolean =
-        org.oceanlive.nova.ui.DockTabs.filter(listOf(tab), org.oceanlive.nova.ui.DockTabs.flow(context).value).isNotEmpty()
+        org.oceanlive.nova.ui.DockTabs.filter(listOf(tab), org.oceanlive.nova.ui.DockTabs.flow(context).value, org.oceanlive.nova.ui.Themes.current.stock).isNotEmpty()
 
     private fun act(context: Context, intent: VoiceIntent): String = if (opensScreen(intent) && inReverse()) VoiceReplies.IN_REVERSE else when (intent) {
         is VoiceIntent.OpenTab -> {

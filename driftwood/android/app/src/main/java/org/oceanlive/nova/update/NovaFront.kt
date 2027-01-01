@@ -11,6 +11,14 @@ import android.content.Context
 object NovaFront {
     /** MainActivity is resumed (set from its onResume / onPause). */
     @Volatile var activityResumed = false
+        set(on) { if (on != field) resumedAt = android.os.SystemClock.elapsedRealtime(); field = on }
+    @Volatile private var resumedAt = 0L
+
+    /** MainActivity has been in front for a moment, and isn't one that the car's driving lock closes and Android opens again. */
+    fun steady(): Boolean = steady(activityResumed, resumedAt, android.os.SystemClock.elapsedRealtime())
+    /** Pure: [steady]; [since]: when it came to the front. */
+    fun steady(resumed: Boolean, since: Long, now: Long): Boolean = resumed && now - since >= STEADY_MS
+    const val STEADY_MS = 2_000L
 
     /** The car's own home screen (FiskerHome): with Nova's floating overlay over it, Nova is what shows. */
     const val CAR_HOME = "com.tomtom.ivi.fisker.product.fiskerapp"

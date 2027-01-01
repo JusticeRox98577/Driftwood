@@ -25,17 +25,20 @@ object SoundRules {
     /** The sliders a car has: all [five], or the middle three. */
     fun sliders(five: Boolean): List<Tone> = Tone.entries.filter { five || !it.outer }
 
+    /** Pure: what stands under Surround. The biggest sound system ([els]) is ELS STUDIO 3D, whose surround has a name of its own, as in the car's own settings. */
+    fun surroundLine(els: Boolean): String = if (els) "ELS STUDIO 3D with DJX 3D Surround. In Park only" else "Sound from all around you. In Park only"
+
     /** Whether the car says it has the biggest of its three sound systems: 0, 1 or 2 is its size. Anything else says nothing. */
     fun biggest(size: String?): Boolean? = when (size?.trim()) { "2" -> true; "0", "1" -> false; else -> null }
 
     /**
-     * Whether the car has all five tones: its amplifier reads a number for both outer ones ([low], [high]; null: none came). That
-     * decides, whatever size the car says. Only a car that says it has the biggest sound system ([biggest]) is believed with
-     * numbers that can't be levels too, and with 0 for both, which may just as well be readings nobody ever filled.
+     * Whether the car has all five tones: it says it has the biggest sound system ([biggest]), which is all that Fisker's own page
+     * goes by, whatever the amplifier reads; or its amplifier reads a level for both outer ones ([low], [high]; null: none came),
+     * but not 0 for both, which may just as well be readings nobody ever filled.
      */
     fun five(low: Int?, high: Int?, biggest: Boolean?): Boolean = when {
+        biggest == true -> true
         low == null || high == null -> false
-        biggest == true -> low >= 0 && high >= 0
         else -> low in OUTER_READS && high in OUTER_READS && (low != 0 || high != 0)
     }
     private val OUTER_READS = 0..20

@@ -201,4 +201,20 @@ class DogModeTest {
         assertTrue(code.contains("writeClimate(ClimateControl.Control.AUTO, 1)"))
         for (bad in listOf("writeProp(", "VhalBridge.write(", "transport", "SETI", "SETF")) assertFalse(bad, code.contains(bad))
     }
+
+    /** The Ocean's climate bar covers the foot of the upright screen; "Hold to exit" was half behind it (seen on a car, 2026-12-30). */
+    @Test fun theExitButtonStandsOverTheClimateBar() {
+        org.junit.Assert.assertEquals(72, org.oceanlive.nova.ui.dogExitFoot(44, icc = true, upright = true))
+        for ((icc, upright) in listOf(true to false, false to true)) org.junit.Assert.assertEquals(28, org.oceanlive.nova.ui.dogExitFoot(44, icc, upright))
+        org.junit.Assert.assertEquals(28, org.oceanlive.nova.ui.dogExitFoot(-5, icc = true, upright = true))
+    }
+
+    /** Closed by the driver, a full page of Driftwood's leads back to Driftwood; one that ends behind another app leaves that one alone. */
+    @Test fun aClosedPageLeadsBackToDriftwood() {
+        val due = org.oceanlive.nova.ui.BackToDriftwood::due
+        org.junit.Assert.assertTrue(due(true, true)); org.junit.Assert.assertFalse(due(true, false)); org.junit.Assert.assertFalse(due(false, true))
+        val src = java.io.File("src/main/java/org/oceanlive/nova")
+        for (f in listOf("ui/DogModeActivity.kt", "ui/PrimeVideoActivity.kt", "cast/BoxMirrorActivity.kt", "cast/BoxViewActivity.kt"))
+            org.junit.Assert.assertTrue(f, "BackToDriftwood.from(this); super.finish()" in java.io.File(src, f).readText())
+    }
 }

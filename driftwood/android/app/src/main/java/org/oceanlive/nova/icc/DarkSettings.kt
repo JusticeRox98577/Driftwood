@@ -3,7 +3,7 @@ package org.oceanlive.nova.icc
 /**
  * Android's own Settings in the colours of Driftwood's look: dark with a dark look, as Android has them with a light one.
  * Small add-ons do it (resource overlays, no code: android/darksettings), one for Android's Settings, one for the car's
- * first page of it, one for its Files, and two for Android's installer, whose full page with its keys on the lowest edge becomes a popup, dark
+ * first page of it, two for its Files (dark, or only its keys higher), and two for Android's installer, whose full page with its keys on the lowest edge becomes a popup, dark
  * or light. Android 8.1 knows a new one only after the car's screen has restarted once; from then on it
  * is switched at once and stays as it is. All pure (DarkSettingsTest); [DarkSettingsRunner] installs and switches.
  */
@@ -13,6 +13,7 @@ object DarkSettings {
         SETTINGS("org.oceanlive.nova.darksettings", "com.android.settings", "darksettings/settings.apk"),
         CAR("org.oceanlive.nova.darkcarsettings", "com.android.car.settings", "darksettings/carsettings.apk"),
         FILES("org.oceanlive.nova.darkfiles", "com.android.documentsui", "darksettings/files.apk"),
+        FILES_LIGHT("org.oceanlive.nova.lightfiles", "com.android.documentsui", "darksettings/fileslight.apk"),
         INSTALLER_DARK("org.oceanlive.nova.installerdark", INSTALLER, "darksettings/installerdark.apk"),
         INSTALLER_LIGHT("org.oceanlive.nova.installerlight", INSTALLER, "darksettings/installerlight.apk"),
     }
@@ -24,7 +25,7 @@ object DarkSettings {
     fun fits(part: Part, id: (String) -> Int): Boolean = part.target != INSTALLER || INSTALLER_IDS.all { (name, n) -> id(name) == n }
 
     /** The add-ons that are to be on with the look as it is now; none while the owner doesn't let Android match it ([match]). */
-    fun wanted(match: Boolean, light: Boolean): Set<Part> = if (!match) emptySet() else if (light) setOf(Part.INSTALLER_LIGHT) else setOf(Part.SETTINGS, Part.CAR, Part.FILES, Part.INSTALLER_DARK)
+    fun wanted(match: Boolean, light: Boolean): Set<Part> = if (!match) emptySet() else if (light) setOf(Part.FILES_LIGHT, Part.INSTALLER_LIGHT) else setOf(Part.SETTINGS, Part.CAR, Part.FILES, Part.INSTALLER_DARK)
 
     /**
      * What "cmd overlay list" says: each add-on Android knows, and whether it is on ("[x] name", "[ ] name"). One it can't

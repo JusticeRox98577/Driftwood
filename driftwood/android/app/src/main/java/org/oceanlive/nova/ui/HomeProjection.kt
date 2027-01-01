@@ -370,15 +370,10 @@ internal fun BackFromFullScreen(host: PanelWindow, set: (Boolean) -> Unit) {
     }
 }
 
-/** A sibling of the header and page, outside AnimatedContent and all page scrolling. */
+/** A sibling of the page, outside AnimatedContent and all page scrolling. The page's [header] stays at the top of the screen, over CoastPlay. */
 @Composable
-internal fun DockedCoastPlay(region: FrameBox, panel: ProjectionPanel, expand: (() -> Unit)?, close: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(region.y.dp), contentAlignment = Alignment.Center) {
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            if (expand != null) BigButton("Full screen", false, height = 56.dp, onClick = expand)
-            BigButton("Hide CoastPlay", true, height = 56.dp, onClick = close)
-        }
-    }
+internal fun DockedCoastPlay(region: FrameBox, panel: ProjectionPanel, header: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(region.y.dp).padding(horizontal = 24.dp), contentAlignment = Alignment.Center) { header() }
     ProjectionSlot(Modifier.fillMaxWidth().height(region.h.dp), panel) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             BigButton("Open CoastPlay here", true, onClick = panel.open)

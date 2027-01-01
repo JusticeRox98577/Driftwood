@@ -92,6 +92,17 @@ class QuickSettingsScreensTest {
         shot("quick-settings-four-notes", fourNotes.copy(armed = QsTileId.WIFI), hint = QsConfirm.hint(QsTileId.WIFI))
     }
 
+    /** The Wi-Fi tile while the screen is the car's hotspot, its question, and with both off. */
+    @Test fun hotspotOnTheTile() {
+        val hot = sheet.copy(inputs = sheet.inputs.copy(wifiOn = false, wifiNetwork = null, hotspot = true))
+        for (look in listOf(NovaLooks.Driftwood, NovaLooks.Stock)) {
+            shot("quick-settings-hotspot-${look.name.lowercase()}", hot, look = look)
+            shot("quick-settings-hotspot-armed-${look.name.lowercase()}", hot.copy(armed = QsTileId.WIFI), hint = QsConfirm.hint(QsTileId.WIFI, on = false), look = look)
+            shot("quick-settings-both-off-${look.name.lowercase()}", hot.copy(inputs = hot.inputs.copy(hotspot = false)), look = look)
+            shot("quick-settings-wifi-on-${look.name.lowercase()}", sheet, look = look)
+        }
+    }
+
     /** A long press on Bluetooth: the car's phones in place of the tiles. */
     @Test fun bluetoothDetail() {
         shot("quick-settings-bluetooth", sheet.copy(driving = true), night = true, detail = {

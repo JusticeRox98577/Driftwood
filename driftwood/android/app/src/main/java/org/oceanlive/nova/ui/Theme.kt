@@ -1215,7 +1215,8 @@ fun NovaTheme(ownFonts: Boolean = false, content: @Composable () -> Unit) {
     val big = look.scenery || look.stock || (look.mine != null && look.type != TypeScale.Classic)
     fun TextStyle.body(size: Int) = copy(fontFamily = bodyFont).let { if (big) it.copy(fontSize = size.sp, lineHeight = (size * 1.35f).sp) else it }
     val display = if (ownFonts) look.ownHeading else AppFonts.heading(look)
-    CompositionLocalProvider(LocalNovaLook provides look) {
+    // laid out from the left in every language and car; the pages to read turn by themselves (ui/Reading.kt)
+    CompositionLocalProvider(LocalNovaLook provides look, androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
         MaterialTheme(
             colorScheme = materialColors(c),
             typography = Typography(

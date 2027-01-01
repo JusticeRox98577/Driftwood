@@ -13,23 +13,36 @@ import java.util.Locale
  */
 enum class Tongue(val code: String, val label: String, val country: String) {
     ENGLISH("en", "🇺🇸 English", "US"),
-    UKRAINIAN("uk", "🇺🇦 Українська", "UA"),
+    DANISH("da", "🇩🇰 Dansk", "DK"),
+    GERMAN("de", "🇩🇪 Deutsch", "DE"),
     SPANISH("es", "🇪🇸 Español", "ES"),
     FRENCH("fr", "🇫🇷 Français", "FR"),
-    GERMAN("de", "🇩🇪 Deutsch", "DE"),
     NORWEGIAN("nb", "🇳🇴 Norsk", "NO"),
     DUTCH("nl", "🇳🇱 Nederlands", "NL"),
     SWEDISH("sv", "🇸🇪 Svenska", "SE"),
-    DANISH("da", "🇩🇰 Dansk", "DK"),
+    FINNISH("fi", "🇫🇮 Suomi", "FI"),
     ITALIAN("it", "🇮🇹 Italiano", "IT"),
     PORTUGUESE("pt", "🇵🇹 Português", "PT"),
-    CHINESE("zh", "🇨🇳 简体中文", "CN"),
+    CZECH("cs", "🇨🇿 Čeština", "CZ"),
+    POLISH("pl", "🇵🇱 Polski", "PL"),
+    UKRAINIAN("uk", "🇺🇦 Українська", "UA"),
+    RUSSIAN("ru", "🇷🇺 Русский", "RU"),
+    TURKISH("tr", "🇹🇷 Türkçe", "TR"),
+    ARABIC("ar", "🇸🇦 العربية", "SA"),
     JAPANESE("ja", "🇯🇵 日本語", "JP"),
-    KOREAN("ko", "🇰🇷 한국어", "KR");
+    KOREAN("ko", "🇰🇷 한국어", "KR"),
+    CHINESE("zh", "🇨🇳 简体中文", "CN"),
+    CHINESE_TRADITIONAL("zh-TW", "🇹🇼 繁體中文", "TW");
 
     companion object {
         /** The one for a language code of Android's: Norwegian has three. Null: Driftwood hasn't got it. */
         fun of(code: String): Tongue? = (if (code == "no" || code == "nn") "nb" else code).let { c -> entries.firstOrNull { it.code == c } }
+
+        /** The one for a car set to [car]: Chinese is written in two ways, by the script the car names, else by its country. */
+        fun of(car: Locale): Tongue? =
+            if (car.language == "zh" && (car.script == "Hant" || car.script.isEmpty() && car.country in TRADITIONAL)) CHINESE_TRADITIONAL else of(car.language)
+
+        private val TRADITIONAL = setOf("TW", "HK", "MO")
     }
 }
 
@@ -52,6 +65,10 @@ object Lang {
     @Volatile private var read = ""
     @Volatile private var map: Map<String, String> = emptyMap()
     @Volatile private var templates: List<Template> = emptyList()
+    /** [map] when its words run from right to left. */
+    @Volatile private var rtlMap: Map<String, String>? = null
+    /** Which of a word's three forms goes with a number: null, the language has no use for it. */
+    @Volatile private var plural: ((String) -> Int)? = null
 
     /** The car's own language and country, from before Driftwood changed anything: the units, the voice and the dates go by them. */
     private val own: Locale = Locale.getDefault()
@@ -72,9 +89,9 @@ object Lang {
     }
 
     /** Tests: load a translation table without assets. */
-    internal fun loadJson(json: String, translated: Boolean = true) {
+    internal fun loadJson(json: String, translated: Boolean = true, code: String = "") {
         on = translated; read = ""
-        readJson(json)
+        readJson(json, code)
     }
 
     fun set(context: Context, value: String) {
@@ -90,15 +107,21 @@ object Lang {
     fun code(): String = pick(choiceFlow.value, own)
 
     /** Pure: the language for the driver's [choice] in a car set to [car]. */
-    internal fun pick(choice: String, car: Locale): String = (Tongue.of(choice) ?: Tongue.of(car.language) ?: Tongue.ENGLISH).code
+    internal fun pick(choice: String, car: Locale): String = (Tongue.of(choice) ?: Tongue.of(car) ?: Tongue.ENGLISH).code
 
     /**
      * Pure: the locale to set for [lang] in a car set to [car], or null to leave everything alone, as for everybody with
      * English or the car's own language. The country stays the car's: another language makes nobody's miles kilometres.
+     * Arabic is written with the digits 0 to 9, as the car's own screens have them, also where its country has others.
      */
-    internal fun localeFor(lang: String, car: Locale): Locale? = Tongue.of(lang).let { t ->
-        if (t == null || t == Tongue.ENGLISH || Tongue.of(car.language) == t) null
-        else Locale.Builder().setLanguage(t.code).setRegion(car.country.takeIf { it.length == 2 } ?: t.country).build()
+    internal fun localeFor(lang: String, car: Locale): Locale? {
+        val t = Tongue.of(lang) ?: return null
+        val own = Tongue.of(car) == t
+        if (t == Tongue.ENGLISH || own && (t != Tongue.ARABIC || car.getUnicodeLocaleType("nu") == "latn")) return null
+        return Locale.Builder().setLanguage(t.code.substringBefore('-')).setRegion(car.country.takeIf { it.length == 2 } ?: t.country).apply {
+            if (t == Tongue.CHINESE_TRADITIONAL) setScript("Hant")      // its own shapes of the characters, in any country
+            if (t == Tongue.ARABIC) setUnicodeLocaleKeyword("nu", "latn")
+        }.build()
     }
 
     /** The process' locale follows [localeFor], and goes back to the car's own when that is null. */
@@ -108,10 +131,16 @@ object Lang {
         return l
     }
 
+    /** The words now run from right to left (ui/Reading.kt). */
+    val rightToLeft: Boolean get() = on && map === rtlMap
+
+    /** [words] in capitals, as the language has them: Turkish has an İ of its own. */
+    fun upper(words: String): String = if (on) words.uppercase(Locale.getDefault()) else words.uppercase()
+
     /** [base] itself, or with another language one that differs from it in the language alone (an empty configuration: size, turn and night stay live). */
     fun wrap(base: Context): Context {
         val l = locale() ?: return base
-        return base.createConfigurationContext(Configuration().apply { setLocale(l) })
+        return base.createConfigurationContext(Configuration().apply { setLocale(l); setLayoutDirection(Locale.ENGLISH) })
     }
 
     private const val STEP = " › "
@@ -122,10 +151,17 @@ object Lang {
         map[en]?.let { return it }
         if (en.none { it.isLetter() }) return en
         synchronized(found) { found[en] }?.let { return it }
+        // "‹  Trips", "Details  ›": the words with their arrow
+        for (mark in MARKS) {
+            if (en.startsWith(mark)) return mark + t(en.removePrefix(mark))
+            if (en.endsWith(mark)) return t(en.removeSuffix(mark)) + mark
+        }
         // where a setting is, "General › More › Driving side": each step by itself, as its own page writes it
         val said = if (STEP in en) en.split(STEP).joinToString(STEP) { t(it) } else matchTemplate(en) ?: en
         return said.also { synchronized(found) { found[en] = it } }
     }
+
+    private val MARKS = listOf("‹  ", "  ›", " ↗")
 
     fun t(en: CharSequence): CharSequence = t(en.toString())
 
@@ -133,13 +169,13 @@ object Lang {
     private fun apply(context: Context) {
         val code = code()
         if (code != EN && read != code) {
-            readJson(runCatching { context.assets.open("lang/$code.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"))
+            readJson(runCatching { context.assets.open("lang/$code.json").bufferedReader().use { it.readText() } }.getOrDefault("{}"), code)
             read = code
         }
         on = code != EN
     }
 
-    private fun readJson(json: String) {
+    private fun readJson(json: String, code: String) {
         val obj = runCatching { JSONObject(json) }.getOrNull() ?: return
         val exact = HashMap<String, String>(obj.length())
         val temps = ArrayList<Template>()
@@ -152,6 +188,8 @@ object Lang {
             if ('{' in k && '}' in k) Template.of(k, v)?.let { temps += it }
         }
         map = exact
+        rtlMap = exact.takeIf { code == Tongue.ARABIC.code }
+        plural = Plurals.of(code)
         templates = temps.sortedByDescending { it.literal }
         synchronized(found) { found.clear() }
     }
@@ -168,10 +206,10 @@ object Lang {
             val groups = m.groupValues.drop(1)
             // Short keys such as "Open {0}" or "{0} of {1}" must not eat a whole English sentence.
             if (!groupsFit(en, groups)) return null
-            var out = words
+            var out = Plurals.fill(words, groups, plural)
             groups.forEachIndexed { i, g ->
                 val word = map[g] ?: if (nested) null else matchTemplate(g, nested = true)
-                out = out.replace("{$i}", word ?: g)
+                out = out.replace("{$i}", (word ?: g).let { if (rightToLeft) Reading.own(it) else it })
             }
             return out
         }
@@ -211,6 +249,33 @@ object Lang {
             }
         }
     }
+}
+
+/**
+ * A counted word in its three forms, written in a translation as `{0} {0:поездка|поездки|поездок}`: for one, for a few, for
+ * many, by the number that stands for {0}. Only the languages that need it have such words.
+ */
+internal object Plurals {
+    private val WORD = Regex("""\{(\d+):([^{}|]*)\|([^{}|]*)\|([^{}|]*)\}""")
+    private val THOUSANDS = Regex("""(?<=\d)[\s.,\u00A0\u202F](?=\d{3}(?!\d))""")
+
+    /** [words] with each counted word in the form for its number. */
+    fun fill(words: String, groups: List<String>, form: ((String) -> Int)?): String =
+        if (form == null || ":" !in words) words else WORD.replace(words) { m -> m.groupValues[2 + form(groups.getOrNull(m.groupValues[1].toInt()).orEmpty())] }
+
+    /** The form, 0 to 2, for a number as it is shown ("1", "1,234", "2.5"), in the language [code]; null: it has no such words. */
+    fun of(code: String): ((String) -> Int)? = when (code) {
+        "ru", "uk" -> slavic { n -> if (n % 10 == 1L && n % 100 != 11L) 0 else if (n % 10 in 2..4 && n % 100 !in 12..14) 1 else 2 }
+        "pl" -> slavic { n -> if (n == 1L) 0 else if (n % 10 in 2..4 && n % 100 !in 12..14) 1 else 2 }
+        "cs" -> slavic { n -> if (n == 1L) 0 else if (n in 2..4) 1 else 2 }
+        "ar" -> { s -> whole(s)?.let { n -> if (n % 100 in 3..10) 1 else if (n % 100 >= 11) 2 else 0 } ?: 0 }
+        else -> null
+    }
+
+    /** A number with decimals takes the word for a few; what is no number takes the one for many. */
+    private fun slavic(form: (Long) -> Int): (String) -> Int = { s -> whole(s)?.let(form) ?: if (s.any { it.isDigit() }) 1 else 2 }
+
+    private fun whole(s: String): Long? = s.trim().replace(THOUSANDS, "").trimStart('-', '−', '+').toLongOrNull()
 }
 
 /** Help and What's new read their files again after a language change. */

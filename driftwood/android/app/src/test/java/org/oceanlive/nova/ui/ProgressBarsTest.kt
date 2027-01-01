@@ -7,7 +7,7 @@ import org.junit.Test
 /** Material's bar draws a dot at its end and a gap before the rest: on a download it looks like a mistake. */
 class ProgressBarsTest {
     @Test fun aSongsLineMovesInSmallSteps() {
-        assertEquals(250L, songStepMs(200_000)); assertEquals(500L, songStepMs(400_000)); assertEquals(1000L, songStepMs(3_600_000)); assertEquals(250L, songStepMs(0))
+        assertEquals(100L, songStepMs(240_000)); assertEquals(200L, songStepMs(480_000)); assertEquals(500L, songStepMs(3_600_000)); assertEquals(50L, songStepMs(0))
     }
 
     @Test fun noBarHasMaterialsDotAtItsEnd() {
