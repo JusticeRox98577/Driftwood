@@ -51,7 +51,11 @@ private val BodySize = 20.sp
  */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-fun HelpScreen(onBack: () -> Unit, available: (HelpTarget) -> Boolean = { true }, onTarget: (HelpTarget) -> Unit) {
+fun HelpScreen(onBack: () -> Unit, available: (HelpTarget) -> Boolean = { true }, onTarget: (HelpTarget) -> Unit) = AsRead { HelpPages(onBack, available, onTarget) }
+
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+private fun HelpPages(onBack: () -> Unit, available: (HelpTarget) -> Boolean, onTarget: (HelpTarget) -> Unit) {
     val context = LocalContext.current
     val doc by produceState<HelpDoc?>(null) { value = withContext(Dispatchers.IO) { HelpContent.load(context) } }
     // saveable: the floating Nova, made again after a hide, comes back on the same page

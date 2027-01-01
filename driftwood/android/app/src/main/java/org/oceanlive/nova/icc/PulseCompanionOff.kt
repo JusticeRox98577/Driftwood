@@ -11,12 +11,12 @@ import org.oceanlive.nova.car.Driving
  */
 object PulseCompanionOff {
     const val PKG = "com.retechimagine.companion"
-    const val LINE = "One at a time. The other one doesn't start, not with the car either"
+    const val LINE = "Only one"
     /** The two that can have it, the usual one last. */
-    val CHOICES = listOf("Pulse Companion", "Driftwood")
+    val CHOICES = listOf("Pulse", "Driftwood")
     const val DRIVING = "Not while driving"
-    const val OFF = "Driftwood has the car's data. Pulse Companion is off"
-    const val ON = "Pulse Companion has the car's data. Driftwood's bridge is off"
+    const val OFF = "Driftwood has the car's data. Pulse is off"
+    const val ON = "Pulse has the car's data. Driftwood's bridge is off"
 
     /** Whether it may run: true or false; null where it isn't installed, or this isn't the car's own screen. */
     fun isOn(context: Context): Boolean? =

@@ -257,7 +257,7 @@ internal fun StockTabs(
 
 /** One choice in a black pill: the whole tab takes the tap, the bubble sits 5 dp inside it. */
 @Composable
-internal fun StockBubble(text: String, on: Boolean, modifier: Modifier, role: Role, enabled: Boolean = true, font: FontFamily = Body, onClick: () -> Unit) {
+internal fun StockBubble(text: String, on: Boolean, modifier: Modifier, role: Role, enabled: Boolean = true, font: FontFamily = Body, sign: Sign? = null, onClick: () -> Unit) {
     val c = Stock.colours
     Box(modifier.stockTap(enabled, role, onClick = onClick).semantics { selected = on }
         .drawBehind {
@@ -267,20 +267,54 @@ internal fun StockBubble(text: String, on: Boolean, modifier: Modifier, role: Ro
                 drawRoundRect(c.on, Offset(g, g), Size(size.width - 2 * g, h), CornerRadius(h / 2))
             }
         }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-        StockWord(text, if (on) c.onKey else c.ink.copy(alpha = if (enabled) 1f else .45f), font = font)
+        val ink = if (on) c.onKey else c.ink.copy(alpha = if (enabled) 1f else .45f)
+        if (sign == null) StockWord(text, ink, font = font) else Signed(sign, ink, BUBBLE_SIGN) { StockWord(text, ink, font = font) }
     }
 }
+
+private val BUBBLE_SIGN = 26.dp
 
 /**
  * A choice in Settings: one black pill while its words fit ([StockTabs]), else the same bubbles in two rows (or as
  * many as it takes) in one black box. [selected] is empty when nothing is chosen, and may hold several.
  * [fills]: as wide as its place, where something under or over it ends on the same line. [fonts]: each word in its own.
+ * [icons]: a sign before each word, where they have room ([RoomForSigns]).
  */
 @Composable
 fun StockChoices(
     items: List<String>, selected: Set<Int>, modifier: Modifier = Modifier, enabled: Boolean = true, many: Boolean = false, fills: Boolean = false,
-    fonts: List<FontFamily>? = null, onPick: (Int) -> Unit,
+    fonts: List<FontFamily>? = null, icons: List<Sign?>? = null, onPick: (Int) -> Unit,
 ) {
+    if (icons == null) StockBubbles(items, selected, modifier, enabled, many, fills, fonts, onPick)
+    else RoomForSigns(modifier) { signs ->
+        if (signs) SignedBubbles(items, icons, selected, enabled, many, fonts, onPick) else StockBubbles(items, selected, Modifier, enabled, many, fills, fonts, onPick)
+    }
+}
+
+/**
+ * The same pill with a sign before each word: as wide as it is without them (its least width), each bubble by its own words, so a
+ * short one gives its room to a long one. Only wider when the words need it; always one row.
+ */
+@Composable
+private fun SignedBubbles(items: List<String>, signs: List<Sign?>, selected: Set<Int>, enabled: Boolean, many: Boolean, fonts: List<FontFamily>?, onPick: (Int) -> Unit) {
+    val c = Stock.colours
+    val height = if (LocalStockCompact.current) 60.dp else 70.dp
+    androidx.compose.ui.layout.Layout({
+        items.forEachIndexed { k, text ->
+            StockBubble(text, k in selected, Modifier, if (many) Role.Checkbox else Role.RadioButton, enabled, fonts?.get(k) ?: Body, signs[k]) { onPick(k) }
+        }
+    }, Modifier.background(c.ground, RoundedCornerShape(height / 2))) { m, k ->
+        val h = height.roundToPx()
+        val own = m.map { it.maxIntrinsicWidth(h) + 16.dp.roundToPx() }
+        val w = maxOf(k.minWidth, own.sum())
+        val spare = (w - own.sum()) / m.size
+        val tabs = m.mapIndexed { i, t -> t.measure(androidx.compose.ui.unit.Constraints.fixed(own[i] + spare, h)) }
+        layout(w, h) { var x = 0; for (t in tabs) { t.placeRelative(x, 0); x += t.width } }
+    }
+}
+
+@Composable
+private fun StockBubbles(items: List<String>, selected: Set<Int>, modifier: Modifier, enabled: Boolean, many: Boolean, fills: Boolean, fonts: List<FontFamily>?, onPick: (Int) -> Unit) {
     val c = Stock.colours
     val role = if (many) Role.Checkbox else Role.RadioButton
     val small = LocalStockCompact.current
@@ -356,6 +390,12 @@ internal fun StockChipBox(on: Boolean, onClick: () -> Unit, modifier: Modifier =
     }
 }
 
+/** Pure: the size of the switch's word. A long one ("Désactivé", "Zapnuto") is smaller, so that it stays in the bubble. */
+internal fun switchWord(letters: Int, small: Boolean): TextUnit {
+    val room = if (small) 5f else 6.5f
+    return if (letters <= room) StockType.Body else StockType.Body * (room / letters)
+}
+
 /**
  * The stock switch: a black pill (white by day), 180 x 70, with one bubble that carries the word: grey "Off" at the
  * left, periwinkle "On" at the right. The bubble slides over; what moves is read while drawing only.
@@ -372,7 +412,8 @@ fun StockSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifie
             .drawBehind { drawRoundRect(lerp(c.switchOff, c.on, at.value), cornerRadius = CornerRadius(size.height / 2)) },
             contentAlignment = Alignment.Center) {
             // the word belongs to TalkBack's "on" / "off" already
-            StockWord(if (checked) "On" else "Off", if (checked) c.onKey else c.onSwitchOff)
+            val word = if (checked) "On" else "Off"
+            StockWord(word, if (checked) c.onKey else c.onSwitchOff, switchWord(Lang.t(word).length, small))
         }
     }
 }
@@ -403,14 +444,16 @@ fun StockSearch(value: String, onValueChange: (String) -> Unit, hint: String, mo
 /**
  * A number in the stock shape: the black pill with a minus and a plus bubble and the value between them, grey as an "Off"
  * bubble (periwinkle is for what is on or chosen). A side with nothing further that way is darker and does nothing.
+ * [widest]: values that are words; the pill has room for each, so it keeps its width.
  */
 @Composable
-fun StockStepper(value: String, modifier: Modifier = Modifier, less: String = "Less", more: String = "More", canLess: Boolean = true, canMore: Boolean = true, onStep: (Boolean) -> Unit) {
+fun StockStepper(value: String, modifier: Modifier = Modifier, less: String = "Less", more: String = "More", canLess: Boolean = true, canMore: Boolean = true, widest: List<String> = emptyList(), onStep: (Boolean) -> Unit) {
     val c = Stock.colours
     val small = LocalStockCompact.current
     Row(modifier.background(c.ground, RoundedCornerShape(35.dp)).height(if (small) 60.dp else 70.dp).padding(PILL_INSET), verticalAlignment = Alignment.CenterVertically) {
         StepBubble(false, less, canLess) { onStep(false) }
-        StockWord(value, c.ink, modifier = Modifier.widthIn(min = if (small) 110.dp else 130.dp).padding(horizontal = 12.dp))
+        val room = Modifier.widthIn(min = if (small) 110.dp else 130.dp).padding(horizontal = 12.dp)
+        OneWidth(widest, word = { StockWord(it, c.ink, modifier = room) }) { StockWord(value, c.ink, modifier = room) }
         StepBubble(true, more, canMore) { onStep(true) }
     }
 }

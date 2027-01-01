@@ -80,9 +80,34 @@ object Wifi {
 
     /**
      * Whether this screen is a hotspot itself now. Then Android lets no app switch Wi-Fi on, but the car's ADB, asked next by
-     * [setOn], may: that ends the hotspot. Hidden in Android 8.1's API; false where it can't be asked.
+     * [setOn], may: that ends the hotspot. Hidden in Android 8.1's API; null where it can't be asked.
      */
-    fun hotspotOn(c: Context): Boolean = runCatching { WifiManager::class.java.getMethod("isWifiApEnabled").invoke(wm(c)!!) as Boolean }.getOrDefault(false)
+    fun hotspot(c: Context): Boolean? = runCatching { WifiManager::class.java.getMethod("isWifiApEnabled").invoke(wm(c)!!) as Boolean }.getOrNull()
+    fun hotspotOn(c: Context): Boolean = hotspot(c) == true
+
+    /** Pure: what stands for Wi-Fi while that is off: the chip may be the car's hotspot then. */
+    fun offWords(hotspot: Boolean): String = if (hotspot) "Hotspot on" else "Off"
+
+    /**
+     * Switches the hotspot as the car's own screen does, with ConnectivityManager's start and stopTethering. Android 8.1
+     * allows that to whoever may change its settings: the shell user may, so it goes over the car's ADB. It starts with the
+     * name and password the car has for it, which are neither read nor shown here. False: not taken. Blocking.
+     */
+    fun setHotspot(on: Boolean): Boolean {
+        val answer = runCatching { LocalAdb.exec(hotspotCommand(on, hotspotCall(on)), 15_000) }.getOrElse { it.message.orEmpty() }
+        return hotspotTaken(answer).also { DriveLog.add("hotspot ${if (on) "on" else "off"}: " + if (it) "asked" else "not taken: ${answer.trim().take(200)}") }
+    }
+
+    /** The number of the call in this Android's own list. Throws where it has none. */
+    private fun hotspotCall(on: Boolean): Int = Class.forName("android.net.IConnectivityManager\$Stub")
+        .getDeclaredField(if (on) "TRANSACTION_startTethering" else "TRANSACTION_stopTethering").apply { isAccessible = true }.getInt(null)
+
+    /** Pure: kind 0 is Wi-Fi; starting also takes who to tell (nobody) and whether to show a provider's page (no). */
+    internal fun hotspotCommand(on: Boolean, call: Int): String =
+        "service call connectivity $call i32 0 ${if (on) "i32 0 i32 0 " else ""}s16 com.android.shell 2>&1"
+
+    /** Pure: whether Android took it: its answer starts with 0, an error with another number. */
+    internal fun hotspotTaken(answer: String): Boolean = Regex("""Parcel\(\s*(0x[0-9a-f]+:\s*)?00000000\b""").containsMatchIn(answer)
 
     /** The lock of the network it's on now, or null (not known). */
     fun currentSecurity(c: Context): Security? = runCatching {

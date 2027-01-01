@@ -84,6 +84,10 @@ object CarButtonsRunner {
         e.apply()
     }
 
+    /** Whether a press on the car's Home button opens Driftwood now: the buttons are read and followed, and it has that job. */
+    fun opensHome(c: Context): Boolean = thread?.isAlive == true && enabled(c) && config.pushes[CarButtons.Button.HOME] == CarButtons.Action.HOME &&
+        FiskerLauncher.defaultMayAct(prefs(c).contains(CarButtons.ENABLED_KEY), ClimateOverlay.launcher.value) && VhalBridge.lately()
+
     /** The owner's saved choices. */
     fun load(c: Context): CarButtons.Config {
         val all = prefs(c).all

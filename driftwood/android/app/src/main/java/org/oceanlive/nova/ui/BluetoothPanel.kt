@@ -110,9 +110,6 @@ internal fun BtIcon(d: BtDevices.Device, known: CoastPlayPhones.Known?, color: C
     }, if (kind == BtKind.PULSE) PulseYellow else color, size, Modifier.semantics { contentDescription = kind.words })
 }
 
-/** The color of Pulse's own sign, whatever the theme. */
-private val PulseYellow = Color(0xFFF2B417)
-
 /**
  * Calls and music: lit while [d] is connected for them, faint while it could be, absent where it has none. Each keeps its
  * place, so the signs of all the phones stand under each other.

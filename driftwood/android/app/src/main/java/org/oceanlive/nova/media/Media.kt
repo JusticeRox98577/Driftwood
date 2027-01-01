@@ -30,6 +30,9 @@ data class NowPlaying(
     val durationMs: Long,
     val art: Bitmap?,
 ) {
+    /** A station of the car's radio nobody has a logo of: it is shown with the sign of a radio. */
+    val radio: Boolean get() = art == null && packageName == CarRadio.PACKAGE
+
     fun positionNow(now: Long = SystemClock.elapsedRealtime()): Long {
         val p = if (playing) positionMs + ((now - at) * speed).toLong() else positionMs
         return if (durationMs > 0) p.coerceIn(0, durationMs) else p.coerceAtLeast(0)
@@ -248,7 +251,7 @@ object Media {
     private fun candidate(c: MediaController): Candidate {
         val state = c.playbackState?.state
         val playing = state == PlaybackState.STATE_PLAYING
-        // the car's radio has no title of its own: its station's name counts as one, once CoastPlay knows it
+        // the car's radio has no title of its own: while it plays, its station counts as one
         return Candidate(playing, titled(c) || radio(c, playing, CarRadio::named) == true, idle(state))
     }
     private fun <T> radio(c: MediaController, playing: Boolean, ask: (Context, String?, MediaMetadata?, Boolean) -> T): T? =
@@ -312,9 +315,10 @@ object Media {
         val app = pinnedLabel?.takeIf { isPinned(c) } ?: runCatching { pm!!.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0)).toString() }.getOrDefault(c.packageName)
         val playing = st?.state == PlaybackState.STATE_PLAYING
         val station = radio(c, playing, CarRadio::of)
+        val plain = if (station == null) CarRadio.plain(c.packageName, md) else null
         val next = NowPlaying(
-            title = station?.name ?: md?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf(::realTitle).orEmpty(),
-            artist = if (station != null) station.line else md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty(),
+            title = station?.name ?: md?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf(::realTitle) ?: plain?.first.orEmpty(),
+            artist = if (station != null) station.line else plain?.second ?: md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty(),
             app = app,
             packageName = c.packageName,
             playing = playing,

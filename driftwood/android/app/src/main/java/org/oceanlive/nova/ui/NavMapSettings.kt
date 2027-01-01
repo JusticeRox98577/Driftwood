@@ -24,7 +24,7 @@ fun NavMapSettings() {
     Column(Modifier.fillMaxWidth()) {
         // on OV Oops "Appearance" sets it, the screen and the map together
         if (!Stock.on) {
-            SettingPick("Map colours", MapTheme.Mode.entries.map { it.label }, mode.ordinal, Modifier.padding(top = 14.dp), 18.sp) { MapTheme.set(context, MapTheme.Mode.entries[it]) }
+            SettingPick("Map colours", MapTheme.Mode.entries.map { it.label }, mode.ordinal, Modifier.padding(top = 14.dp), 18.sp, icons = DAY_SIGNS) { MapTheme.set(context, MapTheme.Mode.entries[it]) }
         }
         HomeMapSetting(Modifier.padding(top = 14.dp))
     }

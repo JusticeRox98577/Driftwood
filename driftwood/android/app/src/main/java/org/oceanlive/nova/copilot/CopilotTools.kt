@@ -379,7 +379,7 @@ object CopilotTools {
         val sb = StringBuilder("[out:json][timeout:20];(")
         for (p in points) for (f in filters)
             sb.append("nwr").append(f).append("(around:").append(radiusM).append(',')
-                .append("%.5f".format(java.util.Locale.ROOT, p.lat)).append(',').append("%.5f".format(java.util.Locale.ROOT, p.lon)).append(");")
+                .append("%.5f".format(java.util.Locale.US, p.lat)).append(',').append("%.5f".format(java.util.Locale.US, p.lon)).append(");")
         sb.append(");out center tags 300;")
         return sb.toString()
     }

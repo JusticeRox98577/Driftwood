@@ -101,6 +101,19 @@ class ClimateControlTest {
         for (t in ClimateControl.Temp.entries) assertNull(t.prop, ClimateControl.of(t.prop))
     }
 
+    /** A car in Denmark sent "21,5" (2027-01-01): Android 8.1 writes Locale.ROOT the way of the car's region, which no test here can show. So no format at all. */
+    @Test fun aTemperatureIsSentWithAPointEverywhere() {
+        val was = java.util.Locale.getDefault()
+        try {
+            for (l in listOf("en-DK", "da-DK", "de-DE", "ar-EG", "en-US")) {
+                java.util.Locale.setDefault(java.util.Locale.forLanguageTag(l))
+                for (n in 36..64) assertEquals(l, "${n / 2}.${if (n % 2 == 0) 0 else 5}", ClimateControl.tempText(n / 2.0))
+            }
+        } finally { java.util.Locale.setDefault(was) }
+        val source = java.io.File("src/main/java/org/oceanlive/nova/icc/ClimateControl.kt").readText().substringAfter("fun tempText(").substringBefore("\n")
+        assertTrue(source, "format" !in source)
+    }
+
     @Test fun temperatureStepsStayInTheSentRange() {
         fun step(b: Double, d: Int) = ClimateControl.stepTemp(b, d)
         assertEquals(22.0, step(21.5, 1)!!, 0.0)

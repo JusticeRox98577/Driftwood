@@ -117,7 +117,7 @@ internal fun WhatsNewButton() {
 
 /** A long text to read whole, in the look that is on. */
 @Composable
-internal fun LongTextDialog(text: String, onClose: () -> Unit) = NovaDialog(onDismissRequest = onClose) {
+internal fun LongTextDialog(text: String, onClose: () -> Unit) = NovaDialog(onDismissRequest = onClose) { AsRead {
     if (Stock.on) Column(Modifier.background(Stock.colours.body, RoundedCornerShape(20.dp)).padding(36.dp).heightIn(max = 900.dp)) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { StockLine(text) }
         StockButton("Close", Modifier.padding(top = 24.dp), filled = false, onClick = onClose)
@@ -125,4 +125,4 @@ internal fun LongTextDialog(text: String, onClose: () -> Unit) = NovaDialog(onDi
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { Text(text, color = NovaColors.Ink, fontFamily = Body, fontSize = NovaType.Body, lineHeight = NovaType.Body * 1.4f) }
         Button(onClick = onClose, modifier = Modifier.padding(top = 18.dp)) { Text("Close") }
     }
-}
+} }
