@@ -635,8 +635,8 @@ class BackButtonService : AccessibilityService() {
         val pkg = coastPackage() ?: return
         coastPkg = pkg
         askedInReverse = null
-        coastUnreadApp = unreadAsPark && !parked() && !windowOnly()
         asked()
+        coastUnreadApp = unreadAsPark && !parked() && !windowOnly()
         if (parked() || coastUnreadApp) {
             val i = packageManager.getLaunchIntentForPackage(pkg)
             if (i == null || runCatching { startMain(i) }.isFailure) {
