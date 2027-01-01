@@ -366,14 +366,6 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                         }
                     }
                 }
-                var expanded by remember(shown, stock, host) { mutableStateOf(false) }
-                if (!stock && expanded && host != null && region != null) {
-                    ExpandedCoastPlay(host, region, region.y) { restore ->
-                        if (restore != null) restorePanel = restore
-                        expanded = false
-                    }
-                    return@BoxWithConstraints
-                }
                 val panel = when {
                     stock || region == null || !shown.supportsPanel() -> null
                     preview != null -> preview
@@ -443,16 +435,22 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         if (panel != null && region != null) {
-                            val expand = rememberPanelRequest(rememberFullScreen { expanded = true })
-                            DockedCoastPlay(region, panel, if (host != null) expand else null) {
-                                host?.dismiss { restorePanel = it } ?: run { restorePanel = false }
+                            DockedCoastPlay(region, panel) {
+                                SpaceHeader(space, segments, shown, brand = true, onHideCoastPlay = {
+                                    host?.dismiss { restorePanel = it } ?: run { restorePanel = false }
+                                }) { tab = it }
                             }
                         }
                         // Only CoastPlay reaches the screen edges. Keep the original page and dock margins.
                         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp)) {
                             Spacer(Modifier.height(18.dp))
-                            SpaceHeader(space, segments, shown, brand = true) { tab = it }
-                            Spacer(Modifier.height(14.dp))
+                            if (panel == null || region == null) {
+                                SpaceHeader(space, segments, shown, brand = true) { tab = it }
+                                Spacer(Modifier.height(14.dp))
+                            } else if (segments.size > 1) {     // the header is over CoastPlay, its chips stay with their page
+                                SegmentChips(segments, shown) { tab = it }
+                                Spacer(Modifier.height(14.dp))
+                            }
                             pages(Modifier.weight(1f).fillMaxWidth())
                             // On the Ocean's screen the owner sets how high the bar sits (Settings, Dock position),
                             // so it lands just above Fisker's climate buttons.
