@@ -381,9 +381,9 @@ private fun NowPlayingCard(modifier: Modifier) {
                 fontFamily = Body, fontSize = NovaType.Body, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (n != null) {
-                val f = songFraction(n)
-                WaveProgress(f, if (look.scenery) SEA_FOAM else NovaColors.Cyan, if (deep) Color(0xFF2C6F88) else NovaColors.haze(0x26),
-                    Modifier.fillMaxWidth().height(16.dp).padding(top = 2.dp), stroke = 4.dp, label = "Song progress ${(f * 100).roundToInt()} percent")
+                val at = songFraction(n)
+                WaveProgress(at, if (look.scenery) SEA_FOAM else NovaColors.Cyan, if (deep) Color(0xFF2C6F88) else NovaColors.haze(0x26),
+                    Modifier.fillMaxWidth().height(16.dp).padding(top = 2.dp), stroke = 4.dp, label = { "Song progress ${(at() * 100).roundToInt()} percent" })
             }
         }
         if (allowed) {
@@ -397,15 +397,18 @@ private fun NowPlayingCard(modifier: Modifier) {
     }
 }
 
-/** Pure: how often the line of a song of [durationMs] is redrawn: about a pixel at a time, never more than four times a second. */
-internal fun songStepMs(durationMs: Long): Long = (durationMs / 800).coerceIn(250, 1000)
+/** Pure: how often the line of a song of [durationMs] is redrawn: a part of a pixel at a time, so that it glides; at most 20 times a second. */
+internal fun songStepMs(durationMs: Long): Long = (durationMs / 2400).coerceIn(50, 500)
 
-/** How far through the song [n] is, 0..1 (moves on by itself while it plays, see [songStepMs]). */
+/**
+ * How far through the song [n] is, 0..1: it moves on by itself while the song plays ([songStepMs]), whatever the player
+ * sends. Read it while drawing, so a step redraws the line and nothing else.
+ */
 @Composable
-fun songFraction(n: org.oceanlive.nova.media.NowPlaying?): Float {
+fun songFraction(n: org.oceanlive.nova.media.NowPlaying?): () -> Float {
     var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
     if (n?.playing == true) LaunchedEffect(n) { while (true) { now = android.os.SystemClock.elapsedRealtime(); delay(songStepMs(n.durationMs)) } }
-    return if (n != null && n.durationMs > 0) (n.positionNow(now).toFloat() / n.durationMs).coerceIn(0f, 1f) else 0f
+    return { if (n != null && n.durationMs > 0) (n.positionNow(now).toFloat() / n.durationMs).coerceIn(0f, 1f) else 0f }
 }
 
 /** One of Home's four big tiles. [short]: the subtitle for a narrow tile (800 x 480, portrait), whole rather than cut. */

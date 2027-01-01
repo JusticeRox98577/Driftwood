@@ -146,9 +146,9 @@ private fun ListPage(st: StockSettingsState, wide: Boolean, high: Float, look: (
     Row(Modifier.fillMaxSize()) {
         Names(remember(rows) { StockName.entries.filter { n -> rows.any { it.name == n } } }, { here.value }, wide, high) { n -> search?.close(); scope.launch { StockList.at(rows, n).let { list.scrollToItem(it, over(it)) } } }
         Box(Modifier.weight(1f).fillMaxHeight().background(c.card, RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))) {
-            StockFindCard(look, wide) {
-                CompositionLocalProvider(LocalStockSettings provides st, LocalStockNarrow provides !wide, LocalStockCompact provides true) {
-                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = if (wide) 40.dp else 14.dp, end = if (wide) 31.dp else 14.dp, bottom = 40.dp)) {
+            AsRead { StockFindCard(look, wide) {
+                CompositionLocalProvider(LocalStockSettings provides st, LocalStockNarrow provides !wide, LocalStockCompact provides true, LocalSignRoom provides wide) {
+                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = if (wide) STOCK_START else 14.dp, end = if (wide) STOCK_END else 14.dp, bottom = 40.dp)) {
                     itemsIndexed(rows, key = { _, r -> r.key }, contentType = { _, r -> if (r is StockList.Section) r.title else r::class }) { i, r ->
                         // a layer of its own: a scrolled frame moves it and draws none of its words again
                         Column(Modifier.graphicsLayer().fillMaxWidth()) { ListRow(r, first = i == 0, st.sections) }
@@ -156,7 +156,7 @@ private fun ListPage(st: StockSettingsState, wide: Boolean, high: Float, look: (
                 }
                 }
                 ListMark(list, rows.size)
-            }
+            } }
             find?.invoke(true)
         }
     }
@@ -172,7 +172,7 @@ private fun ListRow(r: StockList.Row, first: Boolean, sections: Map<String, @Com
         is StockList.Name -> StockNameHeading(r.name, Modifier.padding(top = if (first) 24.dp else 64.dp, bottom = 8.dp))
         is StockList.Option -> StockFirstView(listOf(r.option), more = { SettingsFocus.request(it) })
         is StockList.Section -> Column(Modifier.fillMaxWidth().padding(top = if (r.title in StockList.ONE) 26.dp else 34.dp)) {
-            if (r.title !in StockList.ONE) StockHeading(r.title, Modifier.fillMaxWidth().padding(start = 10.dp, bottom = 2.dp).foundMark(r.title, null).semantics { heading() })
+            if (r.title !in StockList.ONE) StockHeading(r.title, Modifier.fillMaxWidth().padding(start = 10.dp, bottom = 2.dp).foundMark(r.title, null).settingSign(r.title).semantics { heading() })
             CompositionLocalProvider(LocalStockGroup provides r.title, LocalSettingsSection provides r.title) { sections[r.title]?.invoke(this) }
         }
     }

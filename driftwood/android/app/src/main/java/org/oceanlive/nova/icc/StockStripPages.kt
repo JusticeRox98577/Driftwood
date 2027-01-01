@@ -336,9 +336,9 @@ object StockStripPages {
                 Item.REAR -> sign(StripPic.REAR, lit(r.toggles[Control.REAR_DEFROST]))
                 // Use the physical side for the icon and the driver designation for the level.
                 Item.DRIVER_SEAT, Item.PASSENGER_SEAT -> sign(StripPic.seat(left = p.left == 0f, level = r.seats[p.item == Item.DRIVER_SEAT] ?: 0), null, 1f)
-                Item.WHEEL -> sign(StripPic.WHEEL, lit(r.toggles[Control.WHEEL_HEAT], Ink.HEAT), 10f)
-                Item.RECIRC -> sign(StripPic.RECIRC, lit(r.toggles[Control.RECIRC]), 14f)
-                Item.AIR -> StripPic.air(r.airflow).let { sign(it, if (it == StripPic.AIR_NONE) Ink.GREY else null, 14f) }
+                Item.WHEEL -> sign(StripPic.WHEEL, lit(r.toggles[Control.WHEEL_HEAT], Ink.HEAT))
+                Item.RECIRC -> sign(StripPic.RECIRC, lit(r.toggles[Control.RECIRC]))
+                Item.AIR -> StripPic.air(r.airflow).let { sign(it, if (it == StripPic.AIR_NONE) Ink.GREY else null) }
                 Item.AC -> add(Word(word(p.item), p.mid, Align.MIDDLE, wordPx, lit(r.toggles[Control.AC])))
                 Item.AUTO -> add(Word(word(p.item), p.mid, Align.MIDDLE, wordPx, lit(r.toggles[Control.AUTO])))
                 Item.SYNC -> add(Word(word(p.item), p.mid, Align.MIDDLE, wordPx, lit(r.sync)))

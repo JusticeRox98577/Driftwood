@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.TextUnit
 
 /**
  * Material's [androidx.compose.material3.Text], with the words in Driftwood's language (ui/Lang.kt).
- * Screens keep English in the code; this is where they turn Ukrainian.
+ * Screens keep English in the code; this is where they turn into the driver's.
  */
 @Composable
 fun Text(
@@ -37,10 +37,13 @@ fun Text(
     minLines: Int = 1,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     style: TextStyle = androidx.compose.material3.LocalTextStyle.current,
-) = androidx.compose.material3.Text(
-    Lang.t(text), modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing,
-    textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, style,
-)
+) {
+    val said = Lang.t(text)
+    androidx.compose.material3.Text(
+        said, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, Reading.spacing(said, letterSpacing),
+        textDecoration, Reading.align(textAlign, style), lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, Reading.style(said, style),
+    )
+}
 
 @Composable
 fun Text(
@@ -65,7 +68,7 @@ fun Text(
 ) {
     val shown = if (text.spanStyles.isEmpty() && text.paragraphStyles.isEmpty()) AnnotatedString(Lang.t(text.text)) else text
     androidx.compose.material3.Text(
-        shown, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing,
-        textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, inlineContent, onTextLayout, style,
+        shown, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, Reading.spacing(shown, letterSpacing),
+        textDecoration, Reading.align(textAlign, style), lineHeight, overflow, softWrap, maxLines, minLines, inlineContent, onTextLayout, Reading.style(shown, style),
     )
 }

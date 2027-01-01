@@ -114,7 +114,7 @@ class DashcamService : Service() {
         fun send(context: Context, action: String) {
             runCatching {
                 if (action == ACTION_STOP) context.stopService(Intent(context, DashcamService::class.java))
-                else context.startForegroundService(Intent(context, DashcamService::class.java).setAction(action))
+                else org.oceanlive.nova.ServiceStart.start(context, Intent(context, DashcamService::class.java).setAction(action))
             }
         }
     }

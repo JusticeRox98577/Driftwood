@@ -69,7 +69,7 @@ private fun VentTile(v: StockClimate.Vent, at: StockClimate.VentAt?, modifier: M
     val p = LocalNovaLook.current.palette
     Column(modifier.background(NovaColors.Ink.copy(alpha = .05f), rounded(20.dp)).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(v.label, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink)
-        val direction = Lang.t(StockClimateLogic.words(knob)).replaceFirstChar { it.uppercase() }
+        val direction = Lang.t(StockClimateLogic.words(knob)).replaceFirstChar { Lang.upper(it.toString()) }
         Text(if (display.remembered) Lang.t("Last setting") + " · " + direction else direction, color = NovaColors.Muted, fontSize = NovaType.Secondary, textAlign = TextAlign.Center, minLines = 2, maxLines = 2)
         VentKey("▲", "${v.label} up", !shut) { go(StockClimateLogic.nudge(knob, 0, -1)) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
