@@ -51,6 +51,7 @@ class AiBoxScreensTest {
         val tour = Tour.flow(paparazzi.context) as kotlinx.coroutines.flow.MutableStateFlow<Boolean?>
         tourWas = tour.value; tour.value = false
         OpenTab.flow.value = null   // each shot opens on its own start page
+        org.oceanlive.nova.voice.VoiceNav.requests.value?.let { org.oceanlive.nova.voice.VoiceNav.consumed(it.id) }   // and not on one another test asked for a moment ago
         Themes.setForPreview(NovaLooks.Driftwood, hour = 12f, night = false)
     }
 
