@@ -18,7 +18,8 @@ internal object OreoPanel {
 
     fun entry(gear: Gear?, camera: Boolean): Entry = when {
         camera || gear == Gear.R -> Entry.BLOCKED
-        gear == Gear.P -> Entry.PANEL
+        // The panel stays while driving. Only an unread gear falls back to CoastPlay's own window.
+        gear == Gear.P || gear == Gear.D || gear == Gear.N -> Entry.PANEL
         else -> Entry.STANDARD
     }
 
@@ -27,11 +28,24 @@ internal object OreoPanel {
         return entry(vehicle?.gear, LiveCamera.open.value || org.oceanlive.nova.car.Driving.reversing(vehicle))
     }
 
-    internal fun acceptHandoff(ageMs: Long, entry: Entry) = ageMs in 0L..3500L && entry == Entry.PANEL
+    /** So long Driftwood's own screen may take to come up for the window; the floating one waits a little longer (DriveOverlay.PANEL_WAIT_MS). */
+    internal const val HANDOFF_MS = 7_000L
+    internal fun acceptHandoff(ageMs: Long, entry: Entry) = ageMs in 0L..HANDOFF_MS && entry == Entry.PANEL
 
-    fun parked() = entry() == Entry.PANEL
+    /** The window may be opened, sized and returned to: a gear is read, not Reverse, no camera open. */
+    fun usable() = entry() == Entry.PANEL
 
-    /** The gear can be unread for a moment. A known gear out of Park, or a camera, ends the placement. */
+    /** [usable], and Driftwood's own screen, which holds the window, is there ([host]) or can come up. */
+    fun reachable(host: Any?) = movable() && (host != null || parked() || org.oceanlive.nova.icc.BackButtonService.appsShow())
+
+    /** [usable], and really in Park: not a P still read as the car's lock comes up. For what may take the focus or pass through the full screen stack. */
+    fun parked() = usable() && org.oceanlive.nova.car.Driving.parked(Hub.state.value.vehicle) && !org.oceanlive.nova.icc.BackButtonService.lockJustCame()
+
+    /** [usable], and the car's lock isn't up: no window is moved under it, one could end up over it. (In Park it is on its way out.) */
+    fun movable() = usable() && !org.oceanlive.nova.icc.BackButtonService.lockJustCame() &&
+        (parked() || !org.oceanlive.nova.icc.BackButtonService.lockShowing())
+
+    /** The gear can be unread for a moment. Reverse or a camera ends the placement. */
     internal fun parkUnread(entry: Entry, gear: Gear?) =
         entry == Entry.STANDARD && (gear == null || gear == Gear.UNKNOWN)
 
@@ -165,13 +179,26 @@ internal object OreoPanel {
         } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     }
 
+    /** Pure: whether [list] shows CoastPlay's player ended, or in the ordinary full-screen stack. Null: it doesn't say. */
+    internal fun gone(list: String): Boolean? = when {
+        "Stack id=" !in list -> null
+        !playerRecord.containsMatchIn(list) -> true
+        else -> runningPlayer(list, list)?.let { it.stack == 1 }
+    }
+
+    suspend fun gone(): Boolean? = withContext(Dispatchers.IO) {
+        try {
+            gone(LocalAdb.exec(INSPECT, timeoutMs = 1800, limit = 32768, waitMs = 200, retry = false))
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+    }
+
     suspend fun recoverDefault(homeId: Int) = withContext(Dispatchers.IO) {
         if (homeId <= 0 || !parked()) return@withContext
         try {
             val list = LocalAdb.exec("am stack list", timeoutMs = 3500, limit = 32768, waitMs = 500, retry = false)
             val command = defaultHomeCommand(list, homeId) ?: return@withContext
             ensureActive()
-            if (parked()) LocalAdb.exec(command, timeoutMs = 3500, waitMs = 500, retry = false)
+            if (parked()) LocalAdb.exec(command, timeoutMs = 3500, waitMs = 500, retry = false, before = { check(parked()) })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -205,6 +232,58 @@ internal object OreoPanel {
     }
     private val captionPattern by lazy {
         Regex("""LinearLayout\{\S+ V\.\S+ \S+ 0,0-(\d+),(\d+) #\w+ android:id/caption\}""")
+    }
+
+    // CoastPlay's video view is taller than the panel on purpose. Oreo cuts it at the window's
+    // surface, which surfaceInsets makes larger than the window to hold the freeform shadow.
+    // Only read geometry and idle flags.
+    internal const val OVERHANG_INSPECT = INSPECT +
+        "; dumpsys activity com.coastplay | grep -E 'ACTIVITY |android:id/content}|android[.]view[.]SurfaceView[{]'" +
+        "; dumpsys window windows | grep -E 'Window #|surfaceInsets=|mCurrentFocus'" +
+        "; dumpsys input | grep -E '^[ ]*(TouchStates:|PendingEvent:|InboundQueue:)'"
+
+    private val videoPattern by lazy {
+        Regex("""^android\.view\.SurfaceView\{\S+ V\.\S+ \S+ 0,0-(\d+),(\d+)\}$""")
+    }
+
+    private val insetsPattern by lazy { Regex("""surfaceInsets=Rect\((\d+), (\d+) - (\d+), (\d+)\)""") }
+
+    /** How far the focused window's surface reaches below the window. Android leaves insets of zero out. */
+    internal fun shadowBelow(lines: List<String>): Int {
+        val window = lines.singleOrNull { it.startsWith("mCurrentFocus=") }?.substringAfter('=') ?: return 0
+        val start = lines.indices.singleOrNull { lines[it].startsWith("Window #") && lines[it].endsWith(" $window:") } ?: return 0
+        val own = lines.drop(start + 1).takeWhile { !it.startsWith("Window #") && !it.startsWith("mCurrentFocus=") }
+        return own.firstNotNullOfOrNull { insetsPattern.find(it) }?.groupValues?.get(4)?.toIntOrNull() ?: 0
+    }
+
+    internal fun overhang(info: String, homeId: Int, area: String): Boolean {
+        if (!matches(info, homeId, area) || !canAdopt(info, homeId, area, dismissed = true)) return false
+        val (left, top, right, bottom) = areaPattern.matchEntire(area)?.groupValues?.drop(1)
+            ?.map { it.toIntOrNull() ?: return false } ?: return false
+        val height = bottom - top
+        if (left != 0 || top <= 0 || right != 1080 || bottom > 1920 || height !in 200 until 960) return false
+        val lines = info.lines().map { it.trim() }
+        fun unique(prefix: String) = lines.singleOrNull { it.startsWith(prefix) }
+        if (unique("ACTIVITY ")?.startsWith("ACTIVITY $PLAYER ") != true ||
+            unique("mCurrentFocus=")?.endsWith(" u0 $PLAYER}") != true ||
+            unique("TouchStates:") != "TouchStates: <no displays touched>" ||
+            unique("PendingEvent:") != "PendingEvent: <none>" ||
+            unique("InboundQueue:") != "InboundQueue: <empty>" || shadowBelow(lines) == 0) return false
+        val content = lines.singleOrNull { it.endsWith("android:id/content}") } ?: return false
+        val frame = contentPattern.find(content)?.groupValues ?: return false
+        if (frame.drop(1) != listOf("0", right.toString(), height.toString())) return false
+        val surface = unique("android.view.SurfaceView{") ?: return false
+        val video = videoPattern.matchEntire(surface)?.groupValues ?: return false
+        return video[1].toIntOrNull() == right && video[2].toIntOrNull() == 1920 - top
+    }
+
+    suspend fun hasOverhang(homeId: Int, target: Rect): Boolean = withContext(Dispatchers.IO) {
+        if (!parked() || !valid(target)) return@withContext false
+        val area = "[${target.left},${target.top}][${target.right},${target.bottom}]"
+        try {
+            val info = LocalAdb.exec(OVERHANG_INSPECT, timeoutMs = 2500, limit = 32768, waitMs = 200, retry = false)
+            overhang(info, homeId, area)
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
     }
 
     internal fun captionCommand(info: String, homeId: Int, expected: Task): String? {
@@ -254,7 +333,7 @@ internal object OreoPanel {
             }
             if (!withContext(Dispatchers.Main) { bounds() == target } || !parked()) return
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            val response = LocalAdb.exec(command, timeoutMs = 4000, waitMs = 200, retry = false)
+            val response = LocalAdb.exec(command, timeoutMs = 4000, waitMs = 200, retry = false, before = { check(parked() && movable()) })
             if (response.isNotBlank()) android.util.Log.w("DWPanel", "Caption refresh returned a message")
         } catch (e: CancellationException) {
             throw e
@@ -347,6 +426,35 @@ internal object OreoPanel {
         }
     }
 
+    /** Pure: whether the player's page stands lower or shorter than its window [area]: the caption's height was kept ([ReturnRefresh]). */
+    internal fun insetKept(info: String, area: String): Boolean {
+        val (_, top, _, bottom) = areaPattern.matchEntire(area)?.groupValues?.drop(1)?.map { it.toIntOrNull() ?: return false } ?: return false
+        val content = info.lineSequence().map { it.trim() }.filter { it.endsWith("android:id/content}") }.singleOrNull() ?: return false
+        val (from, _, to) = contentPattern.find(content)?.groupValues?.drop(1)?.map { it.toIntOrNull() ?: return false } ?: return false
+        return from != 0 || to != bottom - top
+    }
+
+    /**
+     * After a return from the tall view, with Driftwood on screen again: Oreo's caption and what it leaves behind, where they are
+     * there at all. They took three seconds before the page was shown, and moved the picture each time (recorded in a car, 2026-12-30).
+     */
+    suspend fun tidy(homeId: Int, target: Rect, still: () -> Boolean) = withContext(Dispatchers.IO) {
+        fun inspect() = LocalAdb.exec(CAPTION_INSPECT, timeoutMs = 2500, limit = 32768, waitMs = 200, retry = false)
+        suspend fun there() = movable() && withContext(Dispatchers.Main) { still() }
+        try {
+            delay(700)
+            if (!there()) return@withContext
+            val player = inspect().let { runningPlayer(it, it) }?.takeIf { it.stack == 2 && it.area == area(target) } ?: return@withContext
+            clearCaption(homeId, player, { if (still()) target else Rect() }, target)
+            val info = inspect()
+            if (!insetKept(info, player.area) || !there()) return@withContext
+            note("return · the caption's height was kept, refreshed")
+            ReturnRefresh(true).command(info, homeId, player)?.let { LocalAdb.exec(it, timeoutMs = 3500, waitMs = 500, retry = false, before = { check(movable()) }) }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            android.util.Log.w("DWPanel", "Return tidy skipped: ${e.javaClass.simpleName}")
+        }
+    }
+
     // The player can retain the caption-height inset after its decor is hidden.
     // Refresh only the live task on a deliberate return. Keep shrink and restore
     // in one shell request so disposing the Compose screen cannot strand it.
@@ -370,10 +478,12 @@ internal object OreoPanel {
 
     // A slow start or a slow answer gets more passes, all within FIT_MS.
     private val FIT_WAITS = listOf(250L, 350L, 500L, 600L, 700L, 800L, 400L, 400L, 350L, 350L)
+    /** To the tall view and back ([quick]): both windows are there, and the driver looks at it. */
+    private val QUICK_WAITS = listOf(0L, 120L, 200L, 300L)
     private const val FIT_MORE = 12
     private const val FIT_MS = 12_000L
 
-    suspend fun fit(homeId: Int, windowed: Boolean, returning: Boolean = false, attempted: FitAttempts = FitAttempts(),
+    suspend fun fit(homeId: Int, windowed: Boolean, quick: Boolean = false, attempted: FitAttempts = FitAttempts(),
                     bounds: () -> Rect): Result = withContext(Dispatchers.IO) {
         var stage = "checking the panel"
         fun failure(reason: String): Result {
@@ -384,36 +494,34 @@ internal object OreoPanel {
         if (!valid(withContext(Dispatchers.Main) { bounds() })) return@withContext failure("Panel outside display")
         fun run(cmd: String): String {
             ensureActive()
-            check(parked())
-            return LocalAdb.exec(cmd, timeoutMs = 3500, limit = 32768, waitMs = 500, retry = false)
+            check(movable())
+            return LocalAdb.exec(cmd, timeoutMs = 3500, limit = 32768, waitMs = 500, retry = false, before = { ensureActive(); check(movable()) })
         }
         var issue = "Window list unavailable"
         val until = android.os.SystemClock.elapsedRealtime() + FIT_MS
         var captionChecked = false
-        val refresh = ReturnRefresh(windowed && returning)
         fun change(label: String, command: String) {
             stage = label
             issue = "Android did not finish $label"
             // Not counted as sent if run() would refuse it.
             ensureActive()
-            check(parked())
+            check(movable())
             if (!attempted.allow(command)) return
             val response = run(command)
             if (response.isNotBlank()) android.util.Log.w("DWPanel", "$label returned a message")
         }
         try {
             for (pass in 0 until FIT_WAITS.size + FIT_MORE) {
-                delay(FIT_WAITS.getOrElse(pass) { 500L })
+                delay(if (quick) QUICK_WAITS.getOrElse(pass) { FIT_WAITS.getOrElse(pass) { 500L } } else FIT_WAITS.getOrElse(pass) { 500L })
                 if (android.os.SystemClock.elapsedRealtime() >= until) break
-                if (!parked()) {
-                    issue = "Check Park and close the camera"
-                    if (!parkUnread(entry(), Hub.state.value.vehicle?.gear)) break
+                if (!movable()) {
+                    issue = if (usable()) "The car's lock is up" else "Close the camera and try again"
+                    if (!usable() && !parkUnread(entry(), Hub.state.value.vehicle?.gear)) break
                     continue
                 }
                 try {
                     stage = "reading windows"
-                    val list = run(if (returning && captionChecked)
-                        "$INSPECT; dumpsys window windows | grep mCurrentFocus" else INSPECT)
+                    val list = run(INSPECT)
                     val dw = task(list, HOME, taskId = homeId)
                     if (dw == null) {
                         issue = if ("Stack id=" in list) "Driftwood task not found" else "Window list unavailable"
@@ -446,16 +554,11 @@ internal object OreoPanel {
                     if (!valid(rect)) return@withContext failure("Resized panel outside display")
                     val slot = "[${rect.left},${rect.top}][${rect.right},${rect.bottom}]"
                     if (cp.area == slot) {
-                        if (windowed && !captionChecked) {
+                        if (windowed && !quick && !captionChecked) {     // (a return: [tidy], once it is seen)
                             captionChecked = true
                             clearCaption(homeId, cp, bounds, rect)
                             issue = "CoastPlay bounds not confirmed after caption refresh"
                             continue
-                        }
-                        val command = refresh.command(list, homeId, cp)
-                        if (command != null) {
-                            change("refreshing CoastPlay video", command)
-                            continue // verify Android restored the original rectangle
                         }
                         return@withContext Result(rect)
                     }
@@ -470,8 +573,8 @@ internal object OreoPanel {
                         else -> "$stage · ${e.javaClass.simpleName}"
                     }
                 } catch (e: IllegalStateException) {
-                    if (e is CancellationException || parked()) throw e
-                    issue = "Check Park and close the camera"
+                    if (e is CancellationException || movable()) throw e
+                    issue = if (usable()) "The car's lock is up" else "Close the camera and try again"
                 }
             }
             failure(issue)
@@ -479,7 +582,7 @@ internal object OreoPanel {
             note("$stage · interrupted, Home's screen changed")
             throw e
         } catch (e: Exception) {
-            failure(if (!parked()) "Check Park and close the camera" else e.javaClass.simpleName)
+            failure(if (!usable()) "Close the camera and try again" else e.javaClass.simpleName)
         }
     }
 }

@@ -1,6 +1,7 @@
 package org.oceanlive.nova.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
@@ -117,7 +118,7 @@ internal var coastPlaySeen: String? by mutableStateOf(null)
 internal fun StockMenuColumn(keys: List<StockKey>, open: StockKey, z: StockSizes, modifier: Modifier = Modifier, onKey: (StockKey) -> Unit) {
     val divider = keys.any { StockMenu.dividerOver(it, keys) }
     Column(modifier.then(if (z.scrolls(keys.size, divider)) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-        horizontalAlignment = Alignment.CenterHorizontally) {
+        verticalArrangement = if (z.menuCentered) Arrangement.Center else Arrangement.Top, horizontalAlignment = Alignment.CenterHorizontally) {
         for (k in keys) {
             if (StockMenu.dividerOver(k, keys)) Box(Modifier.padding(vertical = z.dividerGap.dp).width(z.dividerW.dp)
                 .height(StockSizes.DIVIDER_LINE.dp).background(Stock.colours.divider))

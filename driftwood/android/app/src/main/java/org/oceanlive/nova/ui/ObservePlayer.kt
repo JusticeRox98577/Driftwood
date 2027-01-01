@@ -24,14 +24,19 @@ internal fun fitsPlayer(dx: Int, dy: Int, right: Int, bottom: Int) =
 
 // Oreo keeps covered tasks in the stack as visible. Check the focused application
 // window itself. Inspect only a candidate's package, never its text or children.
-internal suspend fun frontPlayer(target: Rect): Boolean {
-    val service = BackButtonService.overlayService() ?: return false
+internal suspend fun frontPlayer(target: Rect): Boolean = playerWindow(target, focused = true) == true
+
+/** Whether CoastPlay has a window in [target], with the focus or without. Null: Android doesn't say. */
+internal suspend fun playerSeen(target: Rect): Boolean? = playerWindow(target, focused = false)
+
+private suspend fun playerWindow(target: Rect, focused: Boolean): Boolean? {
+    val service = BackButtonService.overlayService() ?: return null
     return withContext(Dispatchers.IO) {
         runCatching {
             val windows = service.windows
             try {
                 windows.any { w ->
-                    if (!w.isFocused || w.type != AccessibilityWindowInfo.TYPE_APPLICATION) return@any false
+                    if (focused && !w.isFocused || w.type != AccessibilityWindowInfo.TYPE_APPLICATION) return@any false
                     val b = Rect()
                     w.getBoundsInScreen(b)
                     if (!fitsPlayer(b.left - target.left, b.top - target.top,
@@ -41,7 +46,7 @@ internal suspend fun frontPlayer(target: Rect): Boolean {
                     finally { node.recycle() }
                 }
             } finally { windows.forEach { it.recycle() } }
-        }.getOrDefault(false)
+        }.getOrNull()
     }
 }
 
@@ -78,7 +83,7 @@ internal fun ObservePlayer(host: PanelWindow, region: FrameBox, shown: Tab, adop
                         // Never query ADB at the frequency of the focus-change retries.
                         nextStackCheck = now + 5000
                         // Our own launch may still stand in Android's default window: finish that one.
-                        if (HomeProjection.unfinished != null && canShare && !dismissed && OreoPanel.parked()) {
+                        if (HomeProjection.unfinished != null && canShare && !dismissed && OreoPanel.usable()) {
                             val answer = OreoPanel.leftInDefault()
                             left = answer == true
                             if (answer == false) HomeProjection.unfinished = null

@@ -1,6 +1,8 @@
 package org.oceanlive.nova.icc
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.oceanlive.nova.icc.ButtonsHide.ALWAYS
 import org.oceanlive.nova.icc.ButtonsHide.DEFAULT
@@ -33,5 +35,15 @@ class ButtonsHideTest {
         assertEquals(listOf(OFF, OFF, DEFAULT, OFF), tags.map { ButtonsHide.of(it, OFF, wayHome = false) })
         assertEquals(listOf(OFF, OFF, OFF, OFF), tags.map { ButtonsHide.of(it, OFF, wayHome = true) })
         for (way in listOf(true, false)) for (v in 1..ALWAYS) for (t in tags) assertEquals(v, ButtonsHide.of(t, v, way))
+    }
+
+    /** Hidden after a few seconds is not gone: CoastPlay's full-screen view must not change its size for that. Off is. */
+    @Test fun hiddenButtonsStillLeadOutOfFullScreen() {
+        for (after in 1..9) for (tag in listOf("home_", "swap_")) assertTrue(ButtonsHide.leadsBack(tag, after, leftOut = false))
+        assertTrue(ButtonsHide.leadsBack("swap_", ButtonsHide.ALWAYS, leftOut = false))
+        assertFalse(ButtonsHide.leadsBack("swap_", ButtonsHide.OFF, leftOut = false))
+        assertFalse(ButtonsHide.leadsBack("home_", ButtonsHide.OFF, leftOut = false))
+        assertFalse("OV Oops has no Home button", ButtonsHide.leadsBack("home_", 3, leftOut = true))
+        assertFalse(ButtonsHide.leadsBack("mic_", 3, leftOut = false))
     }
 }

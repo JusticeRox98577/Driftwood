@@ -7,6 +7,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DriveOverlayTest {
+    @Test fun aPauseForCoastPlaysWindowEndsWithTheWindowOrAfterAWait() {
+        // from Park: as before, over when the car leaves Park, never on an unread gear
+        assertFalse(DriveOverlay.pauseEnds(true, true, true, false, 60_000))
+        assertFalse(DriveOverlay.pauseEnds(true, false, false, false, 60_000))
+        assertTrue(DriveOverlay.pauseEnds(true, false, true, false, 0))
+        // while driving: until the window is there, and never for good if it doesn't come
+        assertFalse(DriveOverlay.pauseEnds(false, false, true, false, 3_000))
+        assertTrue(DriveOverlay.pauseEnds(false, false, true, true, 500))
+        assertTrue(DriveOverlay.pauseEnds(false, false, true, false, DriveOverlay.PANEL_WAIT_MS))
+    }
+
+    @Test fun coastPlaysWindowComesBackAfterTheLock() {
+        fun back(covered: Boolean = true, trying: Boolean = false, lock: Boolean = false, usable: Boolean = true, own: Boolean = true) =
+            DriveOverlay.panelReturns(covered, trying, lock, usable, own)
+        assertTrue(back())
+        assertFalse("there was none", back(covered = false)); assertFalse("asked for already", back(trying = true))
+        assertFalse(back(lock = true)); assertFalse("Reverse, a camera, no gear", back(usable = false))
+        assertFalse("a video stays covered", back(own = false))
+        // the screen under it may take its time: the floating one doesn't come back before that
+        assertTrue(org.oceanlive.nova.ui.OreoPanel.HANDOFF_MS + 2_000 <= DriveOverlay.PANEL_WAIT_MS)
+    }
+
     @org.junit.Test fun startupRecoveryOnlyForConfirmedOwnDriveHome() {
         fun recover(ms: Long = 3000L, gear: org.oceanlive.nova.link.Gear? = org.oceanlive.nova.link.Gear.D,
                     home: Boolean = true, front: Boolean = true, busy: Boolean = false) =
