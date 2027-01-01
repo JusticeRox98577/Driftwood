@@ -190,7 +190,7 @@ index dfc3fd4..17776c3 100644
          }
 -        if (preview) {
 +        if (preview && !lab) {
-             Text("Preview · tap to close", fontFamily = Body, fontSize = 13.sp, color = NovaColors.Ink,
+             Text("Preview · tap to close", fontFamily = LookBody, fontSize = 13.sp, color = NovaColors.Ink,
                  modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp).glass(PillShape, NovaColors.GlassDark)
                      .press(onClick = onClose).padding(horizontal = 16.dp, vertical = 8.dp))
 diff --git a/driftwood/android/app/src/main/java/org/oceanlive/nova/ui/MainActivity.kt b/driftwood/android/app/src/main/java/org/oceanlive/nova/ui/MainActivity.kt

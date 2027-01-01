@@ -39,11 +39,11 @@ class LabTest(unittest.TestCase):
         from unittest.mock import patch
         with patch('lab.verify'), patch('lab.adb') as call:
             l=Lab()
-            for value in [1,0]:
+            for value in [1,2,0]:
                 l.action('displays',value)
                 call.assert_called_with('shell','settings','put','global','ocean_lab_stack',str(value))
-                self.assertEqual(l.displays,bool(value))
-            with self.assertRaises(ValueError):l.action('displays',2)
+                self.assertEqual(l.displays,value)
+            with self.assertRaises(ValueError):l.action('displays',3)
     def test_driver_display(self):
         from unittest.mock import patch
         with patch('lab.verify'),patch('lab.adb') as call:
