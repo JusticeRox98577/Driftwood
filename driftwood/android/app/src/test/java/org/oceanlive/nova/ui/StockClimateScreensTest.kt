@@ -142,7 +142,7 @@ class StockClimateScreensTest {
                     Themes.setForPreview(look, hour = 20f, night = true)
                     paparazzi.snapshot("climate-panel-$name-${look.name.lowercase()}") {
                         CompositionLocalProvider(LocalMotion provides false, androidx.compose.ui.platform.LocalInspectionMode provides true) {
-                            NovaTheme { Box(Modifier.fillMaxSize().background(NovaColors.Deep).padding(24.dp)) { ClimateFullPanel(emptyMap(), fahrenheit = true) } }
+                            NovaTheme { Box(Modifier.fillMaxSize().background(NovaColors.Deep).padding(24.dp)) { ClimateFullPanel(Readings(), fahrenheit = true) } }
                         }
                     }
                 }
@@ -166,7 +166,6 @@ class StockClimateScreensTest {
     /** What is new is told once by name, wherever that is first, and kept: Home and the strip name their two, the page the others too. */
     @Test fun whatIsNewIsToldOnce() {
         val c = KeptSettings(paparazzi.context); val first = StockClimateNews.keys(has)
-        org.junit.Assert.assertEquals("New, not tried in every car yet: Power and SYNC", StockClimateNews.take(c, first))
         org.junit.Assert.assertNull(StockClimateNews.take(c, first))
         org.junit.Assert.assertEquals("New, not tried in every car yet: Rear and the rear seats", StockClimateNews.take(c, has))
         org.junit.Assert.assertNull(StockClimateNews.take(c, has)); org.junit.Assert.assertNull(StockClimateNews.take(c, less))

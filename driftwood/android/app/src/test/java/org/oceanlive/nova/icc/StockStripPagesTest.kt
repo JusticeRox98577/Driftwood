@@ -54,17 +54,17 @@ class StockStripPagesTest {
         }
     }
 
-    @Test fun theFirstViewIsTheCarsOwn() {
+    @Test fun firstViewAddsClimateBetweenTheDefrosters() {
         val l = p.places(p.STOCK, rhd = false, has = has)
-        assertEquals(listOf(Item.DRIVER, Item.FAN, Item.FRONT, Item.REAR, Item.VOLUME, Item.PASSENGER), l.map { it.item })
-        assertEquals(listOf(3, 276, 510, 699, 892, 1118), l.map { Math.round(it.from) })
-        assertEquals(listOf(162, 394, 596, 785, 1039, 1277), l.map { Math.round(it.to) })
+        assertEquals(listOf(Item.DRIVER, Item.FAN, Item.FRONT, Item.CLIMATE, Item.REAR, Item.VOLUME, Item.PASSENGER), l.map { it.item })
+        assertEquals(listOf(3, 276, 447, 551, 747, 892, 1118), l.map { Math.round(it.from) })
+        assertEquals(listOf(162, 394, 533, 729, 833, 1039, 1277), l.map { Math.round(it.to) })
         // the pictures and figures in them, as the picture of the goal has them
         val m = p.marks(p.STOCK, usual, true, false, has, font(1f))
-        assertEquals(listOf(StripPic.FAN to 291, StripPic.FRONT to 519, StripPic.REAR to 708, StripPic.SPEAKER to 916), m.filterIsInstance<Pic>().map { it.pic to Math.round(it.x) })
-        assertEquals(listOf("72°" to 3, "3" to 359, "12" to 984, "70°" to 1277), m.filterIsInstance<Word>().map { it.text to Math.round(it.x) })
+        assertEquals(listOf(StripPic.FAN to 253, StripPic.FRONT to 456, StripPic.REAR to 756, StripPic.SPEAKER to 916), m.filterIsInstance<Pic>().map { it.pic to Math.round(it.x) })
+        assertEquals(listOf("72°" to 3, "3" to 321, "CLIMATE" to 640, "12" to 984, "70°" to 1277), m.filterIsInstance<Word>().map { it.text to Math.round(it.x) })
         assertEquals(Align.RIGHT, m.filterIsInstance<Word>().last().align)
-        assertTrue(m.filterIsInstance<Word>().all { it.size == 48f && it.ink == Ink.WHITE }); assertTrue(m.none { it is Sign })
+        assertTrue(m.filterIsInstance<Word>().all { (if (it.text == "CLIMATE") it.size in 32f..33f else it.size == 48f) && it.ink == Ink.WHITE }); assertTrue(m.none { it is Sign })
     }
 
     /**
@@ -92,10 +92,10 @@ class StockStripPagesTest {
 
     @Test fun tapsAsInTheCar() {
         val t = p.targets(p.STOCK, rhd = false, has = has).map { it.act }
-        assertEquals(listOf(Act.Sync, Act.Power, Act.Press(Slot.Toggle(Control.FRONT_DEFROST)), Act.Press(Slot.Toggle(Control.REAR_DEFROST)), Act.Mute, Act.Sync), t)
-        assertEquals(listOf(Slot.Seat(true), Slot.Toggle(Control.WHEEL_HEAT), Slot.Toggle(Control.AC), Slot.Toggle(Control.AUTO), null, Slot.Toggle(Control.RECIRC), Slot.Airflow(true), Slot.Seat(false)),
+        assertEquals(listOf(Act.Sync, Act.Power, Act.Press(Slot.Toggle(Control.FRONT_DEFROST)), Act.Press(Slot.OpenClimate), Act.Press(Slot.Toggle(Control.REAR_DEFROST)), Act.Mute, Act.Sync), t)
+        assertEquals(listOf(Slot.Seat(true), Slot.Toggle(Control.WHEEL_HEAT), Slot.Toggle(Control.AC), Slot.Toggle(Control.AUTO), Slot.OpenClimate, null, Slot.Toggle(Control.RECIRC), Slot.Airflow(true), Slot.Seat(false)),
             p.targets(p.COMFORT, false, has).map { (it.act as? Act.Press)?.slot })
-        assertEquals(Act.Sync, p.targets(p.COMFORT, false, has)[4].act)
+        assertEquals(Act.Sync, p.targets(p.COMFORT, false, has)[5].act)
         assertEquals(listOf(Act.Step(Slot.Temp(true), -1), Act.None, Act.Step(Slot.Temp(true), 1), Act.Step(Slot.Fan, -1), Act.None, Act.Step(Slot.Fan, 1), Act.Press(Slot.MaxAc), Act.Press(Slot.OpenClimate),
             Act.Step(Slot.Volume, -1), Act.Mute, Act.Step(Slot.Volume, 1), Act.Step(Slot.Temp(false), -1), Act.None, Act.Step(Slot.Temp(false), 1)), p.targets(p.ADJUST, false, has).map { it.act })
     }
@@ -140,7 +140,7 @@ class StockStripPagesTest {
         for (rhd in listOf(false, true)) {
             for (page in 0 until p.PAGES) for (t in p.targets(page, rhd, has = hasnt)) assertFalse("$page", t.act == Act.Sync || t.act == Act.Power)
             assertEquals(3, p.targets(p.STOCK, rhd, hasnt).count { it.act == Act.ToAdjust })
-            assertTrue(p.places(p.COMFORT, rhd, hasnt).let { l -> l.size == 7 && l.none { it.item == Item.SYNC } })
+            assertTrue(p.places(p.COMFORT, rhd, hasnt).let { l -> l.size == 8 && l.none { it.item == Item.SYNC } })
             assertTrue(p.marks(p.COMFORT, usual, true, rhd, hasnt, font(1f)).none { it is Word && it.text == "SYNC" })
         }
         assertTrue(p.targets(p.ADJUST, false, hasnt).none { it.act == Act.ToAdjust })
@@ -182,7 +182,7 @@ class StockStripPagesTest {
         assertEquals(.5f, p.follow(0f, -slop - 640f), .001f); assertEquals(1.5f, p.follow(2f, slop + 640f), .001f)
         // the bright part goes the same way as the views, and never leaves the track
         var last = -1f
-        for (k in 0..40) p.thumb(k / 20f).let { x -> assertTrue(x > last && x >= p.BAR_LEFT && x + p.THUMB_W <= p.BAR_LEFT + p.BAR_W + .01f); last = x }
+        for (k in 0..40) p.thumb(k / 20f).let { x -> assertTrue(x > last && x >= p.BAR_LEFT && x + p.BAR_W / p.PAGES <= p.BAR_LEFT + p.BAR_W + .01f); last = x }
         assertEquals(listOf(520f, 600f, 680f), listOf(0f, 1f, 2f).map { p.thumb(it) })
         // past the ends: stiffly, and the bar stays
         assertTrue(p.follow(0f, 400f).let { it < 0f && it > -.1f }); assertTrue(p.follow(2f, -400f).let { it > 2f && it < 2.1f })
@@ -210,21 +210,21 @@ class StockStripPagesTest {
             for (w in m.filterIsInstance<Word>()) assertFalse("$page: ${w.text}", w.text.any { it.isDigit() } || w.text in setOf("OFF", "HI", "LO") || w.ink == Ink.ON)
             assertTrue(m.filterIsInstance<Pic>().none { it.ink == Ink.ON || it.ink == Ink.HEAT || it.pic == StripPic.LINK || it.pic == StripPic.MUTED || it.pic == StripPic.FAN_OFF })
         }
-        assertEquals(listOf("--", "--", "--", "--"), words(p.STOCK, Readings()).map { it.text }); assertTrue(words(p.STOCK, Readings()).all { it.ink == Ink.GREY })
+        assertEquals(listOf("--", "--", "CLIMATE", "--", "--"), words(p.STOCK, Readings()).map { it.text }); assertTrue(words(p.STOCK, Readings()).all { it.ink == (if (it.text == "CLIMATE") Ink.WHITE else Ink.GREY) })
         assertTrue(pics(p.STOCK, Readings()).all { it.ink == Ink.GREY })
         assertEquals(StripPic.AIR_NONE, pics(p.COMFORT, Readings())[3].pic)
     }
 
     @Test fun climateOffAndFanOff() {
         val off = usual.copy(power = false, fan = 0, sync = true)
-        assertEquals(listOf("OFF" to Ink.GREY, "12" to Ink.WHITE, "OFF" to Ink.GREY), words(p.STOCK, off).map { it.text to it.ink })
+        assertEquals(listOf("OFF" to Ink.GREY, "CLIMATE" to Ink.WHITE, "12" to Ink.WHITE, "OFF" to Ink.GREY), words(p.STOCK, off).map { it.text to it.ink })
         assertEquals(Pic(StripPic.FAN_OFF, pics(p.STOCK, off)[0].x, 0f, Ink.GREY), pics(p.STOCK, off)[0]); assertTrue(pics(p.STOCK, off).none { it.pic == StripPic.LINK })
         // an A/C that reads on, or a fan that runs, says that it isn't off
         assertFalse(p.off(off.copy(toggles = on))); assertFalse(p.off(off.copy(fan = 3))); assertTrue(p.off(off.copy(fan = null)))
-        assertEquals("then the temperatures stay in sight", listOf("72°", "3", "12", "70°"), words(p.STOCK, off.copy(fan = 3)).map { it.text })
+        assertEquals("then the temperatures stay in sight", listOf("72°", "3", "CLIMATE", "12", "70°"), words(p.STOCK, off.copy(fan = 3)).map { it.text })
         // the fan alone: no figure, but the temperatures stay
         for (r in listOf(usual.copy(fan = 0), usual.copy(fanOff = true))) {
-            assertEquals(listOf("72°", "12", "70°"), words(p.STOCK, r).map { it.text }); assertEquals(StripPic.FAN_OFF, pics(p.STOCK, r)[0].pic)
+            assertEquals(listOf("72°", "CLIMATE", "12", "70°"), words(p.STOCK, r).map { it.text }); assertEquals(StripPic.FAN_OFF, pics(p.STOCK, r)[0].pic)
         }
     }
 
@@ -232,8 +232,8 @@ class StockStripPagesTest {
         val r = usual.copy(toggles = on, sync = true, maxAc = true, muted = true, volume = 0)
         assertEquals(listOf(StripPic.LINK to Ink.WHITE, StripPic.FAN to Ink.WHITE, StripPic.FRONT to Ink.ON, StripPic.REAR to Ink.ON, StripPic.MUTED to Ink.WHITE, StripPic.LINK to Ink.WHITE),
             pics(p.STOCK, r).map { it.pic to it.ink })
-        assertEquals("no figure while it is muted", listOf("72°", "3", "70°"), words(p.STOCK, r).map { it.text })
-        assertEquals(listOf(Ink.ON, Ink.ON, Ink.ON), words(p.COMFORT, r).map { it.ink }); assertEquals(Ink.HEAT, pics(p.COMFORT, r)[1].ink); assertEquals(Ink.ON, pics(p.COMFORT, r)[2].ink)
+        assertEquals("no figure while it is muted", listOf("72°", "3", "CLIMATE", "70°"), words(p.STOCK, r).map { it.text })
+        assertEquals(listOf(Ink.ON, Ink.ON, Ink.WHITE, Ink.ON), words(p.COMFORT, r).map { it.ink }); assertEquals(Ink.HEAT, pics(p.COMFORT, r)[1].ink); assertEquals(Ink.ON, pics(p.COMFORT, r)[2].ink)
         assertEquals(Ink.ON, words(p.ADJUST, r).first { it.text == "MAX A/C" }.ink); assertEquals(Ink.WHITE, words(p.ADJUST, usual).first { it.text == "MAX A/C" }.ink)
         assertEquals(listOf(StripPic.AIR_FACE, StripPic.AIR_FACE_FLOOR, StripPic.AIR_FLOOR, StripPic.AIR_FLOOR_WINDOW, StripPic.AIR_WINDOW, StripPic.AIR_NONE, StripPic.AIR_NONE),
             listOf(1, 2, 3, 4, 5, 0, null).map { StripPic.air(it) })
@@ -253,14 +253,43 @@ class StockStripPagesTest {
             for (s in spans) assertEquals("$what: $s", 1, places.count { s.first >= it.left && s.second <= it.right })
         }
         // at full size where the font is about as wide as the car's
-        for ((f, r) in long) assertTrue(p.marks(p.STOCK, r, f, false, has, font(1f)).filterIsInstance<Word>().all { it.size == p.TEXT_PX })
+        for ((f, r) in long) assertTrue(p.marks(p.STOCK, r, f, false, has, font(1f)).filterIsInstance<Word>().all { if (it.text == "CLIMATE") it.size in 32f..33f else it.size == p.TEXT_PX })
     }
 
     // ---- the car's readings ----
 
     /** Two more in the strip's own request, still one request, and only for this strip. */
+    @Test fun confirmedSeatLevelsOutrankOldCommandsIndependently() {
+        val initial = usual.copy(seats = mapOf(true to 0, false to 3))
+        val raw = List<String?>(ClimatePages.STATUS_PROPS.size + 2) { null }
+        for (n in 1..4) {
+            assertEquals(mapOf(true to 4 - n, false to n - 1),
+                p.more(raw + n.toString() + (5 - n).toString(), initial).seats)
+        }
+        assertEquals(mapOf(true to 2, false to 3), p.more(raw + "2" + "255", initial).seats)
+        assertEquals(initial.seats, p.more(raw, initial).seats)
+    }
+
+    @Test fun climateLabelIsSmallerThanBothModeLabels() {
+        for (font in fonts) {
+            val words = p.marks(p.COMFORT, usual, true, false, has, font).filterIsInstance<Word>()
+            val size = words.single { it.text == "CLIMATE" }.size
+            for (text in listOf("AUTO", "SYNC")) {
+                val limit = words.single { it.text == text }.size * .85f
+                assertTrue(size > 0f && size <= limit + .01f)
+            }
+        }
+    }
+
+    @Test fun shortcutStaysCentered() {
+        for (o in listOf(has, hasnt)) for (rhd in listOf(true, false)) for (page in listOf(p.STOCK, p.COMFORT)) {
+            assertEquals(Act.Press(Slot.OpenClimate), p.hit(640f, page, rhd, o))
+            assertEquals(640f, p.places(page, rhd, o).single { it.item == Item.CLIMATE }.mid, .01f)
+        }
+    }
+
     @Test fun oneRequestStill() {
-        val names = ClimatePages.STATUS_PROPS + p.MORE_STATUS
+        val names = ClimatePages.STATUS_PROPS + p.MORE_STATUS + p.SEAT_STATUS
         assertTrue(names.size <= VhalBridge.MAX_BATCH); assertEquals(names, names.distinct()); assertTrue(names.all { it in VhalProps.byName })
         val raw = List<String?>(ClimatePages.STATUS_PROPS.size) { null }
         assertEquals(true to false, p.more(raw + "1" + "0", Readings()).let { it.power to it.sync }); assertEquals(false to true, p.more(raw + "2" + "1.0", Readings()).let { it.power to it.sync })
@@ -292,11 +321,11 @@ class StockStripPagesTest {
             }
             val r = StripRequest({ left++ }) { names -> VhalBridge.readBatch(names.map { VhalProps.byName.getValue(it) }) }
             val base = ClimatePages.STATUS_PROPS.size
-            assertEquals(base + 2, r.raw(stock = true).size); assertEquals("not for another look", base, r.raw(stock = false).size)
+            assertEquals(base + 4, r.raw(stock = true).size); assertEquals("not for another look", base, r.raw(stock = false).size)
             // the two don't answer: the others still come, with no reading for these
             answers = { l -> if (more.any { "$it" in l }) throw VhalBridge.NoReplyException() else "OK 21" }
             asked.clear()
-            assertEquals(List(base) { "21" }, r.raw(true)); assertEquals(listOf(base + 2, base), asked); assertTrue(r.asksMore)
+            assertEquals(List(base) { "21" }, r.raw(true)); assertEquals(listOf(base + 4, base + 2, base), asked); assertTrue(r.asksMore)
             // an answer in between: it wasn't them
             answers = { "OK 21" }; r.raw(true); assertEquals(0, left)
             answers = { l -> if (more.any { "$it" in l }) throw VhalBridge.NoReplyException() else "OK 21" }

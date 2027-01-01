@@ -87,6 +87,8 @@ class NovaService : Service() {
             Step("climate strip") { if (!paused && android.provider.Settings.canDrawOverlays(c)) org.oceanlive.nova.icc.ClimateOverlay.start(c) },
             // What this car's update flag reads when idle (icc/VhalBridge.kt), before anything below may write
             Step("update flag") { org.oceanlive.nova.icc.VhalBridge.keepFlashIdle(c) },
+            // where the vents last stood, kept over a restart (icc/VentMemory.kt); read only, nothing sent to the car
+            Step("vent memory") { org.oceanlive.nova.icc.StockClimate.ventMemory.attach(c) },
             // a side camera view that was open when Driftwood was stopped is closed (icc/SideCamera.kt)
             Step("side camera") { org.oceanlive.nova.icc.SideCamera.atServiceStart(c) },
             // and the camera an older Driftwood held

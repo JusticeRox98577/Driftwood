@@ -60,6 +60,13 @@ object ClimateOverlay {
     private var appContext: Context? = null
 
     private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
+    private const val ADJUST_PAGE = "stockClimateAdjustPage"
+    fun adjustPageEnabled(c: Context) = prefs(c).getBoolean(ADJUST_PAGE, false)
+    fun setAdjustPageEnabled(c: Context, enabled: Boolean) {
+        prefs(c).edit().putBoolean(ADJUST_PAGE, enabled).apply()
+        strip?.setAdjustPage(enabled)
+    }
+
     fun enabled(c: Context) = prefs(c).getBoolean("climateStrip", true)
     fun setEnabled(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean("climateStrip", on).apply()
@@ -272,7 +279,7 @@ object ClimateOverlay {
     /** Where its pictures come from, and what makes it in [View] with a way to take the note away (both replaceable in tests). */
     private var stockPictures: org.oceanlive.nova.ui.StripPictures = org.oceanlive.nova.ui.StripArt
     private val ownStockFace: (View, () -> Unit) -> StripFace = { v, noteOff ->
-        StockStripFace(v, { StockStripFace.Shown(readings, fahrenheit(), DriveSide.rhd, StockClimate.offers.value) }, ::act, noteOff, ::stockFailed, stockPictures)
+        StockStripFace(v, { StockStripFace.Shown(feedback.shown(readings), fahrenheit(), DriveSide.rhd, StockClimate.offers.value) }, ::act, noteOff, ::stockFailed, stockPictures, adjustEnabled = adjustPageEnabled(v.context))
     }
     private var stockFace = ownStockFace
 
@@ -285,7 +292,8 @@ object ClimateOverlay {
      */
     internal fun setForPreview(r: ClimatePages.Readings = ClimatePages.Readings(), pictures: org.oceanlive.nova.ui.StripPictures? = null, up: View? = null, face: ((View) -> StripFace)? = null) {
         readings = r; stockBroken = null; fromBefore = false; frontAt = Long.MIN_VALUE / 2
-        heldUntil.clear(); steppedAt.clear(); seatPress.clear()
+        heldUntil.clear(); steppedAt.clear(); seatPress.clear(); cancelAirflow(); feedback.clear()
+        main.removeCallbacks(earlyRead); earlyQueued = false
         stockPictures = pictures ?: org.oceanlive.nova.ui.StripArt
         stockFace = face?.let { f -> { v, _ -> f(v) } } ?: ownStockFace
         strip = up as StripView?; appContext = up?.context
@@ -297,6 +305,8 @@ object ClimateOverlay {
     internal fun previewAct(a: StockStripPages.Act): Boolean = act(a)
 
     private fun removeAll() {
+        cancelAirflow(); feedback.clear()
+        main.removeCallbacks(earlyRead); earlyQueued = false
         main.removeCallbacks(poll)
         strip?.let { runCatching { wm?.removeView(it) } }; strip = null
         shownState.value = false
@@ -334,6 +344,7 @@ object ClimateOverlay {
     fun flash(text: String, fallback: Context? = null, refresh: Boolean = true, sent: ClimatePages.Sent? = null, asked: Long = 0,
               icon: org.oceanlive.nova.message.MessageIcon = org.oceanlive.nova.message.MessageIcon.CLIMATE) = main.post {
         val s = strip
+        // Roller feedback is immediate, but the amplifier needs time to settle before verification.
         if (s != null) { if (sent == null || !showSent(s, sent, asked)) s.note(text); if (refresh) { main.removeCallbacks(poll); main.postDelayed(poll, 1200) } }
         else (appContext ?: fallback)?.let { c -> org.oceanlive.nova.message.Messages.show(c, text, icon) }
     }
@@ -392,7 +403,7 @@ object ClimateOverlay {
     }
 
     /** The screens are dark, so nothing is read. Main thread. */
-    private fun dark() { fromBefore = true; strip?.rest() }
+    private fun dark() { cancelAirflow(); feedback.clear(); fromBefore = true; strip?.rest() }
 
     private val poll = object : Runnable {
         override fun run() {
@@ -412,7 +423,7 @@ object ClimateOverlay {
                 val submitted = runCatching { reader.execute {
                     val asked = SystemClock.elapsedRealtime()
                     try {
-                        // the Stock look's strip shows two readings more: in the same request, and only while it shows
+                        // the Stock look's strip also reads power, SYNC and seat levels: in the same request, and only while it shows
                         val raw = if (VhalBridge.available()) runCatching { request.raw(stock) }.getOrDefault(emptyList()) else emptyList()
                         var r = StockStripPages.more(raw, ClimatePages.readings(raw, readings).copy(seats = ClimateActions.seats.value))
                         // what is heard is the amplifier's volume (read above); Android's only without it
@@ -437,7 +448,7 @@ object ClimateOverlay {
                             // values just stepped from here stay as shown until the car's reading catches up
                             if (notKept) heldUntil.remove(ClimatePages.Held.VOLUME)       // it has, and is another one
                             val shown = ClimatePages.held(r, readings, heldNow())
-                            if (shown != readings || changed) { readings = shown; strip?.invalidate() }
+                            if (feedback.observe(r, asked) || shown != readings || changed) { readings = shown; strip?.invalidate() }
                         }
                     } finally { reading = false }
                 } }.isSuccess
@@ -455,10 +466,66 @@ object ClimateOverlay {
     // ---- what a tap does ----
 
     private fun note(text: String) = main.post { strip?.note(text) }
-    private fun reread() { main.removeCallbacks(poll); main.postDelayed(poll, 1200) }
+    // One early batched read per burst. Do not keep pushing the next poll back on every tap.
+    private var earlyQueued = false
+    private val earlyRead = Runnable {
+        earlyQueued = false
+        if (strip != null && !reading) {
+            main.removeCallbacks(poll)
+            poll.run()
+        }
+    }
+    private fun reread() {
+        main.post {
+            if (strip != null && !earlyQueued) earlyQueued = main.postDelayed(earlyRead, 300L)
+        }
+    }
 
-    private fun tap(s: ClimatePages.Slot) {
+    private val feedback = StripFeedback()
+    private fun preview(key: StockStripPages.Act, value: Int): StripFeedback.Change {
+        val change = feedback.begin(key, value, SystemClock.elapsedRealtime())
+        strip?.invalidate()
+        main.postDelayed({
+            if (feedback.finish(change)) strip?.invalidate()
+        }, CarButtons.PENDING_MS)
+        return change
+    }
+
+    private fun reject(change: StripFeedback.Change?) {
+        if (change != null && feedback.finish(change)) strip?.invalidate()
+    }
+
+    // Both air-direction icons change the same setting. Only send the final choice.
+    private val airSlot = ClimatePages.Slot.Airflow(true)
+    private val airKey = StockStripPages.Act.Press(airSlot)
+    private var queuedAir: StripFeedback.Change? = null
+    private var airRevision = 0L
+    private val sendAir = Runnable {
+        val choice = queuedAir ?: return@Runnable
+        queuedAir = null
+        if (airRevision == ClimateActions.directionRevision()) tap(airSlot, choice.value)
+        else reject(choice)
+    }
+    private fun cancelAirflow() {
+        main.removeCallbacks(sendAir)
+        reject(queuedAir)
+        queuedAir = null
+    }
+
+    private fun tap(s: ClimatePages.Slot, settledAir: Int? = null) {
         val app = appContext ?: return
+        if (s is ClimatePages.Slot.Airflow && settledAir == null) {
+            val revision = ClimateActions.directionRevision()
+            if (airRevision != revision) cancelAirflow()
+            airRevision = revision
+            val next = ClimateControl.airflowNext(queuedAir?.value ?: feedback.shown(readings).airflow)
+            main.removeCallbacks(sendAir)
+            queuedAir = preview(airKey, next)
+            main.postDelayed(sendAir, 400L)
+            return
+        }
+        if (s == ClimatePages.Slot.MaxAc || s is ClimatePages.Slot.Toggle &&
+            (s.control == ClimateControl.Control.FRONT_DEFROST || s.control == ClimateControl.Control.AUTO)) cancelAirflow()
         when (s) {
             ClimatePages.Slot.OpenClimate -> runCatching { org.oceanlive.nova.ui.openDriftwoodAt(app, Tab.CLIMATE, null) }
             is ClimatePages.Slot.SeatCool -> note(ClimatePages.UNAVAILABLE_NOTE)
@@ -467,24 +534,25 @@ object ClimateOverlay {
                 val control = ClimatePages.control(s) ?: return
                 val level = when (s) {
                     // a press still on its way counts as sent, or a quick second tap would send its level again
-                    is ClimatePages.Slot.Seat -> seatPress[s.driver]?.level ?: readings.seats[s.driver]
+                    is ClimatePages.Slot.Seat -> seatPress[s.driver]?.level ?: feedback.shown(readings).seats[s.driver]
                     is ClimatePages.Slot.Airflow -> readings.airflow
                     else -> null
                 }
-                val value = ClimatePages.valueFor(s, level)
+                val value = settledAir ?: ClimatePages.valueFor(s, level)
+                val change = feedback.previewValue(s, value, readings)?.let { preview(StockStripPages.Act.Press(s), it) }
                 val press = (s as? ClimatePages.Slot.Seat)?.let { SeatPress(value).also { p -> seatPress[s.driver] = p } }
                 val done = { r: VhalBridge.Result ->
                     if (r is VhalBridge.Result.Err) note("${control.label}: ${r.message}")
                     main.post {
                         if (s is ClimatePages.Slot.Seat && seatPress[s.driver] === press) seatPress.remove(s.driver)
                         if (r is VhalBridge.Result.Err) {
+                            reject(change)
                             // the defrost didn't go out: the next tap may
                             if (control == ClimateControl.Control.FRONT_DEFROST) frontAt = Long.MIN_VALUE / 2
                             return@post
                         }
                         readings = when (s) {
                             is ClimatePages.Slot.Seat -> readings.copy(seats = readings.seats + (s.driver to value))
-                            is ClimatePages.Slot.Airflow -> readings.copy(airflow = value)
                             else -> readings
                         }
                         strip?.invalidate()
@@ -522,17 +590,37 @@ object ClimateOverlay {
             is StockStripPages.Act.Step -> return step(a.slot, a.dir)
             StockStripPages.Act.Mute -> return toggleMute()
             StockStripPages.Act.Sync -> {
+                if (fromBefore) return notRead("SYNC")
                 val on = readings.sync ?: return notRead("SYNC")
-                StockClimate.sync(!on) { said("SYNC", it) }
+                val change = preview(a, if (on) 0 else 1)
+                StockClimate.sync(!on) { said("SYNC", it, change) }
                 sayNew()
                 reread()
             }
+            StockStripPages.Act.AutoOn -> {
+                cancelAirflow()
+                val power = preview(StockStripPages.Act.Power, 1)
+                val auto = preview(StockStripPages.Act.Press(ClimatePages.Slot.Toggle(ClimateControl.Control.AUTO)), 1)
+                strip?.note("AUTO", 900)
+                StockClimate.autoOn(fanStopped = readings.fanOff || readings.fan == 0) { result ->
+                    main.post {
+                        if (result.isOk) {
+                            CarButtonsRunner.fanOffByStrip = false
+                            readings = readings.copy(fanOff = false)
+                        } else reject(power)
+                    }
+                    said("AUTO", result, auto)
+                }
+                reread()
+            }
             StockStripPages.Act.Power -> {
+                cancelAirflow()
                 if (fromBefore) return notRead("Climate")
                 // off by stepping the fan down past 1: back on the same way
                 if (readings.fanOff && readings.power != false) return step(ClimatePages.Slot.Fan, 1)
                 val on = StockStripPages.powerPress(readings) ?: return notRead("Climate")
-                StockClimate.power(on) { said("Climate", it) }
+                val change = preview(a, if (on) 1 else 0)
+                StockClimate.power(on) { said("Climate", it, change) }
                 sayNew()
                 reread()
             }
@@ -552,8 +640,11 @@ object ClimateOverlay {
         return false
     }
 
-    private fun said(what: String, r: VhalBridge.Result) {
-        if (r is VhalBridge.Result.Err) note("$what: ${r.message}")
+    private fun said(what: String, r: VhalBridge.Result, change: StripFeedback.Change) {
+        if (r is VhalBridge.Result.Err) {
+            main.post { reject(change) }
+            note("$what: ${r.message}")
+        }
         reread()
     }
 
@@ -656,6 +747,7 @@ object ClimateOverlay {
         fun showsAlready(v: ClimatePages.Sent): Boolean = face?.let { it.used(); StockStripPages.inSight(it.page, v, readings) } ?: false
         /** The screens are dark. */
         fun rest() { face?.rest() }
+        fun setAdjustPage(enabled: Boolean) { (face as? StockStripFace)?.setAdjustPage(enabled) }
 
         /** Runs [what] on the Stock look's strip; null: another look, or it failed, and the strip below draws and takes the touch. */
         private inline fun <T : Any> onStock(what: (StripFace) -> T): T? {
@@ -771,7 +863,7 @@ object ClimateOverlay {
         private fun drawPage(cv: Canvas, p: Int, dx: Float) {
             val slots = ClimatePages.laidOut(p, DriveSide.rhd)
             val w = bar.width() / slots.size
-            val rd = readings; val f = fahrenheit()
+            val rd = feedback.shown(readings); val f = fahrenheit()
             for ((i, s) in slots.withIndex()) {
                 val cx = bar.left + w * (i + .5f) + dx
                 if (cx < bar.left - w || cx > bar.right + w) continue

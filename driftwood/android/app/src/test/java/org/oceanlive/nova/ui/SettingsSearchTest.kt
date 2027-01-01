@@ -303,6 +303,9 @@ class SettingsSearchTest {
         assertEquals(StockFirst.TURN, meant("side camera", StockFirst.TURN.title))
         assertNull("behind More", meant("clear history", "Clear history")); assertNull(meant("miles", "Units", oops(list = true)))
         assertEquals(StockFirst.LAYOUT, meant("one list", "Settings layout", oops(list = true)))
+        for (list in listOf(false, true)) {
+            assertEquals(StockFirst.ADJUST_PAGE, meant("climate bar", StockFirst.ADJUST_PAGE.title, oops(list = list)))
+        }
         // a plain link means the option only when that is all there is in the section
         assertEquals(StockFirst.THEME, StockFirst.meant(SettingsFocus.Request("Theme", 1, 0))); assertNull(StockFirst.meant(SettingsFocus.Request("Voice", 1, 0)))
         // every option can be asked for by its name, and none of them by another one's

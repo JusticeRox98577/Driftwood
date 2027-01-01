@@ -109,14 +109,15 @@ class OwnerPreviewGateTest {
 
     /** As long as no car has confirmed one it says so, once, where a driver meets it: a line on its page, in every build. */
     @Test fun whatIsNewSaysSo() {
-        assertTrue(ClimateControl.StockControl.entries.none { it.confirmed })
+        assertEquals(setOf("POWER", "SYNC"), ClimateControl.StockControl.entries.filter { it.confirmed }.map { it.name }.toSet())
         for ((what, c) in listOf("airbag" to ClimateControl.AIRBAG_CONFIRMED, "sleep" to ScreenSleep.CONFIRMED, "cheap hours" to OffPeak.CONFIRMED, "turn signal" to TurnCamera.CONFIRMED, "sound" to SoundRules.CONFIRMED, "mute" to WriteRules.MUTE_CONFIRMED)) assertFalse(what, c)
         assertEquals("New, not tried in every car yet", OwnerPreview.NEW)
         assertEquals(mapOf("StockClimateLogic.kt" to 1, "ScreenSleepSettings.kt" to 1, "OffPeakPage.kt" to 1, "TurnCameraSettings.kt" to 1, "SoundPage.kt" to 1),
             everything.filter { it.key != "OwnerPreview.kt" }.mapValues { Regex("OwnerPreview\\.NEW\\b").findAll(it.value).count() }.filter { it.value > 0 })
-        assertEquals("on the climate page once, and not on its keys", 1, Regex("StockClimateLogic\\.news\\(").findAll(code("ui/StockClimateScreen.kt")).count())
-        // where the page has no room for the line, on Home and on the lower screen's strip: one note for all of them, each name once
-        for (f in listOf("ui/StockClimateScreen.kt", "ui/StockHomeClimateCard.kt", "icc/ClimateOverlay.kt")) assertEquals(f, 1, Regex("StockClimateNews\\.take\\(").findAll(code(f)).count())
+        val climate = code("ui/StockClimateScreen.kt")
+        assertFalse("No generic footer on the full climate page", climate.contains("StockClimateLogic.news("))
+        assertFalse("No delayed notice on the compact climate page", climate.contains("StockClimateNews.take("))
+        for (f in listOf("ui/StockHomeClimateCard.kt", "icc/ClimateOverlay.kt")) assertEquals(f, 1, Regex("StockClimateNews\\.take\\(").findAll(code(f)).count())
         // what is only read may be a guess, and then says so, but for the owner's car, where it is being compared
         assertTrue(OwnerPreview.tellsGuess(confirmed = false, owners = false)); assertTrue(!OwnerPreview.tellsGuess(confirmed = false, owners = true)); assertTrue(!OwnerPreview.tellsGuess(confirmed = true, owners = false))
         assertEquals(!OwnerPreview.untriedCommands, OwnerPreview.tellsGuess(confirmed = false))

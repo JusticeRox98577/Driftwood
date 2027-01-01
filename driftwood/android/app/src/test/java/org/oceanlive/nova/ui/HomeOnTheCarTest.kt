@@ -88,14 +88,8 @@ class HomeOnTheCarTest {
     }
 
     @Test fun climate() {
-        val live = org.oceanlive.nova.icc.LiveCatalog.CLIMATE_STATUS
-        fun v(raw: String) = org.oceanlive.nova.icc.LiveCarData.Value(raw, raw.toDoubleOrNull(), raw, 0L)
-        val on = live.entries.associate { (c, p) -> p to v(if (c.name == "AC" || c.name == "AUTO") "1" else "0") } + mapOf(
-            org.oceanlive.nova.icc.ClimateControl.Temp.DRIVER.status to v("21.0"),
-            org.oceanlive.nova.icc.ClimateControl.Temp.PASSENGER.status to v("20.5"),
-            org.oceanlive.nova.icc.LiveCatalog.FAN to v("3"),
-            org.oceanlive.nova.icc.ClimateControl.AIRFLOW_DRIVER_STATUS to v("2"),
-        )
+        val on = org.oceanlive.nova.icc.StockClimate.Readings(ac = true, auto = true, recirc = false, frontDefrost = false, rearDefrost = false, wheel = false,
+            driverC = 21.0, passengerC = 20.5, fan = 3, airflow = 2, driverSeat = 2, passengerSeat = 0)
         for (night in listOf(false, true)) shot("car-climate${if (night) "-night" else ""}", night) {
             Box(Modifier.fillMaxSize()) { Backdrop(); Box(Modifier.padding(24.dp)) { ClimateFullPanel(on, true, Modifier.fillMaxWidth()) } }
         }

@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -36,6 +37,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -57,6 +59,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.oceanlive.nova.icc.ClimateControl
 import org.oceanlive.nova.icc.StockClimate
+import org.oceanlive.nova.icc.VentMemory
 import org.oceanlive.nova.icc.VhalBridge
 import org.oceanlive.nova.ui.StockClimateLogic.Head
 import org.oceanlive.nova.ui.StockClimateLogic.Knob
@@ -87,6 +90,8 @@ internal fun StockHeadKey(key: Head, on: Boolean?, modifier: Modifier, onClick: 
             Head.POWER -> StockPicture(StockPic.POWER, 80.dp, 80.dp, Modifier.known(on), on = on == true)
             // the line under it says that it is on: the picture stands on the page itself, black by day
             Head.RECIRC -> StockPicture(StockPic.RECIRC, 44.dp, 30.dp, Modifier.known(on))
+            Head.FRONT, Head.REAR -> StockPicture(if (key == Head.FRONT) StockPic.STRIP_FRONT else StockPic.STRIP_REAR,
+                64.dp, 64.dp, Modifier.absoluteOffset(y = (-4).dp).known(on), tint = c.ink)
             // Sora's A leans out on its left: with it the word has to stand a little further right to look as if it began where the others do
             else -> Text(key.label, Modifier.absoluteOffset(x = if (key == Head.AUTO && Display === Sora) 2.5.dp else 0.dp).known(on), color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold,
                 fontSize = stockHeading(StockType.Title), maxLines = 1, softWrap = false)
@@ -243,8 +248,23 @@ internal fun rememberCabinPicture(): Boolean = BackupDrawings.own != null || sto
 private val ventPlaces = ConcurrentHashMap<StockClimate.Vent, StockClimateLogic.VentPlace>()
 /** The one of [v]; a preview or a test has its own. */
 @Composable
-internal fun rememberVentPlace(v: StockClimate.Vent): StockClimateLogic.VentPlace =
-    remember(v) { if (StockClimate.previewing) StockClimateLogic.VentPlace() else ventPlaces.getOrPut(v) { StockClimateLogic.VentPlace() } }
+internal fun rememberVentPlace(v: StockClimate.Vent): StockClimateLogic.VentPlace {
+    val isolated = StockClimate.previewing || VhalBridge.demo()
+    return remember(v, isolated) { if (isolated) StockClimateLogic.VentPlace() else ventPlaces.getOrPut(v) { StockClimateLogic.VentPlace() } }
+}
+
+@Composable
+internal fun rememberVentDisplay(v: StockClimate.Vent, at: StockClimate.VentAt?, place: StockClimateLogic.VentPlace,
+                                changed: Int): StockClimateLogic.VentDisplay {
+    val entry = if (StockClimate.previewing || VhalBridge.demo()) VentMemory.Entry()
+        else StockClimate.ventMemory.state(v).collectAsState().value
+    var settled by remember(place) { mutableIntStateOf(0) }
+    LaunchedEffect(place, changed, entry.sentAt) {
+        delay(StockClimateLogic.SETTLE_MS)
+        settled++
+    }
+    return remember(place, at, changed, entry, settled) { place.display(at, entry, StockClimate.clock()) }
+}
 
 /** Sends all four vents to [k] at once (behind "More"); a refusal is told by [note]. */
 internal fun stockVents(k: Knob, note: (String) -> Unit) {
@@ -279,13 +299,11 @@ internal fun StockVentKnob(
     val screen = LocalContext.current.resources.displayMetrics.density
     val line = remember(density) { Stroke(with(density) { 2.dp.toPx() }) }          // one for all rings: they are drawn 15 times a second
     val travel = remember(density) { with(density) { Offset(StockClimateLogic.TRAVEL_X.dp.toPx(), StockClimateLogic.TRAVEL_Y.dp.toPx()) } }
-    val read = StockClimateLogic.knob(at)
     val stands = rememberVentPlace(v)
     // looked at again at every reading, after every press, and once the car has had its time to follow
     var pressed by remember(v) { mutableIntStateOf(0) }
-    var settled by remember(v) { mutableIntStateOf(0) }
-    LaunchedEffect(pressed) { delay(StockClimateLogic.SETTLE_MS); settled++ }
-    val knob = remember(read, pressed, settled) { stands.shown(read, StockClimate.clock()) }
+    val display = rememberVentDisplay(v, at, stands, pressed)
+    val knob = display.knob
     val now by rememberUpdatedState(knob)
 
     val target = if (knob is Knob.At) Offset(StockClimateLogic.place(knob.x, travel.x), StockClimateLogic.place(knob.y, travel.y)) else Offset.Zero
@@ -296,7 +314,7 @@ internal fun StockVentKnob(
     fun place(): Offset = if (grabbed) finger.value else rest.value
 
     fun go(k: Knob) {
-        sendVent(v, k, stands, { tell(it) }) { settled++ }
+        sendVent(v, k, stands, { tell(it) }) { pressed++ }
         pressed++
     }
 
@@ -328,7 +346,7 @@ internal fun StockVentKnob(
         }
         .semantics(mergeDescendants = true) {
             contentDescription = "${v.label}, drag to point it"
-            stateDescription = StockClimateLogic.words(knob)
+            stateDescription = display.description
             role = Role.Button
             onClick(if (knob == Knob.Closed) "Open" else "Close") { go(StockClimateLogic.tapped(now, stands.lastOpen)); true }
             customActions = listOf(
@@ -343,6 +361,10 @@ internal fun StockVentKnob(
         Box(Modifier.size(StockClimateLogic.KNOB.dp).graphicsLayer { val o = place(); translationX = o.x; translationY = o.y }, contentAlignment = Alignment.Center) {
             if (knob == Knob.Unknown && !grabbed) UnknownKnob(c)
             else StockPicture(StockPic.KNOB, StockClimateLogic.KNOB.dp, StockClimateLogic.KNOB.dp, on = knob != Knob.Closed || grabbed)
+            if (display.remembered && !grabbed) Spacer(Modifier.fillMaxSize().drawBehind {
+                val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
+                drawCircle(c.ink, size.minDimension / 2 - 6.dp.toPx(), alpha = .8f, style = Stroke(2.dp.toPx(), pathEffect = dash))
+            })
             if (grabbed) Spacer(Modifier.fillMaxSize().drawBehind { drawCircle(c.ink, alpha = .09f) })
         }
     }
