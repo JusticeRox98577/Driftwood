@@ -4371,5 +4371,11 @@
  "Other apps end above it too": "다른 앱도 그 위에서 끝납니다",
  "The dock and controls move to the driver's side": "독과 조작 버튼이 운전석 쪽으로 이동합니다",
  "Top first. Video apps start in Park only": "위에서부터 시작. 동영상 앱은 주차(P)에서만",
- "Button actions": "버튼 동작"
+ "Button actions": "버튼 동작",
+ "Only one": "하나만",
+ "Hotspot": "핫스팟",
+ "Hotspot on": "핫스팟 켬",
+ "Hotspot didn't switch. Try the car's own settings.": "핫스팟이 전환되지 않았습니다. 차량 자체 설정을 사용해 보세요.",
+ "Tap again to turn on": "켜려면 다시 누르세요",
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "켜려면 Wi-Fi를 다시 누르세요. 차량 핫스팟이 중지됩니다."
 }

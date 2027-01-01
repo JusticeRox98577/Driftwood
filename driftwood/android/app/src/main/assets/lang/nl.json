@@ -4371,5 +4371,11 @@
  "Other apps end above it too": "Andere apps eindigen er ook boven",
  "The dock and controls move to the driver's side": "Dock en bediening gaan naar de bestuurderskant",
  "Top first. Video apps start in Park only": "Bovenste eerst. Video-apps starten alleen in Park",
- "Button actions": "Knopacties"
+ "Button actions": "Knopacties",
+ "Only one": "Slechts één",
+ "Hotspot": "Hotspot",
+ "Hotspot on": "Hotspot aan",
+ "Hotspot didn't switch. Try the car's own settings.": "Hotspot is niet omgeschakeld. Probeer de instellingen van de auto zelf.",
+ "Tap again to turn on": "Tik nog eens om aan te zetten",
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Tik nog eens op Wifi om het aan te zetten. Dit stopt de hotspot van de auto."
 }

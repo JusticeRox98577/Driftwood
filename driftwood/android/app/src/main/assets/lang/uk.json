@@ -4372,5 +4372,11 @@
  "Other apps end above it too": "Інші застосунки теж закінчуються над нею",
  "The dock and controls move to the driver's side": "Док і керування переходять на бік водія",
  "Top first. Video apps start in Park only": "Верхній перший. Відеозастосунки — лише в Park",
- "Button actions": "Дії кнопок"
+ "Button actions": "Дії кнопок",
+ "Only one": "Лише один",
+ "Hotspot": "Точка доступу",
+ "Hotspot on": "Точка доступу увімк.",
+ "Hotspot didn't switch. Try the car's own settings.": "Точка доступу не перемкнулася. Спробуйте власні налаштування авто.",
+ "Tap again to turn on": "Натисніть ще раз, щоб увімкнути",
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Торкніться Wi-Fi ще раз, щоб увімкнути. Це зупинить точку доступу авто."
 }

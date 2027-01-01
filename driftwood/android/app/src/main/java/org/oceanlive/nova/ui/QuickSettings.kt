@@ -628,7 +628,7 @@ fun rememberQuickSnapshot(): QsSnapshot {
         now = fixed ?: clock,
         outsideC = signals[CarKeys.OUTSIDE_C], fahrenheit = f, socPct = signals[CarKeys.SOC], v12mV = state.status?.v12mV,
         inputs = QsInputs(
-            wifiOn = sy?.wifiOn, wifiNetwork = sy?.wifiNet, throughCar = sy?.throughCar == true, bluetoothOn = sy?.btOn, bluetoothDevice = QuickControls.bluetoothDevice(),
+            wifiOn = sy?.wifiOn, hotspot = sy?.hotspot == true, wifiNetwork = sy?.wifiNet, throughCar = sy?.throughCar == true, bluetoothOn = sy?.btOn, bluetoothDevice = QuickControls.bluetoothDevice(),
             dndOn = sy?.dnd, look = QuickControls.lookOf(look),
             carData = if (hardware && source == org.oceanlive.nova.Source.NOVA) null else when (source) {
                 org.oceanlive.nova.Source.HEAD_UNIT -> "Car's own"; org.oceanlive.nova.Source.OBD -> "OBD"
@@ -656,7 +656,7 @@ fun rememberQuickSnapshot(): QsSnapshot {
 private data class Sys(val wifiOn: Boolean?, val wifiNet: String?, val throughCar: Boolean, val btOn: Boolean?, val dnd: Boolean?, val brightness: Float?,
                        val canBrightness: Boolean, val volume: Float?, val driverDisplay: Boolean?,
                        val brightnessAuto: Boolean = false, val canAutoBrightness: Boolean = false,
-                       val climateDisplay: Boolean = false, val climateStrip: Boolean = false) {
+                       val climateDisplay: Boolean = false, val climateStrip: Boolean = false, val hotspot: Boolean = false) {
     companion object {
         fun read(c: android.content.Context): Sys {
             val icc = runCatching { org.oceanlive.nova.Platform.isIcc(c) }.getOrDefault(false)
@@ -666,6 +666,7 @@ private data class Sys(val wifiOn: Boolean?, val wifiNet: String?, val throughCa
                 QuickControls.brightnessAuto(c) == true, QuickControls.canRestoreAutoBrightness(c),
                 climateDisplay = icc && org.oceanlive.nova.icc.ClimateOverlay.hasDisplay(c),
                 climateStrip = icc && org.oceanlive.nova.icc.ClimateOverlay.enabled(c),
+                hotspot = org.oceanlive.nova.icc.Wifi.hotspotOn(c),
             )
         }
     }
@@ -718,11 +719,12 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
         }
         val act = QsActions(
             tile = { id ->
-                // turning Wi-Fi or Bluetooth off asks for a second tap: calls, phone audio and the hotspot's internet ride on them
+                // turning Wi-Fi or Bluetooth off asks for a second tap: calls, phone audio and the hotspot's internet ride on them;
+                // so does turning Wi-Fi on while the car's hotspot is, which ends that
                 val on = when (id) { QsTileId.WIFI -> s.inputs.wifiOn; QsTileId.BLUETOOTH -> s.inputs.bluetoothOn; else -> null } == true
-                val go = confirm.tap(id, on, android.os.SystemClock.uptimeMillis())
+                val go = confirm.tap(id, on, android.os.SystemClock.uptimeMillis(), cuts = id == QsTileId.WIFI && s.inputs.hotspot)
                 armed = confirm.armed
-                if (go == QsConfirm.Do.ASK) hint = QsConfirm.hint(id)
+                if (go == QsConfirm.Do.ASK) hint = QsConfirm.hint(id, on)
                 else if (id in QsConfirm.GUARDED && hint != null) hint = null
                 if (go == QsConfirm.Do.SWITCH) when (id) {
                     QsTileId.WIFI -> s.inputs.wifiOn?.let { on -> scope.launch(Dispatchers.IO) { QuickControls.setWifi(context, !on) } }

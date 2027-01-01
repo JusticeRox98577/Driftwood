@@ -4371,5 +4371,11 @@
  "Other apps end above it too": "他のアプリもその上までになります",
  "The dock and controls move to the driver's side": "ドックと操作部が運転席側に移ります",
  "Top first. Video apps start in Park only": "上から順に起動。動画アプリはParkのみ",
- "Button actions": "ボタンの動作"
+ "Button actions": "ボタンの動作",
+ "Only one": "どちらか1つ",
+ "Hotspot": "テザリング",
+ "Hotspot on": "テザリング オン",
+ "Hotspot didn't switch. Try the car's own settings.": "テザリングを切り替えられません。車の設定をお試しください。",
+ "Tap again to turn on": "もう一度タップでオン",
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Wi-Fiをもう一度タップするとオン。車のテザリングを停止します。"
 }

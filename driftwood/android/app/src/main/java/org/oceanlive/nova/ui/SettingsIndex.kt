@@ -321,6 +321,7 @@ object SettingsIndex {
             row("Open Accessibility", words = "touch taps link")
         }
         section("Wi-Fi", "Use your phone's hotspot or home Wi-Fi, for video and downloads without the car's own data.", "wireless network internet hotspot password wlan") {
+            row("Hotspot", words = "car's own wireless tethering", only = { icc })
             row("Android's Wi-Fi settings", words = "wireless network system")
         }
         section("Car's internet", "The hotspot the car itself uses for its internet. It isn't the screen's own Wi-Fi.", "hotspot modem tbox network password connection ssid",
@@ -413,7 +414,7 @@ object SettingsIndex {
                 only = { beta && !hardware && !org.oceanlive.nova.BuildConfig.NOVA_ICC_TEST })
             row("Car data bridge", "The small app that gives Driftwood the car's live data.", "vehicle data vhal injector version update install restart",
                 line = "Its version, and a button to update it", first = StockFirst.BRIDGE, only = { icc })
-            row("Car data goes to", words = "pulse companion app off disable stop boot start conflict bridge", line = "One at a time. The other one doesn't start, not with the car either",
+            row("Car data goes to", words = "pulse companion app off disable stop boot start conflict bridge", line = "Only one",
                 within = StockFirst.BRIDGE, only = { icc })
             row("Check for updates now", words = "version upgrade refresh", first = StockFirst.VERSION, only = { !hardware })
             row("What's new", words = "release notes news changes version changelog", first = StockFirst.VERSION)

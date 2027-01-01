@@ -4371,5 +4371,11 @@
  "Other apps end above it too": "Andre apper slutter også over den",
  "The dock and controls move to the driver's side": "Dock og kontroller flytter til førersiden",
  "Top first. Video apps start in Park only": "Øverste først. Videoapper starter bare i Park",
- "Button actions": "Knappehandlinger"
+ "Button actions": "Knappehandlinger",
+ "Only one": "Bare én",
+ "Hotspot": "Wi-Fi-sone",
+ "Hotspot on": "Wi-Fi-sone på",
+ "Hotspot didn't switch. Try the car's own settings.": "Wi-Fi-sonen ble ikke byttet. Prøv bilens egne innstillinger.",
+ "Tap again to turn on": "Trykk igjen for å slå på",
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "Trykk Wi-Fi igjen for å slå det på. Dette stopper bilens Wi-Fi-sone."
 }

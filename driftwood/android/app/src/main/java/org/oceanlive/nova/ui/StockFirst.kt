@@ -370,7 +370,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             var now by remember { mutableStateOf<String?>(null) }
             WhileShown {
                 while (true) {
-                    now = withContext(Dispatchers.IO) { runCatching { if (!Wifi.available(context) || !Wifi.isOn(context)) "Off" else org.oceanlive.nova.icc.WayOnline.words(Wifi.current(context), org.oceanlive.nova.icc.WayOnline.throughCar(context), "Not connected") { "Connected to $it" } }.getOrNull() }
+                    now = withContext(Dispatchers.IO) { runCatching { if (!Wifi.available(context) || !Wifi.isOn(context)) Wifi.offWords(Wifi.hotspotOn(context)) else org.oceanlive.nova.icc.WayOnline.words(Wifi.current(context), org.oceanlive.nova.icc.WayOnline.throughCar(context), "Not connected") { "Connected to $it" } }.getOrNull() }
                     delay(4_000)
                 }
             }

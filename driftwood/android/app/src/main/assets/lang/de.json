@@ -4371,5 +4371,11 @@
  "Other apps end above it too": "Auch andere Apps enden darüber",
  "The dock and controls move to the driver's side": "Dock und Bedienung wandern auf die Fahrerseite",
  "Top first. Video apps start in Park only": "Oberste zuerst. Video-Apps starten nur in Park",
- "Button actions": "Tastenaktionen"
+ "Button actions": "Tastenaktionen",
+ "Only one": "Nur eines",
+ "Hotspot": "Hotspot",
+ "Hotspot on": "Hotspot ein",
+ "Hotspot didn't switch. Try the car's own settings.": "Hotspot ließ sich nicht umschalten. In den Einstellungen des Autos versuchen.",
+ "Tap again to turn on": "Erneut tippen: ein",
+ "Tap Wi-Fi again to turn it on. This stops the car's hotspot.": "WLAN erneut tippen schaltet es ein. Das stoppt den Hotspot des Autos."
 }
