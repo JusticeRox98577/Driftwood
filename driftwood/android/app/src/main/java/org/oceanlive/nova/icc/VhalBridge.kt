@@ -89,7 +89,7 @@ object VhalBridge {
         fun text(): String = when (this) { is Ok -> value ?: "OK"; is Err -> "ERR $message" }
     }
 
-    const val OLD_BRIDGE = "an older car data bridge still runs. Restart the screen"
+    const val OLD_BRIDGE = "the car data bridge couldn't read that number"
 
     /** Pure: one reply line from the bridge. */
     fun parse(line: String?): Result {
@@ -98,7 +98,7 @@ object VhalBridge {
             l == "OK" -> Result.Ok(null)
             l.startsWith("OK ") -> Result.Ok(l.substring(3).trim().ifEmpty { null })
             l == "ERR" -> Result.Err("error")
-            // only the first bridge can't read the numbers Driftwood sends: an update that waits for the car's screen to restart
+            // the first bridge, which can't read all that Driftwood sends, or a number written the wrong way (ClimateControl.tempText)
             l.startsWith("ERR") && "NumberFormatException" in l -> Result.Err(OLD_BRIDGE)
             l.startsWith("ERR ") || l.startsWith("ERR:") -> Result.Err(l.substring(4).trim().ifEmpty { "error" })
             l.isEmpty() -> Result.Err(NO_RESPONSE)

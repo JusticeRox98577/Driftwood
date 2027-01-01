@@ -1,3 +1,6 @@
+2.22.2
+• Climate: the temperature can be changed in every region. Where numbers are written with a comma, such as 21,5, the car didn't take it, and Driftwood wrongly said that an older car data bridge was running.
+
 2.22.1
 • The car data bridge starts by itself again after a restart of the screen. It no longer gives up while the car hasn't told its speed yet.
 • Start with the car: the car data bridge has its own switch there, also without the old bridge app. If the switch was gone, the bridge is on again.
