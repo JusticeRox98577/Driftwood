@@ -576,6 +576,7 @@ internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float
                         finish(home != null)
                     }
                     OreoPanel.entry() == OreoPanel.Entry.BLOCKED -> Unit
+                    !OreoPanel.usable() && OreoPanel.carShowsCamera() -> Unit
                     !OreoPanel.usable() -> {
                         finish(false)
                         // CoastPlay keeps its size while the gear isn't read, so the page has to come in front of it

@@ -48,6 +48,14 @@ internal object OreoPanel {
     /** Pure: whether Driftwood's page may come in front of CoastPlay, also with the gear unread: never in Reverse, over a camera or under the car's lock. */
     internal fun pageMayCome(entry: Entry, lock: Boolean) = entry != Entry.BLOCKED && !lock
 
+    /**
+     * Whether the car itself shows a camera, or did when it was last read: a gear that isn't read says nothing of Reverse, and
+     * the readings often stop together. A car that never said so doesn't count: the way back would be gone with its gear.
+     */
+    fun carShowsCamera() = showsCamera(org.oceanlive.nova.icc.CarButtonsRunner.viewSent(VIEW_KEPT_MS))
+    internal fun showsCamera(view: Int?) = (view ?: 0) != 0
+    private const val VIEW_KEPT_MS = 30_000L
+
     /** The gear can be unread for a moment. Reverse or a camera ends the placement. */
     internal fun parkUnread(entry: Entry, gear: Gear?) =
         entry == Entry.STANDARD && (gear == null || gear == Gear.UNKNOWN)
