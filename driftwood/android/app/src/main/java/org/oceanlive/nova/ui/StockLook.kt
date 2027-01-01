@@ -390,6 +390,12 @@ internal fun StockChipBox(on: Boolean, onClick: () -> Unit, modifier: Modifier =
     }
 }
 
+/** Pure: the size of the switch's word. A long one ("Désactivé", "Zapnuto") is smaller, so that it stays in the bubble. */
+internal fun switchWord(letters: Int, small: Boolean): TextUnit {
+    val room = if (small) 5f else 6.5f
+    return if (letters <= room) StockType.Body else StockType.Body * (room / letters)
+}
+
 /**
  * The stock switch: a black pill (white by day), 180 x 70, with one bubble that carries the word: grey "Off" at the
  * left, periwinkle "On" at the right. The bubble slides over; what moves is read while drawing only.
@@ -406,7 +412,8 @@ fun StockSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifie
             .drawBehind { drawRoundRect(lerp(c.switchOff, c.on, at.value), cornerRadius = CornerRadius(size.height / 2)) },
             contentAlignment = Alignment.Center) {
             // the word belongs to TalkBack's "on" / "off" already
-            StockWord(if (checked) "On" else "Off", if (checked) c.onKey else c.onSwitchOff)
+            val word = if (checked) "On" else "Off"
+            StockWord(word, if (checked) c.onKey else c.onSwitchOff, switchWord(Lang.t(word).length, small))
         }
     }
 }

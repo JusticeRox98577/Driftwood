@@ -284,7 +284,10 @@ fun rememberSettingsSearch(): SettingsSearchState {
  * the car's own header over a page like this, and its nine names a frame of their own (ui/StockSettings.kt).
  */
 @Composable
-fun SettingsPage(title: String, search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, onBack: (() -> Unit)? = null, icon: NovaIcon? = null, content: @Composable ColumnScope.() -> Unit) {
+fun SettingsPage(title: String, search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, onBack: (() -> Unit)? = null, icon: NovaIcon? = null, content: @Composable ColumnScope.() -> Unit) = AsRead { PageOf(title, search, here, toDev, onBack, icon, content) }
+
+@Composable
+private fun PageOf(title: String, search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, onBack: (() -> Unit)?, icon: NovaIcon?, content: @Composable ColumnScope.() -> Unit) {
     val kept = rememberSaveableStateHolder()
     if (Stock.on) {
         StockToolsPage(title, search, here, toDev, onBack = onBack ?: {}) {
@@ -302,7 +305,7 @@ fun SettingsPage(title: String, search: SettingsSearchState, here: () -> Setting
             SettingsSearchField(Modifier.padding(top = if (small) 12.dp else 18.dp), small) { search.show() }
             Row(Modifier.fillMaxWidth().padding(top = if (small) 6.dp else 12.dp, bottom = if (small) 2.dp else 6.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) Box(Modifier.padding(end = if (small) 10.dp else 18.dp).size(56.dp).press(onClick = onBack).edge(1.dp, NovaColors.Edge, rounded(18.dp)).semantics { contentDescription = "Back to settings" },
-                    contentAlignment = Alignment.Center) { Icon(NovaIcon.CHEVRON_LEFT, NovaColors.Cyan, 28.dp) }
+                    contentAlignment = Alignment.Center) { Icon(NovaIcon.CHEVRON_LEFT, NovaColors.Cyan, 28.dp, Modifier.asRead()) }
                 if (icon != null) Icon(icon, NovaColors.Cyan, if (small) 32.dp else 44.dp)
                 Text(title, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = if (small) 27.sp else 38.sp, color = NovaColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = if (icon != null) (if (small) 12.dp else 18.dp) else 4.dp).semantics { heading() })

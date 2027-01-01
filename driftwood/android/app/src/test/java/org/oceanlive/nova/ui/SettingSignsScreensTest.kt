@@ -42,7 +42,7 @@ class SettingSignsScreensTest {
     }
 
     private fun noFocus() { SettingsFocus.flow.value?.let { SettingsFocus.done(it) }; SettingsFound.target?.let { SettingsFound.done(it) } }
-    private fun speak(lang: String) = if (lang == "en") Lang.loadJson("{}", translated = false) else Lang.loadJson(java.io.File("src/main/assets/lang/$lang.json").readText())
+    private fun speak(lang: String) = if (lang == "en") Lang.loadJson("{}", translated = false) else Lang.loadJson(java.io.File("src/main/assets/lang/$lang.json").readText(), code = lang)
 
     private fun shot(name: String, look: NovaLook, night: Boolean, open: StockSettingsState? = null) {
         Themes.setForPreview(look, hour = if (night) 20f else 12f, night = night)

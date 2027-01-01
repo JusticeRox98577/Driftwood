@@ -146,7 +146,7 @@ private fun ListPage(st: StockSettingsState, wide: Boolean, high: Float, look: (
     Row(Modifier.fillMaxSize()) {
         Names(remember(rows) { StockName.entries.filter { n -> rows.any { it.name == n } } }, { here.value }, wide, high) { n -> search?.close(); scope.launch { StockList.at(rows, n).let { list.scrollToItem(it, over(it)) } } }
         Box(Modifier.weight(1f).fillMaxHeight().background(c.card, RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))) {
-            StockFindCard(look, wide) {
+            AsRead { StockFindCard(look, wide) {
                 CompositionLocalProvider(LocalStockSettings provides st, LocalStockNarrow provides !wide, LocalStockCompact provides true, LocalSignRoom provides wide) {
                 LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = if (wide) STOCK_START else 14.dp, end = if (wide) STOCK_END else 14.dp, bottom = 40.dp)) {
                     itemsIndexed(rows, key = { _, r -> r.key }, contentType = { _, r -> if (r is StockList.Section) r.title else r::class }) { i, r ->
@@ -156,7 +156,7 @@ private fun ListPage(st: StockSettingsState, wide: Boolean, high: Float, look: (
                 }
                 }
                 ListMark(list, rows.size)
-            }
+            } }
             find?.invoke(true)
         }
     }

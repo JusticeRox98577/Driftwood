@@ -641,13 +641,14 @@ fun DriveSidePicker() {
         return
     }
     SettingNote("The dock and controls move to the driver's side")
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // left stays on the left, in Arabic too
+    AsDriven { Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(false to "Left-hand drive", true to "Right-hand drive").forEach { (r, label) ->
             val on = (rhd == true) == r
             if (on) Button(onClick = {}, Modifier.weight(1f).height(56.dp)) { Text(label, fontSize = NovaType.Lead) }
             else OutlinedButton(onClick = { org.oceanlive.nova.icc.DriveSide.set(context, r) }, Modifier.weight(1f).height(56.dp)) { Text(label, fontSize = NovaType.Lead) }
         }
-    }
+    } }
 }
 
 /** On an AI box: Nova Link, the box's screen on the Ocean's own screen (cast/). */
@@ -690,7 +691,10 @@ fun NovaLinkPanel() {
 
 /** A small picture of [look], drawn with the look's own background, card, light bar and dock (not the current look). */
 @Composable
-fun ThemeMiniature(look: NovaLook, modifier: Modifier = Modifier) {
+fun ThemeMiniature(look: NovaLook, modifier: Modifier = Modifier) = AsDriven { MiniatureOf(look, modifier) }
+
+@Composable
+private fun MiniatureOf(look: NovaLook, modifier: Modifier) {
     if (look.stock) { StockMiniature(look, modifier.clip(miniFrame(look))); return }
     val p = look.palette
     val small = .34f

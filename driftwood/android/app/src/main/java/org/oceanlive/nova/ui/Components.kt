@@ -174,7 +174,7 @@ fun Label(text: String, modifier: Modifier = Modifier, color: Color = NovaColors
             drawRoundRect(color.copy(alpha = .25f), topLeft = androidx.compose.ui.geometry.Offset(-g, -g),
                 size = androidx.compose.ui.geometry.Size(size.width + 2 * g, size.height + 2 * g), cornerRadius = androidx.compose.ui.geometry.CornerRadius(g * 2))
         }.background(color, CircleShape))
-        Text(Lang.t(text).uppercase(), color = color, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = NovaType.Caption, letterSpacing = 2.sp)
+        Text(Lang.upper(Lang.t(text)), color = color, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = NovaType.Caption, letterSpacing = 2.sp)
         if (LocalNovaLook.current.titleCursor) Cursor(color)
     }
 }
@@ -764,7 +764,10 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
  * black pill with one bubble that carries the word ([StockSwitch]).
  */
 @Composable
-fun NovaSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun NovaSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) = AsDriven { SwitchOf(checked, onCheckedChange, modifier, enabled) }
+
+@Composable
+private fun SwitchOf(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier, enabled: Boolean) {
     val look = LocalNovaLook.current
     if (look.stock) { StockSwitch(checked, onCheckedChange, modifier, enabled); return }
     if (!look.squareControls) {
@@ -871,13 +874,13 @@ internal val LocalBeside = androidx.compose.runtime.staticCompositionLocalOf { f
 /** Pure: whether a control [control] dp wide stands beside its name in a row of [width] dp: the name keeps room to be read, one with no line under it ([alone]: its width) no more than it takes. */
 internal fun besideFits(width: Float, control: Float, alone: Float = 250f): Boolean = width - control - 20f >= minOf(alone, 250f)
 
-/** One setting's row, in every look: [words] at the left and [control] at the right, in the middle of them; one that doesn't fit there ([besideFits]) stands under them. [alone]: the words are just the name. */
+/** One setting's row, in every look: [words] first and [control] at the end, in the middle of them; one that doesn't fit there ([besideFits]) stands under them. [alone]: the words are just the name. */
 @Composable
 internal fun Beside(modifier: Modifier, alone: Boolean, words: @Composable () -> Unit, control: (@Composable () -> Unit)?) {
     val room = remember { BesideRoom() }
     androidx.compose.ui.layout.Layout({
         Box { words() }
-        if (control != null) androidx.compose.runtime.CompositionLocalProvider(LocalBeside provides true, LocalBesideRoom provides room) { Box { control() } }
+        if (control != null) androidx.compose.runtime.CompositionLocalProvider(LocalBeside provides true, LocalBesideRoom provides room) { Box { AsDriven(control) } }
     }, modifier) { m, k ->
         val w = k.maxWidth
         val loose = k.copy(minWidth = 0, minHeight = 0)
@@ -890,8 +893,8 @@ internal fun Beside(modifier: Modifier, alone: Boolean, words: @Composable () ->
         val under = said.height + 14.dp.roundToPx()
         val h = if (keys == null) said.height else if (beside) maxOf(said.height, keys.height) else under + keys.height
         layout(w, h) {
-            said.place(0, if (beside) (h - said.height) / 2 else 0)
-            keys?.place(if (beside) w - keys.width else 0, if (beside) (h - keys.height) / 2 else under)
+            said.placeRelative(0, if (beside) (h - said.height) / 2 else 0)
+            keys?.placeRelative(if (beside) w - keys.width else 0, if (beside) (h - keys.height) / 2 else under)
         }
     }
 }

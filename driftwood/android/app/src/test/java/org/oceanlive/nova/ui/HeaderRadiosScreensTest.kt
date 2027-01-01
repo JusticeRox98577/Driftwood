@@ -43,7 +43,7 @@ class HeaderRadiosScreensTest {
         Lang.loadJson("{}", translated = false); Themes.setForPreview(NovaLooks.Ocean, night = false)
     }
 
-    private fun speak(lang: String) = if (lang == "en") Lang.loadJson("{}", translated = false) else Lang.loadJson(java.io.File("src/main/assets/lang/$lang.json").readText())
+    private fun speak(lang: String) = if (lang == "en") Lang.loadJson("{}", translated = false) else Lang.loadJson(java.io.File("src/main/assets/lang/$lang.json").readText(), code = lang)
 
     private val states = listOf("wifi-4g" to StockRadios(3, false, 3, "4G"), "4g" to StockRadios(0, false, 4, "4G"),
         "off" to StockRadios(null, null, wifiOff = true, bluetoothOff = true), "phone" to StockRadios(4, true, 4, "5G"))
@@ -72,7 +72,7 @@ class HeaderRadiosScreensTest {
 
     /** The header by itself as wide as it gets on each screen in the longest languages: what gives way for want of room. */
     @Test fun leastRoom() {
-        for (lang in listOf("en", "de", "uk", "fr")) { speak(lang); Themes.setForPreview(NovaLooks.Driftwood, hour = 12f, night = false)
+        for (lang in listOf("en", "de", "uk", "fr", "fi", "ru", "ar")) { speak(lang); Themes.setForPreview(NovaLooks.Driftwood, hour = 12f, night = false)
             paparazzi.snapshot("header-room-$lang") {
                 CompositionLocalProvider(LocalMotion provides false, LocalNow provides PREVIEW_NOW, LocalInspectionMode provides false, LocalStockRadios provides states[3].second) {
                     NovaTheme { Column(Modifier.fillMaxSize().background(NovaColors.Deep)) {

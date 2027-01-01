@@ -133,7 +133,7 @@ internal fun ColorLine(title: String, now: Int, theme: Int, own: Boolean, ready:
             ColorButton("Theme", theme, own, title) { if (!own) { LastColor.keep(context, title, now); onPick(null) } }
         }
     }
-    if (open) NovaAlertDialog(onDismissRequest = { open = false }, title = { Text(title) }, text = { ColorPicker(now, ready, looks, onDraft, onPick) },
+    if (open) NovaAlertDialog(onDismissRequest = { open = false }, title = { Text(title) }, text = { AsDriven { ColorPicker(now, ready, looks, onDraft, onPick) } },
         confirmButton = { OutlinedButton(onClick = { open = false }) { Text("Done") } })
 }
 

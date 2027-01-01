@@ -77,7 +77,7 @@ internal fun SettingsStart(rows: List<StartRow>) = BoxWithConstraints(Modifier.f
                     }
                     Text(r.title, Modifier.weight(1f), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = if (small) 20.sp else 30.sp, color = NovaColors.Ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Icon(NovaIcon.CHEVRON_RIGHT, NovaColors.Cyan, if (small) 20.dp else 30.dp)
+                    Icon(NovaIcon.CHEVRON_RIGHT, NovaColors.Cyan, if (small) 20.dp else 30.dp, Modifier.asRead())
                 }
             }
         }
