@@ -55,10 +55,11 @@ object ScreenLight {
     fun level(e: Double, shift: Int, day: Boolean = false): Int = (curve(e, day) + shift).roundToInt().coerceIn(FLOOR, 100)
 
     /**
-     * The driver display has ten steps. It carries the speed and the warnings, so it is never set below the middle one, whatever the
-     * sensor or the slider says: easy to read in daylight, also when the sensor is wrong.
+     * The driver display's ten steps, all of them: it goes as low as the center screen does. It was held at the middle one or above
+     * until the owner had seen it follow in the car, and found that too bright at night (2026-12-30). It is only ever given a level
+     * the driver sees on the center screen at the same moment.
      */
-    val DRIVER_STEPS = 5..10
+    val DRIVER_STEPS = 1..10
     /** Pure: the driver display's step for a [level] of the center screen (percent). */
     fun driver(level: Int): Int = ((level.coerceIn(0, 100) + 9) / 10).coerceIn(DRIVER_STEPS)
 

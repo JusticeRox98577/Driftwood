@@ -131,7 +131,7 @@ private fun distanceRate(trips: List<Trip>): Double? {
             }
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Metrics(Metric("Electricity value",TripText.money(summary?.cost)),
+            Box(Modifier.weight(1f)) { Metrics(Metric("Electricity value",energyMoney.money(summary?.cost)),
                 Metric("Full pack equivalents",summary?.let { "%.3f".format(it.kwh/pack.usableKwh) } ?: "—"),stable=true) }
             ElectricityRateButton(price, ink) { editing = true }
         }
@@ -141,7 +141,7 @@ private fun distanceRate(trips: List<Trip>): Double? {
         Heading("Lifetime SolarSky")
         Metrics(Metric("Generated",report.lifetimeKwh?.let(::solarEnergy) ?: "—", tint = sun),
             Metric("Range equivalent",distance(report.lifetimeKwh,longRate)),
-            Metric("Value at current rate",TripText.money(report.lifetimeKwh?.let { kwh -> price?.times(kwh) })),stable=true)
+            Metric("Value at current rate",energyMoney.money(report.lifetimeKwh?.let { kwh -> price?.times(kwh) })),stable=true)
         Text("Vehicle counter · Range uses long-term driving efficiency",color=quiet,fontSize=18.sp)
     }
     EnergyLink("Solar insights   ›",ink) { insights = true }
@@ -225,7 +225,7 @@ private fun distanceRate(trips: List<Trip>): Double? {
     Column(panel,verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Heading("Solar insights")
         Metrics(Metric("Annual projection",annual?.let(::solarEnergy) ?: "—",tint=sun),
-            Metric("Annual value",TripText.money(price?.let { annual?.times(it) })),
+            Metric("Annual value",energyMoney.money(price?.let { annual?.times(it) })),
             Metric("Equivalent range",if (annual != null && longRate != null) "%.0f %s".format(units.distance(annual*longRate),units.distance) else "—"),stable=true)
         Text("Based on ${recent.size} recorded days in the previous 90. Requires 7 days. Partial days and seasonal changes affect the estimate.",color=energyQuiet,fontSize=19.sp)
     }

@@ -147,7 +147,7 @@ private fun Charged(title: String, charges: List<ChargeSession>, price: Double?)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Big("Sessions", "${charges.size}")
             Big("kWh added", "%.1f".format(added))
-            Big("Cost", TripText.money(cost))
+            Big("Cost", energyMoney.money(cost))
         }
     }
 }
@@ -280,7 +280,7 @@ private fun ChargeRow(c: ChargeSession, price: Double?, expanded: Boolean, onCli
             // when it really ended isn't known then
             if (!c.unseen) Fact("Average", if (c.durationMs > 0) "%.1f kW".format(c.addedKwh / (c.durationMs / 3_600_000.0)) else "–")
             c.takenKwh?.let { Fact("Taken from the charger", "%.1f kWh".format(it)) }
-            TripText.cost(c, price)?.let { Fact(if (c.cost != null) "Cost" else "Cost (current price)", TripText.money(it)) }
+            TripText.cost(c, price)?.let { Fact(if (c.cost != null) "Cost" else "Cost (current price)", energyMoney.money(it)) }
         }
     }
 }

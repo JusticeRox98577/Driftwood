@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import org.oceanlive.nova.icc.CoastPlaySwap
 
 /**
  * Pure: the songs and stations played last, and the driver's favorites (PlayedTest). Fed by what the players say anyway
@@ -31,32 +32,38 @@ object Played {
     data class On(val key: String, val heardMs: Long, val since: Long?, val before: Song?)
 
     data class State(val songs: List<Song> = emptyList(), val on: On? = null) {
-        val last: List<Song> get() = songs.filter { it.at > 0 }.sortedByDescending { it.at }
-        val stars: List<Song> get() = songs.filter { it.starred }.sortedByDescending { it.star }
+        val last: List<Song> get() = songs.filter { it.at > 0 && !coast(it.pkg) }.sortedByDescending { it.at }
+        val stars: List<Song> get() = songs.filter { it.starred && !coast(it.pkg) }.sortedByDescending { it.star }
     }
 
     /** The same song from another app, or written in other capitals, is the same song. */
     fun key(title: String, artist: String): String = title.trim().lowercase() + "\n" + artist.trim().lowercase()
+
+    /**
+     * CarPlay and Android Auto take no song by name: one from there could never be played again from the list, so none is kept,
+     * and those an earlier Driftwood kept aren't shown.
+     */
+    fun coast(pkg: String?): Boolean = pkg in CoastPlaySwap.PACKAGES
 
     /** What a player says is no song: nothing, or the advert between two of them. */
     private fun counts(title: String): Boolean = title.isNotBlank() && !title.trim().equals("Advertisement", ignoreCase = true)
 
     /** What a player said: [n], and what it calls the song ([id]), at [boot] (time since boot) and [now] (ms since 1970). */
     fun heard(s: State, n: NowPlaying?, id: String?, boot: Long, now: Long): State {
-        if (n == null || !counts(n.title)) return paused(s, boot)
+        if (n == null || coast(n.packageName) || !counts(n.title)) return paused(s, boot)
         val key = key(n.title, n.artist)
         val on = s.on
         if (on != null && on.key == key) {
             val at = if (n.playing) on.copy(since = on.since ?: boot) else on.copy(heardMs = heardFor(on, boot), since = null)
             // its length and its own name may come a moment after its title
-            return s.copy(on = at, songs = s.songs.map { if (it.key == key) it.copy(station = station(n), app = n.app, pkg = n.packageName, id = id ?: it.id) else it })
+            return s.copy(on = at, songs = s.songs.map { if (it.key == key) it.copy(station = station(n), app = n.app, pkg = n.packageName, id = id ?: it.id.takeIf { _ -> it.pkg == n.packageName }) else it })
         }
         if (!n.playing) return paused(s, boot)
         // the artist comes a moment after the title with some players: still the one that began just now
         val late = on != null && on.before == null && on.key == key(n.title, "") && heardFor(on, boot) < SHORT_MS
         val left = if (late) s.songs.filterNot { it.key == on!!.key } else ended(s, boot).songs
-        val before = left.firstOrNull { it.key == key }
-        val song = Song(n.title.trim(), n.artist.trim(), n.app, n.packageName, now, station(n), before?.star ?: 0L, id ?: before?.id)
+        val before = left.firstOrNull { it.key == key && !coast(it.pkg) }     // one that isn't shown gives nothing on
+        val song = Song(n.title.trim(), n.artist.trim(), n.app, n.packageName, now, station(n), before?.star ?: 0L, id ?: before?.id?.takeIf { before.pkg == n.packageName })
         return State(trim(listOf(song) + left.filterNot { it.key == key }), On(key, 0L, boot, before))
     }
 
@@ -76,14 +83,14 @@ object Played {
     }
 
     private fun trim(songs: List<Song>): List<Song> {
-        val keep = songs.filter { !it.starred }.sortedByDescending { it.at }.take(MOST).toSet()
-        return songs.filter { it.starred || it in keep }
+        val keep = songs.filter { !it.starred && !coast(it.pkg) }.sortedByDescending { it.at }.take(MOST).toSet()
+        return songs.filter { it.starred || coast(it.pkg) || it in keep }
     }
 
     /** The star of [key] on or off. Null: there are [MOST_STARS] already. */
     fun star(s: State, key: String, now: Long): State? {
         val song = s.songs.firstOrNull { it.key == key } ?: return s
-        if (!song.starred && s.songs.count { it.starred } >= MOST_STARS) return null
+        if (!song.starred && s.stars.size >= MOST_STARS) return null
         // without its star, one that isn't among the last played is gone
         return s.copy(songs = trim(s.songs.map { if (it.key == key) it.copy(star = if (it.starred) 0L else now) else it }.filter { it.starred || it.at > 0 }))
     }

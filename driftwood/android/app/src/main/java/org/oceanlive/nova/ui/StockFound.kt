@@ -90,6 +90,7 @@ internal object StockFound {
             StockFirst.SCREEN to OptionSaid("Which way it stands", "when the car starts landscape portrait rotate turn orientation"),
             StockFirst.SLEEP to OptionSaid("How long the center screen stays ready after you leave", "timeout standby awake off"),
             StockFirst.STRIP to OptionSaid("Driftwood's looks like the car's own. Slide it sideways for more", "lower screen climate strip temperature fan display fisker"),
+            StockFirst.ADJUST_PAGE to OptionSaid("Add a third page with touch controls for temperature, fan and volume", "climate strip buttons physical keys backup rocker plus minus max ac"),
             StockFirst.PAGES to OptionSaid("Hide what you don't use", "menu tabs", door = true),
             StockFirst.SHORTCUTS to OptionSaid("Up to four of your own, on Home behind More", "", door = true),
 
