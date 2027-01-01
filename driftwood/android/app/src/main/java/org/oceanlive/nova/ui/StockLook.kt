@@ -373,7 +373,7 @@ internal fun StockPill(onClick: () -> Unit, modifier: Modifier = Modifier, fille
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         CompositionLocalProvider(LocalContentColor provides if (filled) c.onKey else c.onSecondary,
             LocalTextStyle provides TextStyle(fontFamily = Body, fontSize = StockType.Body, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center)) {
-            content()
+            InButton { content() }
         }
     }
 }

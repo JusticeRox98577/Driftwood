@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -151,6 +152,10 @@ internal val DAY_SIGNS = org.oceanlive.nova.nav.map.MapTheme.Mode.entries.map {
 
 /** Set by a page of Settings whose names have room for a sign beside them (not on a small screen); everywhere else there is none. */
 internal val LocalSignRoom = staticCompositionLocalOf { false }
+
+/** What stands in a button: a name there has no margin beside it, so its sign would lie across the button's edge. */
+@Composable
+internal fun InButton(content: @Composable () -> Unit) = CompositionLocalProvider(LocalSignRoom provides false, content = content)
 
 /** A sign's size, and the air between it and the name. */
 internal val SIGN = 32.dp
