@@ -59,9 +59,9 @@ internal object CoastPlayWindowSetting {
     fun active(c: Context) = startup ?: (supported(c) && saved(c) != HomeMap.OPENSTREETMAP && freeform(c) &&
         !waitsForBoot(prefs(c).getInt(WRITTEN_IN, -1), boot(c)) && !SafeStart.paused).also { startup = it }
 
-    /** Saves the choice; null: done, else why not. */
+    /** Saves the choice, in any gear and with the gear not read yet: only the window itself waits for Park. Null: done, else why not. */
     suspend fun save(c: Context, want: HomeMap): String? = withContext(Dispatchers.IO) {
-        if (!supported(c) || !canChange()) return@withContext "Park and close the camera first."
+        if (!supported(c)) return@withContext "Android didn't allow windows. Try again."
         val edit = prefs(c).edit().putString(KEY, want.name).remove(WAS_ON)
         if (want != HomeMap.OPENSTREETMAP && !freeform(c)) {
             // Never disable a shared system feature when the owner turns off only Driftwood's use of it.
@@ -77,8 +77,6 @@ internal object CoastPlayWindowSetting {
         known = want
         null
     }
-
-    fun canChange() = if (HomeProjection.emulator) OreoPanel.entry() != OreoPanel.Entry.BLOCKED else OreoPanel.parked()
 }
 
 /** Changes the setting off the main thread, and the one line under it: only when something is wrong or still to do. */
