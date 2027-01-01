@@ -333,7 +333,7 @@ internal object OreoPanel {
             }
             if (!withContext(Dispatchers.Main) { bounds() == target } || !parked()) return
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            val response = LocalAdb.exec(command, timeoutMs = 4000, waitMs = 200, retry = false)
+            val response = LocalAdb.exec(command, timeoutMs = 4000, waitMs = 200, retry = false, before = { check(parked() && movable()) })
             if (response.isNotBlank()) android.util.Log.w("DWPanel", "Caption refresh returned a message")
         } catch (e: CancellationException) {
             throw e
@@ -449,7 +449,7 @@ internal object OreoPanel {
             val info = inspect()
             if (!insetKept(info, player.area) || !there()) return@withContext
             note("return · the caption's height was kept, refreshed")
-            ReturnRefresh(true).command(info, homeId, player)?.let { LocalAdb.exec(it, timeoutMs = 3500, waitMs = 500, retry = false) }
+            ReturnRefresh(true).command(info, homeId, player)?.let { LocalAdb.exec(it, timeoutMs = 3500, waitMs = 500, retry = false, before = { check(movable()) }) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
             android.util.Log.w("DWPanel", "Return tidy skipped: ${e.javaClass.simpleName}")
         }

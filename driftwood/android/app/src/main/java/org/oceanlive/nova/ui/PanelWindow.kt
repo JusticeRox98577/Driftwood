@@ -232,7 +232,7 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
             if (panel.slot == null && !activity.isFinishing && !activity.isDestroyed) {
                 panel.wasVisible = false
                 if (activity.isInMultiWindowMode && root.isShown &&
-                    (!HomeProjection.localPanel() || OreoPanel.usable())) {
+                    (!HomeProjection.localPanel() || OreoPanel.movable())) {
                     runCatching {
                         val manager = activity.getSystemService(ActivityManager::class.java)
                         @Suppress("DEPRECATION")

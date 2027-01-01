@@ -500,7 +500,9 @@ internal fun openDriftwoodAt(c: Context, tab: Tab, focus: String?) {
     // Driftwood is in front already, but CoastPlay fills it: first back into its place, then the page (the car's Home button did nothing there)
     if (PanelShortcut.current.expanded() == true) {
         HomeProjection.returnTo = tab
-        if (PanelShortcut.current.tap(returnOnly = true)) return
+        // (with the gear unread CoastPlay gets no place in the page, and the page has to come forward by itself)
+        val placed = OreoPanel.usable()
+        if (PanelShortcut.current.tap(returnOnly = true) && placed) return
         HomeProjection.returnTo = null
     }
     HomeProjection.stopGrowing?.invoke()                        // on its way to the full screen: the driver wants the page

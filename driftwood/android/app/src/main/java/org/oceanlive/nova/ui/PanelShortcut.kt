@@ -48,7 +48,9 @@ internal fun BindPanelShortcut(host: PanelWindow, expanded: Boolean, onTap: () -
             val ours = PanelShortcut.ours(host.exposedSlot != null, BackButtonService.frontPackage, activity.packageName)
             activity.taskId == host.homeId && !activity.isFinishing && !activity.isDestroyed &&
                 view.isShown && view.windowVisibility == View.VISIBLE && !host.sheetVisible &&
-                (view.hasWindowFocus() || ours) && OreoPanel.usable()
+                (view.hasWindowFocus() || ours) &&
+                // there is a way out of full screen also while the gear isn't read
+                if (expanded) OreoPanel.entry() != OreoPanel.Entry.BLOCKED else OreoPanel.usable()
         }) { click() }
         PanelShortcut.current.attach(action)
         BackButtonService.panelChanged()

@@ -564,7 +564,12 @@ class BackButtonService : AccessibilityService() {
 
     private fun swap() {
         LiveCamera.leave()                                      // the car's picture would lie over CoastPlay
-        if (panelTap(returnOnly = false) || tallPanel()) return
+        val placed = org.oceanlive.nova.ui.OreoPanel.usable()
+        if (panelTap(returnOnly = false)) {
+            if (!placed) openNova("swap button")                // the gear isn't read: out of full screen without CoastPlay's place in the page
+            return
+        }
+        if (tallPanel()) return
         if (toDriftwood()) novaFromCoast() else openCoastPlay()
     }
 
@@ -576,6 +581,7 @@ class BackButtonService : AccessibilityService() {
         val projection = org.oceanlive.nova.ui.HomeProjection
         if (!projection.localPanel() || front != CoastPlaySwap.Front.NOVA || lockUp || coastShowing ||
             org.oceanlive.nova.SafeStart.paused || org.oceanlive.nova.Demo.gearIsSample || coastPackage() == null ||
+            mainSize()?.let { (w, h) -> h > w } != true ||          // turned, Driftwood has no place for it
             !org.oceanlive.nova.ui.OreoPanel.usable() || !DriveOverlay.showing && !org.oceanlive.nova.update.NovaFront.activityResumed) return false
         forgetPanel()
         projection.hostComes(tall = true)
@@ -2157,10 +2163,10 @@ class BackButtonService : AccessibilityService() {
         /**
          * Nova to the front from the quick settings sheet over another app: the app in Park (or with the gear unknown),
          * its drive overlay while driving is known (the car's lock covers apps then; never over the camera), but not over a CoastPlay
-         * that stands in Driftwood's own screen: that screen is there.
+         * that stands in Driftwood's own screen: that screen is there. In Reverse as without one: nothing comes up over the camera.
          */
         fun showNovaAnywhere(reason: String): Boolean = running?.get()?.let { s ->
-            s.main.post { if (!s.destroyed) { if (s.drivingKnown() && !s.panelHolds()) s.showOverlay() else s.openNova(reason) } }; true } ?: false
+            s.main.post { if (!s.destroyed) { if (s.drivingKnown() && (s.reversing() || !s.panelHolds())) s.showOverlay() else s.openNova(reason) } }; true } ?: false
 
         /** Safe start ended (the home screen's Resume, CrashGuard.kt): the voice panel and quick settings strip come back. */
         fun resumeAfterSafeStart() {
@@ -2183,9 +2189,9 @@ class BackButtonService : AccessibilityService() {
         fun lockJustCame(): Boolean = running?.get()?.let { s -> !s.destroyed && s.lockUp && android.os.SystemClock.elapsedRealtime() - s.lockUpAt < LOCK_NEW_MS } ?: false
         private const val LOCK_NEW_MS = 4_000L
 
-        /** Whether a floating button leads back from the full-screen CoastPlay: Home, or the swap button. One that hid itself counts, the next touch brings it back. */
+        /** Whether a floating button leads back from the full-screen CoastPlay: Home, or the swap button. One that hid itself counts while the next touch is heard of and brings it back. */
         internal fun buttonsLeadBack(): Boolean = running?.get()?.let { s ->
-            !s.destroyed && s.buttons.any { it.isAttachedToWindow && ButtonsHide.leadsBack(it.tag as? String ?: "", ButtonsHide.after, leftOut = s.oops != null && it.tag in FloatingGroup.LEFT_OUT) } } ?: false
+            !s.destroyed && s.buttons.any { it.isAttachedToWindow && (it.visibility == View.VISIBLE || s.watcher.parent != null) && ButtonsHide.leadsBack(it.tag as? String ?: "", ButtonsHide.after, leftOut = s.oops != null && it.tag in FloatingGroup.LEFT_OUT) } } ?: false
 
         /** The voice panel's window was just added: the floating buttons go back on top, so the mic's tap still finishes. */
         fun raiseFloating() {
