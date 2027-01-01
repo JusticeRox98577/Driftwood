@@ -45,6 +45,23 @@ class HomeMapAutoTest {
         assertEquals(NOTHING, look(null)); assertEquals(OPEN, look(2))
     }
 
+    /** Both apps started again: Home waited behind CoastPlay for a player that no longer ran. */
+    @Test fun aWindowWhosePlayerStoppedIsOpenedAgainOnce() {
+        look(1); look(1)
+        auto.lost(); window = false
+        assertEquals(OPEN, look(1)); assertEquals(NOTHING, look(1))
+        window = false
+        assertEquals("closed by hand after that", NOTHING, look(1))
+    }
+
+    @Test fun aLostWindowOfAnEndedSessionSaysNothingAboutTheNext() {
+        look(1); look(1)
+        auto.lost(); window = false
+        assertEquals(NOTHING, look(null)); assertEquals(OPEN, look(2)); assertEquals(NOTHING, look(2))
+        window = false
+        assertEquals(NOTHING, look(2))
+    }
+
     /** The next session began before Driftwood looked again: its number says so. */
     @Test fun aSessionMissedInBetweenIsANewOne() {
         look(1); look(1); window = false; look(1)

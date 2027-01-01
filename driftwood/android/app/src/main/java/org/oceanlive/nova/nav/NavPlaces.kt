@@ -46,7 +46,6 @@ object NavPlaces {
         data class Not(override val words: String) : Saved
     }
 
-    const val PARK_FIRST = "Save it in Park"
     const val FULL = "${RoutePrefs.MAX_FAVOURITES} places are saved already. Remove one in the trip planner first"
     /** A position further off than this isn't the front door. */
     const val CLOSE_ENOUGH_M = 150f
@@ -71,9 +70,8 @@ object NavPlaces {
         return listOf(Place(name, here.lat, here.lon, kind = PlaceKind.FAVOURITE, here = spot.all { it.here })) + rest
     }
 
-    /** The car's place now, saved as [name]. [parked]: only then. */
-    fun saveHere(c: Context, name: String, parked: Boolean): Saved {
-        if (!parked) return Saved.Not(PARK_FIRST)
+    /** The car's place now, saved as [name]. */
+    fun saveHere(c: Context, name: String): Saved {
         val at: Location = GpsStatus.freshest(NavLocation.last, LiveMap.location.value)
             ?: return Saved.Not((GpsStatus.message(GpsStatus.state(c)) ?: "Waiting for GPS. Try again in a moment.").trimEnd('.'))
         tooVague(GpsStatus.ageMs(at), if (at.hasAccuracy()) at.accuracy else null)?.let { return Saved.Not(it) }

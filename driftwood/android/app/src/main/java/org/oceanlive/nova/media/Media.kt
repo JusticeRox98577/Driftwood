@@ -30,6 +30,9 @@ data class NowPlaying(
     val durationMs: Long,
     val art: Bitmap?,
 ) {
+    /** A station of the car's radio nobody has a logo of: it is shown with the sign of a radio. */
+    val radio: Boolean get() = art == null && packageName == CarRadio.PACKAGE
+
     fun positionNow(now: Long = SystemClock.elapsedRealtime()): Long {
         val p = if (playing) positionMs + ((now - at) * speed).toLong() else positionMs
         return if (durationMs > 0) p.coerceIn(0, durationMs) else p.coerceAtLeast(0)
@@ -181,6 +184,7 @@ object Media {
         appContext = c
         val m = c.getSystemService(MediaSessionManager::class.java) ?: return
         manager = m
+        CarRadio.changed = ::repick
         _allowed.value = true
         ArtLookup.load(c)
         runCatching {
@@ -244,7 +248,14 @@ object Media {
         publish()
     }
 
-    private fun candidate(c: MediaController) = Candidate(c.playbackState?.state == PlaybackState.STATE_PLAYING, titled(c), idle(c.playbackState?.state))
+    private fun candidate(c: MediaController): Candidate {
+        val state = c.playbackState?.state
+        val playing = state == PlaybackState.STATE_PLAYING
+        // the car's radio has no title of its own: while it plays, its station counts as one
+        return Candidate(playing, titled(c) || radio(c, playing, CarRadio::named) == true, idle(state))
+    }
+    private fun <T> radio(c: MediaController, playing: Boolean, ask: (Context, String?, MediaMetadata?, Boolean) -> T): T? =
+        if (c.packageName == CarRadio.PACKAGE) appContext?.let { ask(it, c.packageName, c.metadata, playing) } else null
 
     /**
      * Pure: which of [others] is shown instead of the [pinned] session (the driver's own choice, Bluetooth); null: the
@@ -302,17 +313,21 @@ object Media {
         val st = c.playbackState
         val pm = appContext?.packageManager
         val app = pinnedLabel?.takeIf { isPinned(c) } ?: runCatching { pm!!.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0)).toString() }.getOrDefault(c.packageName)
+        val playing = st?.state == PlaybackState.STATE_PLAYING
+        val station = radio(c, playing, CarRadio::of)
+        val plain = if (station == null) CarRadio.plain(c.packageName, md) else null
         val next = NowPlaying(
-            title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf(::realTitle).orEmpty(),
-            artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty(),
+            title = station?.name ?: md?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf(::realTitle) ?: plain?.first.orEmpty(),
+            artist = if (station != null) station.line else plain?.second ?: md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty(),
             app = app,
             packageName = c.packageName,
-            playing = st?.state == PlaybackState.STATE_PLAYING,
+            playing = playing,
             positionMs = st?.position ?: 0,
             at = st?.lastPositionUpdateTime?.takeIf { it > 0 } ?: SystemClock.elapsedRealtime(),
             speed = st?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
             durationMs = md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0,
-            art = (md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART))?.let { same(prev?.art, it) }
+            // a station's logo; there is no cover to look for by its name
+            art = if (station != null) station.logo else (md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART))?.let { same(prev?.art, it) }
                 ?: ArtLookup.get(md?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),
                     md?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
                     // found on the lookup's own thread: publish only ever runs on the main one, so songs stay in order

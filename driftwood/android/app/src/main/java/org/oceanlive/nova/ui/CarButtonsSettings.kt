@@ -87,7 +87,7 @@ fun CarButtonsSettings() {
 
     OnFirst(StockFirst.KEYS) { SettingSwitch("Use the car's buttons", "The volume roller and the steering-wheel scroll wheel (keys), and temperature, fan and Home under the " +
         "climate display. Temperature and fan use the same controls as the climate strip, in any gear. " +
-        "Hold Home in Park to turn the screen. The right wheel's other buttons are the car's own.",
+        "Hold Home to turn the screen, not while driving. The right wheel's other buttons are the car's own.",
         on, { on = it; CarButtonsRunner.setEnabled(context, it) }, line = "Volume, temperature, fan, Home and the scroll wheel", size = NovaType.Body) }
     CarButtonsStatus()
 

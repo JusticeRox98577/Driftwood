@@ -107,14 +107,14 @@ class DashcamService : Service() {
                 if (!DashcamSettings.enabled(context)) return
                 if (Build.VERSION.SDK_INT >= 34 && context.checkSelfPermission(android.Manifest.permission.CAMERA) !=
                     android.content.pm.PackageManager.PERMISSION_GRANTED) return
-                context.startForegroundService(Intent(context, DashcamService::class.java))
+                org.oceanlive.nova.ServiceStart.start(context, Intent(context, DashcamService::class.java))
             }
         }
 
         fun send(context: Context, action: String) {
             runCatching {
                 if (action == ACTION_STOP) context.stopService(Intent(context, DashcamService::class.java))
-                else context.startForegroundService(Intent(context, DashcamService::class.java).setAction(action))
+                else org.oceanlive.nova.ServiceStart.start(context, Intent(context, DashcamService::class.java).setAction(action))
             }
         }
     }

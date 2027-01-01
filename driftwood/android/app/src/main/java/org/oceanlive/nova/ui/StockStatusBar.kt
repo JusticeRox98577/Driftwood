@@ -72,9 +72,12 @@ internal object StockStatus {
      * Wi-Fi the mobile signal alone ([bars]), as the car's own bar does it; no signal isn't shown beside a Wi-Fi that works.
      * Nothing known of the car: Wi-Fi as it is, null for none.
      */
-    fun net(wifi: Int?, bars: Int?, carWifi: Int? = null): Pair<StockPic?, StockPic?> {
+    fun net(wifi: Int?, bars: Int?, carWifi: Int? = null): Pair<StockPic?, StockPic?> = levels(wifi, bars, carWifi).let { (m, w) -> signal(m) to wifi(w) }
+
+    /** The same as numbers of 4: mobile and Wi-Fi. */
+    fun levels(wifi: Int?, bars: Int?, carWifi: Int? = null): Pair<Int?, Int?> {
         val on = wifi?.takeIf { it > 0 } ?: carWifi
-        return if (on != null) signal(bars?.takeIf { it > 0 }) to wifi(on) else if (bars != null) signal(bars) to null else null to wifi(wifi)
+        return if (on != null) bars?.takeIf { it > 0 } to on else if (bars != null) bars to null else null to wifi
     }
 
     /** The picture of [bars] of 4; null: none. */
@@ -99,6 +102,13 @@ internal object StockStatus {
 
     const val CAR_WIFI = "The car is on Wi-Fi"
     fun wifiWords(level: Int): String = if (level <= 0) "Wi-Fi on, not connected" else "Wi-Fi, $level of 4"
+    /** What is said of the Wi-Fi sign: the screen's own, the car's, or that it is switched off. */
+    fun wifiWords(r: StockRadios): String {
+        val own = r.wifi ?: 0
+        return if (r.wifiOff && r.bars == null && r.carWifi == null) "Wi-Fi is off" else if (own <= 0 && r.carWifi != null) CAR_WIFI else wifiWords(own)
+    }
+    /** For [StockRadios.bluetooth]. */
+    fun bluetoothWords(on: Boolean?): String = when (on) { true -> "Bluetooth, a phone is connected"; false -> "Bluetooth on"; null -> "Bluetooth is off" }
 
     /** What must never be hidden by a look that is this quiet: the Demo car, and a car that says nothing. */
     fun word(source: Source, linkUp: Boolean): String? = when {
@@ -116,7 +126,7 @@ internal object StockStatus {
 internal data class StockRadios(val wifi: Int?, val bluetooth: Boolean?, val bars: Int? = null, val network: String? = null, val wifiOff: Boolean = false, val bluetoothOff: Boolean = false,
                                 val carWifi: Int? = null)
 /** A sign whose radio is off. */
-private const val FAINT = .4f
+internal const val FAINT = .4f
 /** Tests and previews: the radios as they should look. */
 internal val LocalStockRadios = staticCompositionLocalOf<StockRadios?> { null }
 
@@ -141,11 +151,14 @@ private fun readRadios(c: Context): StockRadios {
         // the head unit is the phone's loudspeaker and hands-free set (media/BtDevices.kt)
         else listOf(BtDevices.A2DP_SINK, BtDevices.HEADSET_CLIENT).any { a.getProfileConnectionState(it) == BluetoothProfile.STATE_CONNECTED }
     }.getOrNull()
-    return StockRadios(wifi, bluetooth, wifiOff = m != null && wifi == null, bluetoothOff = a != null && bluetooth == null)
+    // off is what the radio says itself; one that can't be asked (no permission) isn't known, and has no sign
+    fun off(on: () -> Boolean?) = runCatching(on).getOrNull() == false
+    return StockRadios(wifi, bluetooth, wifiOff = off { m?.isWifiEnabled }, bluetoothOff = off { a?.isEnabled })
 }
 
+/** The radios, asked every 2 s while this is on screen. For one place of a look: every call asks for itself. */
 @Composable
-private fun rememberRadios(): StockRadios {
+internal fun rememberRadios(): StockRadios {
     LocalStockRadios.current?.let { return it }
     if (LocalInspectionMode.current) return StockRadios(4, false)
     val context = LocalContext.current
@@ -257,8 +270,7 @@ private fun Radios(k: Float, reversed: Boolean, bar: StockBar) {
                     }
                 }
                 (wifi ?: StockPic.WIFI_0.takeIf { off })?.let { pic ->
-                    val own = radios.wifi ?: 0
-                    StatusKey(if (off) "Wi-Fi is off" else if (own <= 0 && radios.carWifi != null) StockStatus.CAR_WIFI else StockStatus.wifiWords(own), k < 1f, true,
+                    StatusKey(StockStatus.wifiWords(radios), k < 1f, true,
                         { bar.toggle(StockDrop.CONNECTION) }) {
                         StockPicture(pic, (50 * k).dp, (40 * k).dp, if (off) Modifier.alpha(FAINT) else Modifier)
                     }
@@ -268,7 +280,7 @@ private fun Radios(k: Float, reversed: Boolean, bar: StockBar) {
         {
             val on = radios.bluetooth
             if (on != null || radios.bluetoothOff) {
-                StatusKey(when (on) { true -> "Bluetooth, a phone is connected"; false -> "Bluetooth on"; null -> "Bluetooth is off" }, k < 1f, true, { bar.toggle(StockDrop.BLUETOOTH) }) {
+                StatusKey(StockStatus.bluetoothWords(on), k < 1f, true, { bar.toggle(StockDrop.BLUETOOTH) }) {
                     StockPicture(if (on == true) StockPic.BLUETOOTH_ON else StockPic.BLUETOOTH, (24 * k).dp, (38 * k).dp, if (on == null) Modifier.alpha(FAINT) else Modifier)
                 }
             }

@@ -212,7 +212,7 @@ internal fun StockFoundList(query: String, hits: List<SettingsEntry>?, modifier:
                     Text(e.title, Modifier.padding(top = 2.dp), color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = stockHeading(StockType.Title), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (e.about.isNotEmpty()) Text(e.about, Modifier.padding(top = 3.dp), color = c.ink, fontFamily = Body, fontSize = StockType.Small, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Box(Modifier.padding(start = 20.dp).size(10.dp, 20.dp).drawBehind {
+                Box(Modifier.padding(start = 20.dp).size(10.dp, 20.dp).asRead().drawBehind {
                     val p = Path().apply { moveTo(0f, 0f); lineTo(size.width, size.height / 2); lineTo(0f, size.height) }
                     drawPath(p, c.ink, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 })
@@ -243,6 +243,6 @@ internal fun StockFindPage(search: SettingsSearchState, here: () -> SettingsHere
     val left = if (beside) 0.dp else 20.dp
     // the page under it isn't there for a finger meanwhile
     Column(Modifier.fillMaxSize().background(Stock.colours.card, RoundedCornerShape(topStart = left, bottomStart = left, topEnd = 20.dp, bottomEnd = 20.dp)).pointerInput(Unit) {}.padding(start = if (wide) 30.dp else 12.dp, end = if (wide) 24.dp else 12.dp)) {
-        SearchPane(search, here(), toDev = toDev)
+        AsRead { SearchPane(search, here(), toDev = toDev) }
     }
 }

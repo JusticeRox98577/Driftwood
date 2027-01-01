@@ -40,6 +40,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -99,6 +101,9 @@ import kotlin.math.roundToInt
  * QuickSettingsLogic.kt.
  */
 
+/** The sheet over this page of Driftwood, for a sign that opens it. */
+internal val LocalQuickSheet = staticCompositionLocalOf<QsController?> { null }
+
 /** Whether the sheet is open, or following a finger. One per screen (the app, the drive overlay, the ICC's strip). */
 class QsController(private val onClosed: () -> Unit = {}) {
     /** While a finger drags the sheet: how much of it shows, in dp from its top (null: it settles at [open]). */
@@ -118,6 +123,10 @@ class QsController(private val onClosed: () -> Unit = {}) {
     /** The finger let go: settle open or closed. */
     fun release(open: Boolean) { this.open = open; followDp = null }
     fun openNow() = release(true)
+    /** Bluetooth's phones in place of the tiles, until the sheet closes. */
+    internal var phones by mutableStateOf(false)
+    /** Opens with them. */
+    internal fun openPhones() { phones = true; openNow() }
     fun close() = release(false)
 
     /** The close animation ended. */
@@ -296,7 +305,7 @@ data class QsSnapshot(
     val canBrightness: Boolean = false,
     val volume: Float? = null,
     val notes: List<QsNote> = emptyList(),
-    /** Known to be driving: notifications show app and title only, and open in Park. */
+    /** Known to be driving: notifications show app and title only. */
     val driving: Boolean = false,
     /** The tile waiting for its second tap to turn off ([QsConfirm]). */
     val armed: QsTileId? = null,
@@ -393,7 +402,7 @@ fun QuickSheet(s: QsSnapshot, act: QsActions, modifier: Modifier = Modifier, det
                     }
                     @Composable fun brightness(m: Modifier) = s.brightness?.let { b ->
                         QsSlider(NovaIcon.SUN, "Brightness", b, s.canBrightness, act.brightness, col, m,
-                            hint = if (s.canBrightness) null else if (s.autoLight != null) "In Park, open Automatic brightness in Settings."
+                            hint = if (s.canBrightness) null else if (s.autoLight != null) "Open Automatic brightness in Settings."
                                 else "Driftwood can't change brightness on this screen yet.",
                             valueText = if (s.brightnessAuto && s.autoLight == null) "Auto" else null,
                             extra = if (s.autoLight != null && s.canBrightness) ({ QsSmallButton("Auto", col, on = s.autoLight, spoken = "Automatic brightness") { act.autoLight(!s.autoLight) } })
@@ -552,7 +561,7 @@ private fun QsSmallButton(text: String, col: QsColours, on: Boolean? = null, spo
     }
 }
 
-/** One notification: a tap opens it (in Park), a swipe either way dismisses it. */
+/** One notification: a tap opens it, a swipe either way dismisses it. */
 @Composable
 private fun QsNoteView(n: QsNote, s: QsSnapshot, col: QsColours, act: QsActions) {
     val scope = rememberCoroutineScope()
@@ -619,7 +628,7 @@ fun rememberQuickSnapshot(): QsSnapshot {
         now = fixed ?: clock,
         outsideC = signals[CarKeys.OUTSIDE_C], fahrenheit = f, socPct = signals[CarKeys.SOC], v12mV = state.status?.v12mV,
         inputs = QsInputs(
-            wifiOn = sy?.wifiOn, wifiNetwork = sy?.wifiNet, throughCar = sy?.throughCar == true, bluetoothOn = sy?.btOn, bluetoothDevice = QuickControls.bluetoothDevice(),
+            wifiOn = sy?.wifiOn, hotspot = sy?.hotspot == true, wifiNetwork = sy?.wifiNet, throughCar = sy?.throughCar == true, bluetoothOn = sy?.btOn, bluetoothDevice = QuickControls.bluetoothDevice(),
             dndOn = sy?.dnd, look = QuickControls.lookOf(look),
             carData = if (hardware && source == org.oceanlive.nova.Source.NOVA) null else when (source) {
                 org.oceanlive.nova.Source.HEAD_UNIT -> "Car's own"; org.oceanlive.nova.Source.OBD -> "OBD"
@@ -647,7 +656,7 @@ fun rememberQuickSnapshot(): QsSnapshot {
 private data class Sys(val wifiOn: Boolean?, val wifiNet: String?, val throughCar: Boolean, val btOn: Boolean?, val dnd: Boolean?, val brightness: Float?,
                        val canBrightness: Boolean, val volume: Float?, val driverDisplay: Boolean?,
                        val brightnessAuto: Boolean = false, val canAutoBrightness: Boolean = false,
-                       val climateDisplay: Boolean = false, val climateStrip: Boolean = false) {
+                       val climateDisplay: Boolean = false, val climateStrip: Boolean = false, val hotspot: Boolean = false) {
     companion object {
         fun read(c: android.content.Context): Sys {
             val icc = runCatching { org.oceanlive.nova.Platform.isIcc(c) }.getOrDefault(false)
@@ -657,6 +666,7 @@ private data class Sys(val wifiOn: Boolean?, val wifiNet: String?, val throughCa
                 QuickControls.brightnessAuto(c) == true, QuickControls.canRestoreAutoBrightness(c),
                 climateDisplay = icc && org.oceanlive.nova.icc.ClimateOverlay.hasDisplay(c),
                 climateStrip = icc && org.oceanlive.nova.icc.ClimateOverlay.enabled(c),
+                hotspot = org.oceanlive.nova.icc.Wifi.hotspotOn(c),
             )
         }
     }
@@ -670,7 +680,6 @@ private data class Sys(val wifiOn: Boolean?, val wifiNet: String?, val throughCa
 fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var btDetail by remember { mutableStateOf(false) }
     // the climate bar's two choices (a long press on its tile, or a tap while Fisker's bar isn't available)
     var barDetail by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf<String?>(null) }
@@ -684,7 +693,7 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
     // press (up to ~17 s) and its result for OUTCOME_SHOW_MS
     var chargeNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(c.open) {
-        if (!c.open) { btDetail = false; barDetail = false; hint = null; confirm.reset(); armed = null; if (!stopping) chargeNote = null }
+        if (!c.open) { c.phones = false; barDetail = false; hint = null; confirm.reset(); armed = null; if (!stopping) chargeNote = null }
         // Fisker's launcher read afresh each time the sheet opens (off the main thread; it can change in Settings, or
         // an early read at boot may have failed), so the "Climate bar" tile never goes by a stale state
         else if (org.oceanlive.nova.Platform.isIcc(context)) org.oceanlive.nova.icc.ClimateOverlay.refreshLauncher(context)
@@ -710,11 +719,12 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
         }
         val act = QsActions(
             tile = { id ->
-                // turning Wi-Fi or Bluetooth off asks for a second tap: calls, phone audio and the hotspot's internet ride on them
+                // turning Wi-Fi or Bluetooth off asks for a second tap: calls, phone audio and the hotspot's internet ride on them;
+                // so does turning Wi-Fi on while the car's hotspot is, which ends that
                 val on = when (id) { QsTileId.WIFI -> s.inputs.wifiOn; QsTileId.BLUETOOTH -> s.inputs.bluetoothOn; else -> null } == true
-                val go = confirm.tap(id, on, android.os.SystemClock.uptimeMillis())
+                val go = confirm.tap(id, on, android.os.SystemClock.uptimeMillis(), cuts = id == QsTileId.WIFI && s.inputs.hotspot)
                 armed = confirm.armed
-                if (go == QsConfirm.Do.ASK) hint = QsConfirm.hint(id)
+                if (go == QsConfirm.Do.ASK) hint = QsConfirm.hint(id, on)
                 else if (id in QsConfirm.GUARDED && hint != null) hint = null
                 if (go == QsConfirm.Do.SWITCH) when (id) {
                     QsTileId.WIFI -> s.inputs.wifiOn?.let { on -> scope.launch(Dispatchers.IO) { QuickControls.setWifi(context, !on) } }
@@ -753,7 +763,7 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
                         c.close()
                         context.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
-                    QsTileId.BLUETOOTH -> btDetail = true
+                    QsTileId.BLUETOOTH -> c.phones = true
                     QsTileId.CLIMATE_BAR -> barDetail = true
                     else -> {}
                 }
@@ -764,20 +774,18 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
             volume = { f -> QuickControls.slideVolume(context, f) },
             openNote = { key ->
                 val pkg = QuickNotes.packageOf(key)
-                if (s.driving) hint = "Notifications open in Park."
                 // a video app's or a game's notification opens that app: the same rule as its icon (car/Driving.kt)
-                else if (pkg != null && !org.oceanlive.nova.car.Driving.mayOpen(pkg, Hub.state.value.vehicle)) hint = "${org.oceanlive.nova.car.Driving.PARK_ONLY}."
+                if (pkg != null && !org.oceanlive.nova.car.Driving.mayOpen(pkg, Hub.state.value.vehicle)) hint = "${org.oceanlive.nova.car.Driving.PARK_ONLY}."
                 else { if (QuickNotes.open(key)) c.close() else hint = "This notification has nothing to open." }
             },
             dismissNote = { key -> QuickNotes.dismiss(key) },
         )
         val bar = s.inputs.climateBar
         QuickSheet(s, act, detail = when {
-            btDetail -> ({
+            c.phones -> ({
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ChoiceChip("‹  Back to quick settings", on = false) { btDetail = false }
-                    // "Forget" waits for Park: one touch on the move must not unpair the driver's phone
-                    BluetoothPanel(Modifier.fillMaxWidth(), forgetInPark = s.driving)
+                    ChoiceChip("‹  Back to quick settings", on = false) { c.phones = false }
+                    BluetoothPanel(Modifier.fillMaxWidth())
                 }
             })
             barDetail && bar != null -> ({
@@ -879,7 +887,7 @@ fun QuickSettingsHost(modifier: Modifier = Modifier, content: @Composable () -> 
     val c = remember { QsController() }
     LaunchedEffect(Unit) { QuickNotes.load(context) }
     Box(modifier.quickSwipe(c, on)) {
-        content()
+        CompositionLocalProvider(LocalQuickSheet provides c) { content() }
         // where to pull: a small faint pill at the top middle (in every screenshot of Driftwood too)
         if (on && !c.open && c.followDp == null) QsGrabber(Modifier.align(Alignment.TopCenter))
         if (on || c.open || c.followDp != null) QuickSettingsLive(c, openTab)

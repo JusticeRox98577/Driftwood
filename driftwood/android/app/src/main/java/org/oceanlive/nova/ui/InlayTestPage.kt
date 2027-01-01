@@ -155,7 +155,7 @@ internal fun inlayNext(st: InlaySession.State): String {
  */
 @Composable
 internal fun InlayTestScreen(st: InlaySession.State, lift: Int = DockLift.DEFAULT, act: (InlayAct) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(NovaColors.Deep).pointerInput(Unit) { }, contentAlignment = Alignment.TopCenter) {   // takes the touches: nothing under it is tapped
+    BoxWithConstraints(Modifier.fillMaxSize().overPanel().background(NovaColors.Deep).pointerInput(Unit) { }, contentAlignment = Alignment.TopCenter) {   // takes the touches: nothing under it is tapped
         val turned = maxWidth > maxHeight
         val gap = Arrangement.spacedBy(if (turned) 16.dp else 24.dp)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 40.dp, end = 40.dp, top = 24.dp, bottom = (lift + 20).dp).then(if (turned) Modifier else Modifier.widthIn(max = 1270.dp)), verticalArrangement = gap) {

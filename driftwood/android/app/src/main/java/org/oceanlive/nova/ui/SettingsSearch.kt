@@ -202,7 +202,7 @@ fun Modifier.settingsRow(title: String, close: Boolean = LocalStockCompact.curre
 @Composable
 fun RowTitle(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, fontSize: TextUnit = TextUnit.Unspecified,
              fontWeight: FontWeight? = null, fontFamily: FontFamily? = null) =
-    Text(text, modifier.settingsRow(text), color = color, fontSize = fontSize, fontWeight = fontWeight, fontFamily = fontFamily)
+    Text(text, modifier.settingsRow(text).rowSign(text, if (color == NovaColors.Muted) color else NovaColors.Ink), color = color, fontSize = fontSize, fontWeight = fontWeight, fontFamily = fontFamily)
 
 /**
  * Scrolls to this and lights it up for a moment when the search opened it. Costs one state read while it didn't. [close]:
@@ -221,6 +221,7 @@ internal fun Modifier.foundMark(section: String?, row: String?, close: Boolean =
     val density = LocalDensity.current
     val stock = Stock.on
     val narrow = LocalStockNarrow.current
+    val sign = LocalSignRoom.current
     LaunchedEffect(t) {
         if (!SettingsFound.isFor(t, section, row, option = option)) { SettingsFound.done(t); return@LaunchedEffect }
         t.taken = true
@@ -242,7 +243,9 @@ internal fun Modifier.foundMark(section: String?, row: String?, close: Boolean =
         val a = light.value
         if (a <= 0f) return@drawBehind
         val x = (if (stock) 12.dp else 10.dp).toPx(); val y = (if (!stock) 5.dp else if (close) 6.dp else 14.dp).toPx()
-        val at = Offset(-x, -y); val full = Size(size.width + 2 * x, size.height + 2 * y); val round = CornerRadius((if (stock) 20.dp else 12.dp).toPx())
+        // round the sign in the margin too
+        val left = x + if (sign) (if (stock) 28.dp else SIGN + SIGN_AIR - 4.dp).toPx() else 0f
+        val at = Offset(-left, -y); val full = Size(size.width + left + x, size.height + 2 * y); val round = CornerRadius((if (stock) 20.dp else 12.dp).toPx())
         drawRoundRect(c.copy(alpha = (if (stock) .22f else .10f) * a), at, full, round)
         drawRoundRect(c.copy(alpha = (if (stock) 1f else .75f) * a), at, full, round, style = Stroke((if (stock) 3.dp else 2.dp).toPx()))
     }
@@ -281,7 +284,10 @@ fun rememberSettingsSearch(): SettingsSearchState {
  * the car's own header over a page like this, and its nine names a frame of their own (ui/StockSettings.kt).
  */
 @Composable
-fun SettingsPage(title: String, search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, onBack: (() -> Unit)? = null, icon: NovaIcon? = null, content: @Composable ColumnScope.() -> Unit) {
+fun SettingsPage(title: String, search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, onBack: (() -> Unit)? = null, icon: NovaIcon? = null, content: @Composable ColumnScope.() -> Unit) = AsRead { PageOf(title, search, here, toDev, onBack, icon, content) }
+
+@Composable
+private fun PageOf(title: String, search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, onBack: (() -> Unit)?, icon: NovaIcon?, content: @Composable ColumnScope.() -> Unit) {
     val kept = rememberSaveableStateHolder()
     if (Stock.on) {
         StockToolsPage(title, search, here, toDev, onBack = onBack ?: {}) {
@@ -299,7 +305,7 @@ fun SettingsPage(title: String, search: SettingsSearchState, here: () -> Setting
             SettingsSearchField(Modifier.padding(top = if (small) 12.dp else 18.dp), small) { search.show() }
             Row(Modifier.fillMaxWidth().padding(top = if (small) 6.dp else 12.dp, bottom = if (small) 2.dp else 6.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) Box(Modifier.padding(end = if (small) 10.dp else 18.dp).size(56.dp).press(onClick = onBack).edge(1.dp, NovaColors.Edge, rounded(18.dp)).semantics { contentDescription = "Back to settings" },
-                    contentAlignment = Alignment.Center) { Icon(NovaIcon.CHEVRON_LEFT, NovaColors.Cyan, 28.dp) }
+                    contentAlignment = Alignment.Center) { Icon(NovaIcon.CHEVRON_LEFT, NovaColors.Cyan, 28.dp, Modifier.asRead()) }
                 if (icon != null) Icon(icon, NovaColors.Cyan, if (small) 32.dp else 44.dp)
                 Text(title, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = if (small) 27.sp else 38.sp, color = NovaColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = if (icon != null) (if (small) 12.dp else 18.dp) else 4.dp).semantics { heading() })
@@ -311,30 +317,26 @@ fun SettingsPage(title: String, search: SettingsSearchState, here: () -> Setting
     }
 }
 
-/** The open search: the field with Clear and Close, and the results as you type. Typing waits for Park, like Help's search. [first]: results to start with (previews). */
+/** The open search: the field with Clear and Close, and the results as you type. In any gear. [first]: results to start with (previews). */
 @Composable
 internal fun ColumnScope.SearchPane(search: SettingsSearchState, now: SettingsHere, first: List<SettingsEntry>? = null, toDev: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val openTab = LocalOpenTab.current
     val stock = Stock.on
-    val parked by rememberParked()
-    // leaving Park: what was typed goes, with its results
-    LaunchedEffect(parked) { if (!parked) search.query = "" }
     // Back closes the search first (no dispatcher in a preview)
     if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler { search.close() }
     val field = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) {
-        if (search.fresh && parked) runCatching { field.requestFocus(); keyboard?.show() }
+        if (search.fresh) runCatching { field.requestFocus(); keyboard?.show() }
         search.fresh = false
     }
     if (stock) Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp).heightIn(min = 70.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (parked) StockSearch(search.query, { search.query = it }, "Search settings", Modifier.weight(1f).focusRequester(field), onClear = { search.query = ""; field.requestFocus() }) { keyboard?.hide() }
-        else StockLine("Search works in Park", Modifier.weight(1f).padding(start = 10.dp))
+        StockSearch(search.query, { search.query = it }, "Search settings", Modifier.weight(1f).focusRequester(field), onClear = { search.query = ""; field.requestFocus() }) { keyboard?.hide() }
         StockButton("Close", filled = false) { search.close() }
     } else Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (parked) OutlinedTextField(
+        OutlinedTextField(
             value = search.query, onValueChange = { search.query = it }, singleLine = true,
             textStyle = TextStyle(fontSize = 20.sp, color = NovaColors.Ink, fontFamily = Body),
             placeholder = { Text("Search settings", fontSize = 20.sp, color = NovaColors.Muted) },
@@ -345,10 +347,10 @@ internal fun ColumnScope.SearchPane(search: SettingsSearchState, now: SettingsHe
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
             modifier = Modifier.weight(1f).focusRequester(field),
-        ) else Text("Search works in Park.", color = NovaColors.Muted, fontSize = 20.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        )
         OutlinedButton(onClick = { search.close() }) { Text("Close", fontSize = 18.sp) }
     }
-    val q = if (parked) search.query.trim() else ""
+    val q = search.query.trim()
     // what only the system can say is asked once, as the search opens
     val asked by produceState(now) { value = withContext(Dispatchers.IO) { now.looked(context) } }
     val here = now.copy(coastPlay = asked.coastPlay, cameras = asked.cameras, fisker = asked.fisker)
@@ -366,7 +368,7 @@ internal fun ColumnScope.SearchPane(search: SettingsSearchState, now: SettingsHe
         if (other == null) { toDev(e.dev); SettingsFound.open(e) }
         else { if (other.part != null) VoiceNav.open(other.tab, other.part); openTab(other.tab) }
     }
-    if (stock) { if (parked) StockFoundList(q, hits, Modifier.weight(1f), pick) } else SearchResults(q, hits, Modifier.weight(1f), pick)
+    if (stock) StockFoundList(q, hits, Modifier.weight(1f), pick) else SearchResults(q, hits, Modifier.weight(1f), pick)
 }
 
 /** With what only the system can say: whether CoastPlay is here, a bridge for the cameras, and Fisker's own launcher. Off the main thread. */

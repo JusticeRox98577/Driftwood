@@ -187,7 +187,7 @@ object SettingsIndex {
         }
         section("Start with the car", "Apps that start when the car starts, top first", "autostart auto start boot launch apps",
             line = "Top first. Video apps start in Park only") {
-            row("Run now (in Park)", words = "start apps test")
+            row("Run now", words = "start apps test")
         }
         section("Close background apps", "Closes apps you have left", "kill recent memory ram after minutes delay time", tells = "Which apps always stay open") {
             row("Keep apps that are playing or navigating", "Music or video playing, navigation or another ongoing notification, or a phone call: the app stays open.", "music call",
@@ -236,7 +236,7 @@ object SettingsIndex {
             row("Picture upside down in landscape?", words = "turn it round flip rotate right-hand drive wrong way up")
         }
         section("Fisker's launcher", "Hides Fisker's own home app for this profile, so only Driftwood is left, or brings it back.", "home app hide remove disable restore original",
-            line = "Reversible. Needs Park and Driftwood as the home screen")
+            line = "Reversible. Needs Driftwood as the home screen")
         section("Charging", words = "charge amps plug") {
             row("Charging current", words = "ac limit charge rate amps current speed 8 a 16 a 32 a")
             row("Charge limit", words = "percent soc maximum target", first = StockFirst.LIMIT)
@@ -321,6 +321,7 @@ object SettingsIndex {
             row("Open Accessibility", words = "touch taps link")
         }
         section("Wi-Fi", "Use your phone's hotspot or home Wi-Fi, for video and downloads without the car's own data.", "wireless network internet hotspot password wlan") {
+            row("Hotspot", words = "car's own wireless tethering", only = { icc })
             row("Android's Wi-Fi settings", words = "wireless network system")
         }
         section("Car's internet", "The hotspot the car itself uses for its internet. It isn't the screen's own Wi-Fi.", "hotspot modem tbox network password connection ssid",
@@ -333,7 +334,7 @@ object SettingsIndex {
         }
         section("Driving side", "The dock and controls move to the driver's side",
             "left right hand rhd lhd uk steering wheel", line = "Which side the steering wheel is on") {
-            row("Floating buttons", words = "home back bubble move drag", line = "Drag one to move them all; they snap to the edge", only = { oops && icc })
+            row("Floating buttons", "How long they stay after a touch", "home back bubble hide off always seconds overlay", line = "How long they stay after a touch", only = { icc })
             row("Reset floating buttons position", "Drag any floating button to move them all; they snap to the nearest spot on the left or right edge.",
                 "home back bubble move", only = { icc })
         }
@@ -346,7 +347,7 @@ object SettingsIndex {
             line = "On Home, behind More") {
             row("Climate strip on the dock too", "Climate, AUTO, defrost and these shortcuts at the foot of the dock.", "bar", only = { !oops })
             row("Your shortcuts", words = "yours in order chosen move remove", only = { oops })
-            row("Add a shortcut", "AUTO and FiPilot work in Park only", "one more", only = { oops })
+            row("Add a shortcut", "AUTO works in Park only", "one more", only = { oops })
         }
         section("12 V battery", words = "12v low voltage") {
             row("12 V battery alerts", "A message and a highlighted card on Home when the 12 V battery's grade gets worse.", "12v warning low voltage notification",
@@ -413,6 +414,8 @@ object SettingsIndex {
                 only = { beta && !hardware && !org.oceanlive.nova.BuildConfig.NOVA_ICC_TEST })
             row("Car data bridge", "The small app that gives Driftwood the car's live data.", "vehicle data vhal injector version update install restart",
                 line = "Its version, and a button to update it", first = StockFirst.BRIDGE, only = { icc })
+            row("Car data goes to", words = "pulse companion app off disable stop boot start conflict bridge", line = "Only one",
+                within = StockFirst.BRIDGE, only = { icc })
             row("Check for updates now", words = "version upgrade refresh", first = StockFirst.VERSION, only = { !hardware })
             row("What's new", words = "release notes news changes version changelog", first = StockFirst.VERSION)
         }
@@ -438,7 +441,7 @@ object SettingsIndex {
         // ---------------------------------------------------------------- on other pages, but looked for here
         // OV Oops saves the two and starts the way there behind Home's "More"; the other looks save them on Navigate
         elsewhere("Home and Work", "One tap, and the way there starts", HOME_WORK, OtherPage(Tab.HOME, StockMore.MORE), only = { oops })
-        elsewhere("Home and Work", "Save them in Park; then one tap on Home starts the way", HOME_WORK, OtherPage(Tab.NAVIGATE), only = { !oops })
+        elsewhere("Home and Work", "Save them once; then one tap on Home starts the way", HOME_WORK, OtherPage(Tab.NAVIGATE), only = { !oops })
         elsewhere(StockMore.ARRANGE.title, StockMore.ARRANGE.line, "favorites favourite apps star arrange hide sort order", OtherPage(Tab.APPS, StockMore.ARRANGE.page))
         elsewhere("Sleep timer", "Pauses the music by itself", "music stop pause fall asleep", OtherPage(Tab.MEDIA, StockMore.MORE))
         elsewhere("Cameras", "The car's own side views", "camera left right side view parking", OtherPage(Tab.CAR), only = { icc && cameras })
@@ -509,6 +512,9 @@ object SettingsIndex {
             row("Open Accessibility settings", words = "service")
         }
         section("System screens", "Screens of the head unit that any app may open (from the car probe).", "hidden engineering menu", dev = true)
+        section("Spotify test", "Whether the car's Spotify lets Driftwood show its playlists.", "music library search", dev = true, only = { OwnerPreview.untriedCommands }) {
+            row("Ask Spotify", words = "playlists")
+        }
         section("Network check", "This unit's addresses, whether ADB answers on it, and whether your computer is reachable from here.", "ip wifi address", dev = true) {
             row("Run network check", words = "ip ping")
         }

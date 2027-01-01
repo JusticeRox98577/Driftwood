@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -355,8 +356,9 @@ fun SettingsScreen() {
         if (shows("Driving side")) Group("Driving side") {
             OnFirst(StockFirst.SIDE) { DriveSidePicker() }
             if (icc) {
-                if (Stock.on) SettingTitle("Floating buttons", line = "Drag one to move them all; they snap to the edge")
-                SettingNote("Drag any floating button to move them all; they snap to the nearest spot on the left or right edge.", Modifier.padding(top = 12.dp))
+                FloatingButtonsSetting(Modifier.padding(top = 16.dp))
+                SettingNote("Drag any floating button to move them all; they snap to the nearest spot on the left or right edge.", Modifier.padding(top = 12.dp),
+                    line = "Drag one to move them all; they snap to the edge")
                 OutlinedButton(onClick = { org.oceanlive.nova.icc.BackButtonService.resetFloatingPosition(context) },
                     modifier = Modifier.padding(top = 6.dp)) { RowTitle("Reset floating buttons position") }
             }
@@ -451,7 +453,7 @@ fun SettingsScreen() {
             LibraryIdRow(beta)
         }
         // the small app the car's data comes through (icc/BridgeSetup.kt): the car's own screen only
-        if (icc) OnFirst(StockFirst.BRIDGE) { BridgeRow(Modifier.padding(top = 12.dp)) }
+        if (icc) OnFirst(StockFirst.BRIDGE) { BridgeRow(Modifier.padding(top = 12.dp)); PulseCompanionSwitch() }
         // Installs show as the same jobs (with real bars) as the floating card (which Settings doesn't draw). The status
         // line stays for everything else ("Up to date", CoastPlay's answer, a Store install's jobs aside); it's
         // left out only while one of the updater's own jobs says the same thing with a bar.
@@ -563,14 +565,14 @@ private fun SettingsFrame(search: SettingsSearchState, here: () -> SettingsHere,
     val now = here()
     val pages = remember(now) { SettingsCategory.listed(now) }
     val open = place.value?.let { SettingsCategory.of(it) }?.takeIf { it in pages }
-    SettingsPage(open?.label ?: "Settings", search, here, toDev, onBack = { place.value = null }.takeIf { open != null }, icon = open?.icon) {
-        if (open != null) CompositionLocalProvider(LocalSettingsCategory provides open) { sections() }
+    BoxWithConstraints(Modifier.fillMaxSize()) { val room = maxWidth >= 1100.dp; SettingsPage(open?.label ?: "Settings", search, here, toDev, onBack = { place.value = null }.takeIf { open != null }, icon = open?.icon) {
+        if (open != null) CompositionLocalProvider(LocalSettingsCategory provides open, LocalSignRoom provides room) { sections() }
         else SettingsStart(buildList {
             add(StartRow(NovaIcon.HELP, "Help", onHelp))
             for (c in pages) add(StartRow(c.icon, c.label) { place.value = c.groups.first() })
             if (now.icc && now.dev) add(StartRow(NovaIcon.WRENCH, "Developer tools") { toDev(true) })
         })
-    }
+    } }
 }
 
 /** Show Nova at start, the supervisor UART, which Nova this is and phone pairing: only with Nova hardware. */
@@ -639,13 +641,14 @@ fun DriveSidePicker() {
         return
     }
     SettingNote("The dock and controls move to the driver's side")
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // left stays on the left, in Arabic too
+    AsDriven { Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(false to "Left-hand drive", true to "Right-hand drive").forEach { (r, label) ->
             val on = (rhd == true) == r
             if (on) Button(onClick = {}, Modifier.weight(1f).height(56.dp)) { Text(label, fontSize = NovaType.Lead) }
             else OutlinedButton(onClick = { org.oceanlive.nova.icc.DriveSide.set(context, r) }, Modifier.weight(1f).height(56.dp)) { Text(label, fontSize = NovaType.Lead) }
         }
-    }
+    } }
 }
 
 /** On an AI box: Nova Link, the box's screen on the Ocean's own screen (cast/). */
@@ -688,7 +691,10 @@ fun NovaLinkPanel() {
 
 /** A small picture of [look], drawn with the look's own background, card, light bar and dock (not the current look). */
 @Composable
-fun ThemeMiniature(look: NovaLook, modifier: Modifier = Modifier) {
+fun ThemeMiniature(look: NovaLook, modifier: Modifier = Modifier) = AsDriven { MiniatureOf(look, modifier) }
+
+@Composable
+private fun MiniatureOf(look: NovaLook, modifier: Modifier) {
     if (look.stock) { StockMiniature(look, modifier.clip(miniFrame(look))); return }
     val p = look.palette
     val small = .34f
@@ -782,7 +788,7 @@ private fun miniShape(look: NovaLook, dp: androidx.compose.ui.unit.Dp): androidx
 fun DockTabsPanel() {
     val context = LocalContext.current
     val hidden by DockTabs.flow(context).collectAsState()
-    val offered = DockTabs.hideable(DockTabs.platformTabs(LocalHardware.current, LocalPlatform.current))
+    val offered = DockTabs.hideable(DockTabs.platformTabs(LocalHardware.current, LocalPlatform.current), Stock.on)
     for (t in offered.sortedBy { Spaces.of(it).ordinal }) {
         if (Stock.on) { StockListRow(t.label) { NovaSwitch(t.name !in hidden, { DockTabs.setShown(context, t, it) }) }; continue }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -794,7 +800,7 @@ fun DockTabsPanel() {
             NovaSwitch(checked = t.name !in hidden, onCheckedChange = { DockTabs.setShown(context, t, it) })
         }
     }
-    if (hidden.isNotEmpty()) OutlinedButton(onClick = { DockTabs.reset(context) }, modifier = Modifier.padding(top = 12.dp)) {
+    if (offered.any { it.name in hidden }) OutlinedButton(onClick = { DockTabs.reset(context) }, modifier = Modifier.padding(top = 12.dp)) {
         RowTitle("Show all pages")
     }
 }

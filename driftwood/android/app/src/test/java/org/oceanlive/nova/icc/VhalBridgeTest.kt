@@ -453,9 +453,7 @@ class VhalBridgeTest {
         // unknown is not Park either
         VhalBridge.recheck(); gear = Gear.P; reply = { gear = null; "OK" }
         assertTrue(VhalBridge.writeProp(i, "1") is Result.Err)
-        assertEquals(FiskerLauncher.Outcome.Refused("Only in Park"),
-            run { VhalBridge.recheck(); gear = Gear.P; VhalBridge.fiskerLauncher(FiskerLauncher.Command.REMOVE) })
-        assertTrue(sent.none { it.startsWith("SET") || it.startsWith("SH") })
+        assertTrue(sent.none { it.startsWith("SET") })
     }
 
     @Test fun outOfParkOnlyTheTireReleaseAndAnArmedChargeWriteBackGoOut() {

@@ -34,11 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import org.oceanlive.nova.Hub
-import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.ui.kit.Button
 import org.oceanlive.nova.ui.kit.OutlinedButton
 
@@ -49,24 +45,23 @@ private val BodySize = 20.sp
 
 /**
  * Settings, Help: the Nova guide inside Nova (ui/HelpContent.kt). A list of sections; a section shows its topics in
- * big text, with buttons that open the matching setting or tab ([onTarget]). A search box finds any topic, but typing
- * waits for Park like everywhere else in Nova: while driving only the section list shows (no keyboard, no results).
+ * big text, with buttons that open the matching setting or tab ([onTarget]). A search box finds any topic, in any
+ * gear.
  * Opened from Settings (Help) and by saying "help" or "open help".
  */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-fun HelpScreen(onBack: () -> Unit, available: (HelpTarget) -> Boolean = { true }, onTarget: (HelpTarget) -> Unit) {
+fun HelpScreen(onBack: () -> Unit, available: (HelpTarget) -> Boolean = { true }, onTarget: (HelpTarget) -> Unit) = AsRead { HelpPages(onBack, available, onTarget) }
+
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+private fun HelpPages(onBack: () -> Unit, available: (HelpTarget) -> Boolean, onTarget: (HelpTarget) -> Unit) {
     val context = LocalContext.current
     val doc by produceState<HelpDoc?>(null) { value = withContext(Dispatchers.IO) { HelpContent.load(context) } }
-    // only Park/not Park, so a speed update doesn't redraw the whole guide
-    val parked by remember { Hub.state.map { Driving.parked(it.vehicle) }.distinctUntilChanged() }
-        .collectAsState(Driving.parked(Hub.state.value.vehicle))
     // saveable: the floating Nova, made again after a hide, comes back on the same page
     var query by rememberSaveable { mutableStateOf("") }
     var open by rememberSaveable { mutableStateOf(-1) }        // the section shown, -1 = the list
     var jump by rememberSaveable { mutableStateOf(-1) }        // the topic to scroll to in it (from a search hit)
-    // leaving Park: the search goes (typing and its results wait for Park)
-    LaunchedEffect(parked) { if (!parked) query = "" }
 
     val d = doc
     val list = rememberLazyListState()
@@ -79,7 +74,7 @@ fun HelpScreen(onBack: () -> Unit, available: (HelpTarget) -> Boolean = { true }
             OutlinedButton(onClick = back) {
                 Text(when {
                     open < 0 -> "‹  Back to settings"
-                    parked && query.isNotBlank() -> "‹  Back to results"     // opened from a search hit
+                    query.isNotBlank() -> "‹  Back to results"     // opened from a search hit
                     else -> "‹  All topics"
                 }, fontSize = 18.sp)
             }
@@ -96,19 +91,14 @@ fun HelpScreen(onBack: () -> Unit, available: (HelpTarget) -> Boolean = { true }
             return@Column
         }
         if (open < 0) {
-            if (parked) {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it.take(80) }, singleLine = true,
-                    textStyle = TextStyle(fontSize = BodySize, color = NovaColors.Ink),
-                    label = { Text("Search the guide (\"mic\", \"charging stops\", \"profiles\")", fontSize = NovaType.Body) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-                )
-            } else {
-                Text("Search works in Park. Pick a topic below.", color = NovaColors.Muted, fontSize = 18.sp,
-                    modifier = Modifier.padding(top = 14.dp))
-            }
+            OutlinedTextField(
+                value = query, onValueChange = { query = it.take(80) }, singleLine = true,
+                textStyle = TextStyle(fontSize = BodySize, color = NovaColors.Ink),
+                label = { Text("Search the guide (\"mic\", \"charging stops\", \"profiles\")", fontSize = NovaType.Body) },
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            )
         }
-        val q = if (parked && open < 0) query.trim() else ""
+        val q = if (open < 0) query.trim() else ""
         // off the main thread, once typing pauses for a moment (null: not searched yet; the last results stay meanwhile)
         val hits by produceState<List<HelpHit>?>(null, d, q) {
             if (q.isEmpty()) { value = null; return@produceState }

@@ -109,6 +109,7 @@
         <package android:name="org.mozilla.fennec_fdroid" />
         <!-- Fisker's home app: Settings, Fisker's launcher reads whether it is installed (icc/FiskerLauncher.kt). -->
         <package android:name="com.tomtom.ivi.fisker.product.fiskerapp" />
+        <package android:name="com.retechimagine.companion" />
         <!-- Web browsers: the driving rule keeps them to Park (car/AppKindsLoader.kt). -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -124,7 +125,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.Nova"
-        android:supportsRtl="true"
+        android:supportsRtl="false"
         android:allowBackup="false"
         android:networkSecurityConfig="@xml/network_security"
         android:fullBackupContent="@xml/backup_rules"

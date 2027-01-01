@@ -57,7 +57,7 @@ internal object StockSong {
     fun shown(n: NowPlaying?, words: String): String = if (n == null) Lang.t(words) else words
 
     fun title(n: NowPlaying?, allowed: Boolean): String = when {
-        n != null -> n.title.ifBlank { null } ?: if (n.app.isBlank()) "Music" else "Playing from ${n.app}"
+        n != null -> n.title.ifBlank { null } ?: if (n.app.isBlank()) "Music" else if (n.playing) "Playing from ${n.app}" else n.app
         allowed -> "Nothing is playing"
         else -> "Music"
     }
@@ -189,10 +189,11 @@ internal fun StockSongKeys(n: NowPlaying?, side: Dp, middle: Dp) {
 private fun SongKey(pic: StockPic, label: String, field: Dp, onClick: () -> Unit) =
     Box(Modifier.size(field).press(onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) { StockPicture(pic, 48.dp, 48.dp) }
 
-/** The song's cover, or the stock's grey box with a note. */
+/** The song's cover, or the stock's grey box with a note; for a station of the car's radio, with a radio. */
 @Composable
 internal fun StockCover(n: NowPlaying?, size: Dp, corner: Dp) {
     val art = n?.art
+    if (n?.radio == true) { val c = Stock.colours; androidx.compose.foundation.Canvas(Modifier.size(size)) { radioTile(c) }; return }
     if (art == null) { StockPicture(StockPic.ART_EMPTY, size, size); return }
     // the cover at the size it is drawn at: players hand out pictures of up to a megapixel. Made off the main thread; the
     // last song's stays until it is there
@@ -219,14 +220,15 @@ private fun cover(art: Bitmap, px: Int): ImageBitmap {
 
 /**
  * How far the song is, as a line; without [round] the 5 dp line at the top of the bar, cut to the card's corners. On
- * its own, so the once-a-second step redraws nothing else.
+ * its own, so its small steps redraw nothing else.
  */
 @Composable
 internal fun StockSongLine(n: NowPlaying?, round: Dp? = null) {
-    val f = songFraction(n)
+    val at = songFraction(n)
     val c = Stock.colours
-    Spacer(Modifier.fillMaxWidth().height(5.dp).semantics { contentDescription = if (n != null && n.durationMs > 0) "Song progress ${(f * 100).roundToInt()} percent" else "No song" }
+    Spacer(Modifier.fillMaxWidth().height(5.dp).semantics { contentDescription = if (n != null && n.durationMs > 0) "Song progress ${(at() * 100).roundToInt()} percent" else "No song" }
         .drawBehind {
+            val f = at()
             if (round != null) {
                 val r = CornerRadius(round.toPx())
                 drawRoundRect(c.track, cornerRadius = r)

@@ -7,6 +7,8 @@ its installer (install, uninstall and permission questions) a popup with large k
 |---|---|---|
 | `settings` | `org.oceanlive.nova.darksettings` | `com.android.settings` |
 | `carsettings` | `org.oceanlive.nova.darkcarsettings` | `com.android.car.settings`, the car's own first page |
+| `files` | `org.oceanlive.nova.darkfiles` | `com.android.documentsui`, Files: dark, with large keys above the lowest edge |
+| `fileslight` | `org.oceanlive.nova.lightfiles` | Files as Android has it, with those keys |
 | `installerdark`, `installerlight` | `org.oceanlive.nova.installerdark`, `â€¦.installerlight` | `com.android.packageinstaller`, with a dark and with a light look |
 
 One overlay can change only one app. The colours are written for these apps; nothing of either app is
@@ -20,7 +22,7 @@ Building Driftwood builds them and puts them in its assets (`bundleDarkSettingsâ
 
 On the car (`icc/DarkSettings.kt`, `icc/DarkSettingsRunner.kt`):
 
-- Driftwood installs them once it is in Park, through the car's own ADB (`pm install`). No system partition is written.
+- Driftwood installs them once the car isn't known to drive, through the car's own ADB (`pm install`). No system partition is written.
 - Android 8.1 knows a new overlay only after the screen has restarted once. Driftwood never restarts it for this.
 - After that `cmd overlay enable` and `disable` work at once and last. Driftwood switches them with its look, never while
   Settings is in front. Settings, Theme, "Android Settings match the theme" turns it all off.

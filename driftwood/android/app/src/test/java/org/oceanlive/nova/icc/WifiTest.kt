@@ -26,4 +26,15 @@ class WifiTest {
         assertEquals(false, Wifi.openTwin(copy, listOf("Home" to Wifi.Security.OPEN, "Other" to Wifi.Security.WPA)))
         assertEquals(false, Wifi.openTwin(home, listOf("Home" to Wifi.Security.WPA)))
     }
+
+    /** The car's shell: start takes the kind, nobody to tell, no page of a provider's, and who asks; stop the kind and who asks. */
+    @Test fun theHotspotsSwitch() {
+        assertEquals("service call connectivity 24 i32 0 i32 0 i32 0 s16 com.android.shell 2>&1", Wifi.hotspotCommand(true, 24))
+        assertEquals("service call connectivity 25 i32 0 s16 com.android.shell 2>&1", Wifi.hotspotCommand(false, 25))
+        for (yes in listOf("Result: Parcel(00000000    '....')", "Result: Parcel(\n  0x00000000: 00000000 00000000 '........')")) assertEquals(yes, true, Wifi.hotspotTaken(yes))
+        for (no in listOf("Result: Parcel(\n  0x00000000: ffffffff 0000003d 006f0063 '....=...c.o.')", "Result: Parcel(fffffffc ffffffff    '........')",
+            "service: Service connectivity does not exist", "")) assertEquals(no, false, Wifi.hotspotTaken(no))
+    }
+
+    @Test fun whileTheHotspotIsOnWifiSaysSo() { assertEquals("Hotspot on", Wifi.offWords(true)); assertEquals("Off", Wifi.offWords(false)) }
 }

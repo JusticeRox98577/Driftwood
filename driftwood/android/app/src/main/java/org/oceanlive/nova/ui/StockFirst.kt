@@ -226,13 +226,13 @@ private fun Opens(o: StockFirst, line: String, button: String, onClick: () -> Un
 
 /** The driver's picture with "Change" beside it, and under the whole row what that opens. */
 @Composable
-internal fun StockYourPicture(p: Profile, line: String, parked: Boolean, opened: Boolean = false) {
+internal fun StockYourPicture(p: Profile, line: String, opened: Boolean = false) {
     var picking by remember(p.id) { mutableStateOf(opened) }
     val title = StockFirst.PICTURE.title
     StockSettingAs(title, title, line, page = true, under = { if (picking) Box(Modifier.padding(top = 14.dp)) { ProfilePictureDialog(p) { picking = false } } }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             ProfileInitial(p, 70.dp)
-            StockButton("Change", enabled = parked) { picking = true }
+            StockButton("Change") { picking = true }
         }
     }
 }
@@ -332,7 +332,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         StockFirst.FROM -> {
             val from by BluetoothAudio.source.collectAsState()
             Option(o, "The apps on this screen, or your phone") {
-                StockChoices(listOf("Apps", "Bluetooth"), setOf(if (from == BluetoothAudio.Source.BLUETOOTH) 1 else 0)) {
+                StockChoices(listOf("Apps", "Bluetooth"), setOf(if (from == BluetoothAudio.Source.BLUETOOTH) 1 else 0), icons = listOf(Sign.Line(NovaIcon.APPS), Sign.Line(NovaIcon.BLUETOOTH))) {
                     BluetoothAudio.select(context, if (it == 1) BluetoothAudio.Source.BLUETOOTH else BluetoothAudio.Source.APPS)
                 }
             }
@@ -370,7 +370,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             var now by remember { mutableStateOf<String?>(null) }
             WhileShown {
                 while (true) {
-                    now = withContext(Dispatchers.IO) { runCatching { if (!Wifi.available(context) || !Wifi.isOn(context)) "Off" else org.oceanlive.nova.icc.WayOnline.words(Wifi.current(context), org.oceanlive.nova.icc.WayOnline.throughCar(context), "Not connected") { "Connected to $it" } }.getOrNull() }
+                    now = withContext(Dispatchers.IO) { runCatching { if (!Wifi.available(context) || !Wifi.isOn(context)) Wifi.offWords(Wifi.hotspotOn(context)) else org.oceanlive.nova.icc.WayOnline.words(Wifi.current(context), org.oceanlive.nova.icc.WayOnline.throughCar(context), "Not connected") { "Connected to $it" } }.getOrNull() }
                     delay(4_000)
                 }
             }
@@ -464,7 +464,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             LaunchedEffect(Unit) { if (!preview) ClimateOverlay.refreshLauncher(context) }
             val shown = remember(choice, launcher, up, safe, taps) { ClimateOverlay.decision(context).shown }
             Option(o, "Driftwood's looks like the car's own. Slide it sideways for more") {
-                StockChoices(listOf("Driftwood", "Fisker"), StockStrip.lit(shown)) { i -> ClimateOverlay.pick(context, fisker = i == 1)?.let { toast(it) }; taps++ }
+                StockChoices(listOf("Driftwood", "Fisker"), StockStrip.lit(shown), icons = listOf(Sign.Driftwood, Sign.Line(NovaIcon.CAR))) { i -> ClimateOverlay.pick(context, fisker = i == 1)?.let { toast(it) }; taps++ }
             }
         }
         StockFirst.AMBIENT -> {
@@ -488,9 +488,8 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         }
         StockFirst.PICTURE -> {
             val p = Profiles.state.collectAsState().value.current
-            val parked by rememberParked()
-            val line = if (parked) "Letters, an icon or an emoji, in your color" else "Letters, an icon or an emoji. Change it in Park"
-            if (p == null) Opens(o, line, "Choose") { Profiles.showPicker() } else StockYourPicture(p, line, parked)
+            val line = "Letters, an icon or an emoji, in your color"
+            if (p == null) Opens(o, line, "Choose") { Profiles.showPicker() } else StockYourPicture(p, line)
         }
         StockFirst.ADD -> Opens(o, "Own theme, places and settings", "Add", more)
         StockFirst.MY_CLIMATE -> MyClimate(onAll = { StockClimateAsk.drivers = true; openTab(Tab.CLIMATE) }) { line, buttons -> Option(o, line) { StockPills { buttons() } } }
@@ -554,6 +553,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
                 StockButton(b.button, filled = b.look?.installed == 0L, enabled = !b.busy) { b.update() }
                 if (b.canStart) StockButton("Start", enabled = !b.busy) { b.start() }
             } }
+            PulseCompanionSwitch()
         }
         StockFirst.HELP -> Opens(o, "Every page and setting explained", "Open") { org.oceanlive.nova.voice.VoiceNav.open(Tab.SETTINGS, "help") }
         StockFirst.TOUR -> Opens(o, "The first steps again", "Start") { Tour.replay(context) }

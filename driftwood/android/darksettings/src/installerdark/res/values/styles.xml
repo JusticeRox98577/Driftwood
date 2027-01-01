@@ -3,13 +3,18 @@
      the lowest edge, and larger words and keys. The names are the installer's; LeanbackPreference is one of its styles for
      televisions, used here for the keys. What a style here names has to have the installer's own number (installer-ids.txt). -->
 <resources>
-  <style name="DialogWhenLarge" parent="@android:style/Theme.Material.DialogWhenLarge.NoActionBar">
+  <!-- wide, and as high as its words and keys: Android's own "when large" has a fixed size, narrow and tall on this upright screen -->
+  <style name="DialogWhenLarge" parent="@android:style/Theme.Material.Dialog.NoActionBar">
+    <item name="android:windowMinWidthMajor">60%</item>
+    <item name="android:windowMinWidthMinor">80%</item>
+    <item name="android:windowCloseOnTouchOutside">false</item>
     <item name="android:colorPrimary">#ff303134</item>
     <item name="android:colorAccent">#ff8f9bff</item>
     <item name="android:colorBackground">#ff232426</item>
     <item name="android:textAppearanceMedium">@style/MediumText</item>
     <item name="android:textAppearanceSmall">@style/SmallText</item>
     <item name="android:titleTextStyle">@style/TitleText</item>
+    <item name="android:scrollViewStyle">@style/LeanbackPreference.Category</item>
     <item name="android:buttonBarButtonStyle">@style/LeanbackPreference</item>
   </style>
   <style name="AlertDialogActivity" parent="@android:style/Theme.Material.Panel">
@@ -50,5 +55,9 @@
     <item name="android:minWidth">220dp</item>
     <item name="android:textSize">28sp</item>
     <item name="android:textAllCaps">false</item>
+  </style>
+  <!-- the question: as high as the "one moment" window that stays behind it, which looked out above and below a shorter one -->
+  <style name="LeanbackPreference.Category" parent="@android:style/Widget.ScrollView">
+    <item name="android:minHeight">184dp</item>
   </style>
 </resources>

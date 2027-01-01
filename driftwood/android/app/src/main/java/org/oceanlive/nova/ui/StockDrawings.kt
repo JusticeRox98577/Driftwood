@@ -83,7 +83,8 @@ private inline fun DrawScope.stripIcon(ink: Color, weight: Float = LINE, draw: S
  */
 fun DrawScope.stockFallback(pic: StockPic, on: Boolean, c: StockColours, tint: Color? = null) {
     if (songKey(pic, c.ink)) return
-    if (BackupDrawings.own?.run { picture(pic, on, c, tint) } == true) return
+    // the heated wheel is always the Ocean's own
+    if (pic != StockPic.WHEEL_HEAT && BackupDrawings.own?.run { picture(pic, on, c, tint) } == true) return
     val day = c.ground.luminance() > .5f
     // an icon of the menu: white, black by day, and white again on the lit key
     val ink = if (on) c.onKey else c.ink
@@ -115,11 +116,8 @@ fun DrawScope.stockFallback(pic: StockPic, on: Boolean, c: StockColours, tint: C
         StockPic.SIGNAL_2 -> bars(2, c.ink)
         StockPic.SIGNAL_3 -> bars(3, c.ink)
         StockPic.SIGNAL_4 -> bars(4, c.ink)
-        StockPic.BLUETOOTH -> dp(24f, 38f) { drawPath(RUNE.path, c.ink, style = line(2.6f)) }
-        StockPic.BLUETOOTH_ON -> dp(24f, 38f) {
-            drawPath(RUNE.path, c.ink, style = line(2.6f))
-            drawCircle(c.ink, 2.2f, Offset(1.4f, 19f)); drawCircle(c.ink, 2.2f, Offset(22.6f, 19f))
-        }
+        StockPic.BLUETOOTH -> bluetooth(false, c.ink)
+        StockPic.BLUETOOTH_ON -> bluetooth(true, c.ink)
         StockPic.AIRBAG_OFF, StockPic.AIRBAG_ON -> airbag(pic == StockPic.AIRBAG_ON, c)
 
         StockPic.POWER -> dp(80f, 80f) {
@@ -264,16 +262,34 @@ private fun DrawScope.airbag(isOn: Boolean, c: StockColours) = dp(126f, 30f) {
     word(if (isOn) "ON" else "OFF", word("AIRBAG ", 41f, 27.6f, c.ink), 27.6f, sign)
 }
 
-/** Four slim bars, each taller than the one before; the ones past [level] (0 to 4) grey, as the car's own are. */
-private fun DrawScope.bars(level: Int, ink: Color) = dp(44f, 34f) {
+/** The grey box for a cover that isn't there, with a radio in place of the note. */
+internal fun DrawScope.radioTile(c: StockColours) {
+    drawRoundRect(EMPTY_TILE, cornerRadius = CornerRadius(size.minDimension / 11))
+    radio(if (c.day) c.faint else c.knobRing, .56f)
+}
+
+/** The sign of a radio in the middle, [part] of the size. */
+internal fun DrawScope.radio(ink: Color, part: Float) {
+    val s = size.minDimension * part
+    translate((size.width - s) / 2, (size.height - s) / 2) { drawPath(atSize(NovaIcon.RADIO.path, s / 24f), ink) }
+}
+
+/** Bluetooth's rune, between two dots while a phone is [connected]. */
+internal fun DrawScope.bluetooth(connected: Boolean, ink: Color) = dp(24f, 38f) {
+    drawPath(RUNE.path, ink, style = line(2.6f))
+    if (connected) { drawCircle(ink, 2.2f, Offset(1.4f, 19f)); drawCircle(ink, 2.2f, Offset(22.6f, 19f)) }
+}
+
+/** Four slim bars, each taller than the one before; the ones past [level] (0 to 4) in [off]: grey, as the car's own are. */
+internal fun DrawScope.bars(level: Int, ink: Color, off: Color = BAR_OFF) = dp(44f, 34f) {
     for ((k, h) in listOf(12.5f, 20f, 26.5f, 32.5f).withIndex())
-        drawRect(if (level > k) ink else BAR_OFF, Offset(4.5f + 10f * k, 33.25f - h), Size(5f, h))
+        drawRect(if (level > k) ink else off, Offset(4.5f + 10f * k, 33.25f - h), Size(5f, h))
 }
 private val BAR_OFF = Color(0xFF92979D)
 
 /** Three arcs over a dot, the ones past [level] (0 to 4) faint. */
-private fun DrawScope.wifi(level: Int, ink: Color) = dp(50f, 40f) {
-    fun part(k: Int) = if (level >= k) ink else ink.copy(alpha = .35f)
+internal fun DrawScope.wifi(level: Int, ink: Color) = dp(50f, 40f) {
+    fun part(k: Int) = if (level >= k) ink else ink.copy(alpha = ink.alpha * .35f)
     drawCircle(part(1), 3.3f, Offset(25f, 36.4f))
     fun arc(k: Int, r: Float, y: Float) = drawArc(part(k), -135f, 90f, false, Offset(25f - r, y - r), Size(2 * r, 2 * r), style = line(2.9f))
     arc(2, 13.3f, 37.2f); arc(3, 23.4f, 37f); arc(4, 33.2f, 34.8f)
@@ -302,12 +318,18 @@ private fun DrawScope.carTop() = dp(137.5f, 307.5f) {
     drawArc(Color.White, 290f, 50f, false, Rect(14f, 6f, 124f, 76f).topLeft, Size(110f, 70f), style = line(2f))
 }
 
-/** Draws what stands in for a picture of the lower screen's strip, in white: one of its own ([StripPic.own]), or one the page on the center screen has too. */
+/** Draws what stands in for a picture of the lower screen's strip, in white: one that is always ours, or one the page on the center screen has too. */
 internal fun DrawScope.stripDrawing(pic: StripPic) {
-    if (pic.own && BackupDrawings.own?.run { strip(pic) } == true) return
+    fun air(mode: Int?) = dp(68f, 68f) { stripIcon(Color.White) { a, p -> airflow(a, p, 34f, 35f, 62f, mode, false) } }
     when (pic) {
-        StripPic.WHEEL -> dp(40f, 42f) { stripIcon(Color.White) { a, p -> wheelHeat(a, p, 20f, 21f, 36f) } }
-        StripPic.AIR_NONE -> air(null, Color.White)
+        StripPic.WHEEL -> dp(68f, 68f) { stripIcon(Color.White) { a, p -> wheelHeat(a, p, 34f, 35f, 62f) } }
+        StripPic.RECIRC -> dp(68f, 68f) { stripIcon(Color.White) { a, p -> recirc(a, p, 34f, 34f, 60f, 4f) } }
+        StripPic.AIR_FACE -> air(1)
+        StripPic.AIR_FACE_FLOOR -> air(2)
+        StripPic.AIR_FLOOR -> air(3)
+        StripPic.AIR_FLOOR_WINDOW -> air(4)
+        StripPic.AIR_WINDOW -> air(5)
+        StripPic.AIR_NONE -> air(null)
         // the strip is black by day too
         else -> stockFallback(pic.car!!, pic.on, Stock.Night)
     }

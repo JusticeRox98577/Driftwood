@@ -33,6 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -164,7 +167,7 @@ internal object StockTiles {
 }
 
 /**
- * Apps: every installed app on a tile, as large as they fit, with a search in Park; under them the Store and the two or
+ * Apps: every installed app's picture, as large as they fit, with a search; under them the Store and the two or
  * three settings that are about apps.
  */
 @Composable
@@ -174,7 +177,6 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
     val toast = LocalToast.current
     val openTab = LocalOpenTab.current
     val vehicle = Hub.state.collectAsState().value.vehicle
-    val parked = Driving.parked(vehicle)
     val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current
     val tabs = LocalTabs.current
     val storeHidden = DockTabs.isHidden(Tab.STORE, DockTabs.platformTabs(LocalHardware.current, LocalPlatform.current), tabs)
@@ -183,15 +185,15 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
     val loaded: List<AppsList.Entry>? by produceState(AppsList.last) { if (!preview) value = withContext(Dispatchers.IO) { AppsList.load(pm, context.packageName, context) } }
     val apps = loaded.orEmpty()
     var query by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(parked) { if (!parked) query = "" }          // no typing while moving
     val arranged by AppsArranged.flow(context).collectAsState()
     // the search looks through all of them, the hidden ones too
-    val shown = remember(apps, query, arranged) { if (query.isBlank()) AppOrder.grid(apps, arranged) { it.info.activityInfo.packageName } else apps.filter { AppSearch.matches(it.label, query) } }
+    var all by rememberSaveable { mutableStateOf(AppsList.showAllForPreview) }
+    val shown = remember(apps, query, arranged, all) { AppsList.shown(query, arranged, all) }
     var held by remember { mutableStateOf<HeldApp?>(null) }
     val places = remember { HoldPlaces() }
     fun settings(group: String) { SettingsFocus.request(group); openTab(Tab.SETTINGS) }
     val under = extras.filter { it == StockMore.ARRANGE }.map<StockExtra, @Composable () -> Unit> { e -> { StockOption(e.title, e.line) {
-        StockButton(if (parked) e.button else "In Park only", filled = parked) { if (parked) onExtra(e) else toast("You can arrange your apps when you are in Park") }
+        StockButton(e.button) { onExtra(e) }
     } } } + stockExtraOptions(extras - StockMore.ARRANGE, onExtra) + listOfNotNull<@Composable () -> Unit>(
         if (!storeHidden) null else { { StockOption("Store", "Hidden in Settings, Pages") { StockButton("Show it") { DockTabs.setShown(context, Tab.STORE, true) } } } },
         { StockOption("Files from your phone", "Sends a file to this screen") { StockButton("Open") { SendToCarActivity.open(context) } } },
@@ -209,15 +211,16 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = side)) {
             Row(Modifier.fillMaxWidth().height(head), verticalAlignment = Alignment.CenterVertically) {
                 StockHeading("Apps", Modifier.weight(1f).padding(start = 10.dp), page = wide)
-                if (parked) StockSearch(query, { query = it.take(40) }, "Search", Modifier.width(if (wide) 380.dp else 240.dp))
-                else StockLine(Driving.PARK_ONLY, color = NovaColors.Muted)
+                if (apps.isNotEmpty()) StockSegments(AppsList.WHICH, if (all) 1 else 0, Modifier.padding(end = 16.dp), height = 56.dp, minTab = 90.dp) { all = it == 1 }
+                StockSearch(query, { query = it.take(40) }, "Search", Modifier.width(if (wide) 380.dp else 200.dp))
             }
             Column(Modifier.fillMaxWidth().heightIn(min = room), verticalArrangement = Arrangement.Center) {
                 if (shown.isEmpty()) StockBlank(StockPic.APPS, when { loaded == null -> "Finding your apps"; apps.isEmpty() -> "No apps installed yet"; query.isBlank() -> "All your apps are hidden"; else -> "No app called \"$query\"" },
                     if (apps.isEmpty() && loaded != null) "The Store has apps that run on this screen" else if (apps.isNotEmpty() && query.isBlank()) "Arrange shows them again" else null,
                     button = if (apps.isEmpty() && loaded != null && Tab.STORE in tabs) "Open the Store" else null) { openTab(Tab.STORE) }
                 for (row in shown.chunked(lay.across)) Row(Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
-                    for (e in row) StockAppTile(e, lay.icon.dp, Driving.mayOpen(e.info.activityInfo.packageName, vehicle), Modifier.weight(1f), onHold = { at -> if (holdDoes(icc, parked)) held = places.held(e, at) }) {
+                    for (e in row) StockAppTile(e, lay.icon.dp, Driving.mayOpen(e.info.activityInfo.packageName, vehicle), Modifier.weight(1f), faded = e.off, onHold = { at -> if (!e.off) held = places.held(e, at) }) {
+                        if (e.off) { AppsList.tellOff(e, openTab, toast); return@StockAppTile }
                         val a = e.info.activityInfo
                         OpenApp.launch(context, a.packageName, e.label, android.content.ComponentName(a.packageName, a.name))?.let(toast)
                     }
@@ -226,7 +229,7 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
             }
             StockGrid(under)
         }
-        held?.let { h -> AppMenu(h, parked, icc) { held = null } }
+        held?.let { h -> AppMenu(h, icc) { held = null } }
     }
 }
 
@@ -247,15 +250,23 @@ internal fun StockNoStore(says: Pair<String, String?>, button: String?, onClick:
     }
 }
 
-/** One app: its picture on a square key as the stock ones are, its name under it; dim while it may not open on the move. */
+/** An all white icon can't be seen on the day's light page, nor an all black one at night: such a one is drawn the other way round. */
 @Composable
-internal fun StockAppTile(e: AppsList.Entry, size: Dp, may: Boolean, modifier: Modifier, holds: String = "Close, show first or hide", ground: Color = Stock.colours.control, onHold: (LayoutCoordinates?) -> Unit, onOpen: () -> Unit) {
+private fun turned(icon: ImageBitmap, day: Boolean): Boolean {
+    val tone = remember(icon) { org.oceanlive.nova.icc.SwapIcon.tone(IntArray(icon.width * icon.height).also { icon.readPixels(it) }) }
+    return tone == if (day) 1 else -1
+}
+private val TURNED = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(-1f, 0f, 0f, 0f, 255f, 0f, -1f, 0f, 0f, 255f, 0f, 0f, -1f, 0f, 255f, 0f, 0f, 0f, 1f, 0f)))
+
+/** One app: its picture with nothing behind it (on a square key where a [ground] is given, as Media's), its name under it; dim while it may not open on the move. */
+@Composable
+internal fun StockAppTile(e: AppsList.Entry, size: Dp, may: Boolean, modifier: Modifier, holds: String = "Close, show first or hide", ground: Color = Color.Transparent, faded: Boolean = false, onHold: (LayoutCoordinates?) -> Unit, onOpen: () -> Unit) {
     val c = Stock.colours
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val icon = AppsList.icon(LocalContext.current.packageManager, e.info)
-    Column(modifier.onGloballyPositioned { at[0] = it }.pressHold(may, holds, { onHold(at[0]) }, onOpen).alpha(if (may) 1f else .38f), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.onGloballyPositioned { at[0] = it }.pressHold(may, holds, { onHold(at[0]) }, onOpen).alpha(if (may && !faded) 1f else .38f), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(size).background(ground, RoundedCornerShape(size / 4)), contentAlignment = Alignment.Center) {
-            if (icon != null) Image(icon, contentDescription = null, modifier = Modifier.size(size * .62f))
+            if (icon != null) Image(icon, contentDescription = null, modifier = Modifier.size(size * if (ground == Color.Transparent) .84f else .62f), colorFilter = if (turned(icon, c.day)) TURNED else null)
             else Text(e.label.take(1).uppercase(), color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = StockType.Page)
         }
         Text(e.label, Modifier.padding(top = 14.dp).height(52.dp).widthIn(max = size + 40.dp), color = c.ink, fontFamily = Body, fontSize = StockType.Small, lineHeight = StockType.Body,

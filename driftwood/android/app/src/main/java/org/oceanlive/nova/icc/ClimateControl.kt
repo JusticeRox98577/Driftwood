@@ -270,8 +270,11 @@ object ClimateControl {
         else -> null
     }
 
-    /** Pure: the value text sent ("21.5", "22.0"). */
-    fun tempText(celsius: Double): String = String.format(java.util.Locale.ROOT, "%.1f", celsius)
+    /**
+     * Pure: the value text sent ("21.5", "22.0"), put together from whole numbers. Not by String.format, whatever the locale:
+     * on a car set to English (Denmark) Android 8.1 wrote "21,5" for Locale.ROOT, which the bridge can't read (2027-01-01).
+     */
+    fun tempText(celsius: Double): String = Math.round(celsius * 10).let { n -> (if (n < 0) "-" else "") + Math.abs(n) / 10 + "." + Math.abs(n) % 10 }
 
     /**
      * Pure: a set temperature as the strip and the climate screen show it: "HI" / "LO" at the car's ends, else in the
@@ -310,6 +313,22 @@ object ClimateControl {
         data object AcOn : FanPlan
         /** Nothing sent; [note] says why. */
         data class Shown(val note: String) : FanPlan
+    }
+
+    /** Pure: [n] quick taps as one change: that many steps of [stepTempShown], as far as the range goes; null: none. */
+    fun stepsTempShown(base: Double, dir: Int, n: Int, fahrenheit: Boolean): Double? {
+        var at: Double? = null
+        repeat(n) { at = stepTempShown(at ?: base, dir, fahrenheit) ?: return at }
+        return at
+    }
+
+    /**
+     * Pure: where the last of [presses] quick steps from [level] starts. They stop at the end of the range, so that the end itself is
+     * sent; the A/C is only turned off by a press at a fan that stands at 1 already.
+     */
+    fun fanBase(level: Int?, dir: Int, presses: Int): Int? {
+        val end = (1..presses).fold(level ?: return null) { l, _ -> stepFan(l, dir) ?: l }
+        return if (end == level) level else end - Integer.signum(dir)
     }
 
     /** Pure: the plan for a fan step from [level] (0..7, null not read) for [dir]; [acOn] the A/C reading (null unknown). */

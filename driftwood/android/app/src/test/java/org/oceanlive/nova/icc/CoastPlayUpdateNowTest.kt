@@ -33,13 +33,13 @@ class CoastPlayUpdateNowTest {
         assertTrue(follow.next(Answer("idle"), 10, 1) is Step.Failed)
     }
 
-    /** The install would end a running CarPlay or Android Auto session: asked for in Park only (an unknown gear standing still is fine). */
-    @Test fun coastPlayIsAskedToUpdateInParkOnly() {
+    /** The install would end a running CarPlay or Android Auto session: not while driving (an unknown gear standing still is fine). */
+    @Test fun coastPlayIsNotAskedToUpdateWhileDriving() {
         fun out(g: G?, speed: Int?, reversing: Boolean = false) = org.oceanlive.nova.update.outOfPark(g, speed, reversing)
         for (g in listOf(G.D, G.R, G.N)) for (speed in listOf(0, null, 120)) assertTrue("$g", out(g, speed))
         for (g in listOf(G.P, G.UNKNOWN, null)) { assertTrue("$g moving", out(g, 120)); assertFalse("$g", out(g, 0)); assertFalse("$g", out(g, null)) }
         assertTrue(out(G.P, 0, reversing = true))                                 // the real gear behind the Demo car's P
-        assertEquals(CoastPlayUpdateNow.IN_PARK, org.oceanlive.nova.update.InstallText.failedText(CoastPlayUpdateNow.IN_PARK))   // no "Failed:" before it
+        assertEquals(CoastPlayUpdateNow.DRIVING, org.oceanlive.nova.update.InstallText.failedText(CoastPlayUpdateNow.DRIVING))   // no "Failed:" before it
     }
 
     @Test fun aCoastPlayThatHangsIsGivenUpOn() {
