@@ -73,6 +73,8 @@ internal fun StockSources(n: NowPlaying?, close: () -> Unit) {
     }
     fun coastPlay() {
         if (coast == null) { toast("CoastPlay isn’t installed or available yet"); return }
+        // it doesn't open over the camera: then the source stays as it is, too
+        if (OreoPanel.entry() == OreoPanel.Entry.BLOCKED) { toast("Close the camera and try again"); return }
         chooseApps(coast)
         if (openPanel != null) openPanel() else CoastPlayKey.tap(context, coast, here)
     }

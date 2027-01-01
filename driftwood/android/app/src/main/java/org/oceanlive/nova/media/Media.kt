@@ -336,7 +336,9 @@ object Media {
         )
         // Bluetooth phones send the play position every second; the screen moves the bar by itself, so only real
         // changes (song, play/pause, cover, a seek) are passed on. Redrawing every second slowed the head unit.
-        if (!changed(prev, next)) return
+        // (right after the driver moved it, a small step counts too)
+        if (!changed(prev, next) && (SystemClock.elapsedRealtime() > seekUntil || next.positionMs == prev?.positionMs)) return
+        seekUntil = 0L
         _now.value = next
         // what was played last (media/Played.kt), and a sleep timer that waits for the end of the song
         appContext?.let { PlayedStore.heard(it, next, md?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)?.takeIf { id -> id.isNotBlank() }) }
@@ -377,10 +379,14 @@ object Media {
         publish()
     }
 
+    /** Until when a position counts as the answer to the driver's own seek. Main thread. */
+    private var seekUntil = 0L
+
     internal fun seekFraction(track: NowPlaying, fraction: Float) {
         val c = controller ?: return
         if (_now.value !== track || track.durationMs <= 0L || track.packageName != c.packageName) return
         if (((c.playbackState?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO) == 0L) return
+        seekUntil = SystemClock.elapsedRealtime() + 2_000
         c.transportControls.seekTo((track.durationMs * fraction.coerceIn(0f, 1f).toDouble()).toLong())
     }
 
