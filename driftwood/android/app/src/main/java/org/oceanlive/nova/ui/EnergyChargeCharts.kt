@@ -125,9 +125,14 @@ private fun ChargeSession.socCurve() = detail.powerBySoc.mapNotNull { (key,v) ->
 internal class CurvePoint(val at: Double, val now: Double?, val usual: Double?)
 
 /** Pure: this charge's [points] with the average ([usual]) at the same places, and on from there as far as that is known, to [limit] at most (null: no further). */
-internal fun curvePoints(points: List<Pair<Double, Double>>, usual: Map<Double, Double>, limit: Double?): List<CurvePoint> =
-    points.map { (at, kw) -> CurvePoint(at, kw, usual[at]) } +
-        if (limit == null || points.isEmpty()) emptyList() else usual.keys.filter { it > points.last().first && it <= limit }.sorted().map { CurvePoint(it, null, usual[it]) }
+internal fun curvePoints(points: List<Pair<Double, Double>>, usual: Map<Double, Double>, limit: Double?): List<CurvePoint> {
+    val here = points.map { (at, kw) -> CurvePoint(at, kw, usual[at]) }
+    if (limit == null || points.isEmpty()) return here
+    val all = here + usual.keys.filter { it > points.last().first && it <= limit }.sorted().map { CurvePoint(it, null, usual[it]) }
+    return if (usualLine(all)) all else here   // (one alone is no line, and no reason for a longer chart)
+}
+/** Pure: whether the average has two places side by side, so that there is a line of it. */
+internal fun usualLine(all: List<CurvePoint>) = all.zipWithNext().any { (a, b) -> a.usual != null && b.usual != null }
 
 /** A dashed line. Not drawLine: Android before 9 leaves its dashes out, and the line is a plain one (seen in the car, 2027-01-02). */
 internal fun androidx.compose.ui.graphics.drawscope.DrawScope.dashedLine(color: Color, from: Offset, to: Offset, width: Float, effect: PathEffect) =
@@ -155,7 +160,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.dashedLine(color: 
             .take(12).flatMap { it.socCurve().asSequence() }.groupBy({it.first},{it.second}).mapValues { it.value.average() }
     }
     val all = remember(points,compare,limit,bySoc) { curvePoints(points,compare,limit.takeIf { bySoc }) }
-    val usual = all.zipWithNext().any { (a,b) -> a.usual != null && b.usual != null }
+    val usual = usualLine(all)
     val first = all.first().at
     val span = all.last().at-first
     val positions = remember(all) { drivePositions(all.map { it.at to 0.0 }) }

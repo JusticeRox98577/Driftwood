@@ -194,6 +194,6 @@ class EnergyChargingTest {
         val now = listOf(65.0 to 4.6, 66.0 to 4.8, 67.0 to 5.3); val before = mapOf(64.0 to 5.0, 65.0 to 5.4, 66.0 to 5.3, 70.0 to 5.2, 80.0 to 5.0, 81.0 to 4.0)
         val all = org.oceanlive.nova.ui.curvePoints(now, before, 80.0)
         assertEquals(listOf(65.0, 66.0, 67.0, 70.0, 80.0), all.map { it.at }); assertEquals(listOf(4.6, 4.8, 5.3, null, null), all.map { it.now }); assertEquals(listOf(5.4, 5.3, null, 5.2, 5.0), all.map { it.usual })
-        assertEquals(3, org.oceanlive.nova.ui.curvePoints(now, before, null).size); assertEquals("none before", 3, org.oceanlive.nova.ui.curvePoints(now, emptyMap(), 80.0).size)
+        assertEquals(3, org.oceanlive.nova.ui.curvePoints(now, before, null).size); assertEquals("one alone, at the limit", 3, org.oceanlive.nova.ui.curvePoints(now, mapOf(80.0 to 5.0), 80.0).size); assertEquals("none before", 3, org.oceanlive.nova.ui.curvePoints(now, emptyMap(), 80.0).size)
     }
 }
