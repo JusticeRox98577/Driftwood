@@ -80,6 +80,19 @@ object Lang {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > KEEP
     }
 
+    /** The notes that were cut to a line (stockLine), by that line: the table has the whole ones. */
+    private val notes = object : LinkedHashMap<String, String>(KEEP, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > 2 * KEEP
+    }
+
+    /** [line] is what [note] was cut to: in another language it is the first sentence of the whole note's translation, unless the table has the line itself. */
+    internal fun cut(line: String, note: String) { if (line != note) synchronized(found) { if (notes.put(line, note) != note) found.remove(line) } }
+
+    private fun ofNote(line: String): String? {
+        val note = synchronized(found) { notes[line] } ?: return null
+        return t(note).takeIf { it != note }?.let(FirstSentence::of)?.ifBlank { null }
+    }
+
     val translated: Boolean get() = on
 
     fun load(context: Context) {
@@ -144,6 +157,7 @@ object Lang {
     }
 
     private const val STEP = " › "
+    private const val BESIDE = "  ·  "
 
     /** [en] in the current language. */
     fun t(en: String): String {
@@ -151,13 +165,17 @@ object Lang {
         map[en]?.let { return it }
         if (en.none { it.isLetter() }) return en
         synchronized(found) { found[en] }?.let { return it }
+        // it is looked up once more where it is drawn, and stays what it is
+        ofNote(en)?.let { said -> synchronized(found) { found[en] = said; found[said] = said }; return said }
         // "‹  Trips", "Details  ›": the words with their arrow
         for (mark in MARKS) {
             if (en.startsWith(mark)) return mark + t(en.removePrefix(mark))
             if (en.endsWith(mark)) return t(en.removeSuffix(mark)) + mark
         }
         // where a setting is, "General › More › Driving side": each step by itself, as its own page writes it
-        val said = if (STEP in en) en.split(STEP).joinToString(STEP) { t(it) } else matchTemplate(en) ?: en
+        val said = if (STEP in en) en.split(STEP).joinToString(STEP) { t(it) } else matchTemplate(en)
+            // two lines in one, "Update check failed  ·  Build 55", too long for the table's pattern of them
+            ?: if (BESIDE in en) en.split(BESIDE).joinToString(BESIDE) { t(it) } else en
         return said.also { synchronized(found) { found[en] = it } }
     }
 
@@ -211,7 +229,7 @@ object Lang {
             if (!groupsFit(en, groups)) return null
             var out = Plurals.fill(words, groups, plural)
             groups.forEachIndexed { i, g ->
-                val word = map[g] ?: if (nested) null else matchTemplate(g, nested = true)
+                val word = map[g] ?: ofNote(g) ?: if (nested) null else matchTemplate(g, nested = true)
                 out = out.replace("{$i}", (word ?: g).let { if (rightToLeft) Reading.own(it) else it })
             }
             return out

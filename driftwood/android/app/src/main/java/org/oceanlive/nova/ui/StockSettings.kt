@@ -514,16 +514,54 @@ internal fun StockSettingAs(found: String, title: String, line: String?, page: B
 }
 
 /**
- * Pure: a note cut to one short plain line for the Stock page: its first sentence, without what stands in brackets; a
- * long one ends at its last comma or colon. The whole note is in Help.
+ * A note cut to one short plain line for the Stock page: its first sentence, without what stands in brackets; a long one
+ * ends at its last comma or colon. The whole note is in Help. In English, as everywhere in the code; in another language
+ * [Lang] shows the first sentence of the whole note's translation, which it is told here.
  */
 internal fun stockLine(note: String, most: Int = 100): String {
-    val plain = note.replace(Regex("""\s*\([^()]*\)"""), "").replace(Regex("""\s+"""), " ").trim()
-    val first = Regex("""^.*?[.!?](?=\s+[A-Z"“]|$)""").find(plain)?.value ?: plain
-    if (first.length <= most) return first.trimEnd('.', ' ')
+    val first = FirstSentence.whole(note)
+    if (first.length <= most) return FirstSentence.of(note).also { Lang.cut(it, note) }
     val cut = Regex("""[,;:]\s""").findAll(first).map { it.range.first }.filter { it in 24..most }.lastOrNull()
         ?: first.lastIndexOf(' ', most).takeIf { it > 0 } ?: most
-    return first.substring(0, cut).trimEnd(',', ';', ':', ' ')
+    return first.substring(0, cut).trimEnd(',', ';', ':', ' ').also { Lang.cut(it, note) }
+}
+
+/** Pure: the first sentence of a text in any of Driftwood's languages, without what stands in brackets and without its full stop. */
+internal object FirstSentence {
+    private val BRACKETS = Regex("""\s*\([^()]*\)|（[^（）]*）""")
+    private val SPACES = Regex("""\s+""")
+    /** These end a sentence with nothing after them; before a closing quote the sentence goes on. */
+    private const val ENDS = "。！？؟"
+    private const val CLOSES = "」』”"
+    private const val OPENS = "\"“„«「『¿¡"
+    /** What a dot after it only shortens: "z. B.", "u. a.", "p. ex.", "ca.", "т. е.", and "EE. UU.". */
+    private val SHORT = setOf("z", "u", "p", "т", "ca", "bzw", "ggü", "pr", "ift", "np", "ex", "ej", "ör", "örn", "напр", "EE")
+    private val SHORTS = Regex("""\p{L}{1,3}(\.\p{L}{1,3})+""")      // "e.g.", "f.eks."
+
+    fun of(text: String): String = whole(text).trimEnd('.', '。', ' ')
+
+    /** With its full stop. */
+    fun whole(text: String): String {
+        val s = text.replace(BRACKETS, "").replace(SPACES, " ").trim()
+        val plain = s.replace('\u00A0', ' ').replace('\u202F', ' ')
+        return s.substring(0, s.indices.firstOrNull { ends(plain, it) }?.plus(1) ?: s.length)
+    }
+
+    private fun ends(s: String, at: Int): Boolean {
+        val c = s[at]
+        val next = s.getOrNull(at + 1) ?: return true
+        if (c in ENDS) return next !in CLOSES
+        if (c !in ".!?" || next != ' ') return false
+        // letters without capitals (Arabic, Korean) start a sentence as well
+        if (s[at + 2].let { !it.isUpperCase() && it !in OPENS && !caseless(it) } && !caseless(s[at - 1])) return false
+        if (c != '.') return true
+        val words = s.substring(0, at).split(' ')
+        val word = words.last().trimStart(*OPENS.toCharArray())
+        return word !in SHORT && !(SHORTS.matches(word) && word !in listOf("a.m", "p.m")) &&
+            !(word.length == 1 && words.getOrNull(words.size - 2).orEmpty().trimStart(*OPENS.toCharArray()) in listOf("z.", "u.", "т."))
+    }
+
+    private fun caseless(c: Char) = c.isLetter() && !c.isUpperCase() && !c.isLowerCase()
 }
 
 /** A button that opens a long text whole ([label]: "What is sent"): what must be readable before a choice is made. */
