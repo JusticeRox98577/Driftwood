@@ -5187,5 +5187,17 @@
  "Car + OBD adapter": "Samochód + adapter OBD",
  "Battery overview": "Przegląd baterii",
  "Show Adjust on the climate bar": "Pokaż Regulację na pasku klimatyzacji",
- "Add a third page with touch controls for temperature, fan and volume": "Dodaje trzecią stronę z przyciskami temperatury, nawiewu i głośności"
+ "Add a third page with touch controls for temperature, fan and volume": "Dodaje trzecią stronę z przyciskami temperatury, nawiewu i głośności",
+ "Restart screen": "Uruchom ekran ponownie",
+ "Takes about a minute": "Trwa około minuty",
+ "Tap again to restart": "Dotknij ponownie, aby zrestartować",
+ "The screen goes dark for about a minute; music and calls stop.": "Ekran zgaśnie na około minutę; muzyka i rozmowy zostaną przerwane.",
+ "Restarting the screen…": "Ekran uruchamia się ponownie…",
+ "The screen didn't restart": "Ekran nie uruchomił się ponownie",
+ "Power off screen": "Wyłącz ekran",
+ "Until the car wakes": "Do wybudzenia auta",
+ "Tap again to power off": "Dotknij ponownie, aby wyłączyć ekran",
+ "The screen stays dark until the car wakes again; music and calls stop.": "Ekran pozostanie ciemny do następnego wybudzenia auta; muzyka i rozmowy zostaną przerwane.",
+ "Powering off the screen…": "Ekran się wyłącza…",
+ "The screen didn't power off": "Ekran się nie wyłączył"
 }

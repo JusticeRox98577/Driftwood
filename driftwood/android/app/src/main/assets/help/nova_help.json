@@ -167,6 +167,7 @@
      "title": "Quick settings",
      "lines": [
       "Swipe down from the very top of the screen for big buttons that are fine to use while driving: Wi-Fi, Bluetooth, brightness, volume, appearance, Do not disturb and more. Climate bar, Car data, Driver display, Send to car and, while charging in Park, Stop charging are here too. Hold Wi-Fi or Bluetooth for more. Turning either off takes a second tap, so it can't happen by accident.",
+      "Restart screen: on the car's own screen, in Park, while the car's ADB answers. Tap it twice: the screen goes dark for about a minute, and music and calls stop meanwhile. It's new and hasn't been tried in every car yet.",
       "The volume slider needs the vehicle-data bridge. Without it, use the car's own volume control.",
       "Automatic brightness: where Fisker's launcher is hidden, the center screen can follow the light outside, with the vehicle-data bridge. Tap Auto beside the brightness slider, or see Settings → Quick settings. Move the slider and it gets brighter or darker by day and by night. While the sun is up it never goes dark by itself. The driver display follows the center screen's brightness, as bright and as dark. Turn that off with Driver display follows brightness, under Automatic brightness.",
       "Over other apps, swipe down from the middle of the top edge (it needs the Driftwood back button). It doesn't work over CoastPlay or AutoKit. Switch the swipe off, or choose whether notifications show there, in Settings → Quick settings.",

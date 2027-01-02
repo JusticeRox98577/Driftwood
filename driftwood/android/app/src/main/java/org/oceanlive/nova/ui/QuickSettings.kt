@@ -473,6 +473,8 @@ private fun iconOf(id: QsTileId, look: QsLook): NovaIcon = when (id) {
     QsTileId.HOME -> NovaIcon.HOME
     QsTileId.SEND_TO_CAR -> NovaIcon.APPS
     QsTileId.STOP_CHARGING -> NovaIcon.PLUG
+    QsTileId.RESTART_SCREEN -> NovaIcon.RESTART
+    QsTileId.POWER_OFF_SCREEN -> NovaIcon.POWER
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -638,6 +640,8 @@ fun rememberQuickSnapshot(): QsSnapshot {
             driverDisplay = sy?.driverDisplay,
             sendToCar = true,
             stopCharging = charge?.takeIf { it.stopTile }?.let { org.oceanlive.nova.icc.ChargeStartStop.stateText(it.state) },
+            restartScreen = org.oceanlive.nova.icc.ScreenPower.Action.RESTART.idle.takeIf { sy?.restart == true },
+            powerOffScreen = org.oceanlive.nova.icc.ScreenPower.Action.POWER_OFF.idle.takeIf { sy?.powerOff == true },
             // only where there is a climate display (the ICC's display 1)
             climateBar = if (sy?.climateDisplay != true) null
                 else org.oceanlive.nova.icc.ClimateBar.decide(org.oceanlive.nova.icc.ClimateBar.effective(
@@ -656,7 +660,8 @@ fun rememberQuickSnapshot(): QsSnapshot {
 private data class Sys(val wifiOn: Boolean?, val wifiNet: String?, val throughCar: Boolean, val btOn: Boolean?, val dnd: Boolean?, val brightness: Float?,
                        val canBrightness: Boolean, val volume: Float?, val driverDisplay: Boolean?,
                        val brightnessAuto: Boolean = false, val canAutoBrightness: Boolean = false,
-                       val climateDisplay: Boolean = false, val climateStrip: Boolean = false, val hotspot: Boolean = false) {
+                       val climateDisplay: Boolean = false, val climateStrip: Boolean = false, val hotspot: Boolean = false,
+                       val restart: Boolean = false, val powerOff: Boolean = false) {
     companion object {
         fun read(c: android.content.Context): Sys {
             val icc = runCatching { org.oceanlive.nova.Platform.isIcc(c) }.getOrDefault(false)
@@ -667,6 +672,8 @@ private data class Sys(val wifiOn: Boolean?, val wifiNet: String?, val throughCa
                 climateDisplay = icc && org.oceanlive.nova.icc.ClimateOverlay.hasDisplay(c),
                 climateStrip = icc && org.oceanlive.nova.icc.ClimateOverlay.enabled(c),
                 hotspot = org.oceanlive.nova.icc.Wifi.hotspotOn(c),
+                restart = org.oceanlive.nova.icc.ScreenPower.offeredNow(org.oceanlive.nova.icc.ScreenPower.Action.RESTART, icc),
+                powerOff = org.oceanlive.nova.icc.ScreenPower.offeredNow(org.oceanlive.nova.icc.ScreenPower.Action.POWER_OFF, icc),
             )
         }
     }
@@ -684,7 +691,7 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
     var barDetail by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf<String?>(null) }
     val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
-    // Wi-Fi and Bluetooth off take a second tap (QsConfirm)
+    // Wi-Fi and Bluetooth off, and restarting the screen, take a second tap (QsConfirm)
     val confirm = remember { QsConfirm() }
     var armed by remember { mutableStateOf<QsTileId?>(null) }
     // a "Stop charging" press is being sent and checked (one at a time)
@@ -692,8 +699,11 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
     // its progress and result, kept apart from [hint]: other hints pass after 4 s, but this stays up for the whole
     // press (up to ~17 s) and its result for OUTCOME_SHOW_MS
     var chargeNote by remember { mutableStateOf<String?>(null) }
+    // "Restart screen" (or "Power off screen") is on its way, and how it went when the screen stayed on; like a charge press
+    var powering by remember { mutableStateOf<org.oceanlive.nova.icc.ScreenPower.Action?>(null) }
+    var powerNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(c.open) {
-        if (!c.open) { c.phones = false; barDetail = false; hint = null; confirm.reset(); armed = null; if (!stopping) chargeNote = null }
+        if (!c.open) { c.phones = false; barDetail = false; hint = null; confirm.reset(); armed = null; if (!stopping) chargeNote = null; if (powering == null) powerNote = null }
         // Fisker's launcher read afresh each time the sheet opens (off the main thread; it can change in Settings, or
         // an early read at boot may have failed), so the "Climate bar" tile never goes by a stale state
         else if (org.oceanlive.nova.Platform.isIcc(context)) org.oceanlive.nova.icc.ClimateOverlay.refreshLauncher(context)
@@ -701,6 +711,9 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
     LaunchedEffect(hint) { if (hint != null) { delay(QsConfirm.WINDOW_MS); hint = null } }
     LaunchedEffect(chargeNote, stopping) {
         if (chargeNote != null && !stopping) { delay(org.oceanlive.nova.icc.ChargeStartStop.OUTCOME_SHOW_MS); chargeNote = null }
+    }
+    LaunchedEffect(powerNote, powering) {
+        if (powerNote != null && powering == null) { delay(org.oceanlive.nova.icc.ChargeStartStop.OUTCOME_SHOW_MS); powerNote = null }
     }
     LaunchedEffect(armed) {
         if (armed != null) { delay(QsConfirm.WINDOW_MS + 50); if (confirm.expire(android.os.SystemClock.uptimeMillis())) armed = null }
@@ -711,6 +724,12 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
             if (stopping && q.inputs.stopCharging != null)
                 q.copy(armed = armed, inputs = q.inputs.copy(stopCharging = org.oceanlive.nova.icc.ChargeStartStop.STOPPING_TILE))
             else q.copy(armed = armed)
+        }.let { q ->
+            when (val a = powering) {
+                null -> q
+                org.oceanlive.nova.icc.ScreenPower.Action.RESTART -> q.copy(inputs = q.inputs.copy(restartScreen = q.inputs.restartScreen?.let { a.working }))
+                org.oceanlive.nova.icc.ScreenPower.Action.POWER_OFF -> q.copy(inputs = q.inputs.copy(powerOffScreen = q.inputs.powerOffScreen?.let { a.working }))
+            }
         }
         val icc = org.oceanlive.nova.Platform.isIcc(context)
         fun go(tab: Tab, focus: String? = null) {
@@ -718,7 +737,9 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
             c.close(); openTab(tab)
         }
         val act = QsActions(
-            tile = { id ->
+            tile = tile@{ id ->
+                // the screen is on its way down: the tile says so, and a tap on it does nothing
+                if (powering != null && id in QsConfirm.ALWAYS) return@tile
                 // turning Wi-Fi or Bluetooth off asks for a second tap: calls, phone audio and the hotspot's internet ride on them;
                 // so does turning Wi-Fi on while the car's hotspot is, which ends that
                 val on = when (id) { QsTileId.WIFI -> s.inputs.wifiOn; QsTileId.BLUETOOTH -> s.inputs.bluetoothOn; else -> null } == true
@@ -750,6 +771,15 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
                                 val o = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.ChargeStartStopRunner.engine.press(a) }
                                 chargeNote = org.oceanlive.nova.icc.ChargeStartStop.outcomeText(a, o)
                             } finally { stopping = false }
+                        }
+                    }
+                    // sent once; the gear is asked again right before (icc/ScreenPower.kt)
+                    QsTileId.RESTART_SCREEN, QsTileId.POWER_OFF_SCREEN -> if (powering == null) {
+                        val a = if (id == QsTileId.RESTART_SCREEN) org.oceanlive.nova.icc.ScreenPower.Action.RESTART else org.oceanlive.nova.icc.ScreenPower.Action.POWER_OFF
+                        powering = a
+                        powerNote = a.working
+                        scope.launch {
+                            try { powerNote = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.ScreenPower.send(a) } } finally { powering = null }
                         }
                     }
                     // the rest are shared with the dock strip's shortcuts (ui/DockStrip.kt)
@@ -794,7 +824,7 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
                 }
             })
             else -> null
-        }, hint = hint ?: chargeNote)
+        }, hint = hint ?: powerNote ?: chargeNote)
     }
 }
 
@@ -871,7 +901,7 @@ object QsTileActions {
         QsTileId.HOME -> { go(Tab.HOME, null); true }
         QsTileId.SEND_TO_CAR -> { SendToCarActivity.open(context); true }
         // pressed in the sheet itself (it watches the car for up to 15 s and says how it went)
-        QsTileId.WIFI, QsTileId.BLUETOOTH, QsTileId.STOP_CHARGING -> false
+        QsTileId.WIFI, QsTileId.BLUETOOTH, QsTileId.STOP_CHARGING, QsTileId.RESTART_SCREEN, QsTileId.POWER_OFF_SCREEN -> false
     }
 }
 

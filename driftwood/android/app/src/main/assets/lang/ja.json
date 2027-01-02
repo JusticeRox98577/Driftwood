@@ -5187,5 +5187,17 @@
  "Car + OBD adapter": "車 + OBDアダプター",
  "Battery overview": "バッテリーの概要",
  "Show Adjust on the climate bar": "空調バーに「調整」を表示",
- "Add a third page with touch controls for temperature, fan and volume": "温度、ファン、音量をタッチで操作する3ページ目を追加します"
+ "Add a third page with touch controls for temperature, fan and volume": "温度、ファン、音量をタッチで操作する3ページ目を追加します",
+ "Restart screen": "画面を再起動",
+ "Takes about a minute": "約1分かかります",
+ "Tap again to restart": "もう一度タップで再起動",
+ "The screen goes dark for about a minute; music and calls stop.": "画面が約1分間暗くなり、音楽と通話は止まります。",
+ "Restarting the screen…": "画面を再起動しています…",
+ "The screen didn't restart": "画面が再起動しませんでした",
+ "Power off screen": "画面の電源を切る",
+ "Until the car wakes": "車が起動するまで",
+ "Tap again to power off": "もう一度タップで電源オフ",
+ "The screen stays dark until the car wakes again; music and calls stop.": "車が次に起動するまで画面は暗いままで、音楽と通話は止まります。",
+ "Powering off the screen…": "画面の電源を切っています…",
+ "The screen didn't power off": "画面の電源が切れませんでした"
 }

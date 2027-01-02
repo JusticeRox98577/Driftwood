@@ -5187,5 +5187,17 @@
  "Car + OBD adapter": "Автомобиль + адаптер OBD",
  "Battery overview": "Обзор батареи",
  "Show Adjust on the climate bar": "Показывать «Настройку» на панели климата",
- "Add a third page with touch controls for temperature, fan and volume": "Добавляет третью страницу с кнопками температуры, вентилятора и громкости"
+ "Add a third page with touch controls for temperature, fan and volume": "Добавляет третью страницу с кнопками температуры, вентилятора и громкости",
+ "Restart screen": "Перезапустить экран",
+ "Takes about a minute": "Займёт около минуты",
+ "Tap again to restart": "Нажмите ещё раз для перезапуска",
+ "The screen goes dark for about a minute; music and calls stop.": "Экран погаснет примерно на минуту; музыка и звонки прервутся.",
+ "Restarting the screen…": "Экран перезапускается…",
+ "The screen didn't restart": "Экран не перезапустился",
+ "Power off screen": "Выключить экран",
+ "Until the car wakes": "Пока машина не проснётся",
+ "Tap again to power off": "Нажмите ещё раз, чтобы выключить экран",
+ "The screen stays dark until the car wakes again; music and calls stop.": "Экран останется тёмным, пока машина снова не проснётся; музыка и звонки прервутся.",
+ "Powering off the screen…": "Экран выключается…",
+ "The screen didn't power off": "Экран не выключился"
 }

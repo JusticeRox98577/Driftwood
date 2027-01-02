@@ -5187,5 +5187,17 @@
  "Car + OBD adapter": "车辆 + OBD 适配器",
  "Battery overview": "电池概览",
  "Show Adjust on the climate bar": "在空调栏显示“调节”页",
- "Add a third page with touch controls for temperature, fan and volume": "增加第三页，可触控调节温度、风量和音量"
+ "Add a third page with touch controls for temperature, fan and volume": "增加第三页，可触控调节温度、风量和音量",
+ "Restart screen": "重启屏幕",
+ "Takes about a minute": "约需一分钟",
+ "Tap again to restart": "再次点按重启",
+ "The screen goes dark for about a minute; music and calls stop.": "屏幕会黑屏约一分钟，音乐和通话会中断。",
+ "Restarting the screen…": "正在重启屏幕…",
+ "The screen didn't restart": "屏幕没有重启",
+ "Power off screen": "关闭屏幕电源",
+ "Until the car wakes": "直到车辆唤醒",
+ "Tap again to power off": "再次点按关闭电源",
+ "The screen stays dark until the car wakes again; music and calls stop.": "屏幕会一直黑屏，直到车辆再次唤醒；音乐和通话会中断。",
+ "Powering off the screen…": "正在关闭屏幕电源…",
+ "The screen didn't power off": "屏幕电源没有关闭"
 }

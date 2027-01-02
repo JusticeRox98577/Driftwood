@@ -5187,5 +5187,17 @@
  "Car + OBD adapter": "Auto + OBD-adapter",
  "Battery overview": "Batterijoverzicht",
  "Show Adjust on the climate bar": "Aanpassen op de klimaatbalk tonen",
- "Add a third page with touch controls for temperature, fan and volume": "Voegt een derde pagina toe met knoppen voor temperatuur, ventilator en volume"
+ "Add a third page with touch controls for temperature, fan and volume": "Voegt een derde pagina toe met knoppen voor temperatuur, ventilator en volume",
+ "Restart screen": "Scherm herstarten",
+ "Takes about a minute": "Duurt ongeveer een minuut",
+ "Tap again to restart": "Tik nog eens om te herstarten",
+ "The screen goes dark for about a minute; music and calls stop.": "Het scherm gaat ongeveer een minuut op zwart; muziek en gesprekken stoppen.",
+ "Restarting the screen…": "Scherm herstart…",
+ "The screen didn't restart": "Het scherm is niet herstart",
+ "Power off screen": "Scherm uitschakelen",
+ "Until the car wakes": "Tot de auto wakker wordt",
+ "Tap again to power off": "Tik nog eens om uit te schakelen",
+ "The screen stays dark until the car wakes again; music and calls stop.": "Het scherm blijft zwart tot de auto weer wakker wordt; muziek en gesprekken stoppen.",
+ "Powering off the screen…": "Scherm gaat uit…",
+ "The screen didn't power off": "Het scherm ging niet uit"
 }

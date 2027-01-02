@@ -110,6 +110,7 @@ object LocalAdb {
     /** Connects (retrying while adbd restarts, up to [waitMs]) and says hello. */
     private fun connect(l: Link, waitMs: Long) {
         if (l.sock?.isClosed == false) return
+        answering = false                                // until it has said hello again
         val until = nowMs() + waitMs                     // monotonic: a clock set at start neither ends nor stretches the wait
         while (true) {
             try {
@@ -139,6 +140,7 @@ object LocalAdb {
             l.sock = s; l.inp = i; l.out = o
             port = p
             absentUntil = 0L
+            answering = true
         } finally {
             if (l.sock !== s) runCatching { s.close() }          // a failed hello never leaves its socket open
         }
@@ -160,6 +162,10 @@ object LocalAdb {
 
     /** Whether adbd is known to be missing right now (a recent long wait was refused throughout). */
     fun knownAbsent(): Boolean = nowMs() < absentUntil
+
+    /** Whether adbd answered the last time anything connected to it. Never asks, never blocks: for what is only shown. */
+    @Volatile var answering = false
+        private set
 
     /** Forgets a remembered "no adbd" (the ADB screen's check, asked by the owner). */
     fun forgetAbsent() { absentUntil = 0L }

@@ -123,6 +123,10 @@ The key discovery: **adbd listens on 127.0.0.1:9250, answers CNXN with no key**,
   `PACKAGE_USAGE_STATS`, location, notification listener, `SYSTEM_ALERT_WINDOW` through appops), read the whole log,
   dump services, install apps, kill background apps, compile apps, set the home activity, and **write touches to
   `/dev/input/event1`** (group `input`).
+- **Restarting the screen:** plain `reboot` as `shell` restarts it, no root needed (seen to work on one car: adbd answered
+  again about 50 s later). The connection drops without an answer, which is how it looks when it worked. Quick settings,
+  "Restart screen" (`icc/ScreenPower.kt`): in Park only, with a second tap. `reboot -p` is untested, so "Power off screen"
+  isn't shown.
 - **What shell can't do:** signature permissions (car HVAC, Alexa car control), `lshal debug` on the vehicle HAL,
   `/proc/cmdline`, writing system partitions.
 

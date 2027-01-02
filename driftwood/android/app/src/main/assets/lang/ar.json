@@ -5187,5 +5187,17 @@
  "Car + OBD adapter": "السيارة + محوّل OBD",
  "Battery overview": "نظرة عامة على البطارية",
  "Show Adjust on the climate bar": "إظهار صفحة الضبط في شريط المناخ",
- "Add a third page with touch controls for temperature, fan and volume": "يضيف صفحة ثالثة بأزرار لمس للحرارة والمروحة ومستوى الصوت"
+ "Add a third page with touch controls for temperature, fan and volume": "يضيف صفحة ثالثة بأزرار لمس للحرارة والمروحة ومستوى الصوت",
+ "Restart screen": "إعادة تشغيل الشاشة",
+ "Takes about a minute": "تستغرق نحو دقيقة",
+ "Tap again to restart": "اضغط مجددًا لإعادة التشغيل",
+ "The screen goes dark for about a minute; music and calls stop.": "تنطفئ الشاشة نحو دقيقة، وتتوقف الموسيقى والمكالمات.",
+ "Restarting the screen…": "جارٍ إعادة تشغيل الشاشة…",
+ "The screen didn't restart": "لم تتم إعادة تشغيل الشاشة",
+ "Power off screen": "إطفاء الشاشة",
+ "Until the car wakes": "حتى تستيقظ السيارة",
+ "Tap again to power off": "اضغط مجددًا لإطفاء الشاشة",
+ "The screen stays dark until the car wakes again; music and calls stop.": "تبقى الشاشة مطفأة حتى تستيقظ السيارة مجددًا، وتتوقف الموسيقى والمكالمات.",
+ "Powering off the screen…": "جارٍ إطفاء الشاشة…",
+ "The screen didn't power off": "لم تنطفئ الشاشة"
 }

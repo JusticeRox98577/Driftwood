@@ -111,6 +111,7 @@ enum class NovaIcon(d: String, val filled: Boolean = false, private val wound: B
     /** Pulse, the screen: its square wave, always yellow. */
     PULSE_UNIT("M0.00 11.34L6.98 11.34L6.98 4.64L14.49 4.64L14.49 16.75L16.74 16.75L16.74 11.34L23.97 11.34L23.97 13.94L19.35 13.94L19.35 19.36L11.88 19.36L11.88 7.25L9.58 7.25L9.58 13.94L0.00 13.94z", filled = true),
     CAR_UNIT("M4.5 4h15A1.5 1.5 0 0 1 21 5.5V18.5A1.5 1.5 0 0 1 19.5 20H4.5A1.5 1.5 0 0 1 3 18.5V5.5A1.5 1.5 0 0 1 4.5 4zM7.5 15.5V12.5L9 8.5h6l1.5 4v3zM7.5 12.5h9M9 15.5v1.300M15 15.5v1.300"),
+    RESTART("M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15"),
     /** Before the names in Settings (ui/SettingSigns.kt), drawn for them. */
     POWER("M12 3.5v8M7.2 6.6a7.5 7.5 0 1 0 9.6 0"),
     BATTERY("M5 7.5h11.5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM21.3 10.8v2.4M7 10.8v2.4M10.8 10.8v2.4"),

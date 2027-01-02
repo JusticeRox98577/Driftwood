@@ -5187,5 +5187,17 @@
  "Car + OBD adapter": "Auto + OBD-sovitin",
  "Battery overview": "Akuston yleiskuva",
  "Show Adjust on the climate bar": "Näytä Säätö ilmastointipalkissa",
- "Add a third page with touch controls for temperature, fan and volume": "Lisää kolmannen sivun, jolla on painikkeet lämpötilalle, puhaltimelle ja äänenvoimakkuudelle"
+ "Add a third page with touch controls for temperature, fan and volume": "Lisää kolmannen sivun, jolla on painikkeet lämpötilalle, puhaltimelle ja äänenvoimakkuudelle",
+ "Restart screen": "Käynnistä näyttö uudelleen",
+ "Takes about a minute": "Kestää noin minuutin",
+ "Tap again to restart": "Käynnistä uudelleen napauttamalla vielä kerran",
+ "The screen goes dark for about a minute; music and calls stop.": "Näyttö pimenee noin minuutiksi; musiikki ja puhelut katkeavat.",
+ "Restarting the screen…": "Näyttö käynnistyy uudelleen…",
+ "The screen didn't restart": "Näyttö ei käynnistynyt uudelleen",
+ "Power off screen": "Sammuta näyttö",
+ "Until the car wakes": "Kunnes auto herää",
+ "Tap again to power off": "Sammuta napauttamalla vielä kerran",
+ "The screen stays dark until the car wakes again; music and calls stop.": "Näyttö pysyy pimeänä, kunnes auto herää taas; musiikki ja puhelut katkeavat.",
+ "Powering off the screen…": "Näyttö sammuu…",
+ "The screen didn't power off": "Näyttö ei sammunut"
 }

@@ -5187,5 +5187,17 @@
  "Car + OBD adapter": "차량 + OBD 어댑터",
  "Battery overview": "배터리 개요",
  "Show Adjust on the climate bar": "공조 바에 조절 페이지 표시",
- "Add a third page with touch controls for temperature, fan and volume": "온도, 팬, 음량을 터치로 조절하는 세 번째 페이지를 추가합니다"
+ "Add a third page with touch controls for temperature, fan and volume": "온도, 팬, 음량을 터치로 조절하는 세 번째 페이지를 추가합니다",
+ "Restart screen": "화면 다시 시작",
+ "Takes about a minute": "약 1분 걸립니다",
+ "Tap again to restart": "다시 시작하려면 한 번 더 누르세요",
+ "The screen goes dark for about a minute; music and calls stop.": "화면이 약 1분간 꺼지고 음악과 통화가 중단됩니다.",
+ "Restarting the screen…": "화면을 다시 시작하는 중…",
+ "The screen didn't restart": "화면이 다시 시작되지 않았습니다",
+ "Power off screen": "화면 전원 끄기",
+ "Until the car wakes": "차가 깨어날 때까지",
+ "Tap again to power off": "전원을 끄려면 다시 누르세요",
+ "The screen stays dark until the car wakes again; music and calls stop.": "차가 다시 깨어날 때까지 화면이 꺼져 있고 음악과 통화가 중단됩니다.",
+ "Powering off the screen…": "화면 전원을 끄는 중…",
+ "The screen didn't power off": "화면 전원이 꺼지지 않았습니다"
 }

@@ -5187,5 +5187,17 @@
  "Car + OBD adapter": "Auto + adaptér OBD",
  "Battery overview": "Přehled baterie",
  "Show Adjust on the climate bar": "Zobrazit Úpravy na pruhu klimatizace",
- "Add a third page with touch controls for temperature, fan and volume": "Přidá třetí stránku s dotykovým ovládáním teploty, ventilátoru a hlasitosti"
+ "Add a third page with touch controls for temperature, fan and volume": "Přidá třetí stránku s dotykovým ovládáním teploty, ventilátoru a hlasitosti",
+ "Restart screen": "Restartovat obrazovku",
+ "Takes about a minute": "Trvá asi minutu",
+ "Tap again to restart": "Dalším klepnutím restartujete",
+ "The screen goes dark for about a minute; music and calls stop.": "Obrazovka asi na minutu zhasne; hudba a hovory se přeruší.",
+ "Restarting the screen…": "Obrazovka se restartuje…",
+ "The screen didn't restart": "Obrazovka se nerestartovala",
+ "Power off screen": "Vypnout obrazovku",
+ "Until the car wakes": "Dokud se auto neprobudí",
+ "Tap again to power off": "Dalším klepnutím obrazovku vypnete",
+ "The screen stays dark until the car wakes again; music and calls stop.": "Obrazovka zůstane tmavá, dokud se auto znovu neprobudí; hudba a hovory se přeruší.",
+ "Powering off the screen…": "Obrazovka se vypíná…",
+ "The screen didn't power off": "Obrazovka se nevypnula"
 }

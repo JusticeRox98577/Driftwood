@@ -92,6 +92,17 @@ class QuickSettingsScreensTest {
         shot("quick-settings-four-notes", fourNotes.copy(armed = QsTileId.WIFI), hint = QsConfirm.hint(QsTileId.WIFI))
     }
 
+    /** "Restart screen" on the Ocean's upright screen, and waiting for its second tap. */
+    @Test fun restartScreen() {
+        paparazzi.unsafeUpdateConfig(size(1080, 1920, Density.HIGH))
+        val s = sheet.copy(inputs = sheet.inputs.copy(sendToCar = true, restartScreen = org.oceanlive.nova.icc.ScreenPower.Action.RESTART.idle))
+        for (night in listOf(false, true)) {
+            val end = if (night) "-night" else ""
+            shot("quick-settings-restart$end", s, night)
+            shot("quick-settings-restart-armed$end", s.copy(armed = QsTileId.RESTART_SCREEN), night, hint = QsConfirm.hint(QsTileId.RESTART_SCREEN))
+        }
+    }
+
     /** The Wi-Fi tile while the screen is the car's hotspot, its question, and with both off. */
     @Test fun hotspotOnTheTile() {
         val hot = sheet.copy(inputs = sheet.inputs.copy(wifiOn = false, wifiNetwork = null, hotspot = true))

@@ -5187,5 +5187,17 @@
  "Car + OBD adapter": "Carro + adaptador OBD",
  "Battery overview": "Resumo da bateria",
  "Show Adjust on the climate bar": "Mostrar Ajustar na barra de clima",
- "Add a third page with touch controls for temperature, fan and volume": "Adiciona uma terceira página com controlos táteis de temperatura, ventoinha e volume"
+ "Add a third page with touch controls for temperature, fan and volume": "Adiciona uma terceira página com controlos táteis de temperatura, ventoinha e volume",
+ "Restart screen": "Reiniciar ecrã",
+ "Takes about a minute": "Demora cerca de um minuto",
+ "Tap again to restart": "Toque novamente para reiniciar",
+ "The screen goes dark for about a minute; music and calls stop.": "O ecrã fica escuro cerca de um minuto; a música e as chamadas param.",
+ "Restarting the screen…": "A reiniciar o ecrã…",
+ "The screen didn't restart": "O ecrã não reiniciou",
+ "Power off screen": "Desligar ecrã",
+ "Until the car wakes": "Até o carro acordar",
+ "Tap again to power off": "Toque novamente para desligar",
+ "The screen stays dark until the car wakes again; music and calls stop.": "O ecrã fica escuro até o carro voltar a acordar; a música e as chamadas param.",
+ "Powering off the screen…": "A desligar o ecrã…",
+ "The screen didn't power off": "O ecrã não se desligou"
 }

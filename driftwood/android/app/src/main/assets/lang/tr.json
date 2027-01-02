@@ -5187,5 +5187,17 @@
  "Car + OBD adapter": "Araç + OBD adaptörü",
  "Battery overview": "Batarya özeti",
  "Show Adjust on the climate bar": "Klima çubuğunda Ayarla sayfasını göster",
- "Add a third page with touch controls for temperature, fan and volume": "Sıcaklık, fan ve ses için dokunmatik düğmeler içeren üçüncü bir sayfa ekler"
+ "Add a third page with touch controls for temperature, fan and volume": "Sıcaklık, fan ve ses için dokunmatik düğmeler içeren üçüncü bir sayfa ekler",
+ "Restart screen": "Ekranı yeniden başlat",
+ "Takes about a minute": "Yaklaşık bir dakika sürer",
+ "Tap again to restart": "Yeniden başlatmak için tekrar dokunun",
+ "The screen goes dark for about a minute; music and calls stop.": "Ekran yaklaşık bir dakika kararır; müzik ve aramalar kesilir.",
+ "Restarting the screen…": "Ekran yeniden başlatılıyor…",
+ "The screen didn't restart": "Ekran yeniden başlamadı",
+ "Power off screen": "Ekranı kapat",
+ "Until the car wakes": "Araç uyanana kadar",
+ "Tap again to power off": "Ekranı kapatmak için tekrar dokunun",
+ "The screen stays dark until the car wakes again; music and calls stop.": "Ekran, araç yeniden uyanana kadar karanlık kalır; müzik ve aramalar kesilir.",
+ "Powering off the screen…": "Ekran kapatılıyor…",
+ "The screen didn't power off": "Ekran kapanmadı"
 }

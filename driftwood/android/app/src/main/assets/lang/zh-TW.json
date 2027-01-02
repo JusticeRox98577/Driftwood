@@ -5187,5 +5187,17 @@
  "Car + OBD adapter": "車輛 + OBD 轉接器",
  "Battery overview": "電池總覽",
  "Show Adjust on the climate bar": "在空調列顯示「調整」頁",
- "Add a third page with touch controls for temperature, fan and volume": "新增第三頁，可觸控調整溫度、風量和音量"
+ "Add a third page with touch controls for temperature, fan and volume": "新增第三頁，可觸控調整溫度、風量和音量",
+ "Restart screen": "重新啟動螢幕",
+ "Takes about a minute": "約需一分鐘",
+ "Tap again to restart": "再點一下即可重新啟動",
+ "The screen goes dark for about a minute; music and calls stop.": "螢幕會變黑約一分鐘，音樂和通話會中斷。",
+ "Restarting the screen…": "正在重新啟動螢幕…",
+ "The screen didn't restart": "螢幕沒有重新啟動",
+ "Power off screen": "關閉螢幕電源",
+ "Until the car wakes": "直到車輛喚醒",
+ "Tap again to power off": "再點一下即可關閉電源",
+ "The screen stays dark until the car wakes again; music and calls stop.": "螢幕會一直變黑，直到車輛再次喚醒；音樂和通話會中斷。",
+ "Powering off the screen…": "正在關閉螢幕電源…",
+ "The screen didn't power off": "螢幕電源沒有關閉"
 }

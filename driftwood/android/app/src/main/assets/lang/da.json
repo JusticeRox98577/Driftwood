@@ -5187,5 +5187,17 @@
  "Car + OBD adapter": "Bil + OBD-adapter",
  "Battery overview": "Batterioverblik",
  "Show Adjust on the climate bar": "Vis Justering på klimalinjen",
- "Add a third page with touch controls for temperature, fan and volume": "Tilføjer en tredje side med knapper til temperatur, blæser og lydstyrke"
+ "Add a third page with touch controls for temperature, fan and volume": "Tilføjer en tredje side med knapper til temperatur, blæser og lydstyrke",
+ "Restart screen": "Genstart skærm",
+ "Takes about a minute": "Tager cirka et minut",
+ "Tap again to restart": "Tryk igen for at genstarte",
+ "The screen goes dark for about a minute; music and calls stop.": "Skærmen bliver mørk i cirka et minut; musik og opkald stopper.",
+ "Restarting the screen…": "Genstarter skærmen…",
+ "The screen didn't restart": "Skærmen genstartede ikke",
+ "Power off screen": "Sluk skærm",
+ "Until the car wakes": "Til bilen vågner",
+ "Tap again to power off": "Tryk igen for at slukke",
+ "The screen stays dark until the car wakes again; music and calls stop.": "Skærmen forbliver mørk, til bilen vågner igen; musik og opkald stopper.",
+ "Powering off the screen…": "Slukker skærmen…",
+ "The screen didn't power off": "Skærmen slukkede ikke"
 }

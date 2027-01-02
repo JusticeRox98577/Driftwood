@@ -5187,5 +5187,17 @@
  "Car + OBD adapter": "Bil + OBD-adapter",
  "Battery overview": "Batteriöversikt",
  "Show Adjust on the climate bar": "Visa Justera i klimatfältet",
- "Add a third page with touch controls for temperature, fan and volume": "Lägger till en tredje sida med knappar för temperatur, fläkt och volym"
+ "Add a third page with touch controls for temperature, fan and volume": "Lägger till en tredje sida med knappar för temperatur, fläkt och volym",
+ "Restart screen": "Starta om skärmen",
+ "Takes about a minute": "Tar ungefär en minut",
+ "Tap again to restart": "Tryck igen för att starta om",
+ "The screen goes dark for about a minute; music and calls stop.": "Skärmen blir mörk i ungefär en minut; musik och samtal avbryts.",
+ "Restarting the screen…": "Startar om skärmen…",
+ "The screen didn't restart": "Skärmen startade inte om",
+ "Power off screen": "Stäng av skärmen",
+ "Until the car wakes": "Tills bilen vaknar",
+ "Tap again to power off": "Tryck igen för att stänga av skärmen",
+ "The screen stays dark until the car wakes again; music and calls stop.": "Skärmen förblir mörk tills bilen vaknar igen; musik och samtal avbryts.",
+ "Powering off the screen…": "Stänger av skärmen…",
+ "The screen didn't power off": "Skärmen stängdes inte av"
 }
