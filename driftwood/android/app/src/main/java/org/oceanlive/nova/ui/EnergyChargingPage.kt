@@ -122,10 +122,10 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
                 if (charging) Spacer(Modifier.height(18.dp))
                 if (charging) Metrics(Metric("Pack voltage",live.volts.shown("%.0f V"),"Unconfirmed".takeIf { LiveCatalog.PACK_V in live.unconfirmed }),
                     Metric("Pack current",live.amps.shown("%.1f A"),"Unconfirmed".takeIf { LiveCatalog.PACK_A in live.unconfirmed }),
-                    Metric("Est. rate",energyMoney.rate(rate),onClick={ if (active != null) pricing = active.start else open(ChargeView.Rates) }),stable=true)
+                    Metric("Est. rate",energyMoney.rate(rate),onClick=active?.let { a -> { pricing = a.start } }),stable=true)
                 stop()
             }
-            // the price of this very charge; without one that is recorded, the rates it is taken from
+            // the price of this very charge, once it is recorded; what every charge goes by is under Electricity rates
             pricing?.let { of -> EnergyNumberDialog(Lang.t("Price of this charge") + " · ${energyMoney.code}/kWh", { TripLog.sayOfCharge(of, rate = it) }, rate) { pricing = null } }
             if (active != null || charging) Column(tile) {
                 Heading(if (charging) "Live charging curve" else "Session so far")

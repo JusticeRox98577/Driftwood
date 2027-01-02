@@ -75,7 +75,7 @@ object NavPlaces {
         val prefs = RoutePrefs(c)
         already(prefs.favourites, name, LatLon(p.lat, p.lon))?.let { return@synchronized Saved.Not("This place is saved as $it already") }
         val list = with(prefs.favourites, name, LatLon(p.lat, p.lon)) ?: return@synchronized Saved.Not(FULL)
-        prefs.saveFavourites(list.mapIndexed { i, it -> if (i == 0) it.copy(detail = p.label.ifBlank { p.name }) else it })
+        prefs.saveFavourites(list.mapIndexed { i, it -> if (i == 0) it.copy(detail = address(p.name, p.label)) else it })
         Saved.Done(name)
     }
 
@@ -96,12 +96,19 @@ object NavPlaces {
         Saved.Done(name)
     }
 
+    /** Pure: [name] and what [detail] adds to it, without saying anything twice. */
+    fun address(name: String, detail: String?): String = when {
+        detail.isNullOrBlank() -> name
+        name.isBlank() || detail.contains(name, ignoreCase = true) -> detail
+        else -> "$name, $detail"
+    }
+
     /** The address of the saved Home, where it has none yet: looked up once, on the press that saved it. False: nothing came of it. */
     suspend fun nameHome(c: Context): Boolean {
         val home = RoutePrefs(c).favourites.firstOrNull { same(it.name, HOME) }?.takeIf { it.detail.isNullOrBlank() } ?: return false
         val found = try { org.oceanlive.nova.route.ReverseGeocoder.lookup(c, LatLon(home.lat, home.lon), org.oceanlive.nova.route.RoutePlanner.cache(c)) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } ?: return false
-        val words = found.detail?.ifBlank { null } ?: found.name
+        val words = address(found.name, found.detail)
         return synchronized(RoutePrefs.LOCK) {
             val prefs = RoutePrefs(c)
             // (moved meanwhile: that address isn't its own)
