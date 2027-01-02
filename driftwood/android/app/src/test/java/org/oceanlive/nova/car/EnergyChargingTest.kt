@@ -178,4 +178,12 @@ class EnergyChargingTest {
         assertEquals(0.0, org.oceanlive.nova.ui.toLimitKwh(80.0, 80.0, null, 100.0)!!, 1e-9); assertEquals("empty", 80.0, org.oceanlive.nova.ui.toLimitKwh(0.0, 80.0, 0.0, 100.0)!!, 1e-9)
         for ((level, limit) in listOf(null to 80.0, 65.0 to null, 85.0 to 80.0, -1.0 to 80.0)) assertNull(org.oceanlive.nova.ui.toLimitKwh(level, limit, null, 100.0))
     }
+
+    /** What a charge still costs has the part that gets lost on the way in it: this charge's own, the earlier ones', or the usual one. */
+    @Test fun whatIsPaidForAndDoesntArrive() {
+        fun share(added: Double, taken: Double?, percent: Double? = null, fast: Boolean = false) = org.oceanlive.nova.ui.chargeShare(ChargeSession(0, 1, added, takenKwh = taken), percent, fast)
+        assertEquals(.9, share(9.0, 10.0, 80.0), 1e-9); assertEquals("too little to tell yet", .8, share(.5, 1.0, 80.0), 1e-9)
+        assertEquals(.9, share(5.0, null), 1e-9); assertEquals(.95, share(5.0, null, fast = true), 1e-9); assertEquals("no such reading", .9, share(10.0, 30.0), 1e-9)
+        assertEquals(.9, org.oceanlive.nova.ui.chargeShare(null, null, false), 1e-9)
+    }
 }

@@ -38,6 +38,14 @@ private fun ChargeSession.averagePower() = if (!unseen && durationMs > 0) addedK
 internal fun ChargeSession.sourceLabel() = ChargeSource.entries.find { it.name == detail.source && detail.ownPrice }?.label
     ?: detail.home?.let { source()?.label }
     ?: detail.input?.name ?: when { dc -> "Likely DC"; peakKw > 0 -> "Likely AC"; else -> "Unknown source" }
+/**
+ * Pure: how much of what is paid for reaches the battery (0 to 1): as this charge [c] has it so far, else as the charges before had it ([percent]), else
+ * what is usual, on AC or [fast].
+ */
+internal fun chargeShare(c: ChargeSession?, percent: Double?, fast: Boolean): Double {
+    val now = c?.takenKwh?.takeIf { c.addedKwh >= 1 && it >= c.addedKwh }?.let { c.addedKwh / it }
+    return (now ?: percent?.div(100))?.takeIf { it in .7..1.0 } ?: if (fast) .95 else .9
+}
 /** Pure: what has still to go in from [level] to [limit] percent: by [available], the energy that is in now, else by the battery's [size]. */
 internal fun toLimitKwh(level: Double?, limit: Double?, available: Double?, size: Double): Double? = when {
     level == null || limit == null || level < 0 || limit < level -> null
@@ -104,7 +112,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
             }
             // by what the car says is left, or by the battery's size where that reading isn't to be trusted
             val size = remember { if (preview) org.oceanlive.nova.obd.Battery.BIG else org.oceanlive.nova.obd.Battery.of(org.oceanlive.nova.Prefs(context).obdBattery) }.usableKwh
-            val left = toLimitKwh(level,limit,available,size)?.let { kwh -> rate?.times(kwh) }
+            val left = toLimitKwh(level,limit,available,size)?.let { kwh -> rate?.times(kwh / chargeShare(active, stats.efficiency, source == ChargeSource.Fast)) }
             val atLimit = Metric(limit?.let { "Range at %.0f%%".format(it) } ?: "Range at limit",
                 targetRange.shown("%.0f "+units.distance), if (targetRange != null) "Estimated" else null)
             Column(tile) {
@@ -116,7 +124,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
                 Level(level,limit,reserve=true)
                 Spacer(Modifier.height(14.dp))
                 Metrics(Metric("Target",limit.shown("%.0f%%")),
-                    if (charging) Metric("Cost remaining",energyMoney.money(left),"Est. before losses") else Metric("Energy added",live.added.shown("%.1f kWh")),
+                    if (charging) Metric("Cost remaining",energyMoney.money(left),"Estimated".takeIf { left != null }) else Metric("Energy added",live.added.shown("%.1f kWh")),
                     if (charging) range else Metric("Time to limit",minutes.shown("%.0f min")),stable=true)
                 // (the line under a number belongs to it, not to what comes below)
                 if (charging) Spacer(Modifier.height(18.dp))
