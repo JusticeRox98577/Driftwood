@@ -5264,5 +5264,6 @@
  "+ Set rate": "+ Ange pris",
  "Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.": "För körkostnader, solbesparing och laddningar utan eget pris. Byte av valuta ändrar inga belopp.",
  "Priced in your cheap hours, as the screen slept": "Beräknat i dina billiga timmar, eftersom skärmen sov",
- "Charging hours": "Laddningstimmar"
+ "Charging hours": "Laddningstimmar",
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "Elbolagens namn och logotyper är varumärken som tillhör sina ägare. De visas bara för att känna igen bolaget, omfattas inte av Driftwoods MIT-licens och innebär inget godkännande. Liberty-logotyp: Dmitry.semin1231, CC BY-SA 4.0, förminskad."
 }

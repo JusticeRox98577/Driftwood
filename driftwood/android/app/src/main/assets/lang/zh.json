@@ -5264,5 +5264,6 @@
  "+ Set rate": "+ 设置电价",
  "Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.": "用于行驶费用、太阳能节省以及没有单独价格的充电。更换货币不会改变金额。",
  "Priced in your cheap hours, as the screen slept": "屏幕休眠，按您的便宜时段计算",
- "Charging hours": "充电时段"
+ "Charging hours": "充电时段",
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "电力公司的名称和标志是其所有者的商标，仅用于识别公司，不在 Driftwood 的 MIT 许可范围内，也不代表任何认可。Liberty 标志：Dmitry.semin1231，CC BY-SA 4.0，已缩小。"
 }

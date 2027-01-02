@@ -12,7 +12,7 @@ To refresh it before a release, with a new folder for what it downloads:
 
     python3 -I make_rates.py --fetch <new folder> ../../android/app/src/main/assets/rates/us_rates.txt
 
-(without --fetch: what is in the folder already), then run RateBookTest. Nothing but the Python standard library.
+(without --fetch: what is in the folder already), then run RateBookTest, and make_icons.py beside this file for the utilities' pictures. Nothing but the Python standard library.
 
 What goes in: residential plans without an end date, whose price per kWh is known for every hour. What doesn't:
   - plans for the energy alone
@@ -26,7 +26,7 @@ the same price are one. Nothing is corrected by hand.
 
 The file, in UTF-8, one thing a line, fields between tabs:
     driftwood-rates 1 <day of the newest entry, yyyymmdd>
-    <utility> <number of plans> <newest update, yyyymmdd>      one a utility, by name
+    <utility> <number of plans> <newest update, yyyymmdd> <its number at the US Energy Information Administration, or nothing>      one a utility, by name
     (an empty line)
     =<the utility's place in that list, from 0>                                                        then its plans, newest first:
     <plan> <in force since, yyyymmdd or nothing> <updated, yyyymmdd> <flags> <prices, dearest first> <hours, as car/Tariff.kt writes them> <holidays that count as weekend, or nothing>
@@ -179,7 +179,7 @@ def main(folder, target, fetch=False):
                     f.write(part)
     source = os.path.join(folder, URDB[0])
     better, ended = checked(os.path.join(folder, RATEBOOK[0]))
-    books, out, labels = {}, {}, {}
+    books, out, labels, numbers = {}, {}, {}, {}
     newest = ""
     with gzip.open(source, "rt", encoding="utf-8", errors="replace", newline="") as f:
         for row in csv.DictReader(f):
@@ -196,6 +196,7 @@ def main(folder, target, fetch=False):
             entry = (day(row["latest_update"]), day(row["startdate"]), name, made, HOLIDAYS.get(utility, ""))
             book = books.setdefault(utility, {})
             key = name, "p" in made[2]
+            numbers.setdefault(utility, set()).add((row.get("eiaid") or "").removesuffix(".0"))
             if key in book:
                 out["older, same name"] = out.get("older, same name", 0) + 1
                 if book[key][:2] >= entry[:2]:
@@ -231,10 +232,13 @@ def main(folder, target, fetch=False):
     for u in books:
         short.setdefault(u.replace(" (Utility Company)", ""), []).append(u)
     shown = {us[0]: s for s, us in short.items() if len(us) == 1}
+    for u, n in numbers.items():
+        if len(n) > 1:
+            sys.exit(f"{u}: more than one number: {n}")
     order = sorted(books, key=lambda u: shown.get(u, u).lower())
     lines = [f"driftwood-rates 1 {newest}"]
     for u in order:
-        lines.append("\t".join([shown.get(u, u), str(len(books[u])), max(p[0] for p in books[u].values())]))
+        lines.append("\t".join([shown.get(u, u), str(len(books[u])), max(p[0] for p in books[u].values()), *numbers[u]]))
     lines.append("")
     for i, u in enumerate(order):
         lines.append(f"={i}")

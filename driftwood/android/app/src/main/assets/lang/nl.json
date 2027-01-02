@@ -5264,5 +5264,6 @@
  "+ Set rate": "+ Tarief instellen",
  "Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.": "Voor ritkosten, zonnebesparing en laadbeurten zonder eigen prijs. Een andere valuta laat alle bedragen ongewijzigd.",
  "Priced in your cheap hours, as the screen slept": "Berekend in je goedkope uren, omdat het scherm sliep",
- "Charging hours": "Laaduren"
+ "Charging hours": "Laaduren",
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "Namen en logo’s van energiebedrijven zijn merken van hun eigenaars. Ze dienen alleen om het bedrijf te herkennen, vallen niet onder de MIT-licentie van Driftwood en betekenen geen goedkeuring. Liberty-logo: Dmitry.semin1231, CC BY-SA 4.0, verkleind."
 }

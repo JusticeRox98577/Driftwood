@@ -5264,5 +5264,6 @@
  "+ Set rate": "+ Задать цену",
  "Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.": "Для стоимости поездок, солнечной экономии и зарядок без своей цены. Смена валюты не меняет сумм.",
  "Priced in your cheap hours, as the screen slept": "Посчитано по дешёвым часам, так как экран спал",
- "Charging hours": "Часы зарядки"
+ "Charging hours": "Часы зарядки",
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "Названия и логотипы поставщиков электроэнергии — товарные знаки их владельцев. Они показаны только для узнавания компании, не подпадают под лицензию MIT приложения Driftwood и не означают одобрения. Логотип Liberty: Dmitry.semin1231, CC BY-SA 4.0, уменьшен."
 }

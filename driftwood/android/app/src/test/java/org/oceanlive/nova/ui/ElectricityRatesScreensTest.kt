@@ -10,6 +10,7 @@ import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
 import org.junit.*
+import org.junit.Assert.*
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.link.NovaState
 import org.oceanlive.nova.car.*
@@ -67,6 +68,35 @@ class ElectricityRatesScreensTest {
     /** German has the longest words, Arabic runs from the right. */
     @Test fun inOtherLanguages() {
         for (code in listOf("de", "ar")) { Lang.loadJson(File("src/main/assets/lang/$code.json").readText(), code = code); screen.unsafeUpdateConfig(tall(953, 2400)); one("hours-$code", NovaLooks.Stock, true, rates(PlanView.HOURS)); schedule("-$code", NovaLooks.Stock, true) }
+    }
+
+    /** Every picture decodes and shows something, on dark and on light, and fills no more than its place. */
+    @Test fun everyUtilityPicture() {
+        val c = screen.context; val px = 48; val dots = IntArray(px * px)
+        for (u in all.distinctBy { it.number }) for (dark in listOf(true, false)) {
+            val icon = UtilityIcons.of(c, u.number); val made = UtilityIcons.make(c, UtilityIcons.Want(u.number, dark, px)).bitmap
+            assertEquals(u.name, icon == null, made == null); if (made == null) continue
+            assertEquals(u.name, px to px, made.width to made.height); made.getPixels(dots, 0, px, 0, 0, px, px)
+            assertTrue("${u.name} $dark", dots.count { it ushr 24 > 127 } > 20)
+        }
+    }
+
+    /** Marks that vanish on dark or on light, with their edges, and one without a picture; the list of a search; the chosen utility; and a list from the right. */
+    @Test fun utilityPictures() {
+        val sizes = listOf("memphis", "brunswick", "jacksonville electric", "duquesne", "lake mills", "avista", "detroit edison", "seattle", "eugene", "pacific gas", "southern california edison", "orlando", "austin", "breese", "inland", "seguin", "zeeland")
+            .mapNotNull { t -> RateBook.find(all, t).firstOrNull() }
+        val day = LocalDate.of(2026, 12, 1); val kept = sizes.map { RateBook.Utility(it.place, it.name, it.plans, day, it.number) }
+        screen.unsafeUpdateConfig(tall(1080, 1920))
+        fun one(name: String, l: NovaLook, n: Boolean, r: Pair<RatePreview, @Composable () -> Unit>) = shot(name, l, n, r.first) { AsRead(r.second) }
+        fun set(tag: String) { for ((l, n) in listOf(NovaLooks.Driftwood to true, NovaLooks.Driftwood to false, NovaLooks.Stock to true, NovaLooks.Stock to false, NovaLooks.Ocean to true)) {
+            one("icons$tag", l, n, rates(PlanView.UTILITIES, u = kept)); one("icons-search$tag", l, n, rates(PlanView.UTILITIES, typed = "pacific"))
+            val u = RateBook.find(all, "sdge").first(); one("icons-plans$tag", l, n, rates(PlanView.PLANS, u = listOf(u)))
+            one("icons-chosen$tag", l, n, rates(PlanView.PLAN, plans(u).first().tariff))
+        } }
+        set("")
+        one("icons-rest", NovaLooks.Driftwood, true, rates(PlanView.UTILITIES, u = kept.drop(8))); one("icons-rest", NovaLooks.Driftwood, false, rates(PlanView.UTILITIES, u = kept.drop(8)))
+        // laid out from the right, as the settings' pages are
+        Lang.loadJson(File("src/main/assets/lang/ar.json").readText(), code = "ar"); set("-ar")
     }
 
     private fun schedule(name: String, l: NovaLook, n: Boolean) {

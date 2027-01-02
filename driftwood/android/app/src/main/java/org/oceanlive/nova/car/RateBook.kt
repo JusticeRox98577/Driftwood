@@ -15,10 +15,13 @@ object RateBook {
     /** The source, as Driftwood names it. */
     const val CREDIT = "Plans: OpenEI Utility Rate Database and Ratebook, shortened"
 
-    class Utility(val place: Int, val name: String, val plans: Int, val updated: LocalDate?)
+    /** [number]: the utility's at the US Energy Information Administration, by which its picture is found (UtilityIcons.kt); empty if it has none. */
+    class Utility(val place: Int, val name: String, val plans: Int, val updated: LocalDate?, val number: String = "")
     class Plan(val name: String, val since: LocalDate?, val updated: LocalDate?, val tariff: Tariff)
 
     fun utilities(context: Context): List<Utility> = open(context) { utilities(it) }.orEmpty()
+    /** The number of the utility a saved plan names, which is exactly as it is called here. */
+    fun number(context: Context, utility: String): String = utilities(context).firstOrNull { it.name == utility }?.number.orEmpty()
     fun plans(context: Context, of: Utility): List<Plan> = open(context) { plans(it, of) }.orEmpty()
     private fun <T> open(c: Context, read: (BufferedReader) -> T): T? = runCatching { c.applicationContext.assets.open(FILE).bufferedReader().use(read) }.getOrNull()
 
@@ -27,7 +30,7 @@ object RateBook {
         val out = ArrayList<Utility>(2_700)
         while (true) {
             val f = r.readLine()?.takeIf { it.isNotEmpty() }?.split('\t') ?: return out
-            out += Utility(out.size, f[0], f[1].toInt(), date(f[2]))
+            out += Utility(out.size, f[0], f[1].toInt(), date(f[2]), f.getOrElse(3) { "" })
         }
     }
 

@@ -5264,5 +5264,6 @@
  "+ Set rate": "+ تحديد السعر",
  "Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.": "لتكاليف القيادة وتوفير الطاقة الشمسية وعمليات الشحن بلا سعر خاص. تغيير العملة لا يغيّر المبالغ.",
  "Priced in your cheap hours, as the screen slept": "حُسب بساعاتك الرخيصة لأن الشاشة كانت نائمة",
- "Charging hours": "ساعات الشحن"
+ "Charging hours": "ساعات الشحن",
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "أسماء شركات الكهرباء وشعاراتها علامات تجارية لأصحابها. تظهر فقط للتعريف بالشركة، ولا تشملها رخصة MIT الخاصة بـ Driftwood، ولا تعني أي تأييد. شعار Liberty: Dmitry.semin1231، CC BY-SA 4.0، بعد تصغيره."
 }

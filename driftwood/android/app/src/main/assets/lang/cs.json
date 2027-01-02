@@ -5264,5 +5264,6 @@
  "+ Set rate": "+ Zadat cenu",
  "Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.": "Pro náklady na jízdu, úsporu ze slunce a nabíjení bez vlastní ceny. Změna měny ponechá všechny částky.",
  "Priced in your cheap hours, as the screen slept": "Spočteno v levných hodinách, protože obrazovka spala",
- "Charging hours": "Hodiny nabíjení"
+ "Charging hours": "Hodiny nabíjení",
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "Názvy a loga dodavatelů elektřiny jsou ochranné známky jejich vlastníků. Slouží jen k rozpoznání firmy, nevztahuje se na ně licence MIT aplikace Driftwood a neznamenají žádnou podporu. Logo Liberty: Dmitry.semin1231, CC BY-SA 4.0, zmenšeno."
 }

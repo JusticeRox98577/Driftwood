@@ -5264,5 +5264,6 @@
  "+ Set rate": "+ Aseta hinta",
  "Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.": "Ajokuluille, aurinkosäästölle ja latauksille ilman omaa hintaa. Valuutan vaihto ei muuta summia.",
  "Priced in your cheap hours, as the screen slept": "Laskettu halpojen tuntiesi hinnalla, koska näyttö nukkui",
- "Charging hours": "Lataustunnit"
+ "Charging hours": "Lataustunnit",
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "Sähköyhtiöiden nimet ja logot ovat omistajiensa tavaramerkkejä. Ne näytetään vain yhtiön tunnistamiseksi, Driftwoodin MIT-lisenssi ei koske niitä, eivätkä ne tarkoita suositusta. Liberty-logo: Dmitry.semin1231, CC BY-SA 4.0, pienennetty."
 }

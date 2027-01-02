@@ -5264,5 +5264,6 @@
  "+ Set rate": "+ Imposta tariffa",
  "Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.": "Per i costi di guida, il risparmio solare e le ricariche senza un prezzo proprio. Cambiare valuta lascia invariati gli importi.",
  "Priced in your cheap hours, as the screen slept": "Calcolato nelle tue ore economiche, perché lo schermo era in standby",
- "Charging hours": "Ore di ricarica"
+ "Charging hours": "Ore di ricarica",
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "I nomi e i loghi dei fornitori di elettricità sono marchi dei rispettivi proprietari. Servono solo a identificare l’azienda, non rientrano nella licenza MIT di Driftwood e non implicano alcuna approvazione. Logo Liberty: Dmitry.semin1231, CC BY-SA 4.0, rimpicciolito."
 }

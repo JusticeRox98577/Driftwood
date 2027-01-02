@@ -5264,5 +5264,6 @@
  "+ Set rate": "+ 料金を設定",
  "Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.": "走行費用、ソーラーの節約額、個別料金のない充電に使います。通貨を変えても金額は変わりません。",
  "Priced in your cheap hours, as the screen slept": "画面がスリープ中だったため、安い時間帯で計算",
- "Charging hours": "充電時間帯"
+ "Charging hours": "充電時間帯",
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "電力会社の名称とロゴは各所有者の商標です。会社を識別するためだけに表示しており、DriftwoodのMITライセンスの対象外で、推奨や承認を意味しません。Libertyのロゴ: Dmitry.semin1231、CC BY-SA 4.0、縮小。"
 }

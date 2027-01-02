@@ -485,9 +485,14 @@ fun SettingsScreen() {
             "changed: rendered to pictures, the roof made solid. " +
             "Fonts: Sora, Nunito Sans, Space Grotesk and Inter, SIL Open Font License 1.1."
         val dashboard = "Battery dashboard from BatteryBuddy by DarrenHD23 (MIT)"
-        if (Stock.on) StockReadAll("Credits", "$credits\n\n$dashboard")
+        // the pictures under Electricity rates; all about them: assets/utility-icons.NOTICE
+        val companies = "Names and logos of electricity companies are trademarks of their owners." +
+            " They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement." +
+            " Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller."
+        if (Stock.on) StockReadAll("Credits", "$credits\n\n$companies\n\n$dashboard")
         else {
             Text(credits, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
+            Text(companies, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(bottom = 16.dp))
             Text(dashboard, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(bottom = 16.dp))
         }
         if (icc) OnFirst(StockFirst.TOUR) { OutlinedButton(onClick = { Tour.replay(context) }, modifier = Modifier.padding(bottom = 16.dp)) {

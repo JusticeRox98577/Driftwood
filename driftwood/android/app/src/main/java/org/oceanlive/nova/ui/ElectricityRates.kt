@@ -1,6 +1,7 @@
 package org.oceanlive.nova.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,7 +13,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -149,8 +153,17 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
     fun name(n: Int) = names?.get(all.indexOf(n)) ?: "Price ${all.indexOf(n) + 1}"
     Column(tile) {
         Heading("Home plan")
-        PlanName(t.plan ?: Lang.t("Your own rates"), 23)
-        t.utility?.let { PlanName(it, 20, energyQuiet) }
+        val whose: @Composable () -> Unit = {
+            PlanName(t.plan ?: Lang.t("Your own rates"), 23)
+            t.utility?.let { PlanName(it, 20, energyQuiet) }
+        }
+        val utility = t.utility
+        if (utility == null) whose()
+        else {
+            val listed = LocalRatePreview.current?.utilities
+            val number by produceState(listed?.let { l -> l.firstOrNull { it.name == utility }?.number.orEmpty() }, utility) { if (listed == null) value = withContext(Dispatchers.IO) { RateBook.number(context, utility) } }
+            WithIcon(number) { whose() }
+        }
         if (t.utility != null) PlanAge(t.since, t.updated, today)
         if (t.part) PlanNote("Listed as delivery only: add the supply price if your bill is higher", NovaColors.Warn)
         if (t.tiered) PlanNote("Only the first price step is used")
@@ -273,11 +286,11 @@ private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(Forma
             if (found == null) PlanNote("Reading the plans…")
             else if (found.isEmpty()) PlanNote("Nothing found. You can enter your own rates instead.")
             else {
-                for (x in found.take(most)) PickRow(x.name, x.updated?.let { if (oldPlan(it, today)) "Old, from ${it.year}" else "Checked in ${it.year}" } ?: "", oldPlan(x.updated, today)) { utility = x }
+                for (x in found.take(most)) PickRow(x.name, x.updated?.let { if (oldPlan(it, today)) "Old, from ${it.year}" else "Checked in ${it.year}" } ?: "", oldPlan(x.updated, today), x.number) { utility = x }
                 if (found.size > most) EnergyLink("Show more", energyInk) { most += ROWS }
             }
         } else {
-            PlanName(u.name, 25, weight = FontWeight.SemiBold)
+            WithIcon(u.number) { PlanName(u.name, 25, weight = FontWeight.SemiBold) }
             val plans by produceState(preview?.plans, u) { if (preview == null) value = withContext(Dispatchers.IO) { RateBook.plans(context, u) } }
             val list = plans
             if (list == null) PlanNote("Reading the plans…")
@@ -300,10 +313,39 @@ private const val ROWS = 12
     return listOfNotNull(age, cost, if (p.tariff.part) Lang.t("Delivery only") else null).joinToString("  ·  ")
 }
 
-@Composable private fun PickRow(name: String, line: String, old: Boolean, pick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = pick).padding(vertical = 14.dp)) {
+/** [icon]: a utility's number, for its picture before the name; a plan has none. */
+@Composable private fun PickRow(name: String, line: String, old: Boolean, icon: String? = null, pick: () -> Unit) {
+    val words: @Composable () -> Unit = {
         PlanName(name, 23)
         if (line.isNotEmpty()) Text(line, color = if (old) NovaColors.Warn else energyQuiet, fontSize = 20.sp)
     }
+    Box(Modifier.fillMaxWidth().clickable(onClick = pick).padding(vertical = 14.dp)) { if (icon != null) WithIcon(icon) { words() } else Column { words() } }
     Box(Modifier.fillMaxWidth().height(1.dp).background(energyInk.copy(alpha = .1f)))
 }
+
+/** The utility's picture, then the words; they start at the same place with a picture, without one and while it is being read (number null). */
+@Composable private fun WithIcon(number: String?, words: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        UtilityIcon(number)
+        Column(Modifier.weight(1f)) { words() }
+    }
+}
+
+/** A utility's picture straight on the card, or the plug for one without. */
+@Composable private fun UtilityIcon(number: String?) {
+    val context = LocalContext.current
+    val preview = LocalInspectionMode.current
+    val px = with(LocalDensity.current) { ICON.roundToPx() }
+    val want = number?.let { UtilityIcons.Want(it, dark = energyInk.luminance() > .5f, px) }
+    Box(Modifier.size(ICON), contentAlignment = Alignment.Center) {
+        // a row that now shows another utility starts anew, so that it never has the last one's picture
+        if (want != null) key(want) {
+            val made by produceState(if (preview) UtilityIcons.make(context, want) else UtilityIcons.kept(want)) { if (value == null) value = withContext(Dispatchers.IO) { UtilityIcons.make(context, want) } }
+            made?.let { m ->
+                val picture = remember(m) { m.bitmap?.asImageBitmap() }
+                if (picture != null) Image(picture, null, Modifier.size(ICON)) else Icon(NovaIcon.PLUG, energyQuiet, ICON)
+            }
+        }
+    }
+}
+private val ICON = 48.dp
