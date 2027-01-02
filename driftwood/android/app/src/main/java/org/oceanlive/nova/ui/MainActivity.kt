@@ -367,7 +367,10 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                     val before = remember { arrayOfNulls<Tab>(1) }
                     LaunchedEffect(shown) {
                         val from = before[0]; before[0] = shown
-                        if (HomeProjection.comesBack(from, shown, HomeProjection.kept) && OreoPanel.reachable(null)) HomeProjection.requestHost({})
+                        if (!HomeProjection.comesBack(from, shown, HomeProjection.kept)) return@LaunchedEffect
+                        // (under the car's lock it waits for the end of that, as long as this page is there and nobody hides CoastPlay)
+                        while (HomeProjection.kept && !OreoPanel.reachable(null)) delay(500)
+                        if (HomeProjection.kept) HomeProjection.requestHost({})
                     }
                 }
                 if (region != null && HomeProjection.localPanel())

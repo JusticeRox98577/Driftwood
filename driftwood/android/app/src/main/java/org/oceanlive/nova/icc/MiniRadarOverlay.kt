@@ -144,10 +144,14 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
         return coastPlay
     }
     /** The app in front; Android's chooser and its like are left out of [BackButtonService.frontApp], so the window in use is asked as well, now and then. */
-    private var used: String? = null
+    @Volatile private var used: String? = null
     private var usedAt: Long? = null
+    private val asking = java.util.concurrent.atomic.AtomicBoolean(false)
     private fun front(now: Long): String? {
-        if (usedAt.let { it == null || now - it >= FRONT_MS }) { usedAt = now; used = BackButtonService.usedPackage() }
+        if (usedAt.let { it == null || now - it >= FRONT_MS } && asking.compareAndSet(false, true)) {
+            usedAt = now
+            runCatching { LOOKS.execute { try { used = BackButtonService.usedPackage() } finally { asking.set(false) } } }.onFailure { asking.set(false) }
+        }
         return used?.takeIf { MiniRadarPlace.ofAndroid(it) } ?: BackButtonService.frontApp.value
     }
     /** What the last picture was drawn with, beside the road users. */
@@ -293,5 +297,7 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
         const val CHECK_MS = 500L
         const val COAST_MS = 15_000L
         const val FRONT_MS = 500L
+        /** One at a time, and never the thread that draws. */
+        val LOOKS: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "mini-radar-front").apply { isDaemon = true } }
     }
 }

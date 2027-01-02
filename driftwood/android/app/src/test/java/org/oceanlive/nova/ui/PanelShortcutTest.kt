@@ -155,4 +155,12 @@ class PanelShortcutTest {
         assertFalse("only just made", HomeProjection.comesBack(null, Tab.HOME, kept = true)); assertFalse(HomeProjection.comesBack(Tab.ROAD, Tab.ROAD, kept = true))
         assertFalse("it stood beside that page too", HomeProjection.comesBack(Tab.MEDIA, Tab.HOME, kept = true))
     }
+
+    /** What was asked for and had to wait isn't done any more once the driver is elsewhere; what the car's lock holds up is done after it. */
+    @Test fun whatWaitedLooksAgain() {
+        fun ui(n: String) = java.io.File("src/main/java/org/oceanlive/nova/ui/$n.kt").readText()
+        assertTrue("if (HomeProjection.takeOpen(asked) && here()) openNow()" in ui("HomeProjection"))
+        val back = ui("MainActivity").substringAfter("HomeProjection.comesBack(").substringBefore("HomeMapFollowsSession(")
+        assertTrue(back.indexOf("while (HomeProjection.kept && !OreoPanel.reachable(null))") in 1 until back.indexOf("if (HomeProjection.kept) HomeProjection.requestHost"))
+    }
 }
