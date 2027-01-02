@@ -3,8 +3,8 @@
 
     python3 -I make_rates.py <wattalog>
 
-The plans come from Wattalog, an open database of electricity companies: https://github.com/cariacou/wattalog (release v2027.1.2). <wattalog> is a copy of that
-repository; used are data/us/plans.json, companies.json and plans-left-out.csv, and data/_plans. Wattalog has them from the Utility Rate Database of
+The plans come from Wattalog, an open database of electricity companies: https://github.com/cariacou/wattalog (release v2027.1.4). <wattalog> is a copy of that
+repository; used are data/us/plans.json, companies.json and plans-left-out.csv. Wattalog has them from the Utility Rate Database of
 OpenEI, National Laboratory of the Rockies, by D. Zimny-Schmitt and J. Huggins (https://openei.org/wiki/Utility_Rate_Database, CC0 1.0, its catalogue
 page CC BY 4.0); from Ratebook, those checked there (https://github.com/cbetz/ratebook, data CC0 1.0); and read by itself in the companies' own tariffs: only these
 are called checked here. Run it again when Wattalog changed, then RateBookTest, and beside this file make_icons.py for the utilities' pictures and
@@ -84,11 +84,12 @@ def again(hours, prices):
 
 
 def earlier(wattalog):
-    """{(company, key of a checked plan): the names of the entries it took the place of}: a saved plan may still be called so."""
+    """{id of a checked plan: the names of the entries it took the place of}: a saved plan may still be called so."""
+    names = collections.defaultdict(list)
     with open(wattalog / "data/us/plans-left-out.csv", encoding="utf-8-sig", newline="") as f:
-        names = {r["key"]: r["name"] for r in csv.DictReader(f)}
-    return {(f.stem, p["code"]): [names[k] for k in p.get("instead_of", []) if k in names]
-            for f in sorted((wattalog / "data/_plans").glob("*.json")) for p in json.loads(f.read_text("utf-8"))["plans"]}
+        for r in csv.DictReader(f):
+            names[r["instead"]].append(r["name"])
+    return names
 
 
 def main(wattalog, target=TARGET):
@@ -106,7 +107,7 @@ def main(wattalog, target=TARGET):
             out["the energy alone"] += 1
             continue
         e = entry(p)
-        e["was"] = was.get((p["company"], p["key"]), []) if p.get("checked") else []
+        e["was"] = was.get(p["id"], [])
         # OpenEI's name of it, which tells the states apart and is in saved plans; a company that OpenEI doesn't have goes by its own
         utility, key = p.get("utility") or companies[p["company"]]["name"], (e["name"], "p" in e["flags"])
         if number.setdefault(utility, numbers[p["company"]]) != numbers[p["company"]]:

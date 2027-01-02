@@ -16,11 +16,12 @@ class UtilityAreasTest {
         assertEquals("CenterPoint Energy", areas.at("77002").first()); assertEquals("Oncor Electric Delivery Company LLC", areas.at("75201").first())
         assertEquals("before the city's small one", listOf("Pacific Gas & Electric Co", "City & County of San Francisco"), areas.at("94105").take(2))
         for (z in listOf("44114", "43215")) assertTrue(z, "Ohio Edison Co" in areas.at(z)); assertTrue("Ohio Power Co" in areas.at("43215"))
+        assertEquals("City of Chattanooga, Tennessee", areas.at("37402").first()); assertFalse("City of Chattanooga, Georgia" in areas.at("37402"))
         assertTrue("the one for its state", "PacifiCorp (Utah)" in areas.at("84101")); assertFalse("PacifiCorp (Oregon)" in areas.at("84101"))
     }
 
-    /** Where nobody is known or has plans here, and where there is no such ZIP code. */
-    @Test fun noneIsNone() { for (z in listOf("98801", "00000", "99999", "x")) assertEquals(z, emptyList<String>(), areas.at(z)) }
+    /** Where there is no such ZIP code. */
+    @Test fun noneIsNone() { for (z in listOf("00000", "99999", "x")) assertEquals(z, emptyList<String>(), areas.at(z)) }
 
     @Test fun nearest() {
         fun near(lat: Double, lon: Double) = areas.near(lat, lon)

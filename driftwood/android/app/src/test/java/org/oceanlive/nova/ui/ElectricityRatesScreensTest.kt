@@ -111,14 +111,14 @@ class ElectricityRatesScreensTest {
         Lang.loadJson(File("src/main/assets/lang/ar.json").readText(), code = "ar"); set("-ar")
     }
 
-    /** A ZIP code typed, one without plans, those near a place (Denver), and the key where the place isn't known. */
+    /** A ZIP code typed, one near a state's border, one that isn't there, those near a place (Denver), and the key where the place isn't known. */
     @Test fun utilitiesOfAPlace() {
         val areas = File("src/main/assets/${UtilityAreas.FILE}").inputStream().use(UtilityAreas::read)
         screen.unsafeUpdateConfig(tall(1080, 1920))
         fun set(tag: String) { for ((l, n) in listOf(NovaLooks.Driftwood to true, NovaLooks.Driftwood to false, NovaLooks.Stock to true, NovaLooks.Stock to false)) {
             fun page(name: String, typed: String = "", at: LatLon? = null, note: String? = null) =
                 RatePreview(PlanView.UTILITIES, typed, all, today = today, areas = areas, at = at, note = note).let { shot("zip-$name$tag", l, n, it) { AsRead { RateSettings(ChargeRates(sample, .34, .49, ChargeSource.Home)) {} } } }
-            page("typed", "60134"); page("houston", "77002"); page("none", "98801"); page("near", at = LatLon(39.74, -104.99)); page("key"); page("refused", note = "Driftwood doesn't have location access.")
+            page("typed", "60134"); page("houston", "77002"); page("none", "99999"); page("states", "37402"); page("near", at = LatLon(39.74, -104.99)); page("key"); page("refused", note = "Driftwood doesn't have location access.")
         } }
         set("")
         Lang.loadJson(File("src/main/assets/lang/ar.json").readText(), code = "ar"); set("-ar")

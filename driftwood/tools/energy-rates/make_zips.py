@@ -3,7 +3,7 @@
 
     python3 -I make_zips.py <wattalog> <wattalog-nologo.sqlite> <folder> [--fetch]
 
-From Wattalog, an open database of electricity companies: https://github.com/cariacou/wattalog (release v2027.1.2). <wattalog> is a copy of that
+From Wattalog, an open database of electricity companies: https://github.com/cariacou/wattalog (release v2027.1.4). <wattalog> is a copy of that
 repository, <wattalog-nologo.sqlite> a file of its release. The table zip there says who may deliver to a ZIP code, likeliest first, from two
 sources: Huggins, J. (2026): "U.S. Electric Utility Companies and Rates: Look-up by Zip Code (2025)", Open Energy Data Initiative, National
 Laboratory of the Rockies, CC BY 4.0, https://data.openei.org/submissions/10259; and the counties each utility names in the US Energy Information
