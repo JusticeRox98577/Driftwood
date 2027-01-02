@@ -15,6 +15,8 @@ class DriversAndWheelTest {
         assertTrue("Button(onClick = stop" in progress && "fillMaxSize().overPanel()" in progress)
         assertFalse("awaitFirstDown" in progress || "awaitFirstDown" in ui("WheelBack"))
         assertTrue("Move to saved position" in ui("SteeringWheelCard") && "rests && parked && away" in ui("SteeringWheelCard"))
+        assertFalse("the Car page has the keys themselves, as Settings", "\"Adjust\"" in ui("SteeringWheelCard") || "\"Adjust\"" in ui("StockPages"))
+        assertTrue("SteeringWheelCard()" in ui("StockPages") && "SteeringWheelCard()" in ui("CarScreen"))
         assertTrue("Profiles.flushOnExit()" in ui("MainActivity"))
         assertTrue("Profiles.flushOnExit()" in java.io.File("src/main/java/org/oceanlive/nova/icc/DriveOverlay.kt").readText())
     }

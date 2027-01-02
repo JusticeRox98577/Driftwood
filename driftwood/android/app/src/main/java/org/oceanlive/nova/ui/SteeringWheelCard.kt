@@ -45,9 +45,9 @@ import org.oceanlive.nova.profile.Profiles
 import org.oceanlive.nova.icc.SteeringAdjustRunner
 
 /**
- * Car, Controls, "Steering wheel" (ICC only; icc/SteeringAdjust.kt): Adjust opens four buttons that move the wheel up,
- * down, in and out while they are held; the left scroll wheel and pad do the same until Done (not while Fisker's
- * launcher is there: the car gives it those keys). Shown only while the
+ * Car, Controls, "Steering wheel" (ICC only; icc/SteeringAdjust.kt): as in Settings, four buttons that move the wheel up,
+ * down, in and out while they are held; the first one held starts a session, in which the left scroll wheel and pad do the same until Done (not while
+ * Fisker's launcher is there: the car gives it those keys). Shown only while the
  * vehicle-data bridge answers (other cars: one cached check every 30 s, nothing else). Park only, never in Demo; ends
  * by itself after 60 s without use, when the gear leaves Park, and when this card or Driftwood's screen is left.
  */
@@ -91,7 +91,6 @@ private fun SteeringWheel(named: Boolean, save: Boolean = true) {
     if (!session.active && !SteeringAdjust.showRow(snap?.bridgeUp)) { if (!named) SettingNote("Driftwood can't reach the car's own readings now"); return }
 
     val why = snap?.why
-    val idle = session.message ?: why ?: SteeringAdjust.INFO
     // where it stands now, kept for who drives (a guest has nothing kept)
     val driver = org.oceanlive.nova.profile.Profiles.state.collectAsState().value.driver?.takeIf { save }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -108,7 +107,7 @@ private fun SteeringWheel(named: Boolean, save: Boolean = true) {
     var away by remember(id, climate, saved) { mutableStateOf(false) }
     var mine by remember(id) { mutableStateOf(false) }
     if (mine) WheelStops { SteeringAdjustRunner.cancelRecall(); mine = false }
-    if (!named && id != null && SteeringAdjustRunner.previewAllowed) {
+    if (id != null && SteeringAdjustRunner.previewAllowed) {
         LaunchedEffect(session.active) { if (!session.active) mine = false }
         WhileShown(id, climate, saved) {
             val goal = withContext(Dispatchers.IO) { WheelTarget.of(myWheel(context, id)) }
@@ -143,8 +142,8 @@ private fun SteeringWheel(named: Boolean, save: Boolean = true) {
     } }
     // Keep this section mounted under the modal card. Removing a lazy-list row would dispose its stop observer.
     val recalling = SteeringAdjustRunner.recallProgress.collectAsState().value != null
-    if (!named) {
-        val ready = snap != null && why == null && !recalling
+    val ready = snap != null && why == null && !recalling
+    val controls: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             (session.message ?: why)?.let { if (Stock.on) StockLine(it) else Text(it, fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted) }
             WheelButtons(session.moving.takeIf { !recalling }, ready, SteeringAdjustRunner::press)
@@ -152,36 +151,8 @@ private fun SteeringWheel(named: Boolean, save: Boolean = true) {
             WheelProfileActions(driver?.name, rests && !recalling, (rests && parked && away && !recalling).takeIf { target != null }, session.active && !recalling,
                 { driver?.let { keep(it.id) } }, ::move) { SteeringAdjustRunner.stop(SteeringAdjust.End.DONE) }
         }
-        return
     }
-    if (Stock.on && (!session.active || recalling)) {
-        val keys: @Composable () -> Unit = {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                StockButton("Adjust", enabled = snap != null && why == null) { SteeringAdjustRunner.start() }
-                driver?.let { d -> StockButton("Save for ${d.name}", enabled = rests) { keep(d.id) } }
-            }
-        }
-        StockOption("Steering wheel", idle) { keys() }
-        return
-    }
-    val controls: @Composable () -> Unit = {
-        if (session.active && !recalling) {
-            Text(SteeringAdjust.ADJUSTING, fontFamily = Body, fontWeight = FontWeight.SemiBold,
-                fontSize = NovaType.Label, color = NovaColors.Ink)
-            WheelButtons(session.moving, true, SteeringAdjustRunner::hold)
-            WheelKeysLine()
-            CardButton("Done", "Done adjusting the steering wheel", enabled = true) {
-                SteeringAdjustRunner.stop(SteeringAdjust.End.DONE)
-            }
-        } else {
-            CardButton("Adjust", "Adjust the steering wheel", enabled = snap != null && why == null) {
-                SteeringAdjustRunner.start()
-            }
-            Text(idle, fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
-        }
-        driver?.let { d -> CardButton("Save for ${d.name}", "Save the steering wheel position for ${d.name}", enabled = rests) { keep(d.id) } }
-    }
-    SideCard("Steering wheel") { controls() }
+    if (!named) controls() else if (Stock.on) StockOption("Steering wheel", null) { controls() } else SideCard("Steering wheel") { controls() }
 }
 
 /** Up over Down and In over Out, moving while they are held. */
@@ -246,12 +217,3 @@ private fun HoldButton(move: SteeringAdjust.Move, moving: Boolean, enabled: Bool
     }
 }
 
-@Composable
-private fun CardButton(text: String, spoken: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(60.dp).press(enabled = enabled, onClick = onClick)
-        .background(NovaColors.haze(if (enabled) 0x1F else 0x0A), rounded(20.dp))
-        .semantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
-        Text(text, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Label,
-            color = if (enabled) NovaColors.Ink else NovaColors.Dim, maxLines = 1)
-    }
-}

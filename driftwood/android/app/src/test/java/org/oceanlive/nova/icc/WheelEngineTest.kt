@@ -109,8 +109,10 @@ class WheelEngineTest {
     /** Reach goes by what was read at rest: nothing is read between the two, so a slow or missing reading holds nothing up. */
     @Test fun nothingIsReadBetweenTiltAndReach() {
         var early = 0
+        val engine = Thread.currentThread()
         reading = {
-            if (writes.size == 2) early++
+            // (a look from during the move, on its own thread, may still come back now: it holds nothing up)
+            if (writes.size == 2 && Thread.currentThread() === engine) early++
             if (writes.size == 4) sample = sample.copy(yPos = 50, zPos = 50)
         }
         assertEquals(End.DONE, run().end); assertEquals(RecallResult.ARRIVED, seek.result?.result)

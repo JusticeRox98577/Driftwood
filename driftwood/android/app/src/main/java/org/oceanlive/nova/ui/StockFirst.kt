@@ -275,7 +275,11 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             val on by Motion.flow(context, default = false).collectAsState()
             Switch(o, "Moving glow and animations", on) { Motion.set(context, it) }
         }
-        StockFirst.COLUMN -> StockSettingAs(o.title, o.title, null, page = true, under = { Box(Modifier.padding(start = 10.dp, top = 14.dp)) { SteeringWheelControls() } }, control = null)
+        StockFirst.COLUMN -> StockSettingAs(o.title, o.title, null, page = true, under = {
+            // said aloud, not written: the keys say it themselves
+            val says = Lang.t("Moves it up, down, in and out. In Park only")
+            Box(Modifier.padding(start = 10.dp, top = 14.dp).semantics { contentDescription = says }) { SteeringWheelControls() }
+        }, control = null)
         StockFirst.START -> Opens(o, "Opens your apps by itself when you get in", "Open", more)
         StockFirst.BUTTONS -> Opens(o, "Give a button another job", "Open", more)
         StockFirst.LIGHTS -> Option(o, "Light behind the floating buttons") { ButtonLightsButton() }
