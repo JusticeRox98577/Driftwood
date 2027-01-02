@@ -95,4 +95,18 @@ object NavPlaces {
         prefs.saveFavourites(list)
         Saved.Done(name)
     }
+
+    /** The address of the saved Home, where it has none yet: looked up once, on the press that saved it. False: nothing came of it. */
+    suspend fun nameHome(c: Context): Boolean {
+        val home = RoutePrefs(c).favourites.firstOrNull { same(it.name, HOME) }?.takeIf { it.detail.isNullOrBlank() } ?: return false
+        val found = try { org.oceanlive.nova.route.ReverseGeocoder.lookup(c, LatLon(home.lat, home.lon), org.oceanlive.nova.route.RoutePlanner.cache(c)) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } ?: return false
+        val words = found.detail?.ifBlank { null } ?: found.name
+        return synchronized(RoutePrefs.LOCK) {
+            val prefs = RoutePrefs(c)
+            // (moved meanwhile: that address isn't its own)
+            val list = prefs.favourites; if (home !in list) return@synchronized false
+            prefs.saveFavourites(list.map { if (it == home) it.copy(detail = words) else it }); true
+        }
+    }
 }

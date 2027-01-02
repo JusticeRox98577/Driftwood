@@ -109,6 +109,7 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
         }
         return
     }
+    var hasHome by remember { mutableStateOf(false) }
     Column(tile) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Heading("Electricity rates") }
@@ -122,7 +123,7 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
             }
         }
     }
-    HomePlan(r.home, view == PlanView.HOURS, { view = if (it) PlanView.HOURS else PlanView.PLAN }, { view = PlanView.UTILITIES }, { editor = it }) { t ->
+    HomePlan(r.home, view == PlanView.HOURS, { view = if (it) PlanView.HOURS else PlanView.PLAN }, { view = PlanView.UTILITIES }, { editor = it }, { ChargeHomeRow { hasHome = it } }) { t ->
         // the first price of the home plan: from now on an AC charge goes by it, as with a utility's
         save(r.copy(home = t, ac = r.ac ?: ChargeSource.Home.takeIf { r.home.prices.all { it == null } && t.prices.any { it != null } }))
     }
@@ -132,8 +133,6 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
             RateTile("Public AC", r.publicAc, Modifier.weight(1f)) { editor = RateEdit("Public AC", r.publicAc) { save(r.copy(publicAc = it)) } }
             RateTile("DC fast", r.fast, Modifier.weight(1f)) { editor = RateEdit("DC fast", r.fast) { save(r.copy(fast = it)) } }
         }
-        var hasHome by remember { mutableStateOf(false) }
-        ChargeHomeRow { hasHome = it }
         val selected = (r.ac ?: ChargeSource.Home).label
         // where Home is known, the place decides
         if (!hasHome) Row(Modifier.fillMaxWidth().clickable { choosing = !choosing }.padding(vertical = 16.dp),
@@ -152,8 +151,8 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
     editor?.let { e -> EnergyNumberDialog("${Lang.t(e.name)} · ${energyMoney.code}/kWh", e.save, e.now) { editor = null } }
 }
 
-/** The home plan: whose it is, its prices, and the day with them for weekdays and weekends; [hours]: opened to change them. */
-@Composable private fun HomePlan(t: Tariff, hours: Boolean, open: (Boolean) -> Unit, choose: () -> Unit, edit: (RateEdit) -> Unit, save: (Tariff) -> Unit) {
+/** The home plan: where [home] is, whose the plan is, its prices, and the day with them for weekdays and weekends; [hours]: opened to change them. */
+@Composable private fun HomePlan(t: Tariff, hours: Boolean, open: (Boolean) -> Unit, choose: () -> Unit, edit: (RateEdit) -> Unit, home: @Composable () -> Unit, save: (Tariff) -> Unit) {
     val context = LocalContext.current
     val today = LocalRatePreview.current?.today ?: LocalDate.now()
     val h24 = remember(context) { runCatching { android.text.format.DateFormat.is24HourFormat(context) }.getOrDefault(true) }
@@ -166,6 +165,8 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
     fun name(n: Int) = names?.get(all.indexOf(n)) ?: "Price ${all.indexOf(n) + 1}"
     Column(tile) {
         Heading("Home plan")
+        home()
+        Spacer(Modifier.height(22.dp))
         val whose: @Composable () -> Unit = {
             PlanName(t.plan ?: Lang.t("Your own rates"), 23)
             t.utility?.let { PlanName(it, 20, energyQuiet) }

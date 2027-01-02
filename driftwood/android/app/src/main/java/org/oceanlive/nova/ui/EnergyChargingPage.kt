@@ -48,7 +48,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
 
 @Composable internal fun ChargingPage(live: EnergyData, units: Units, history: List<ChargeSession>,
     initial: String, view: ChargeView, open: (ChargeView)->Unit, enabled: Boolean, example: ChargingExample?,
-    range: Metric, settings: @Composable ()->Unit, target: Double?, reads: ChargingReads?) {
+    range: Metric, settings: @Composable ()->Unit, target: Double?, reads: ChargingReads?, stop: @Composable ()->Unit = {}) {
     val context = LocalContext.current
     val preview = LocalInspectionMode.current
     val zone = remember { ZoneId.systemDefault() }
@@ -68,6 +68,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
     }
     when(view) {
         ChargeView.Main -> {
+            var pricing by remember { mutableStateOf<Long?>(null) }
             val active = if (preview) example?.active else TripLog.live.collectAsState().value?.session
             val status = if (enabled && !preview) rememberChargeNow(rememberCarSignals(),rememberLiveCar(),reads) else null
             val cheap = if (enabled && !preview) rememberCheapHours(reads?.startStop?.state) else null
@@ -117,10 +118,15 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
                 Metrics(Metric("Target",limit.shown("%.0f%%")),
                     if (charging) Metric("Cost remaining",energyMoney.money(left),"Est. before losses") else Metric("Energy added",live.added.shown("%.1f kWh")),
                     if (charging) range else Metric("Time to limit",minutes.shown("%.0f min")),stable=true)
+                // (the line under a number belongs to it, not to what comes below)
+                if (charging) Spacer(Modifier.height(18.dp))
                 if (charging) Metrics(Metric("Pack voltage",live.volts.shown("%.0f V"),"Unconfirmed".takeIf { LiveCatalog.PACK_V in live.unconfirmed }),
                     Metric("Pack current",live.amps.shown("%.1f A"),"Unconfirmed".takeIf { LiveCatalog.PACK_A in live.unconfirmed }),
-                    Metric("Est. rate",energyMoney.rate(rate)),stable=true)
+                    Metric("Est. rate",energyMoney.rate(rate),onClick={ if (active != null) pricing = active.start else open(ChargeView.Rates) }),stable=true)
+                stop()
             }
+            // the price of this very charge; without one that is recorded, the rates it is taken from
+            pricing?.let { of -> EnergyNumberDialog(Lang.t("Price of this charge") + " · ${energyMoney.code}/kWh", { TripLog.sayOfCharge(of, rate = it) }, rate) { pricing = null } }
             if (active != null || charging) Column(tile) {
                 Heading(if (charging) "Live charging curve" else "Session so far")
                 if (active != null) PowerCurve(active,history)

@@ -193,7 +193,8 @@ internal fun ChargeNowPrice(c: ChargeSession, source: ChargeSource?, rate: Doubl
 }
 
 /**
- * The home the prices go by: the map's own, so that there is only one. Where none is saved, the car's place now or an address looked up.
+ * The home the prices go by: the map's own, so that there is only one. Its address stands here once it is set, with a tick. Where none is saved, the
+ * car's place now or an address looked up.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -203,17 +204,33 @@ internal fun ChargeHomeRow(changed: (Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
     val toast = LocalToast.current
     var rev by remember { mutableIntStateOf(0) }
-    val home by produceState<org.oceanlive.nova.nav.NavPlace?>(null, rev) { if (!preview) value = withContext(Dispatchers.IO) { ChargePlace.home(context) }.also { changed(it != null) } }
+    val home by produceState(homeForPreview.takeIf { preview }, rev) { if (!preview) value = withContext(Dispatchers.IO) { ChargePlace.home(context) }.also { changed(it != null) } }
     var asking by remember { mutableStateOf(false) }
-    Heading("Your home")
-    home?.let { androidx.compose.material3.Text(it.label.ifBlank { Lang.t("Saved on the map") }, color = energyInk, fontSize = 22.sp, fontFamily = Body) }
+    home?.let { h ->
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp).background(energyInk.copy(alpha = .09f), RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(NovaIcon.HOME, energyInk, 34.dp)
+            Column(Modifier.weight(1f)) {
+                Text("Your home", color = energyQuiet, fontSize = 19.sp)
+                androidx.compose.material3.Text(h.label.ifBlank { Lang.t("Saved on the map") }, color = energyInk, fontSize = 24.sp, fontFamily = Body, fontWeight = FontWeight.SemiBold)
+            }
+            Icon(NovaIcon.CHECK, energyAccent, 30.dp)
+        }
+    }
     TripLine(if (home != null) "AC charging here is priced as Home AC, elsewhere as Public AC" else "Save it, and Driftwood tells home and public charging apart. The map uses the same one.")
     FlowRow(Modifier.fillMaxWidth()) {
-        EnergyLink("The car is at home now", energyInk) { scope.launch { toast(withContext(Dispatchers.IO) { NavPlaces.saveHere(context, NavPlaces.HOME) }.words); rev++ } }
-        EnergyLink("Enter address", energyInk) { asking = true }
+        EnergyLink("The car is at home now", energyInk) { scope.launch {
+            val done = withContext(Dispatchers.IO) { NavPlaces.saveHere(context, NavPlaces.HOME) }
+            toast(done.words); rev++
+            // the address to it, asked for on this press alone
+            if (done is NavPlaces.Saved.Done && withContext(Dispatchers.IO) { NavPlaces.nameHome(context) }) rev++
+        } }
+        EnergyLink(if (home != null) "Change address" else "Enter address", energyInk) { asking = true }
     }
     if (asking) HomeAddressDialog({ asking = false }) { rev++ }
 }
+/** The picture tests' home. */
+internal var homeForPreview: org.oceanlive.nova.nav.NavPlace? = null
 
 /** An address is looked up on a press only, and the driver picks the right one. In Park, as every text field. */
 @Composable
