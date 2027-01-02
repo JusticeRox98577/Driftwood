@@ -86,6 +86,7 @@ class ElectricityRatesScreensTest {
         val sizes = listOf("memphis", "brunswick", "jacksonville electric", "duquesne", "lake mills", "avista", "detroit edison", "seattle", "eugene", "pacific gas", "southern california edison", "orlando", "austin", "breese", "inland", "seguin", "zeeland")
             .mapNotNull { t -> RateBook.find(all, t).firstOrNull() }
         val day = LocalDate.of(2026, 12, 1); val kept = sizes.map { RateBook.Utility(it.place, it.name, it.plans, day, it.number) }
+        val long = all.sortedByDescending { it.name.length }.take(9)
         screen.unsafeUpdateConfig(tall(1080, 1920))
         fun one(name: String, l: NovaLook, n: Boolean, r: Pair<RatePreview, @Composable () -> Unit>) = shot(name, l, n, r.first) { AsRead(r.second) }
         fun set(tag: String) { for ((l, n) in listOf(NovaLooks.Driftwood to true, NovaLooks.Driftwood to false, NovaLooks.Stock to true, NovaLooks.Stock to false, NovaLooks.Ocean to true)) {
@@ -94,6 +95,8 @@ class ElectricityRatesScreensTest {
             one("icons-chosen$tag", l, n, rates(PlanView.PLAN, plans(u).first().tariff))
         } }
         set("")
+        // long names end before the years, also where it is narrow
+        screen.unsafeUpdateConfig(tall(480, 1000)); for (n in listOf(true, false)) one("icons-long", NovaLooks.Stock, n, rates(PlanView.UTILITIES, u = long)); screen.unsafeUpdateConfig(tall(1080, 1920))
         one("icons-rest", NovaLooks.Driftwood, true, rates(PlanView.UTILITIES, u = kept.drop(8))); one("icons-rest", NovaLooks.Driftwood, false, rates(PlanView.UTILITIES, u = kept.drop(8)))
         // laid out from the right, as the settings' pages are
         Lang.loadJson(File("src/main/assets/lang/ar.json").readText(), code = "ar"); set("-ar")

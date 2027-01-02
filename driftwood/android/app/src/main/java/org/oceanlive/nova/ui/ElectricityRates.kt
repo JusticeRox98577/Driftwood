@@ -18,10 +18,14 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -190,8 +194,8 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
 @Composable private fun PlanNote(words: String, color: androidx.compose.ui.graphics.Color = energyQuiet) = Text(words, color = color, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
 
 /** A utility's or a plan's own name, in no language but its own. */
-@Composable internal fun PlanName(name: String, size: Int, color: androidx.compose.ui.graphics.Color = energyInk, weight: FontWeight? = null) =
-    androidx.compose.material3.Text(name, color = color, fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontFamily = Body, fontWeight = weight)
+@Composable internal fun PlanName(name: String, size: Int, color: androidx.compose.ui.graphics.Color = energyInk, weight: FontWeight? = null, lines: Int = Int.MAX_VALUE) =
+    androidx.compose.material3.Text(name, color = color, fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontFamily = Body, fontWeight = weight, maxLines = lines, overflow = TextOverflow.Ellipsis)
 
 private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 /** Since when it is in force; one that nobody has looked at for long says so. */
@@ -286,7 +290,7 @@ private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(Forma
             if (found == null) PlanNote("Reading the plans…")
             else if (found.isEmpty()) PlanNote("Nothing found. You can enter your own rates instead.")
             else {
-                for (x in found.take(most)) PickRow(x.name, x.updated?.let { if (oldPlan(it, today)) "Old, from ${it.year}" else "Checked in ${it.year}" } ?: "", oldPlan(x.updated, today), x.number) { utility = x }
+                for (x in found.take(most)) UtilityRow(x, today) { utility = x }
                 if (found.size > most) EnergyLink("Show more", energyInk) { most += ROWS }
             }
         } else {
@@ -313,14 +317,30 @@ private const val ROWS = 12
     return listOfNotNull(age, cost, if (p.tariff.part) Lang.t("Delivery only") else null).joinToString("  ·  ")
 }
 
-/** [icon]: a utility's number, for its picture before the name; a plan has none. */
-@Composable private fun PickRow(name: String, line: String, old: Boolean, icon: String? = null, pick: () -> Unit) {
-    val words: @Composable () -> Unit = {
+@Composable private fun PickRow(name: String, line: String, old: Boolean, pick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = pick).padding(vertical = 14.dp)) {
         PlanName(name, 23)
         if (line.isNotEmpty()) Text(line, color = if (old) NovaColors.Warn else energyQuiet, fontSize = 20.sp)
     }
-    Box(Modifier.fillMaxWidth().clickable(onClick = pick).padding(vertical = 14.dp)) { if (icon != null) WithIcon(icon) { words() } else Column { words() } }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(energyInk.copy(alpha = .1f)))
+    RowLine()
+}
+@Composable private fun RowLine() = Box(Modifier.fillMaxWidth().height(1.dp).background(energyInk.copy(alpha = .1f)))
+
+/** A utility on one line: its picture, its name, and at the edge the year its plans were last checked, with a check mark unless they are old. */
+@Composable private fun UtilityRow(u: RateBook.Utility, today: LocalDate, pick: () -> Unit) {
+    val old = oldPlan(u.updated, today)
+    Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).clickable(onClick = pick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { WithIcon(u.number) { PlanName(u.name, 23, lines = 1) } }
+        u.updated?.let { day ->
+            val said = Lang.t(if (old) "Old, from ${day.year}" else "Checked in ${day.year}")
+            Row(Modifier.padding(start = 20.dp).clearAndSetSemantics { contentDescription = said }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // as the book has it in every language; digits of one width, so that the years stand under each other
+                androidx.compose.material3.Text(buildAnnotatedString { withStyle(OwnNumberStyle) { append("${day.year}") } }, color = if (old) NovaColors.Warn else energyQuiet, fontSize = 20.sp)
+                Box(Modifier.size(22.dp)) { if (!old) Icon(NovaIcon.CHECK, energyQuiet, 22.dp) }
+            }
+        }
+    }
+    RowLine()
 }
 
 /** The utility's picture, then the words; they start at the same place with a picture, without one and while it is being read (number null). */

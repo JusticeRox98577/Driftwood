@@ -100,6 +100,7 @@ enum class NovaIcon(d: String, val filled: Boolean = false, private val wound: B
     CHEVRON_RIGHT("M8.5 5.5 15 12 8.5 18.5"),
     /** Short messages (message/MessageRules.kt): something to know, something that worked, something that didn't; camping mode; a file or an update. */
     INFO("M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 11.2v5.3M12 7.7v.1"),
+    CHECK("M4.5 12.8l4.8 4.7L19.5 7"),
     DONE("M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M7.8 12.4l3 3 5.6-6"),
     WARNING("M12 4 21 19.5H3zM12 10v4.3M12 16.9v.1"),
     TENT("M12 5.5 3 19.5h18zM12 12.5 8.2 19.5M12 12.5l3.8 7M12 5.5l-1.4-2.2M12 5.5l1.4-2.2"),
