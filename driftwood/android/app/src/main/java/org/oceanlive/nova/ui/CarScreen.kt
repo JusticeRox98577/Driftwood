@@ -160,7 +160,7 @@ private fun headline(s: NovaState, sig: Map<String, Double>, shown: OpenShown? =
 @Composable
 fun CarScreen() {
     // its health is a page of its own; on Stock ui/StockMore.kt opens it
-    var healthOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var healthOpen by rememberKept(Tab.CAR, "CarScreen.healthOpen") { false }
     val asked by org.oceanlive.nova.voice.VoiceNav.pending.collectAsState()
     androidx.compose.runtime.LaunchedEffect(asked) {
         asked?.takeIf { !Stock.on && it.tab == Tab.CAR && it.page == StockMore.HEALTH && org.oceanlive.nova.voice.VoiceNav.fresh(it) }?.let { healthOpen = true; org.oceanlive.nova.voice.VoiceNav.pendingTaken(it.id) }

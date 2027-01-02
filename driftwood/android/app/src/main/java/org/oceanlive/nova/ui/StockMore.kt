@@ -210,7 +210,7 @@ fun StockPage(tab: Tab, tabs: List<Tab>, modifier: Modifier = Modifier, inset: D
     val extras = StockMore.of(tab, tabs)
     // null: the first view; MORE: the extras; else the part of this page that is open
     val given = LocalStockFrame.current?.part
-    var view by rememberSaveable(tab.name) { mutableStateOf(given) }
+    var view by rememberKept(tab, "part", tab.name) { given }
     // "show my trips", or an extra on another page: straight to that part (the page takes the request itself)
     val asked by VoiceNav.pending.collectAsState()
     LaunchedEffect(asked) { asked?.takeIf { it.tab == tab && it.page != null && VoiceNav.fresh(it) }?.let { view = it.page; if (it.page == StockMore.HEALTH || it.page == StockMore.MORE || it.page == StockMore.ARRANGE.page) VoiceNav.pendingTaken(it.id) } }

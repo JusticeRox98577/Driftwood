@@ -81,7 +81,7 @@ fun StockClimateScreen(bridge: Boolean?) {
     LaunchedEffect(r) {
         ClimateActions.observe(r.forPages())
     }
-    var view by rememberSaveable { mutableStateOf(if (drivers) StockClimateView.DRIVERS else StockClimateView.PAGE) }
+    var view by rememberKept(Tab.CLIMATE, "StockClimateScreen.view") { if (drivers) StockClimateView.DRIVERS else StockClimateView.PAGE }
     StockClimateViews(r, view) { view = it }
 }
 

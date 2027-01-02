@@ -258,6 +258,13 @@ object CoastPlaySwap {
      */
     fun coastReturns(wanted: Boolean, otherInFront: Boolean): Boolean = wanted || !otherInFront
 
+    /**
+     * Pure: whether CoastPlay is at home in Driftwood's own screen: its window there stands ([held]) or was only covered ([covered]),
+     * the car's lock is gone and one of the two is in front. Opened as an app or a window of its own it flashed up full screen as the
+     * car went from Reverse into Park, and came back small (the owner, 2027-01-01).
+     */
+    fun panelKeeps(held: Boolean, covered: Boolean, lockUp: Boolean, ownInFront: Boolean): Boolean = (held || covered) && !lockUp && ownInFront
+
     /** Pure: out of Reverse while driving, CoastPlay's drive window comes back if it stepped aside for the camera. */
     fun coastBackAfterReverse(reverse: Boolean, afterReverse: Boolean, parked: Boolean, fiskerChosen: Boolean): Boolean =
         !reverse && afterReverse && !parked && !fiskerChosen
@@ -403,12 +410,17 @@ object CoastPlaySwap {
     fun openFromNova(context: Context, pkg: String, unreadAsPark: Boolean = false): Boolean {
         val pm = context.packageManager
         if (pkg !in PACKAGES || !genuine(pm, pkg)) return false
+        // nothing of Driftwood's brings it up over the car's own camera; answered, so that nobody starts it another way
+        fun camera() = org.oceanlive.nova.ui.OreoPanel.carShowsCamera() || org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)     // (the view isn't always read)
+        if (camera()) return true
         val v = org.oceanlive.nova.Hub.state.value.vehicle
         val r = route(pkg, BackButtonService.isRunning(), canDrive(pm, pkg),
             org.oceanlive.nova.car.Driving.parked(v), org.oceanlive.nova.car.Driving.reversing(v))
         if (r == Route.SWAP && BackButtonService.openCoastPlay(pkg, unreadAsPark)) return true
         // on the main screen (display 0), named: this also runs from the climate display strip's page 2
-        pm.getLaunchIntentForPackage(pkg)?.let { org.oceanlive.nova.ui.startOnMainDisplay(context, it) }
+        val launch = pm.getLaunchIntentForPackage(pkg)
+        if (camera()) return true          // (looking it up takes a moment)
+        launch?.let { org.oceanlive.nova.ui.startOnMainDisplay(context, it) }
         if (r == Route.PLAIN_UPDATE && !BackButtonService.coastUpdateNotice()) {
             org.oceanlive.nova.message.Messages.show(context, UPDATE_NOTICE, org.oceanlive.nova.message.MessageIcon.DOWNLOAD)
         }

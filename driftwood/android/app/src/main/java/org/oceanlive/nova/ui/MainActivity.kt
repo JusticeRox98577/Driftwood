@@ -292,7 +292,7 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
     // back): a new one opens on it, and each follows the other's changes (OpenTab.kt).
     var tab by rememberSaveable { mutableStateOf(OpenTab.startTab(OpenTab.flow.value, start, tabs)) }
     LaunchedEffect(sharedTab) { sharedTab?.let { if (it != tab && it in tabs) tab = it } }
-    LaunchedEffect(tab) { OpenTab.flow.value = tab }
+    LaunchedEffect(tab) { OpenTab.flow.value = tab; if (tab != Tab.SETTINGS) SettingsKept.forget(); if (tab != Tab.BATTERY) EnergyKept.forget(); PageKept.shown(tab) }
     // the segment last open in each space, so a tap on the space in the dock comes back to it
     val lastInSpace = remember { mutableMapOf<Space, Tab>() }
     LaunchedEffect(tab) { lastInSpace[Spaces.of(tab)] = tab }
@@ -335,7 +335,7 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                 val preview = if (LocalInspectionMode.current) LocalPanelPreview.current else null
                 val region = if (!landscape && (preview != null || HomeProjection.available(context)))
                     portraitPanel(maxWidth.value, maxHeight.value) else null
-                if (host != null && region != null && HomeProjection.localPanel()) {
+                if (host != null && (region != null || HomeProjection.tallAsked) && HomeProjection.localPanel()) {
                     val request = HomeProjection.pendingPanel
                     val window = androidx.compose.ui.platform.LocalWindowInfo.current
                     LaunchedEffect(request, shown) {
@@ -377,12 +377,11 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                     }
                 }
                 var expanded by remember(shown, stock, host) { mutableStateOf(false) }
-                if (!stock && host != null && region != null && HomeProjection.tall && shown.supportsPanel())
+                if (!stock && host != null && (region != null || landscape) && HomeProjection.tall && shown.supportsPanel())
                     LaunchedEffect(shown) { HomeProjection.tall = false; expanded = true }
                 val turned = rememberTurned()
-                if (expanded && turned) LaunchedEffect(Unit) { HomeProjection.returnTo = null; expanded = false }
-                if (!stock && HomeProjection.tallStands(expanded, turned) && host != null && region != null) {
-                    ExpandedCoastPlay(host, region, region.y) { restore ->
+                if (!stock && expanded && host != null) {
+                    ExpandedCoastPlay(host, region, region?.y ?: 80f, turned = turned) { restore ->
                         if (restore == true) HomeProjection.returnTo?.takeIf { it in tabs }?.let { tab = it }
                         HomeProjection.returnTo = null
                         if (restore != null) restorePanel = restore

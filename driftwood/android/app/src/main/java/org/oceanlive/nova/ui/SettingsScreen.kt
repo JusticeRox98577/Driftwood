@@ -80,6 +80,15 @@ fun SettingsScreen() {
     var devPage by rememberSaveable { mutableStateOf(false) }
     var drivePage by rememberSaveable { mutableStateOf(false) }
     var helpPage by rememberSaveable { mutableStateOf(false) }
+    // the other of Driftwood's two screens stood here: it goes on in this one
+    val screen = rememberScreenId()
+    remember(screen) { SettingsKept.from(screen)?.takeIf { SettingsFocus.flow.value == null }?.let { k ->
+        if (!Stock.on) place.value = k.place
+        devPage = k.dev; drivePage = k.drive; helpPage = k.help
+    } }
+    LaunchedEffect(screen, place.value, devPage, drivePage, helpPage) {
+        SettingsKept.note(screen) { copy(place = place.value, dev = devPage, drive = drivePage, help = helpPage) }
+    }
     val search = rememberSettingsSearch()
     val settingsPanel = LocalPanelWindow.current
     var wasSearching by remember(search) { mutableStateOf(false) }
@@ -309,9 +318,8 @@ fun SettingsScreen() {
                 "Read only, for information only. Needs the vehicle-data bridge. The full view is in Car, Road.",
                 roadCard, { RoadCardPref.set(context, it) }, line = "The lanes and cars around you. Information only", stockTitle = "Road view on Home") }
             val mini by MiniRadarPref.flow(context).collectAsState()
-            SettingSwitch("Floating mini radar (Beta)", "A small Road view over other apps, on the edge opposite the floating buttons, never over the climate bar. " +
-                "Hidden while Driftwood or its drive screen is in front and in Reverse. Display only.",
-                mini, { MiniRadarPref.set(context, it) }, Modifier.padding(top = 12.dp), line = "A small road view over other apps. Display only", stockTitle = "Floating mini radar")
+            SettingSwitch("Floating mini radar (Beta)", "A small Road view over other apps. Never over Driftwood or CoastPlay.",
+                mini, { MiniRadarPref.set(context, it) }, Modifier.padding(top = 12.dp), line = "A small Road view over other apps. Never over Driftwood or CoastPlay.", stockTitle = "Floating mini radar")
             // for a car that has its sides the other way round (road/RoadDecode.kt)
             val swapped by RoadSidesPref.flow(context).collectAsState()
             SettingSwitch("Swap left and right", "Only if the Road view draws a car on your right on the left: it then draws the cars on the other side. The lane lines stay as they are.",

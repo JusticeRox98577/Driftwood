@@ -89,7 +89,7 @@ internal fun StockMediaMore(modifier: Modifier = Modifier, onSound: (() -> Unit)
     val allowed by Media.allowed.collectAsState()
     val sleep by SleepTimer.flow.collectAsState()
     val n by Media.now.collectAsState()
-    var stars by rememberSaveable(listStars) { mutableStateOf(listStars ?: false) }
+    var stars by rememberKept(Tab.MEDIA, "Played.stars", listStars) { listStars ?: false }
     val songs = rememberSongs(stars)
     val coast = Played.coast(n?.packageName)     // its songs aren't kept: no list beside them
     val pick = sleepTap()
@@ -176,7 +176,7 @@ internal fun PlayedPage(onBack: () -> Unit) {
     val allowed by Media.allowed.collectAsState()
     val sleep by SleepTimer.flow.collectAsState()
     val n by Media.now.collectAsState()
-    var stars by rememberSaveable { mutableStateOf(false) }
+    var stars by rememberKept(Tab.MEDIA, "Played.stars") { false }
     val songs = rememberSongs(stars)
     val coast = Played.coast(n?.packageName)     // its songs aren't kept: no list beside them
     val pick = sleepTap()

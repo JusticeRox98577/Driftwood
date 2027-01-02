@@ -296,7 +296,7 @@ object SettingsIndex {
         section("Road view", words = "adas driver assist lanes radar") {
             row("Road view card on Home (Beta)", "What driver assist sees around the car: lanes, other cars and their brake lights, drawn calmly.", "adas radar camera",
                 oops = "Road view on Home", line = "The lanes and cars around you. Information only", first = StockFirst.ROAD)
-            row("Floating mini radar (Beta)", "A small Road view over other apps", "adas", oops = "Floating mini radar", line = "A small road view over other apps. Display only")
+            row("Floating mini radar (Beta)", "A small Road view over other apps", "adas", oops = "Floating mini radar", line = "A small Road view over other apps. Never over Driftwood or CoastPlay.")
             row("Swap left and right", "Only if the Road view draws a car on your right on the left", "swapped mirrored mirror wrong side", line = "Only if cars on your right are drawn on your left")
         }
         section("Quick settings", words = "control center shade panel pull down", tells = "Where the swipe works, and your notifications") {

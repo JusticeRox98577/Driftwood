@@ -75,19 +75,52 @@ class PanelShortcutTest {
         assertTrue(leave.indexOf("finish(false)") in 0 until leave.indexOf("OreoPanel.pageMayCome(") && "host.comeForward()" in leave)
     }
 
-    /** Turned, CoastPlay opens as an app of its own, and a tall view that is up is left. */
-    @Test fun aTurnedScreenHasNoTallView() {
+    @Test fun rotationKeepsTheRunningTask() {
         assertTrue(HomeProjection.upright(1080, 1920)); assertFalse(HomeProjection.upright(1920, 1080))
-        assertTrue(HomeProjection.tallStands(expanded = true, turned = false)); assertFalse(HomeProjection.tallStands(expanded = true, turned = true))
-        for (host in listOf(true, false)) for (target in listOf(true, false)) assertEquals(CoastPlayKeyWay.APP, CoastPlayKeyWay.of(true, host, target))
-        assertEquals(CoastPlayKeyWay.TALL, CoastPlayKeyWay.of(false, true, true)); assertEquals(CoastPlayKeyWay.TALL, CoastPlayKeyWay.of(false, true, false))
-        assertEquals(CoastPlayKeyWay.PANEL, CoastPlayKeyWay.of(false, false, true)); assertEquals(CoastPlayKeyWay.APP, CoastPlayKeyWay.of(false, false, false))
-        for (f in listOf("ui/StockFrame.kt", "ui/MainActivity.kt")) src(f).let {
-            assertTrue(f, "HomeProjection.tallStands(expanded, turned) && host != null" in it)
-            assertTrue(f, Regex("if \\(expanded && turned\\) \\S*LaunchedEffect\\(Unit\\) \\{.*expanded = false").containsMatchIn(it))
+        val cp = "com.coastplay/com.shilapi.xcertplay.CarPlayHostActivity"
+        val home = "org.oceanlive.nova/org.oceanlive.nova.ui.MainActivity"
+        val list = """
+            Stack id=2 bounds=[0,0][1080,1920] displayId=0 userId=0
+            taskId=11: $home bounds=[0,0][1080,1920] userId=0
+            taskId=77: $cp bounds=[0,0][1080,1750] userId=0 visible=true
+            Hist #0: ActivityRecord{abc u0 $cp t77}
+            mCurrentFocus=Window{abc u0 $cp}
+        """.trimIndent()
+        assertEquals(77, OreoPanel.rotationPair(list, 11)?.second?.id)
+        for (bad in listOf(list.replace("visible=true", "visible=false"), list.replace("id=2", "id=1"),
+                list.replace("Window{abc u0 $cp", "Window{abc u0 camera"), list.replace("t77}", "t78}")))
+            assertTrue(OreoPanel.rotationPair(bad, 11) == null)
+        for (host in listOf(true, false)) for (target in listOf(true, false)) assertEquals(CoastPlayKeyWay.APP, CoastPlayKeyWay.of(true, host, target, local = false))
+        for (local in listOf(true, false)) {
+            for (target in listOf(true, false)) assertEquals(CoastPlayKeyWay.TALL, CoastPlayKeyWay.of(false, true, target, local))
+            assertEquals(CoastPlayKeyWay.PANEL, CoastPlayKeyWay.of(false, false, true, local)); assertEquals(CoastPlayKeyWay.APP, CoastPlayKeyWay.of(false, false, false, local))
         }
-        assertTrue("CoastPlayKeyWay.of(turned, host != null, target != null)" in src("ui/StockFrame.kt"))
-        assertTrue("projection.upright(w, h)" in src("icc/BackButtonService.kt").substringAfter("private fun tallPanel()").substringBefore("hostComes("))
+        // turned, with Driftwood's own window for it: that one, also from the floating Driftwood
+        for (target in listOf(true, false)) { assertEquals(CoastPlayKeyWay.TALL, CoastPlayKeyWay.of(true, true, target, true)); assertEquals(CoastPlayKeyWay.PANEL, CoastPlayKeyWay.of(true, false, target, true)) }
+        for (f in listOf("ui/StockFrame.kt", "ui/MainActivity.kt")) src(f).let {
+            assertTrue(f, "expanded && host != null" in it && "turned = turned" in it)
+            assertFalse(f, "CoastPlayKey.turned" in it)
+        }
+        assertTrue("CoastPlayKeyWay.of(turned, host != null, target != null, HomeProjection.localPanel())" in src("ui/StockFrame.kt"))
+        assertFalse("turned too", "projection.upright(w, h)" in src("icc/BackButtonService.kt").substringAfter("private fun tallPanel()").substringBefore("hostComes("))
+    }
+
+    /** Full screen on a screen on its side, step by step, from wherever the two windows were. */
+    @Test fun turnedFullScreenTakesBothWindowsToTheirPlace() {
+        val cp = "com.coastplay/com.shilapi.xcertplay.CarPlayHostActivity"; val home = "org.oceanlive.nova/org.oceanlive.nova.ui.MainActivity"
+        fun list(homeStack: Int, homeArea: String, cpStack: Int, cpArea: String): String {
+            fun tasks(n: Int) = listOfNotNull("taskId=11: $home bounds=$homeArea userId=0 visible=true".takeIf { homeStack == n }, "taskId=77: $cp bounds=$cpArea userId=0 visible=true".takeIf { cpStack == n })
+            return listOf(2, 1).joinToString("\n") { n -> "Stack id=$n bounds=[0,0][1920,1080] displayId=0 userId=0\n" + tasks(n).joinToString("\n") } + "\nHist #0: ActivityRecord{abc u0 $cp t77}"
+        }
+        val wide = "[0,0][1920,1080]"; val place = OreoPanel.Area(0, 0, 1920, 1080)
+        fun step(l: String) = OreoPanel.wideStep(l, 11, place)
+        assertEquals("am stack move-task 11 2 false && am task resize 11 0 0 1920 1080", step(list(1, "[0,0][1080,1920]", 1, wide)).command)
+        assertEquals("am task resize 11 0 0 1920 1080", step(list(2, "[0,0][1080,1920]", 1, wide)).command)
+        assertEquals("am stack move-task 77 2 true", step(list(2, wide, 1, wide)).command)
+        assertTrue(step(list(2, wide, 2, "[0,64][1080,864]")).command!!.endsWith("am task resize 77 0 0 1920 1080"))
+        assertTrue(step(list(2, wide, 2, wide)).done)
+        for (bad in listOf(OreoPanel.Area(0, 0, 1080, 1920), OreoPanel.Area(0, 0, 900, 600))) OreoPanel.wideStep(list(2, wide, 2, "[0,64][1080,864]"), 11, bad).let { assertFalse(it.done); assertEquals(null, it.command) }
+        assertEquals("nobody to size", null, step(list(2, wide, 0, wide)).command)
     }
 
     private fun src(f: String) = java.io.File("src/main/java/org/oceanlive/nova/$f").readText()
@@ -96,6 +129,6 @@ class PanelShortcutTest {
     @Test fun theCarsHomeButtonLeavesTheTallView() {
         val open = src("ui/DockStrip.kt").substringAfter("internal fun openDriftwoodAt(").substringBefore("\n}")
         assertTrue(open.indexOf("PanelShortcut.current.tap(returnOnly = true) && placed) return") in 0 until open.indexOf("OpenTab.flow.value = tab"))
-        assertTrue("if (s.reversing() || s.drivingKnown() && !s.panelHolds()) s.showOverlay() else s.openNova(reason)" in src("icc/BackButtonService.kt"))
+        assertTrue("if (s.reversing()) { if (!s.panelKeeps()) s.showOverlay() } else if (s.drivingKnown() && !s.panelHolds()) s.showOverlay() else s.openNova(reason)" in src("icc/BackButtonService.kt"))
     }
 }

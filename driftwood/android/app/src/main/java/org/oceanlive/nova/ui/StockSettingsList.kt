@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -125,7 +124,11 @@ private fun ListPage(st: StockSettingsState, wide: Boolean, high: Float, look: (
     // what the list jumps to stops with little air over its heading
     val density = LocalDensity.current
     fun over(i: Int): Int = if (look == null || i <= 0) 0 else with(density) { (if (rows.getOrNull(i) is StockList.Name) 54.dp else 14.dp).roundToPx() }
-    val list = rememberLazyListState(start, over(start))
+    val list = remember { st.resumeRow.let { r -> androidx.compose.foundation.lazy.LazyListState(r ?: start, if (r != null) st.resume ?: 0 else over(start)) } }
+    val screen = rememberScreenId()
+    LaunchedEffect(list, screen) {
+        snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.collect { (i, into) -> SettingsKept.note(screen) { copy(row = i, down = into) } }
+    }
     val here = remember(rows) { derivedStateOf { rows.getOrNull(list.firstVisibleItemIndex)?.name ?: st.open } }
     val scope = rememberCoroutineScope()
     val focus by SettingsFocus.flow.collectAsState()
@@ -133,7 +136,8 @@ private fun ListPage(st: StockSettingsState, wide: Boolean, high: Float, look: (
         val f = focus ?: return@LaunchedEffect
         if (!SettingsFocus.isFor(f, f.group) || f.dev) return@LaunchedEffect
         val o = StockFirst.meant(f)?.takeIf { f.option != null }
-        val i = if (o != null) rows.indexOfFirst { it is StockList.Option && it.option == o } else StockList.at(rows, f.outer ?: f.group)
+        // an option that has no row of its own here stands in its section
+        val i = (if (o != null) rows.indexOfFirst { it is StockList.Option && it.option == o } else -1).takeIf { it >= 0 } ?: StockList.at(rows, f.outer ?: f.group)
         if (i < 0) return@LaunchedEffect
         list.scrollToItem(i, over(i))
         // a section inside another one goes on by itself (StockGroup)

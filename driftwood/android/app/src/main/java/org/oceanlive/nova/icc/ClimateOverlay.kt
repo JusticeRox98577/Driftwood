@@ -404,6 +404,7 @@ object ClimateOverlay {
     /** The screens are dark, so nothing is read. Main thread. */
     private fun dark() { cancelAirflow(); feedback.clear(); fromBefore = true; strip?.rest() }
 
+    private var showingCall = false
     private val poll = object : Runnable {
         override fun run() {
             val c = appContext ?: return
@@ -440,12 +441,16 @@ object ClimateOverlay {
                         // only the car itself says whether the speakers are on again, and whether it kept the level sent last
                         val notKept = CarButtonsRunner.observeVolume(c, amp, asked)
                         r = r.copy(muted = CarButtonsRunner.mutedShown(c, amp))
+                        val call = AmpVolume.inCall(c)
+                        if (call) r = r.copy(volume = AmpVolume.phoneLevel(), volumeMax = AmpVolume.MAX, muted = false)
                         if (CarButtonsRunner.fanOffByStrip && r.toggles[ClimateControl.Control.AC] == true) CarButtonsRunner.fanOffByStrip = false
                         r = r.copy(fanOff = fanOffShown(CarButtonsRunner.fanOffByStrip, r.toggles[ClimateControl.Control.AC]))
                         main.post {
                             fromBefore = false
                             // values just stepped from here stay as shown until the car's reading catches up
-                            if (notKept) heldUntil.remove(ClimatePages.Held.VOLUME)       // it has, and is another one
+                            if (call != showingCall) heldUntil.remove(ClimatePages.Held.VOLUME)
+                            showingCall = call
+                            if (notKept && !call) heldUntil.remove(ClimatePages.Held.VOLUME)       // it has, and is another one
                             val shown = ClimatePages.held(r, readings, heldNow())
                             if (feedback.observe(r, asked) || shown != readings || changed) { readings = shown; strip?.invalidate() }
                         }
@@ -685,7 +690,7 @@ object ClimateOverlay {
     internal fun volumeShown(v: Int?, m: Int?) {
         // without the bridge it is Android's volume, which isn't what is heard
         if (v == null || (stockNow() && VhalBridge.availableCached() != true)) return
-        val muted = appContext?.let { CarButtonsRunner.mutedShown(it, v) } ?: false
+        val muted = !AmpVolume.inCall(appContext) && (appContext?.let { CarButtonsRunner.mutedShown(it, v) } ?: false)
         main.post { readings = readings.copy(volume = v, volumeMax = m, muted = muted); hold(ClimatePages.Slot.Volume); strip?.invalidate() }
     }
 

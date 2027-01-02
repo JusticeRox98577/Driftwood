@@ -239,6 +239,8 @@ object DriveOverlay {
             // strip while a video app played in Park floated Nova over that app within half a second)
             "com.tomtom.ivi.fisker.product.fiskerapp" -> if (isFiskerHome(className)) true else null
             "android" -> if (className.contains("Resolver") || className.contains("Chooser")) false else null
+            // its small notices lie over whatever is there ("Call HD" as the phone's microphone starts): only a screen of it counts
+            in CoastPlaySwap.PACKAGES -> if (className.contains("Activity") || windowType == WINDOW_TYPE_APP) false else null
             else -> false
         }
     }

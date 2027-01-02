@@ -124,6 +124,9 @@ class QuickSettingsLogicTest {
         assertEquals(128, QsTiles.toLevel(.5f, 255))
         assertEquals(0, QsTiles.toLevel(-1f, 15))
         assertEquals("45 %", QsTiles.percent(.452f))
+        // the volume in the climate bar's steps: the last one can be reached, and a level stays where it was put
+        assertEquals(0, QsTiles.toStep(0f, 40)); assertEquals(40, QsTiles.toStep(.98f, 40)); assertEquals(40, QsTiles.toStep(1f, 40))
+        for (v in 0..40) assertEquals(v, QsTiles.toLevel(QsTiles.level(v, 40), 40))
     }
 
     @Test fun slidersSideBySideOnlyWithUsableTracks() {

@@ -16,6 +16,15 @@ class CoastPlaySwapTest {
         org.junit.Assert.assertFalse(CoastPlaySwap.openAsApp(player, false, covered = true))
     }
 
+    /** Out of Reverse into Park CoastPlay flashed up as an app, over its own window in Driftwood's screen. */
+    @Test fun aPanelThatStandsKeepsCoastPlay() {
+        assertTrue(CoastPlaySwap.panelKeeps(held = true, covered = false, lockUp = false, ownInFront = true))
+        assertTrue("covered for a moment: it goes back there", CoastPlaySwap.panelKeeps(held = false, covered = true, lockUp = false, ownInFront = true))
+        assertFalse("the car's lock hides it", CoastPlaySwap.panelKeeps(held = true, covered = true, lockUp = true, ownInFront = true))
+        assertFalse("another app is in front", CoastPlaySwap.panelKeeps(held = true, covered = false, lockUp = false, ownInFront = false))
+        assertFalse(CoastPlaySwap.panelKeeps(held = false, covered = false, lockUp = false, ownInFront = true))
+    }
+
     @Test fun tapGoesToTheOtherApp() {
         assertEquals(Front.COASTPLAY, CoastPlaySwap.target(Front.NOVA))
         assertEquals(Front.COASTPLAY, CoastPlaySwap.target(Front.FISKER))
@@ -909,6 +918,13 @@ class CoastPlaySwapTest {
      * Back from CoastPlay's app that the key opened with the gear unread: the driver is on Nova, as in Park, and the swap
      * button and the next lock go by that. But not while the car may be leaving Park, and never with a window of CoastPlay's.
      */
+    /** A page's way to CoastPlay asks for the car's camera at the start and again before each kind of launch. */
+    @Test fun aPageNeverOpensItOverTheCarsCamera() {
+        val open = body("private fun openCoastPlay(unreadAsPark: Boolean = false, fromPage: Boolean = false) {"); val ask = "if (fromPage && carsCamera()) { askedAt = 0L; return }"
+        assertEquals(2, open.split(ask).size - 1)
+        assertTrue(open.indexOf(ask) < open.indexOf("startMain(i)")); assertTrue(open.lastIndexOf(ask) in open.indexOf("startMain(i)")..open.indexOf("coastWindow()"))
+    }
+
     @Test fun backOnNovaWithTheGearUnread() {
         assertTrue("no lock, no window wanted", CoastPlaySwap.backOnNova(unreadApp = true, windowsOnly = false, wanted = false, pending = false, afterReverse = false))
         val b = listOf(true, false)
@@ -923,7 +939,7 @@ class CoastPlaySwapTest {
         assertTrue("CoastPlay again", "main.removeCallbacks(novaOverCoast)" in body("private fun chooseCoast() {") && service.indexOf("main.removeCallbacks(novaOverCoast)                  //") in 0 until service.indexOf("nowInFront(pkg!!, cls)"))
         assertTrue("another app ends it too", "CoastPlaySwap.otherAppEnds(pkg, packageName, FISKER, parked || leftUnreadApp(), driveWindow.declined)" in service)
         // only the Stock look's own keys open it so: with the swap button and on the other looks all stays as it was
-        assertTrue("coastUnreadApp = unreadAsPark && !parked() && !windowOnly()" in body("private fun openCoastPlay(unreadAsPark: Boolean = false) {"))
+        assertTrue("coastUnreadApp = unreadAsPark && !parked() && !windowOnly()" in body("private fun openCoastPlay(unreadAsPark: Boolean = false, fromPage: Boolean = false) {"))
         assertEquals("set nowhere else", 1, Regex("""coastUnreadApp = (?!false)""").findAll(service).count())
     }
 

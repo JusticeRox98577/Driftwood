@@ -198,16 +198,19 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
             Text("Energy", fontSize = 42.sp, lineHeight = 50.sp, color = ink, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             if (icc && !demo && page != "Charging") Column(Modifier.weight(1f)) { EnergyChargeNotice(null, ink) }
         }
-        var section by remember(page) { mutableStateOf(initialSection) }
+        val screen = rememberScreenId()
+        val kept = remember(page) { EnergyKept.from(screen)?.takeIf { it.page == page } }
+        var section by remember(page) { mutableStateOf(kept?.section ?: initialSection) }
         val fromNow = page == "Now" && section == BatterySection.Thermal
         val visiblePage = if (fromNow) "Battery" else page
         EnergyTabs(pages, visiblePage) { tab ->
             if (fromNow) section = BatterySection.Overview
             select(tab)
         }
-        var tripView by remember(page) { mutableStateOf(tripSection) }
+        var tripView by remember(page) { mutableStateOf(kept?.trips ?: tripSection) }
         val example = chargingExample.takeIf { androidx.compose.ui.platform.LocalInspectionMode.current }
-        var chargeView by remember(page) { mutableStateOf(example?.view ?: ChargeView.Main) }
+        var chargeView by remember(page) { mutableStateOf(example?.view ?: kept?.charge ?: ChargeView.Main) }
+        LaunchedEffect(page, section, tripView, chargeView) { EnergyKept.note(screen, page) { copy(section = section, trips = tripView, charge = chargeView) } }
         key(page, section) {
             val scroll = rememberScrollState()
             LaunchedEffect(tripView,chargeView) { scroll.scrollTo(0) }

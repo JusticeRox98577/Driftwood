@@ -38,17 +38,16 @@ internal object HomeProjection {
     private val handoff = androidx.compose.runtime.mutableStateOf<Long?>(null)
     val pendingPanel get() = handoff.value
     /** What comes up is CoastPlay's tall window with the Return strip, not the panel: asked for, and then ready to be opened. */
-    var tallAsked = false
+    var tallAsked by mutableStateOf(false)
         private set
     /** The driver tapped for it, and is told when it doesn't come. */
     var byTap = false
         private set
     var tall by mutableStateOf(false)
-    /** Pure: the tall view and the panel only have a place on an upright screen. */
+    /** The split layout needs an upright screen. */
     fun upright(width: Int, height: Int) = height > width
-    /** Pure: whether the tall view stands. It is left for good as the screen turns: its size and its way back are those of the upright one. */
-    fun tallStands(expanded: Boolean, turned: Boolean) = expanded && !turned
-    fun requestHost(toast: (String) -> Unit) {
+    /** [tall]: CoastPlay comes up in the tall view, not in the page's window. */
+    fun requestHost(toast: (String) -> Unit, tall: Boolean = false) {
         if (!OreoPanel.usable()) return
         val overlay = org.oceanlive.nova.icc.DriveOverlay
         val resume = overlay.needsPanel
@@ -56,7 +55,7 @@ internal object HomeProjection {
             toast("CoastPlay window unavailable. Reopen Driftwood Home and retry.")
             return
         }
-        hostComes()
+        hostComes(tall)
         byTap = true
         resume()
     }
@@ -192,7 +191,8 @@ internal fun rememberHomeProjection(
     fun place(host: PanelWindow, target: Rect, launch: OreoPanel.FitAttempts) = scope.launch {
         // Entering freeform changes the decor insets on the ICC. Use the new
         // on-screen coordinates once both tasks have joined the same stack.
-        val result = OreoPanel.fit(host.homeId, windowed = !expanded, attempted = launch) { Rect(bounds) }
+        val result = if (expanded && turnedNow(context)) OreoPanel.wide(host.homeId) { Rect(bounds) } else OreoPanel.fit(host.homeId, windowed = !expanded, attempted = launch,
+            placed = { if (host.slot == target) host.requestPageFocus() }) { Rect(bounds) }
         val placed = result.bounds
         if (placed != null) HomeProjection.unfinished = null
         if (placed != null && host.slot == target) {
@@ -228,11 +228,17 @@ internal fun rememberHomeProjection(
     }
     val open: () -> Unit = open@{
         if (!active || bounds.isEmpty) return@open
+        if (HomeProjection.localPanel() && !carShowsNothing()) {
+            // nothing came into the full screen: the page is back, not an empty frame
+            if (expanded && host?.slot == null) onRestoreChange(false)
+            return@open
+        }
         val target = Rect(bounds)
         if (HomeProjection.localPanel() && !OreoPanel.reachable(host)) {
             if (OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
                 CoastPlaySwap.installed(context.packageManager)?.let { CoastPlayKey.tap(context, it, here) }
             }
+            if (expanded && host?.slot == null) onRestoreChange(false)
             return@open
         }
         if (HomeProjection.localPanel() && host == null) {
@@ -242,6 +248,7 @@ internal fun rememberHomeProjection(
         }
         val opened = HomeProjection.open(context, target)
         if (opened) host?.let { it.dismissed = false; it.slot = target }
+        if (opened && !expanded) host?.requestPageFocus(opening = true)
         if (opened && host != null && HomeProjection.localPanel()) {
             begin(host, target)
         }
@@ -315,6 +322,9 @@ internal fun rememberHomeProjection(
                 open()
                 // Reveal the normal controls if Android declines to bring the task forward.
                 withTimeoutOrNull(1500) { snapshotFlow { window.isWindowFocused }.first { !it } }
+            } else if (expanded && local && host != null && host.slot == null) {
+                // something of the car's own took the front meanwhile: the page is back, not an empty frame
+                onRestoreChange(false)
             } else if (!finish() && !expanded && HomeProjection.localPanel()) {
                 // Home was made again behind CoastPlay: its panel comes back when Home is in front.
                 OreoPanel.note("restoring · waits for Home to be in front")
@@ -401,21 +411,29 @@ internal fun rememberPanelRequest(open: () -> Unit): () -> Unit {
 /** What the Stock menu's CoastPlay key does: the tall view, the panel, or CoastPlay as an app of its own. */
 internal enum class CoastPlayKeyWay { TALL, PANEL, APP;
     companion object {
-        /** Pure: [turned]: the screen lies on its side, where neither the tall view nor the panel has a place. */
-        fun of(turned: Boolean, host: Boolean, target: Boolean) = when { turned -> APP; host -> TALL; target -> PANEL; else -> APP }
+        /**
+         * Pure: [turned]: the screen lies on its side, where only Driftwood's own window ([local]) has a place for it. As an app of its own
+         * CoastPlay didn't come to be seen there, tap after tap (in a car, 2027-01-01).
+         */
+        fun of(turned: Boolean, host: Boolean, target: Boolean, local: Boolean) = when { turned && !local -> APP; host -> TALL; target || turned -> PANEL; else -> APP }
     }
 }
+
+internal fun turnedNow(context: Context): Boolean = runCatching {
+    val p = android.graphics.Point()
+    @Suppress("DEPRECATION") context.getSystemService(android.hardware.display.DisplayManager::class.java)!!
+        .getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealSize(p)
+    p.x > 0 && p.y > 0 && !HomeProjection.upright(p.x, p.y)
+}.getOrDefault(false)
+
+/** Neither the car's camera nor its lock is on the screen. */
+private fun carShowsNothing() = !OreoPanel.carShowsCamera() && !org.oceanlive.nova.icc.BackButtonService.lockShowing()
 
 /** Whether the car's screen lies on its side now. Driftwood's own window may keep its upright size in the freeform stack, so the screen itself is asked. */
 @Composable
 internal fun rememberTurned(): Boolean {
     val context = LocalContext.current
-    fun now(): Boolean = runCatching {
-        val p = android.graphics.Point()
-        @Suppress("DEPRECATION") context.getSystemService(android.hardware.display.DisplayManager::class.java)!!
-            .getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealSize(p)
-        p.x > 0 && p.y > 0 && !HomeProjection.upright(p.x, p.y)
-    }.getOrDefault(false)
+    fun now(): Boolean = turnedNow(context)
     var turned by remember { mutableStateOf(now()) }
     DisposableEffect(context) {
         val displays = runCatching { context.getSystemService(android.hardware.display.DisplayManager::class.java) }.getOrNull()
@@ -478,6 +496,9 @@ private fun tallFoot(foot: Float?): androidx.compose.ui.unit.Dp {
 /** From CoastPlay's new size to the phone's picture for it (0.8 to 1.2 s after the resize was asked for, recorded in a car). */
 private const val PICTURE_MS = 750L
 
+/** So many tries to size a turned CoastPlay right away; after them every 3 s. */
+private const val TURN_QUICK = 5
+
 /**
  * To the tall view from a page with CoastPlay on it: CoastPlay gets its new size behind the page, then the opening in the page
  * widens over it, so the page stays as it is until it is covered; only then [done] puts the tall view in its place. Before, the page went first and left a black screen
@@ -499,6 +520,8 @@ internal fun rememberGrow(host: PanelWindow?, page: Tab, header: Float, foot: Fl
     }
     return grow@{
         if (busy) return@grow
+        // the car shows its camera or its lock: nothing gets larger over that, and nothing is opened
+        if (HomeProjection.localPanel() && !carShowsNothing()) return@grow
         val target = Rect(goal.bounds)
         HomeProjection.placing?.cancel()                 // one way at a time
         val place = host?.exposedSlot?.let { Rect(it) }
@@ -510,7 +533,7 @@ internal fun rememberGrow(host: PanelWindow?, page: Tab, header: Float, foot: Fl
                 // Driftwood stays in front of it: CoastPlay's window is black at its new size until the phone has sent the new
                 // picture, and would cover the page with that. Taking the front is for Park; while driving CoastPlay comes up instead.
                 val behind = window.isWindowFocused || OreoPanel.parked() && host.comeForward()
-                val there = (behind || HomeProjection.open(context, target)) && withTimeoutOrNull(4000) {
+                val there = (behind || carShowsNothing() && HomeProjection.open(context, target)) && withTimeoutOrNull(4000) {
                     kotlinx.coroutines.delay(if (behind) 0 else 120)
                     OreoPanel.fit(host.homeId, windowed = false, quick = true,
                         attempted = OreoPanel.FitAttempts(OreoPanel.area(HomeProjection.launchBounds(target)))) { Rect(target) }.bounds
@@ -521,7 +544,7 @@ internal fun rememberGrow(host: PanelWindow?, page: Tab, header: Float, foot: Fl
                 }
                 HomeProjection.stopGrowing = null
                 if (there) HomeProjection.grown = target
-                then()
+                if (there || carShowsNothing()) then()
             } finally { busy = false; HomeProjection.stopGrowing = null; host.opening = null }
         }
         HomeProjection.placing = growing
@@ -541,9 +564,9 @@ internal fun rememberGrow(host: PanelWindow?, page: Tab, header: Float, foot: Fl
  * Both layouts keep the same header and measure the return slot in screen coordinates.
  * null leaves the previous layout choice intact if launch fails. */
 @Composable
-internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float, foot: Float? = null, finish: (Boolean?) -> Unit) {
+internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float, turned: Boolean, foot: Float? = null, finish: (Boolean?) -> Unit) {
     val context = LocalContext.current
-    val bottom = tallFoot(foot)
+    val bottom = if (turned) 0.dp else tallFoot(foot)
     val full = rememberHomeProjection(true, true, true, { if (!it) finish(null) }, expanded = true) ?: return
     val toast = LocalToast.current
     var returning by remember { mutableStateOf(false) }
@@ -557,13 +580,49 @@ internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float
             while (!strip) {
                 kotlinx.coroutines.delay(1500)
                 none = if (HomeProjection.wayBack(context)) 0 else none + 1
-                if (none >= 3) { strip = true; repeat(3) { withFrameNanos { } }; full.open() }
+                if (none >= 3) { strip = true }
             }
         }
-        Box(if (strip) Modifier.fillMaxWidth().height(header.dp) else Modifier, contentAlignment = Alignment.Center) {
+        val top = if (!strip) 0.dp else if (turned) 80.dp else header.dp
+        val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { top.roundToPx() }
+        // The display turns before either freeform task changes bounds. Keep the current cutout
+        // and return shortcut until Android confirms the new size. Never launch on a turn.
+        var fitted by remember { mutableStateOf<Pair<Boolean, Boolean>?>(turned to strip) }
+        LaunchedEffect(turned, strip) {
+            if (!HomeProjection.localPanel() || fitted == (turned to strip)) return@LaunchedEffect
+            if (host.slot == null) return@LaunchedEffect
+            fitted = null
+            HomeProjection.leavePanel()?.join()
+            var attempts = 0
+            while (host.slot != null && !host.dismissed && !returning) {
+                if (!OreoPanel.movable() || OreoPanel.carShowsCamera() || host.sheetVisible) {
+                    kotlinx.coroutines.delay(650)
+                    continue
+                }
+                attempts++
+                val placed = OreoPanel.rotate(host.homeId, turned, topPx) { Rect(full.bounds) }
+                if (placed != null) {
+                    host.slot = placed
+                    fitted = turned to strip
+                    break
+                }
+                // as long as it has the wrong size: a turn can take the car a while, and nothing else would put it right
+                if (attempts == TURN_QUICK) OreoPanel.note("turned · CoastPlay hasn't taken the new size yet")
+                kotlinx.coroutines.delay(if (attempts < TURN_QUICK) 650 else 3_000)
+            }
+        }
+        Box(if (top.value > 0f) Modifier.fillMaxWidth().height(top) else Modifier, contentAlignment = Alignment.Center) {
             val returnToPage: () -> Unit = {
                 when {
                     returning -> Unit
+                    HomeProjection.localPanel() && host.slot == null -> finish(null)      // CoastPlay never came
+                    turned && HomeProjection.localPanel() -> {
+                        if (OreoPanel.movable() && !OreoPanel.carShowsCamera() &&
+                            PanelShortcut.ours(host.exposedSlot != null, org.oceanlive.nova.icc.BackButtonService.frontPackage, context.packageName)) {
+                            host.dismiss { finish(false) }
+                            host.comeForward()
+                        }
+                    }
                     !HomeProjection.localPanel() -> {
                         // Keep the player in front. Prepare Home underneath while the
                         // freeform window manager resizes the existing player task.
@@ -594,6 +653,6 @@ internal fun ExpandedCoastPlay(host: PanelWindow, home: FrameBox?, header: Float
             BindPanelShortcut(host, expanded = true, onTap = returnToPage)
             if (strip) PanelReturnButton(if (returning) "Returning…" else "Return to Driftwood", onClick = returnToPage)
         }
-        ProjectionSlot(Modifier.fillMaxSize().padding(top = if (strip) header.dp else 0.dp, bottom = bottom), full) {}
+        ProjectionSlot(Modifier.fillMaxSize().padding(top = top, bottom = bottom), full) {}
     }
 }

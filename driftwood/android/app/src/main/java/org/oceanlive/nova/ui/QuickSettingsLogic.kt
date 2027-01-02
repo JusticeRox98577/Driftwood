@@ -206,6 +206,9 @@ object QsTiles {
     /** Pure: back from a slider's 0..1 to a level out of [max], rounded. */
     fun toLevel(f: Float, max: Int): Int = Math.round(f.coerceIn(0f, 1f) * max)
 
+    /** Pure: the step of 0 to [max] a slider at [f] stands for: as much room for the first and the last as for any other. */
+    fun toStep(f: Float, max: Int): Int = (f.coerceIn(0f, 1f) * (max + 1)).toInt().coerceAtMost(max)
+
     /** Pure: "45 %" for a slider. */
     fun percent(f: Float): String = "${Math.round(f.coerceIn(0f, 1f) * 100)} %"
 }

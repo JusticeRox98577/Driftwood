@@ -238,6 +238,8 @@ object VhalBridge {
          */
         const val VOLUME_SET = "FISKER_BUS1_ICC_MAIVOLSET"
         const val VOLUME_STATUS = "FISKER_BUS1_AMP_MAIVOLSETSTS"
+        const val CALL_SET = "FISKER_BUS1_ICC_HFTVOLSET"
+        const val CALL_STATUS = "FISKER_BUS1_AMP_HFTVOLSETSTS"
         val VOLUME_RANGE = 0..40
 
         /** Pure: null when the amplifier volume may be set to [value] now (any gear), otherwise why not. */
@@ -505,7 +507,7 @@ object VhalBridge {
         val PULSE_RELEASE = setOf(TPMS_RESET, CHARGE_STOP_BTN, CHARGE_START_BTN, STEER_ADJUST)
 
         /** Head-unit commands whose whole-number values are bounded tighter than 0..65535, on every write path. */
-        val RANGES: Map<String, IntRange> = mapOf(VOLUME_SET to VOLUME_RANGE, CHARGE_RATE_SET to CHARGE_RATE_RANGE, BACKLIGHT_SET to BACKLIGHT_RANGE,
+        val RANGES: Map<String, IntRange> = mapOf(VOLUME_SET to VOLUME_RANGE, CALL_SET to VOLUME_RANGE, CHARGE_RATE_SET to CHARGE_RATE_RANGE, BACKLIGHT_SET to BACKLIGHT_RANGE,
             AMBIENT_BRI_SET to AMBIENT_BRI_RANGE, CHIME_VOLUME_SET to VOLUME_RANGE, ALERT_VOLUME_SET to VOLUME_RANGE,
             LAMP_TIMER_SET to LAMP_TIMER_RANGE, SUB_BASS_SET to TONE_VALUES, HIGH_TREBLE_SET to TONE_VALUES, OFFPEAK_START_HR to 0..23, OFFPEAK_START_MIN to 0..59, OFFPEAK_END_HR to 0..23, OFFPEAK_END_MIN to 0..59)
 
@@ -1515,6 +1517,18 @@ object VhalBridge {
         notNow("volume", press = true)?.let { return it }
         val r = urgent(WriteRules.volumeCommand(value))
         log("volume=$value -> ${r.text()}")
+        r
+    }
+
+    /** The hands-free level, 0 to 40 as the media one; taken and read back in a car (2027-01-01). Never send a media level here. */
+    internal fun callLevel(to: Int, active: () -> Boolean): Result = synchronized(volumeLock) {
+        val p = VhalProps.byName.getValue(WriteRules.CALL_SET)
+        if (!AmpVolume.phoneEnabled() || !WriteRules.writable(p) || WriteRules.checkVolume(to, demo()) != null)
+            return Result.Err("refused")
+        notNow("volume", press = true)?.let { return it }
+        if (!active()) return Result.Err("refused")
+        val r = urgent(WriteRules.propCommand(p, to.toString()))
+        log("HFT volume=$to -> ${r.text()}")
         r
     }
 

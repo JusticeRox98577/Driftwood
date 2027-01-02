@@ -90,10 +90,10 @@ internal fun StockAppsPage(modifier: Modifier = Modifier, extras: List<StockExtr
     val preview = LocalInspectionMode.current
     val loaded: List<AppsList.Entry>? by produceState(AppsList.last) { if (!preview) value = withContext(Dispatchers.IO) { AppsList.load(pm, context.packageName, context) } }
     val apps = loaded.orEmpty()
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberKept(Tab.APPS, "StockMediaApps.query") { "" }
     val arranged by AppsArranged.flow(context).collectAsState()
     // the search looks through all of them, the hidden ones too
-    var all by rememberSaveable { mutableStateOf(AppsList.showAllForPreview) }
+    var all by rememberKept(Tab.APPS, "StockMediaApps.all") { AppsList.showAllForPreview }
     val shown = remember(apps, query, arranged, all) { AppsList.shown(query, arranged, all) }
     var held by remember { mutableStateOf<HeldApp?>(null) }
     val places = remember { HoldPlaces() }
