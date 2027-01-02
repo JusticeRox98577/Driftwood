@@ -5284,7 +5284,7 @@
  "All utilities": "Tüm elektrik şirketleri",
  "No plans here for this ZIP code. Search by name instead.": "Bu posta kodu için tarife yok. Bunun yerine adla ara.",
  "These may deliver there. Yours can be missing.": "Bunlar orada dağıtım yapıyor olabilir. Sizinki eksik olabilir.",
- "ZIP codes of electricity companies: National Laboratory of the Rockies, CC BY 4.0, shortened.": "Elektrik şirketlerinin posta kodları: National Laboratory of the Rockies, CC BY 4.0, kısaltıldı.",
+ "Pictures and ZIP codes of electricity companies: Wattalog (github.com/cariacou/wattalog). ZIP codes: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, shortened.": "Elektrik şirketlerinin görselleri ve posta kodları: Wattalog (github.com/cariacou/wattalog). Posta kodları: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, kısaltıldı.",
  "Reading the plans…": "Tarifeler okunuyor…",
  "Nothing found. You can enter your own rates instead.": "Bulunamadı. Kendi fiyatlarınızı girebilirsiniz.",
  "Plans: OpenEI Utility Rate Database and Ratebook, shortened": "Tarifeler: OpenEI Utility Rate Database ve Ratebook, kısaltıldı",
@@ -5318,5 +5318,5 @@
  "At what your charges cost, with what was lost": "Şarjlarınızın maliyetine göre, kayıplar dahil",
  "Priced in your cheap hours, as the screen slept": "Ekran uykuda olduğundan ucuz saatlerinize göre hesaplandı",
  "Charging hours": "Şarj saatleri",
- "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "Elektrik şirketlerinin adları ve logoları sahiplerinin ticari markalarıdır. Yalnızca şirketi tanıtmak için gösterilir, Driftwood'un MIT lisansı kapsamında değildir ve onay anlamına gelmez. Liberty logosu: Dmitry.semin1231, CC BY-SA 4.0, küçültüldü."
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement.": "Elektrik şirketlerinin adları ve logoları sahiplerinin ticari markalarıdır. Yalnızca şirketi tanıtmak için gösterilir, Driftwood'un MIT lisansı kapsamında değildir ve onay anlamına gelmez."
 }

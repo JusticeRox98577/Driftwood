@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Makes the file by which Driftwood finds the electric utilities of a US ZIP code and those nearest to a place (car/UtilityAreas.kt).
 
-    python3 -I make_zips.py <candidates.csv> <us-zip-codes.csv> <folder> [--fetch]
+    python3 -I make_zips.py <wattalog> <wattalog-nologo.sqlite> <folder> [--fetch]
 
-<candidates.csv>: zip, companies: who may deliver there by their number at the US Energy Information Administration, likeliest first, between
-spaces. From two sources: the ZIP codes' list below, and the counties each utility names in the EIA's Form 861 (public domain); a letter after a
-number says that only one of them has it. <us-zip-codes.csv>: zip, state, ...: "U.S. Electric Utility Companies and Rates: Look-up by Zip Code
-(2025)", National Laboratory of the Rockies, CC BY 4.0, https://data.openei.org/submissions/10259. <folder>: the US Census Bureau's gazetteer
-files of ZIP code areas and of places (public domain); --fetch downloads them into it. Run it again after make_rates.py, then UtilityAreasTest.
+From Wattalog, an open database of electricity companies: https://github.com/cariacou/wattalog (release v2027.1.1). <wattalog> is a copy of that
+repository, <wattalog-nologo.sqlite> a file of its release. The table zip there says who may deliver to a ZIP code, likeliest first, from two
+sources: Huggins, J. (2026): "U.S. Electric Utility Companies and Rates: Look-up by Zip Code (2025)", Open Energy Data Initiative, National
+Laboratory of the Rockies, CC BY 4.0, https://data.openei.org/submissions/10259; and the counties each utility names in the US Energy Information
+Administration's Form 861 (public domain). data/us/zip-codes.csv has the state of a ZIP code. <folder>: the US Census Bureau's gazetteer files of
+ZIP code areas and of places (public domain); --fetch downloads them into it. Run it again after make_rates.py, then UtilityAreasTest.
 Nothing but the Python standard library. It writes assets/rates/us_zips.dat.
 
 What goes in: the utilities Driftwood has plans for, each under the name in us_rates.txt that fits the ZIP code's state ("PacifiCorp (Utah)");
@@ -31,6 +32,7 @@ import io
 import math
 import pathlib
 import re
+import sqlite3
 import sys
 import urllib.request
 import zipfile
@@ -81,8 +83,8 @@ def names_in(names, state):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("candidates", type=pathlib.Path)
-    p.add_argument("codes", type=pathlib.Path)
+    p.add_argument("wattalog", type=pathlib.Path)
+    p.add_argument("database", type=pathlib.Path)
     p.add_argument("folder", type=pathlib.Path)
     p.add_argument("--fetch", action="store_true")
     a = p.parse_args()
@@ -93,21 +95,19 @@ def main():
             book.setdefault(f[3], []).append(f[0])
     middle = {r["GEOID"]: at for r, at, _ in gazetteer(a.folder, "zcta", a.fetch)}
     states = {}
-    with open(a.codes, encoding="utf-8-sig", newline="") as f:
+    with open(a.wattalog / "data/us/zip-codes.csv", encoding="utf-8-sig", newline="") as f:
         for r in csv.DictReader(f):
             states.setdefault(r["zip"][:3], r["state"])
             states[r["zip"]] = r["state"]
     serve, other = {}, set()
-    with open(a.candidates, encoding="utf-8-sig", newline="") as f:
-        for r in csv.DictReader(f):
-            z = r["zip"]
+    with sqlite3.connect(f"{a.database.resolve().as_uri()}?mode=ro", uri=True) as db:
+        for z, number in db.execute("SELECT z.zip, c.eiaid FROM zip z JOIN company c ON c.id = z.company WHERE c.eiaid IS NOT NULL ORDER BY z.zip, z.likely DESC"):
             state = states.get(z) or states.get(z[:3])
-            for number in re.findall(r"\d+", r["companies"]):
-                fit = list(names_in(book.get(number, ()), state))
-                if fit:
-                    serve.setdefault(z, []).extend(n for n in fit if n not in serve.get(z, ()))
-                elif number in book:
-                    other.add((number, state))
+            fit = list(names_in(book.get(str(number), ()), state))
+            if fit:
+                serve.setdefault(z, []).extend(n for n in fit if n not in serve.get(z, ()))
+            elif str(number) in book:
+                other.add((str(number), state))
     places = {}
     for r, at, radius in gazetteer(a.folder, "place", a.fetch):
         if not r["NAME"].endswith(" CDP"):

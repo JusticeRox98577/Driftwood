@@ -29,7 +29,7 @@ class UtilityIconsTest {
             val of = all.filter { it.name.startsWith("$town, ") }.mapNotNull { index[it.number]?.file }
             assertTrue(town, of.size > 1); assertEquals(town, of.size, of.toSet().size)
         }
-        val once = listOf("12840", "16219", "20792", "13704", "19396").map { index[it]!!.file }; assertEquals(once.size, once.toSet().size)
+        val once = listOf("12840", "16219", "20792", "19396").map { index[it]!!.file }; assertEquals(once.size, once.toSet().size)
     }
 
     /** Without a picture, or an unknown number: none, which the list shows as the plug. */
@@ -64,6 +64,6 @@ class UtilityIconsTest {
     /** Those with a licence are named with it, and the note is there. */
     @Test fun notice() {
         val t = File("src/main/assets/utility-icons.NOTICE").readText()
-        for (w in listOf("trademarks of their owners", "not under this project's MIT License", "removed", "Liberty new logo.png, by Dmitry.semin1231: CC BY-SA 4.0")) assertTrue(w, w in t)
+        for (w in listOf("trademarks of their owners", "not under this project's MIT License", "removed", "github.com/cariacou/wattalog")) assertTrue(w, w in t)
     }
 }

@@ -5284,7 +5284,7 @@
  "All utilities": "Tous les fournisseurs",
  "No plans here for this ZIP code. Search by name instead.": "Aucun tarif ici pour ce code postal. Cherchez plutôt par nom.",
  "These may deliver there. Yours can be missing.": "Ces fournisseurs peuvent desservir ce lieu. Le vôtre peut manquer.",
- "ZIP codes of electricity companies: National Laboratory of the Rockies, CC BY 4.0, shortened.": "Codes postaux des compagnies d’électricité : National Laboratory of the Rockies, CC BY 4.0, abrégé.",
+ "Pictures and ZIP codes of electricity companies: Wattalog (github.com/cariacou/wattalog). ZIP codes: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, shortened.": "Images et codes postaux des compagnies d’électricité : Wattalog (github.com/cariacou/wattalog). Codes postaux : J. Huggins, National Laboratory of the Rockies, CC BY 4.0, abrégé.",
  "Reading the plans…": "Lecture des contrats…",
  "Nothing found. You can enter your own rates instead.": "Aucun résultat. Vous pouvez saisir vos propres tarifs.",
  "Plans: OpenEI Utility Rate Database and Ratebook, shortened": "Contrats : OpenEI Utility Rate Database et Ratebook, abrégés",
@@ -5318,5 +5318,5 @@
  "At what your charges cost, with what was lost": "Au coût de vos charges, pertes comprises",
  "Priced in your cheap hours, as the screen slept": "Calculé sur vos heures creuses, car l'écran était en veille",
  "Charging hours": "Heures de charge",
- "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "Les noms et logos des fournisseurs d’électricité sont des marques de leurs propriétaires. Ils servent seulement à identifier l’entreprise, ne sont pas couverts par la licence MIT de Driftwood et n’impliquent aucun soutien. Logo Liberty : Dmitry.semin1231, CC BY-SA 4.0, réduit."
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement.": "Les noms et logos des fournisseurs d’électricité sont des marques de leurs propriétaires. Ils servent seulement à identifier l’entreprise, ne sont pas couverts par la licence MIT de Driftwood et n’impliquent aucun soutien."
 }
