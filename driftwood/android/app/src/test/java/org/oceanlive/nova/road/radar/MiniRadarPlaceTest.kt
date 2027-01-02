@@ -1,5 +1,6 @@
 package org.oceanlive.nova.road.radar
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,5 +44,11 @@ class MiniRadarPlaceTest {
     @Test fun theOppositeEdge() {
         assertTrue(MiniRadarPlace.spot(1920, 1080, 1.5f, 36, 0, true, 144).x > 960)
         assertTrue(MiniRadarPlace.spot(1920, 1080, 1.5f, 36, 0, false, 144).x < 960)
+    }
+
+    /** Seen, but nobody said lately which app is in front: a tap there goes to what is under it. */
+    @Test fun noTapOnAnOldAnswer() {
+        assertEquals(listOf(true, true, false, false, false), listOf(MiniRadarPlace.takesTaps(false, 1_000, 1_000), MiniRadarPlace.takesTaps(false, 1_000, 2_000),
+            MiniRadarPlace.takesTaps(false, 1_000, 3_000), MiniRadarPlace.takesTaps(false, null, 1_000), MiniRadarPlace.takesTaps(true, 1_000, 1_000)))
     }
 }

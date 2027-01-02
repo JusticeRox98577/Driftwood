@@ -161,6 +161,6 @@ class PanelShortcutTest {
         fun ui(n: String) = java.io.File("src/main/java/org/oceanlive/nova/ui/$n.kt").readText()
         assertTrue("if (HomeProjection.takeOpen(asked) && here()) openNow()" in ui("HomeProjection"))
         val back = ui("MainActivity").substringAfter("HomeProjection.comesBack(").substringBefore("HomeMapFollowsSession(")
-        assertTrue(back.indexOf("while (HomeProjection.kept && !OreoPanel.reachable(null))") in 1 until back.indexOf("if (HomeProjection.kept) HomeProjection.requestHost"))
+        assertTrue(back.indexOf("while (HomeProjection.kept && (org.oceanlive.nova.icc.BackButtonService.lockShowing() || !OreoPanel.reachable(null)))") in 1 until back.indexOf("if (HomeProjection.kept) HomeProjection.requestHost"))
     }
 }
