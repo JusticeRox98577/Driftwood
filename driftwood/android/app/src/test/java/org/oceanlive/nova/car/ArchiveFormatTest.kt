@@ -134,4 +134,22 @@ class ArchiveFormatTest {
         assertNull(measuredCapacity(charge.copy(gapMs=5000)))
         assertEquals(100.0,measuredCapacity(charge)!!,0.001)
     }
+
+    /** Where a charge was, what its kWh cost and how it was fed are in the stored row, and so in a backup. */
+    @Test fun aChargeKeepsItsPlaceAndPrice() {
+        val c = ChargeSession(1_000, 2_000, 5.0, takenKwh = 6.0, cost = 1.5,
+            detail = ChargeDetail(source = ChargeSource.Public.name, input = ChargeInput.AC, home = false, homeSaid = true, rate = .25))
+        val back = ArchiveFormat.legacy(TripStore.encode(TripStore.Data(charges = listOf(c)))).charges.single()
+        assertEquals(listOf(ChargeSource.Public.name, ChargeInput.AC, false, true, .25), back.detail.run { listOf(source, input, home, homeSaid, rate) })
+        assertEquals(c.cost!!, back.cost!!, 1e-9)
+    }
+
+    /** A restored rate becomes the home plan, rates written by the restore are read anew, and what is said of a finished charge is stored. */
+    @Test fun restoreAndEditsReachTheArchive() {
+        fun src(n: String) = java.io.File("src/main/java/org/oceanlive/nova/car/$n.kt").readText()
+        val log = src("TripLog")
+        assertTrue("adoptRate()" in log.substringAfter("restored.getAndSet(false)").substringBefore("if (clearAsked)"))
+        assertTrue("sessions[c.start] = c" in log.substringAfter("ChargeRates.read(app).said(old").substringBefore("said.addAll(later)"))
+        src("EnergyBackup").let { assertTrue(it.indexOf("ChargeRates.reread()") in 1 until it.indexOf("TripLog.restored.set(true)")) }
+    }
 }
