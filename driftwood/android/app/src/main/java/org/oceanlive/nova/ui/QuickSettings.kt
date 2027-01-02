@@ -811,7 +811,7 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
             brightness = { f -> QuickControls.slideBrightness(context, f) { main.post { hint = "Driftwood can't change brightness on this screen yet." } } },
             brightnessAuto = { scope.launch(Dispatchers.IO) { QuickControls.restoreAutoBrightness(context) } },
             autoLight = { on -> scope.launch(Dispatchers.IO) { org.oceanlive.nova.icc.ScreenLightRunner.setOn(context, on) } },
-            volume = { f -> QuickControls.slideVolume(context, f) },
+            volume = { f -> QuickControls.slideVolume(context, f, ofCall = s.volumeOfCall) },
             openNote = { key ->
                 val pkg = QuickNotes.packageOf(key)
                 // a video app's or a game's notification opens that app: the same rule as its icon (car/Driving.kt)

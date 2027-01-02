@@ -451,7 +451,7 @@ object CarButtonsRunner {
         val sent = callSent?.takeIf { now - callSentAt in 0..CarButtons.PENDING_MS }
         val plan = AmpVolume.plan(if (sent == null) AmpVolume.phoneLevel() else null, sent, now - callSentAt, dir, presses)
         if (!AmpVolume.inCall(c)) return null
-        if (plan is AmpVolume.Plan.Send && !phoneTo(c, plan.value)) { callSent = null; return null }
+        if (plan is AmpVolume.Plan.Send && !phoneTo(c, plan.value)) { callSent = null; ClimateOverlay.flash(AmpVolume.note(AmpVolume.Plan.NotRead), c, icon = VOLUME); return null }
         val level = when (plan) {
             is AmpVolume.Plan.Send -> plan.value
             is AmpVolume.Plan.AtEnd -> plan.level
@@ -719,10 +719,9 @@ object CarButtonsRunner {
     /**
      * Quick settings' volume slider, and a level said by voice: [level] to the amplifier, as the last value sent from here, so
      * a step during or right after it goes on from there (one after the other, with the steps). Above 0 it turns the speakers
-     * on. Waits until it is sent; false when the car didn't take it. Off the main thread.
+     * on. [call]: it is meant for the call's volume; not sent if that isn't so any more. Waits until it is sent; false when the car didn't take it. Off the main thread.
      */
-    fun slideTo(c: Context, level: Int): Boolean {
-        val call = AmpVolume.inCall(c)
+    fun slideTo(c: Context, level: Int, call: Boolean = AmpVolume.inCall(c)): Boolean {
         return runCatching { loud.worker.submit(java.util.concurrent.Callable {
             call == AmpVolume.inCall(c) && slide(c, level)
         }).get() }.getOrDefault(false)

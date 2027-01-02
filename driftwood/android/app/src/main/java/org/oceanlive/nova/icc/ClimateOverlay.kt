@@ -697,6 +697,8 @@ object ClimateOverlay {
     /** The middle of the volume place tapped: speakers off, or back on (CarButtonsRunner.toggleMute); whether it was taken. Main thread. */
     private fun toggleMute(): Boolean {
         val app = appContext ?: return false
+        // the call's volume stands there: a tap on it would turn the music off, unseen
+        if (AmpVolume.inCall(app)) return false
         // speakers on/off is the amplifier's: it needs the bridge (CarButtonsRunner.toggleMute sends nothing without)
         if (VhalBridge.availableCached() != true) {
             note(if (CarButtonsRunner.speakersOff(app)) AmpMute.OFF_NO_BRIDGE else "Speakers on/off: bridge not answering"); return false

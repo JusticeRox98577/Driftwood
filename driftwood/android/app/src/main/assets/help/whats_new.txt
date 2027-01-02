@@ -2,7 +2,7 @@
 • Charging costs by place: save your home, and AC charging there is priced by your home plan, elsewhere as public AC. DC fast has its own price. What a drive costs is estimated from what you paid for the charges before it.
 • When charging starts, a card shows the place and the price as far as they are known, to confirm or to change. In Park only. Turn it off in Electricity rates.
 • One electricity rate: your home plan. A standard rate you typed before is used where the plan has no price yet.
-• Charging page: Stop charging is at the top, a tap on Est. rate changes the price of the charge that runs, and the cost remaining includes what is lost while charging. The charging curve shows this charge beside your average, once there are earlier charges.
+• Charging page: Stop charging is at the top, a tap on Est. rate changes the price of the charge that runs, and the cost remaining includes what is lost while charging. The charging curve shows this charge beside your average, once there are enough earlier charges of the same kind.
 • Electricity rates: find the US utilities for your ZIP code. LADWP has its prices for January to March 2027.
 • CoastPlay: no black strip or flashes beside Driftwood, full screen also on a turned screen, and it is there again when you come back to Home. Pages stay where you were when it opens or closes.
 • Drivers: a linked profile also keeps your climate, seat, mirror and wheel positions, theme, apps and sound. Driftwood doesn't move the seat, mirrors or wheel to them. With Guest, somebody else can drive and your profile stays as it is.
