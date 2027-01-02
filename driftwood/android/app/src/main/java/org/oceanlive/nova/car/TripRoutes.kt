@@ -156,8 +156,8 @@ object TripRoutes {
                 .collectLatest { if (it != null) record(app, it.start, it.startMono, it.turn) }
         }
         scope.launch {
-            while (!TripLog.loaded) delay(1_000)
-            TripLog.trips.collect { trips -> runCatching { tidy(app, trips.map { it.start }.toSet()) } }
+            while (!TripLog.complete) delay(1_000)
+            TripLog.trips.collect { trips -> runCatching { tidy(app, trips.take(TripStore.MAX_TRIPS).map { it.start }.toSet()) } }
         }
     }
 
@@ -196,7 +196,7 @@ object TripRoutes {
     /** "Clear history": every route but the one being recorded. */
     fun clearFinished(context: Context) {
         val app = context.applicationContext
-        scope.launch { synchronized(lock) { files(app).forEach { (s, f) -> if (s != current) f.delete() } } }
+        scope.launch { synchronized(lock) { (current ?: TripLog.resumed).let { on -> files(app).forEach { (s, f) -> if (s != on) f.delete() } } } }
     }
 
     private suspend fun record(app: Context, start: Long, startMono: Long?, turn: Int) {
@@ -281,7 +281,7 @@ object TripRoutes {
         val now = System.currentTimeMillis()
         dir(c).listFiles().orEmpty().filter { it.name.endsWith(".tmp") }.forEach { it.delete() }    // cut off in mid-write
         val all = files(c)
-        toDelete(all.map { Saved(it.first, it.second.length(), now - it.second.lastModified()) }, trips, current)
+        toDelete(all.map { Saved(it.first, it.second.length(), now - it.second.lastModified()) }, trips, current ?: TripLog.resumed)
             .forEach { file(c, it).delete() }
     }
 
@@ -289,7 +289,7 @@ object TripRoutes {
 
     /**
      * Pure: which of the [saved] routes go. One without a trip in the history stays for 15 min after it was written: after a
-     * restart its trip may still be open. Never [current].
+     * restart its trip may still be open. Never [current], the drive that goes on.
      */
     fun toDelete(saved: List<Saved>, trips: Set<Long>, current: Long?, maxTotal: Long = MAX_TOTAL): Set<Long> {
         val out = HashSet<Long>()

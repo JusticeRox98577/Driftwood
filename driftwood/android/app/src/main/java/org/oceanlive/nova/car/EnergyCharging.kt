@@ -158,6 +158,9 @@ internal data class ChargeRates(val home: Tariff = Tariff.simple(), val publicAc
     constructor(peak: Double?, off: Double?, publicAc: Double? = null, fast: Double? = null, start: Int = 1380, end: Int = 360, ac: ChargeSource? = null) :
         this(Tariff.simple(peak, off, start, end), publicAc, fast, ac)
 
+    /** Any amount was filled in, also only a plan's cheap hours: all of them are in the currency here. */
+    val anyPrice: Boolean get() = (home.prices + publicAc + fast).any(::isPrice)
+
     fun json() = JSONObject().put("home",home.json()).putOpt("public",publicAc)
         .putOpt("fast",fast).putOpt("ac",ac?.name).toString()
     fun source(peakKw: Double, input: ChargeInput? = null, atHome: Boolean? = null) = when {
@@ -229,14 +232,19 @@ internal data class ChargeRates(val home: Tariff = Tariff.simple(), val publicAc
             prefs(context).edit().putString("rates",r.json()).apply()
             TripLog.follow(r.home)
         }
+        /** They were written by somebody else (a backup restored): read anew. */
+        @Synchronized internal fun reread() { kept = null }
         @Synchronized internal fun forgetForTest() { kept = null }
         fun decode(raw: String?) = runCatching {
             val j = JSONObject(requireNotNull(raw))
             val ac = ChargeSource.entries.find { it.name == j.optString("ac") }
             // before the plans: two prices and one window
-            if (j.has("home")) ChargeRates(Tariff.read(j.getJSONObject("home")) ?: Tariff.simple(),j.num("public"),j.num("fast"),ac)
-            else ChargeRates(j.num("peak"),j.num("off"),j.num("public"),j.num("fast"),j.getInt("start"),j.getInt("end"),ac)
+            // (what is no price, from a damaged backup, is none)
+            fun price(name: String) = j.num(name).takeIf(::isPrice)
+            if (j.has("home")) ChargeRates((Tariff.read(j.getJSONObject("home")) ?: Tariff.simple()).let { h -> h.copy(prices = h.prices.map { it.takeIf(::isPrice) }) },price("public"),price("fast"),ac)
+            else ChargeRates(price("peak"),price("off"),price("public"),price("fast"),j.getInt("start"),j.getInt("end"),ac)
         }.getOrDefault(ChargeRates())
+        private fun isPrice(v: Double?) = v != null && v.isFinite() && v >= 0
     }
 }
 

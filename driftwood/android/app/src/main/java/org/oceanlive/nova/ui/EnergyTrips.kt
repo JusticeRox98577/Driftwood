@@ -30,7 +30,7 @@ import org.oceanlive.nova.cluster.Units
 
 internal enum class TripSection(val title: String) {
     Summary("Trips"), Insights("Driving insights"), Breakdown("Energy breakdown"),
-    History("Drive history"), Costs("Driving costs"), Meters("My trips")
+    History("Drive history"), Trends("Monthly and annual trends"), Costs("Driving costs"), Meters("My trips")
 }
 
 private fun energy(v: Double?) = v?.let { "%.2f kWh".format(it) } ?: "—"
@@ -47,7 +47,7 @@ private val options = listOf("This drive","Since charge","7 days","30 days","365
     val preview = LocalInspectionMode.current
     val prefs = remember(context) { context.getSharedPreferences("energyTrips", Context.MODE_PRIVATE) }
     val rate by TripLog.pricePerKwh.collectAsState()
-    val charges by TripLog.charges.collectAsState()
+    val charges = energyRecords(true).charges
     val zone = remember { ZoneId.systemDefault() }
     val today by produceState(LocalDate.now(zone)) {
         if (!preview) while (true) { delay(60000); value = LocalDate.now(zone) }
@@ -74,7 +74,7 @@ private val options = listOf("This drive","Since charge","7 days","30 days","365
     val history = remember(trips) { trips.filter { it.distanceKm.isFinite() && it.distanceKm > 0 }.sortedByDescending { it.start } }
     val baseline = remember(history) { DriveStats(history) }
     val projection = remember(history,today) { annualKm(history,today,zone) }
-    val kept = remember(trips) { keptSince(trips.map { it.start },TripStore.MAX_TRIPS,zone) }
+    val kept = history.lastOrNull()?.start?.tripDay(zone)
     val window = remember(history,choice,meter,today,lastCharge,kept) { tripWindow(if (current) emptyList() else history,today,zone,choice,lastCharge,meter,kept) }
     val stats = if (current) remember(active) {
         DriveStats(listOfNotNull(active?.let { Trip(it.since, System.currentTimeMillis(), it.km, false,
@@ -153,9 +153,11 @@ private val options = listOf("This drive","Since charge","7 days","30 days","365
                 Metric("Drive history",stats.drives.size.toString(),if (current) "Active drive" else "Drives in selection",onClick={open(TripSection.History)}),
                 cards=true)
             ElectricityRateButton(standard,ink) { editRate=true }
-            if (cut != null) Text("Driftwood keeps the last ${TripStore.MAX_TRIPS} drives, so this starts ${cut.format(dateLabel)}.",color=muted)
+            if (!preview) EnergyLink("Monthly and annual trends", ink) { open(TripSection.Trends) }
+            if (cut != null) Text("First recorded drive ${cut.format(dateLabel)}.",color=muted)
             if (choice == "All recorded") Text("Totals cover recorded drives only. Earlier energy use is unknown.",color=muted)
         }
+        TripSection.Trends -> HistoryTrends(units)
         TripSection.Insights -> {
             val all = choice == "All recorded"
             val better = !all && change != null && change >= .05
@@ -624,4 +626,43 @@ internal fun drivePositions(points: List<Pair<Double, Double>>): List<Float> {
             Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(tint, shape))
         }
     }
+}
+
+@Composable private fun HistoryTrends(units: Units) {
+    var years by remember { mutableStateOf(false) }
+    var limit by remember(years) { mutableIntStateOf(6) }
+    val preview = LocalInspectionMode.current
+    val revision by TripLog.archiveRevision.collectAsState()
+    val report by SolarHistory.latest.collectAsState()
+    val rows by produceState<List<EnergyPeriod>?>(null, years, revision) {
+        value = null
+        if (!preview && TripLog.loaded) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { TripLog.archive.periods(years) }.getOrDefault(emptyList())
+        } else value = emptyList()
+    }
+    val solar = remember(report.days,years) {
+        report.days.entries.groupBy { it.key.toString().take(if (years) 4 else 7) }
+            .mapValues { (_, days) -> days.sumOf { it.value } }
+    }
+    EnergyTabs(listOf("Monthly","Annual"),if (years) "Annual" else "Monthly") { years = it == "Annual" }
+    val history = rows ?: return
+    val byDate = remember(history) { history.associateBy { it.label } }
+    val labels = remember(byDate,solar) { (byDate.keys + solar.keys).sortedDescending() }
+    if (labels.isEmpty()) Text("No completed drives, charges or solar days yet.",color = energyQuiet)
+    for (label in labels.take(limit)) {
+        val item = byDate[label]
+        val prior = byDate[(label.take(4).toInt() - 1).toString() + label.drop(4)]
+        Column(tile) {
+            Heading(if (years) label else java.time.YearMonth.parse(label).format(DateTimeFormatter.ofPattern("MMMM yyyy")))
+            Metrics(Metric("Distance",distance(item?.km,units)),
+                Metric("Efficiency",efficiency(item?.efficiency,units)),
+                Metric("Prior year",efficiency(prior?.efficiency,units)),stable = true)
+            Metrics(Metric("Charge cost",energyMoney.money(item?.cost),
+                item?.let { "${it.priced} of ${it.charges} priced" }),
+                Metric("SolarSky",energy(solar[label])),
+                Metric("Est. capacity",energy(item?.capacity),"Measured charges"),stable = true)
+        }
+    }
+    if (labels.size > limit) EnergyLink("Show earlier periods",energyInk) { limit += 6 }
+    Text("Recorded periods only. Efficiency uses measured distance. Capacity needs two complete charges gaining at least 20 percentage points. Compare similar temperatures and charge levels.",color = energyQuiet)
 }

@@ -67,9 +67,8 @@ fun TripsPanel(modifier: Modifier = Modifier, charges: Boolean = false) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { ClusterConfig.load(context) } }
     val units = ClusterConfig.settings.collectAsState().value.units
-    val trips by TripLog.trips.collectAsState()
     var charging by rememberKept(Tab.BATTERY, "TripsScreen.charging") { charges }
-    val charges by TripLog.charges.collectAsState()
+    val (trips, charges) = energyRecords(true)
     val price by TripLog.pricePerKwh.collectAsState()
     var shown by rememberKept(Tab.BATTERY, "TripsScreen.shown", charging) { PAGE }
     // with a few of them the newest is open: its details are what there is to see (Stock; the other looks stay closed)
@@ -314,15 +313,14 @@ private fun KwChart(points: List<Float>, modifier: Modifier) {
 fun TripsSettingsPanel() {
     val context = LocalContext.current
     val price by TripLog.pricePerKwh.collectAsState()
-    val trips by TripLog.trips.collectAsState()
-    val charges by TripLog.charges.collectAsState()
     var sure by remember { mutableStateOf(false) }
     LaunchedEffect(sure) { if (sure) { kotlinx.coroutines.delay(4000); sure = false } }
     if (Stock.on) StockSetting("Trips", "Records your trips and charging by itself", null)
     else Text("Driftwood records trips and charging sessions by itself (Energy → Trips → Trip and charging history).", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
     OnFirst(StockFirst.PRICE) { PriceRow(price) }
+    EnergyFiles()
     if (remember { org.oceanlive.nova.icc.HistoryProvider.coastPlayHere(context.packageManager) == true }) ShareHistoryRow()
-    if (trips.isNotEmpty() || charges.isNotEmpty()) Row(Modifier.padding(top = if (Stock.on) 24.dp else 12.dp).settingsRow("Clear history")) {
+    if (TripLog.loaded && !org.oceanlive.nova.car.EnergyBackup.busy.collectAsState().value) Row(Modifier.padding(top = if (Stock.on) 24.dp else 12.dp).settingsRow("Clear history")) {
         if (Stock.on) StockButton(if (sure) "Tap again to delete all" else "Clear history") { if (sure) { TripLog.clearHistory(context); sure = false } else sure = true }
         else Toggle(if (sure) "Tap again to delete all" else "Clear history", sure, danger = true) {
             if (sure) { TripLog.clearHistory(context); sure = false } else sure = true

@@ -103,6 +103,18 @@ internal class SolarLedger {
         })
     }.toString()
 
+    /** Keep the current counter baseline. Importing another baseline could turn the time
+     * between installations into a fictitious hourly reading. */
+    fun mergeMissing(other: SolarLedger) {
+        for ((day,total) in other.totals) if (day !in totals && total.isFinite() && total >= 0) totals[day] = total
+        for ((day,values) in other.hourly) {
+            val hours = hourly.getOrPut(day) { mutableMapOf() }
+            for ((h,v) in values) if (h in 0..23 && h !in hours) hours[h] = v
+        }
+        while (hourly.size > 31) hourly.remove(hourly.firstKey())
+        record = listOfNotNull(record,other.record).filter { it in 0.0..1022.0 }.maxOrNull()
+    }
+
     companion object {
         const val SAVE_MS = 600_000L
         const val DARK_SAVE_MS = 3_600_000L
@@ -138,6 +150,17 @@ internal object SolarHistory {
 
     private fun store(context: Context) = context.getSharedPreferences("solar-history",Context.MODE_PRIVATE)
 
+    fun merge(context: Context, saved: String) = synchronized(lock) {
+        ledger.mergeMissing(SolarLedger.load(saved))
+        store(context).edit().putString("v1",ledger.encode()).apply()
+        latest.value = ledger.snapshot(LocalDate.now(), SolarReport())
+    }
+
+    private var ready = false
+    fun snapshotForBackup(context: Context) = synchronized(lock) {
+        if (ready) ledger.encode() else store(context).getString("v1",null) ?: ledger.encode()
+    }
+
     /** Forgets the recorded days. The car's own lifetime counter isn't ours to clear and shows again with the next reading. */
     fun clear(context: Context) = synchronized(lock) {
         ledger = SolarLedger()
@@ -155,6 +178,7 @@ internal object SolarHistory {
             val store = store(context)
             synchronized(lock) {
                 ledger = SolarLedger.load(store.getString("v1",null))
+                ready = true
                 latest.value = ledger.snapshot(LocalDate.now(),SolarReport())
             }
             for (live in samples) synchronized(lock) {

@@ -78,9 +78,22 @@ internal data class DrivingPrice(val rate: Double, val charges: Int, val home: D
          * Never what was charged afterwards. Null: none has a price, so the standard rate has to do.
          */
         fun of(charges: List<ChargeSession>, from: Long, until: Long = from): DrivingPrice? {
-            val priced = charges.filter { it.cost != null && it.addedKwh > 0 && it.end <= until }.sortedByDescending { it.start }
-            val near = priced.filter { it.start >= from - BEFORE_MS }
-            val used = if (near.sumOf { it.addedKwh } >= LEAST_KWH) near else priced.take(maxOf(near.size, 5))
+            return ofPriced(priced(charges), from, until)
+        }
+        /** Those that say what energy cost, newest first. */
+        fun priced(charges: List<ChargeSession>) = charges.filter { it.cost != null && it.addedKwh > 0 }.sortedByDescending { it.start }
+        /** As [of], with [priced] made once for many drives: only the charges round the drive are looked at. */
+        fun ofPriced(priced: List<ChargeSession>, from: Long, until: Long = from): DrivingPrice? {
+            // the first that began by then (one that ended by then did too)
+            var a = 0; var b = priced.size
+            while (a < b) { val m = (a + b) / 2; if (priced[m].start > until) a = m + 1 else b = m }
+            val near = ArrayList<ChargeSession>(); val before = ArrayList<ChargeSession>()
+            for (i in a until priced.size) {
+                val c = priced[i]
+                if (c.end > until) continue
+                if (c.start >= from - BEFORE_MS) near += c else if (near.size + before.size < 5) before += c else break
+            }
+            val used = if (near.sumOf { it.addedKwh } >= LEAST_KWH) near else near + before
             val kwh = used.sumOf { it.addedKwh }
             if (kwh <= 0) return null
             fun share(s: ChargeSource) = used.filter { it.source() == s }.sumOf { it.addedKwh } / kwh
@@ -93,7 +106,8 @@ internal data class DrivingPrice(val rate: Double, val charges: Int, val home: D
  * Pure: what each of [drives] cost a kWh: what the charges before it did, else [standard]. By the drive's start.
  */
 internal fun drivingRates(drives: List<Trip>, charges: List<ChargeSession>, standard: Double?): Map<Long, Double> = buildMap {
-    for (t in drives) (DrivingPrice.of(charges, t.start)?.rate ?: standard)?.let { put(t.start, it) }
+    val priced = DrivingPrice.priced(charges)
+    for (t in drives) (DrivingPrice.ofPriced(priced, t.start)?.rate ?: standard)?.let { put(t.start, it) }
 }
 
 /** What kind of charge it was, as far as it is known: by where the car stood, else by the rate it was given. */
