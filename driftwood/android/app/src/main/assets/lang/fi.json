@@ -5284,7 +5284,7 @@
  "All utilities": "Kaikki sähköyhtiöt",
  "No plans here for this ZIP code. Search by name instead.": "Tälle postinumerolle ei ole sopimuksia. Hae nimellä.",
  "These may deliver there. Yours can be missing.": "Nämä saattavat toimittaa sinne. Omasi voi puuttua.",
- "ZIP codes of electricity companies: National Laboratory of the Rockies, CC BY 4.0, shortened.": "Sähköyhtiöiden postinumerot: National Laboratory of the Rockies, CC BY 4.0, lyhennetty.",
+ "Pictures and ZIP codes of electricity companies: Wattalog (github.com/cariacou/wattalog). ZIP codes: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, shortened.": "Sähköyhtiöiden kuvat ja postinumerot: Wattalog (github.com/cariacou/wattalog). Postinumerot: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, lyhennetty.",
  "Reading the plans…": "Luetaan sopimuksia…",
  "Nothing found. You can enter your own rates instead.": "Ei tuloksia. Voit antaa omat hintasi.",
  "Plans: OpenEI Utility Rate Database and Ratebook, shortened": "Sopimukset: OpenEI Utility Rate Database ja Ratebook, lyhennetty",
@@ -5318,5 +5318,5 @@
  "At what your charges cost, with what was lost": "Latausten hinnan mukaan, häviöt mukana",
  "Priced in your cheap hours, as the screen slept": "Laskettu halpojen tuntiesi hinnalla, koska näyttö nukkui",
  "Charging hours": "Lataustunnit",
- "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "Sähköyhtiöiden nimet ja logot ovat omistajiensa tavaramerkkejä. Ne näytetään vain yhtiön tunnistamiseksi, Driftwoodin MIT-lisenssi ei koske niitä, eivätkä ne tarkoita suositusta. Liberty-logo: Dmitry.semin1231, CC BY-SA 4.0, pienennetty."
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement.": "Sähköyhtiöiden nimet ja logot ovat omistajiensa tavaramerkkejä. Ne näytetään vain yhtiön tunnistamiseksi, Driftwoodin MIT-lisenssi ei koske niitä, eivätkä ne tarkoita suositusta."
 }

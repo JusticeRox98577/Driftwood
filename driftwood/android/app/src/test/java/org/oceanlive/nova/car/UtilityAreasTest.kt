@@ -45,5 +45,5 @@ class UtilityAreasTest {
         assertTrue(UtilityAreas.zipBegun("802")); for (t in listOf("", "80202", "80a", "a")) assertFalse(t, UtilityAreas.zipBegun(t))
     }
 
-    @Test fun notice() { val t = File("src/main/assets/utility-areas.NOTICE").readText(); for (w in listOf("National Laboratory of the Rockies", "CC BY 4.0", "Changed", "Census")) assertTrue(w, w in t) }
+    @Test fun notice() { val t = File("src/main/assets/utility-areas.NOTICE").readText(); for (w in listOf("Huggins, J.", "github.com/cariacou/wattalog", "National Laboratory of the Rockies", "CC BY 4.0", "Changed", "Census")) assertTrue(w, w in t) }
 }

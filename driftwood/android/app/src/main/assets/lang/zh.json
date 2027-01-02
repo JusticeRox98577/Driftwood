@@ -5284,7 +5284,7 @@
  "All utilities": "所有电力公司",
  "No plans here for this ZIP code. Search by name instead.": "此邮编没有可用的电价方案。请改用名称搜索。",
  "These may deliver there. Yours can be missing.": "这些公司可能在当地供电。您的公司可能不在其中。",
- "ZIP codes of electricity companies: National Laboratory of the Rockies, CC BY 4.0, shortened.": "电力公司邮编：National Laboratory of the Rockies，CC BY 4.0，有删减。",
+ "Pictures and ZIP codes of electricity companies: Wattalog (github.com/cariacou/wattalog). ZIP codes: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, shortened.": "电力公司图片和邮编：Wattalog (github.com/cariacou/wattalog)。邮编：J. Huggins, National Laboratory of the Rockies，CC BY 4.0，有删减。",
  "Reading the plans…": "正在读取套餐…",
  "Nothing found. You can enter your own rates instead.": "未找到。您可以输入自己的电价。",
  "Plans: OpenEI Utility Rate Database and Ratebook, shortened": "套餐：OpenEI Utility Rate Database 与 Ratebook，已精简",
@@ -5318,5 +5318,5 @@
  "At what your charges cost, with what was lost": "按充电实际费用计算,含损耗",
  "Priced in your cheap hours, as the screen slept": "屏幕休眠，按您的便宜时段计算",
  "Charging hours": "充电时段",
- "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "电力公司的名称和标志是其所有者的商标，仅用于识别公司，不在 Driftwood 的 MIT 许可范围内，也不代表任何认可。Liberty 标志：Dmitry.semin1231，CC BY-SA 4.0，已缩小。"
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement.": "电力公司的名称和标志是其所有者的商标，仅用于识别公司，不在 Driftwood 的 MIT 许可范围内，也不代表任何认可。"
 }
