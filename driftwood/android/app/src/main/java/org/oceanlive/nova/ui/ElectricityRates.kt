@@ -1,5 +1,8 @@
 package org.oceanlive.nova.ui
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,10 +32,13 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.*
+import org.oceanlive.nova.charge.LatLon
 import org.oceanlive.nova.icc.OffPeak
+import org.oceanlive.nova.nav.GpsStatus
 import org.oceanlive.nova.ui.kit.OutlinedButton
 import java.time.LocalDate
 import java.time.Month
@@ -45,7 +51,8 @@ import java.util.Locale
 
 /** Pictures and tests: what of the plan is open. */
 internal enum class PlanView { PLAN, HOURS, UTILITIES, PLANS }
-internal class RatePreview(val view: PlanView, val typed: String = "", val utilities: List<RateBook.Utility> = emptyList(), val plans: List<RateBook.Plan> = emptyList(), val today: LocalDate? = null)
+internal class RatePreview(val view: PlanView, val typed: String = "", val utilities: List<RateBook.Utility> = emptyList(), val plans: List<RateBook.Plan> = emptyList(), val today: LocalDate? = null,
+    val areas: UtilityAreas? = null, val at: LatLon? = null, val note: String? = null)
 internal val LocalRatePreview = staticCompositionLocalOf<RatePreview?> { null }
 
 @Composable private fun RateTile(name: String, price: Double?, modifier: Modifier, mark: Float? = null, edit: () -> Unit) {
@@ -274,7 +281,12 @@ private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(Forma
     val context = LocalContext.current
     val preview = LocalRatePreview.current
     val today = preview?.today ?: LocalDate.now()
-    val all by produceState(preview?.utilities) { if (preview == null) value = withContext(Dispatchers.IO) { RateBook.utilities(context) } }
+    // all of it before the first row is drawn, so that the nearest ones never push the list away under a finger
+    var at by remember { mutableStateOf(preview?.at) }
+    var areas by remember { mutableStateOf(preview?.areas) }
+    val all by produceState(preview?.utilities) {
+        if (preview == null) value = withContext(Dispatchers.IO) { at = UtilityPlace.known(context); areas = UtilityAreas.read(context); RateBook.utilities(context) }
+    }
     var typed by remember { mutableStateOf(preview?.typed.orEmpty()) }
     var utility by remember { mutableStateOf(if (atPlans) preview?.utilities?.firstOrNull() else null) }
     var most by remember(typed, utility) { mutableIntStateOf(ROWS) }
@@ -285,11 +297,28 @@ private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(Forma
         val u = utility
         if (u == null) {
             Heading("Choose your utility")
-            OutlinedTextField(typed, { typed = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name or initials, United States only") })
-            val found = remember(all, typed) { all?.let { RateBook.find(it, typed) } }
+            var note by remember { mutableStateOf(preview?.note) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(typed, { typed = it.take(40) }, Modifier.weight(1f), singleLine = true, label = { Text("Name, initials or ZIP code, United States only") })
+                if (all != null && at == null) PlaceKey({ note = it }) { at = it; typed = "" }
+            }
+            note?.let { PlanNote(it) }
+            val zip = UtilityAreas.zip(typed)
+            val begun = UtilityAreas.zipBegun(typed)
+            val named = remember(all) { all.orEmpty().associateBy { it.name } }
+            val near = remember(named, areas, at) { at?.let { p -> areas?.near(p.lat, p.lon) }.orEmpty().mapNotNull(named::get) }
+            if (near.isNotEmpty() && (typed.isBlank() || begun)) {
+                Heading("Near you", Modifier.padding(top = 22.dp))
+                PlanNote(MAYBE)
+                for (x in near) UtilityRow(x, today) { utility = x }
+                Heading("All utilities", Modifier.padding(top = 30.dp))
+            }
+            val found = remember(all, areas, typed) { all?.let { if (zip != null) areas?.at(zip).orEmpty().mapNotNull(named::get) else RateBook.find(it, if (begun) "" else typed) } }
             if (found == null) PlanNote("Reading the plans…")
+            else if (found.isEmpty() && zip != null) PlanNote("No plans here for this ZIP code. Search by name instead.")
             else if (found.isEmpty()) PlanNote("Nothing found. You can enter your own rates instead.")
             else {
+                if (zip != null) PlanNote(MAYBE)
                 for (x in found.take(most)) UtilityRow(x, today) { utility = x }
                 if (found.size > most) EnergyLink("Show more", energyInk) { most += ROWS }
             }
@@ -307,6 +336,28 @@ private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(Forma
     }
 }
 private const val ROWS = 12
+/** Above those of a place: the sources go by counties, and not every utility has plans here. */
+private const val MAYBE = "These may deliver there. Yours can be missing."
+
+/** The utilities near the car on a press, where its position isn't known yet; only the press asks Android for the location. [found]: the position, which goes no further than this list. */
+@Composable private fun PlaceKey(say: (String?) -> Unit, found: (LatLon) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val look: () -> Unit = {
+        busy = true; say("Finding the car's position…")
+        scope.launch { val p = UtilityPlace.look(context); busy = false; say(if (p == null) "No position now" else null); if (p != null) found(p) }
+    }
+    val ask = if (LocalInspectionMode.current) null else rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.any { it }) look() else say(NO_ACCESS)
+    }
+    val name = Lang.t("Near you")
+    Box(Modifier.size(56.dp).background(energyInk.copy(alpha = .09f), RoundedCornerShape(28.dp)).semantics { contentDescription = name }.clickable(enabled = !busy) {
+        if (GpsStatus.hasPermission(context)) look()
+        else runCatching { ask!!.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }.onFailure { say(NO_ACCESS) }
+    }, contentAlignment = Alignment.Center) { Icon(NovaIcon.PIN, energyInk, 28.dp) }
+}
+private const val NO_ACCESS = "Driftwood doesn't have location access."
 
 /** "Jun 1, 2026 · $0.12 to $0.79/kWh": since when, and from the least to the most. */
 @Composable private fun planLine(p: RateBook.Plan, today: LocalDate): String {

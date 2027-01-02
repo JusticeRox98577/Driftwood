@@ -1,0 +1,11 @@
+Who delivers electricity where, in rates/us_zips.dat
+===================================================
+
+From "U.S. Electric Utility Companies and Rates: Look-up by Zip Code (2025)", National Laboratory of the Rockies,
+https://data.openei.org/submissions/10259, under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Changed: only who delivers and has plans here, without the rates; who serves the county beside it, likeliest first; towns' own
+utilities at their town.
+
+Which counties a utility serves: U.S. Energy Information Administration, Form EIA-861, public domain.
+
+The middles of the ZIP code areas and the places: U.S. Census Bureau, 2025 Gazetteer Files, public domain.

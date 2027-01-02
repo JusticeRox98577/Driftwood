@@ -438,7 +438,7 @@ object Chargers {
 
     @Suppress("DEPRECATION")
     @SuppressLint("MissingPermission")
-    private suspend fun singleFix(lm: LocationManager): Location? = withContext(Dispatchers.Main) {
+    internal suspend fun singleFix(lm: LocationManager): Location? = withContext(Dispatchers.Main) {
         // location off: nothing to wait for, and nothing left registered
         if (!runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) return@withContext null
         suspendCancellableCoroutine { cont ->

@@ -30,9 +30,9 @@ internal val tile @Composable get() = Modifier.fillMaxWidth()
     .background(if (Stock.on) Stock.colours.body else NovaColors.Glass, RoundedCornerShape(14.dp))
     .padding(24.dp)
 
-@Composable internal fun Heading(value: String) {
+@Composable internal fun Heading(value: String, modifier: Modifier = Modifier) {
     Text(value, color = energyInk, fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(bottom = 14.dp))
+        modifier = modifier.padding(bottom = 14.dp))
 }
 
 @Composable internal fun EnergyTabs(labels: List<String>, current: String, sun: Boolean = false, pick: (String) -> Unit) {

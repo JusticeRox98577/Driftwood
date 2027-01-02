@@ -489,10 +489,13 @@ fun SettingsScreen() {
         val companies = "Names and logos of electricity companies are trademarks of their owners." +
             " They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement." +
             " Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller."
-        if (Stock.on) StockReadAll("Credits", "$credits\n\n$companies\n\n$dashboard")
+        // assets/utility-areas.NOTICE
+        val areas = "ZIP codes of electricity companies: National Laboratory of the Rockies, CC BY 4.0, shortened."
+        if (Stock.on) StockReadAll("Credits", "$credits\n\n$companies\n\n$areas\n\n$dashboard")
         else {
             Text(credits, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
             Text(companies, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(bottom = 16.dp))
+            Text(areas, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(bottom = 16.dp))
             Text(dashboard, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(bottom = 16.dp))
         }
         if (icc) OnFirst(StockFirst.TOUR) { OutlinedButton(onClick = { Tour.replay(context) }, modifier = Modifier.padding(bottom = 16.dp)) {
