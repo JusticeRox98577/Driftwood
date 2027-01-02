@@ -22,6 +22,8 @@ class RateBookTest {
             assertEquals(u.name, u.plans, plans.size)
             for (p in plans) { assertEquals(u.name, p.tariff.utility); assertTrue("${u.name} ${p.name}", p.tariff.prices.all { it!! in 0.0..1.5 } && p.tariff.priced && p.tariff.months.toSet() == p.tariff.seasons.indices.toSet()) }
             assertEquals(u.updated, plans.maxOf { it.updated!! }); at += 1 + u.plans
+            assertEquals(u.name, u.checked, plans.filter { it.tariff.checked }.mapNotNull { it.updated }.maxOrNull())
+            assertEquals("${u.name}: the checked ones first, then by year", plans.sortedWith(compareBy({ !it.tariff.checked }, { -it.updated!!.year })), plans)
         }
         assertEquals(text.size, at)
     }
@@ -30,27 +32,45 @@ class RateBookTest {
     @Test fun aPlanWithEverything() {
         val u = RateBook.find(all, "SDG&E").first(); assertEquals("San Diego Gas & Electric Co", u.name)
         val p = open { RateBook.plans(it, u) }.single { it.name.startsWith("EV-TOU-5 ") }.tariff
-        assertEquals(LocalDate.of(2026, 6, 1), p.since); assertFalse(p.tiered)
-        fun at(m: Int, d: Int, h: Int) = p.at(LocalDate.of(2026, m, d).atTime(h, 0))
-        assertEquals(listOf(.12852, .49613, .12852, .49613, .79321, .49613), listOf(0, 6, 10, 14, 16, 21).map { at(7, 1, it) })
-        assertEquals(listOf(.12115, .46639, .12115, .46639, .52292, .46639), listOf(5, 9, 13, 15, 20, 23).map { at(12, 2, it) })
-        assertEquals(.12852, at(10, 31, 8)); assertEquals(.12115, at(11, 1, 8)); assertEquals(.49613, at(10, 30, 8))
-        assertEquals(8, p.holidays.size); assertTrue(p.onMonday); assertEquals("Veterans Day, a Wednesday", .12115, at(11, 11, 8))
+        assertEquals(LocalDate.of(2027, 1, 1), p.since); assertFalse(p.tiered); assertTrue(p.checked && p.untouched)
+        fun at(m: Int, d: Int, h: Int) = p.at(LocalDate.of(2027, m, d).atTime(h, 0))
+        assertEquals(listOf(.1456, .48576, .1456, .48576, .75609, .48576), listOf(0, 6, 10, 14, 16, 21).map { at(7, 1, it) })
+        assertEquals(listOf(.1389, .4587, .1389, .4587, .51013, .4587), listOf(5, 9, 13, 15, 20, 23).map { at(12, 2, it) })
+        assertEquals(.1456, at(10, 31, 8)); assertEquals(.4587, at(11, 1, 8)); assertEquals(.48576, at(10, 29, 8))
+        assertEquals(8, p.holidays.size); assertEquals("Veterans Day, a Thursday", .1389, at(11, 11, 8))
         assertEquals(listOf(0..359, 600..839), p.cheap(LocalDate.of(2026, 7, 1))); assertEquals(listOf(0..839), p.cheap(LocalDate.of(2026, 7, 4)))
-        assertEquals(.12852, p.mean(1782889200000, 1782889200000 + 3600000, ZoneOffset.ofHours(-7))!!, 0.0)
+        assertEquals(.1456, p.mean(1782889200000, 1782889200000 + 3600000, ZoneOffset.ofHours(-7))!!, 0.0)
     }
 
     private fun plans(typed: String) = RateBook.find(all, typed).first().let { u -> open { RateBook.plans(it, u) } }
 
     /** A plan that was checked against the utility's rate sheet takes the other one's place; recent ones first; what holds only a part of the price says so. */
     @Test fun checkedPlansAndParts() {
-        val sce = plans("sce"); val prime = sce.single { it.name.startsWith("TOU-D-PRIME") && !it.name.endsWith("CPP") }.tariff
+        val sce = plans("sce"); val prime = sce.first { it.name.startsWith("TOU-D-PRIME") }.tariff
         assertEquals(LocalDate.of(2026, 7, 1), prime.updated); assertEquals(.60133, prime.at(LocalDate.of(2026, 7, 1).atTime(17, 0))!!, 1e-9); assertEquals(8, prime.holidays.size)
-        assertEquals("checked on the sheet, which has none", 0, plans("pge").single { "EV2" in it.name }.tariff.holidays.size)
-        assertEquals(sce.sortedByDescending { it.updated }.map { it.updated }, sce.map { it.updated })
-        assertTrue("discontinued", plans("massachusetts electric").none { it.name == "R-4 Residential Time-of-Use" })
-        assertFalse(plans("peco").first { it.name == "Residential Service (R)" }.tariff.part); plans("commonwealth edison").let { p -> assertTrue(p.any { it.tariff.part && it.name.startsWith("RDS ") }); assertTrue(p.any { !it.tariff.part && it.name.startsWith("BES ") }) }
+        assertEquals("its tariff has none", 0, plans("pge").first { "EV2" in it.name }.tariff.holidays.size)
+        assertFalse("read by Ratebook, not in the utility's tariff", prime.checked); assertTrue(plans("pge").first().tariff.checked)
+        assertTrue("discontinued", plans("massachusetts electric").none { it.name == "R-4 Residential Time-of-Use" && !it.tariff.part })
+        assertFalse(plans("peco").first { it.name == "Residential Service (R)" }.tariff.part); plans("commonwealth edison").let { p -> assertTrue(p.any { it.tariff.part && it.name.startsWith("Retail Delivery Service") }); assertTrue(p.any { !it.tariff.part && it.name.startsWith("Basic Electric Service") }) }
         for (u in all) { val p = open { RateBook.plans(it, u) }; assertEquals(u.name, p.size, p.map { it.name to it.tariff.part }.toSet().size) }
+    }
+
+    private fun book(vararg plans: String) = ("=0\n" + plans.joinToString("\n") + "\n").reader().buffered().use { RateBook.plans(it, RateBook.Utility(0, "A utility", plans.size, null)) }
+
+    /** What a saved plan is offered: the new prices of an untouched one, also under its new name; nothing for what the driver changed, or saved before that was known. */
+    @Test fun newPricesForASavedPlan() {
+        val saved = Tariff.read(org.json.JSONObject(book("EV Rate\t20260101\t20260201\t\t0.3,0.1\taaaaaaaaaaaa|a0b600a900\tNY").single().tariff.json().toString()))!!
+        assertTrue(saved.untouched)
+        val now = book("EV Plan\t20270101\t20270102\tc\t0.35,0.12\taaaaaaaaaaaa|a0b600a900\tNY\tEV Rate|EV Rate B", "Other\t\t20270102\t\t0.2"); assertEquals(2, now.size)
+        val new = RateBook.same(now, saved)!!; assertEquals("EV Plan", new.plan); assertTrue(saved.changedIn(new)); assertTrue(new.untouched); assertFalse(new.changedIn(new))
+        assertNull("no longer listed", RateBook.same(now, saved.copy(plan = "EV Rate C")))
+        for (own in listOf(saved.withPrice(1, .11), saved.copy(holidays = emptySet()), saved.withSeason(0, saved.seasons[0].copy(week = saved.seasons[0].week.move(1, true))))) assertFalse(own.untouched)
+        assertTrue("changed back", saved.withPrice(1, .11).withPrice(1, .1).untouched)
+        assertFalse("saved before", saved.copy(listed = null).untouched)
+        assertFalse("a rounding", saved.changedIn(saved.withPrice(1, .10001))); assertFalse("weekends are like weekdays, so holidays are nothing", saved.changedIn(saved.copy(onMonday = true)))
+        assertTrue("other hours", saved.changedIn(saved.withSeason(0, saved.seasons[0].copy(weekend = Tariff.Day(listOf(Tariff.Day.Part(0, 1)))))))
+        // one for the delivery alone stays that one
+        val both = book("R\t\t20270102\t\t0.3", "R\t\t20260102\tp\t0.1"); assertEquals(.1, RateBook.same(both, both[1].tariff)!!.prices[0])
     }
 
     @Test fun foundByWhatPeopleType() {

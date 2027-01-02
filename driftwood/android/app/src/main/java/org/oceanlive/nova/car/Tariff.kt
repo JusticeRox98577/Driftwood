@@ -32,6 +32,10 @@ data class Tariff(
     val demand: Boolean = false,
     /** Its prices are for the delivery only: the supply is bought separately, and comes on top. */
     val part: Boolean = false,
+    /** [updated] is the day it was read in the utility's own tariff, not one of a source that passes it on. */
+    val checked: Boolean = false,
+    /** Its [terms] as the utility's plan has them, kept to know what the driver changed. Null: the driver's own, or saved before this was kept. */
+    val listed: String? = null,
 ) {
     /** A day's hours: each price's number from a minute on, the first from 0. */
     data class Day(val parts: List<Part>) {
@@ -133,6 +137,14 @@ data class Tariff(
         return (0..11).map { (first + it) % 12 }.filter { months[it] == season }
     }
 
+    /** What a kWh costs, and when. */
+    val terms: String get() = prices.joinToString(",") + " " + hours() + " " + days(holidays, onMonday)
+    /** As it was picked: the driver changed nothing since. */
+    val untouched: Boolean get() = listed != null && listed == terms
+    /** Whether [now], the same plan as the list has it today, costs something else, or at other hours; less than a hundredth of a cent is no difference. */
+    fun changedIn(now: Tariff): Boolean = hours() != now.hours() || seasons.any { it.week != it.weekend } && (holidays != now.holidays || onMonday != now.onMonday) ||
+        prices.size != now.prices.size || prices.zip(now.prices).any { (a, b) -> if (a == null || b == null) a != b else Math.abs(a - b) >= .0001 }
+
     // ---- as text
     /** The hours as one text, also what the utilities' plans have: twelve letters for the months' seasons, then each season's weekday / weekend, as price letter and minute. */
     fun hours(): String {
@@ -142,6 +154,7 @@ data class Tariff(
     fun json(): JSONObject = JSONObject().put("prices", JSONArray(prices.map { it ?: JSONObject.NULL })).put("hours", hours())
         .put("days", days(holidays, onMonday)).putOpt("utility", utility).putOpt("plan", plan)
         .putOpt("since", since?.toString()).putOpt("updated", updated?.toString()).put("tiered", tiered).put("demand", demand).put("part", part)
+        .put("checked", checked).putOpt("listed", listed)
 
     companion object {
         const val DAY = 24 * 60
@@ -195,7 +208,7 @@ data class Tariff(
             val (holidays, monday) = daysOf(j.optString("days"))
             fun text(k: String) = j.optString(k).takeIf { it.isNotBlank() }
             fun date(k: String) = text(k)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            Tariff(prices, seasons, months, holidays, monday, text("utility"), text("plan"), date("since"), date("updated"), j.optBoolean("tiered"), j.optBoolean("demand"), j.optBoolean("part"))
+            Tariff(prices, seasons, months, holidays, monday, text("utility"), text("plan"), date("since"), date("updated"), j.optBoolean("tiered"), j.optBoolean("demand"), j.optBoolean("part"), j.optBoolean("checked"), text("listed"))
         }.getOrNull()
     }
 }

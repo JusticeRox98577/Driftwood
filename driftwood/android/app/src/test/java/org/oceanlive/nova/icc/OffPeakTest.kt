@@ -137,6 +137,36 @@ class OffPeakTest {
         assertTrue(OffPeak.several(cheapest, plan, at(1, 0))); assertTrue(OffPeak.several(own, plan, at(1, 0))); assertFalse(OffPeak.several(daily(true, 1380, 360), plan, at(1, 0)))
     }
 
+    /** A plan as the list has it, read, saved and read again, to the hours the car gets. */
+    private fun listed(line: String): Tariff = Tariff.read(org.json.JSONObject("=0\n$line\n".reader().buffered().use { org.oceanlive.nova.car.RateBook.plans(it, org.oceanlive.nova.car.RateBook.Utility(0, "A utility", 1, null)) }.single().tariff.json().toString()))!!
+    private fun due(line: Tariff, y: Int, m: Int, d: Int, h: Int) = due(cheapest, LocalDateTime.of(y, m, d, h, 0), line)
+
+    /** Three cheap windows a day, one over midnight: each in its turn. */
+    @Test fun severalCheapWindowsOfAPlan() {
+        val t = listed("EV\t20270101\t20270102\tc\t0.5,0.3,0.1\taaaaaaaaaaaa|c0b300c600b720c840b960a1020b1260c1380")
+        assertEquals(listOf("23:00-05:00", "10:00-12:00", "14:00-16:00", "23:00-05:00"), listOf(1, 6, 12, 17).map { due(t, 2027, 3, 2, it) })
+        OffPeakRunner.clock = { LocalDateTime.of(2027, 3, 2, 6, 0) }; OffPeakRunner.home = { t }; OffPeakRunner.set(context, cheapest); OffPeakRunner.settleForTest()
+        assertEquals(listOf("SETI 557847188 10", "SETI 557847186 0", "SETI 557847187 12", "SETI 557847185 0", "SETI 557844327 1"), sets)
+    }
+
+    /** Summer and winter have other hours, and in spring every hour costs the same. */
+    @Test fun seasonsOfAPlan() {
+        val t = listed("EV\t20270101\t20270102\tc\t0.5,0.3,0.1\taaabbccccbaa|b0c60b360;b0;a0c600a840")
+        assertEquals("01:00-06:00", due(t, 2027, 1, 12, 20)); assertEquals("10:00-14:00", due(t, 2027, 7, 13, 20))
+        assertEquals("the last night of winter", "01:00-06:00", due(t, 2027, 3, 31, 3)); assertEquals("April: nothing to wait for", "off", due(t, 2027, 4, 12, 3))
+        assertEquals("the last of September", "10:00-14:00", due(t, 2027, 9, 30, 12)); assertEquals("November", "01:00-06:00", due(t, 2027, 11, 1, 0))
+    }
+
+    /** A holiday has the weekend's hours; one on a Sunday also on the Monday after it, where the plan says so. */
+    @Test fun holidaysOfAPlan() {
+        fun plan(days: String) = listed("EV\t20270101\t20270102\tc\t0.4,0.1\taaaaaaaaaaaa|b0a420b1380/b0a960b1260\t$days")
+        // November 25, 2027 is Thanksgiving, a Thursday; July 4 a Sunday
+        assertEquals("a Saturday", "21:00-16:00", due(plan(""), 2027, 11, 27, 21))
+        assertEquals("a weekday without holidays", "23:00-07:00", due(plan(""), 2027, 11, 25, 8)); assertEquals("until the evening", "23:00-16:00", due(plan("TH"), 2027, 11, 25, 8))
+        assertEquals("21:00-07:00", due(plan("TH"), 2027, 11, 25, 17))
+        assertEquals("the Monday", "21:00-16:00", due(plan("IN +"), 2027, 7, 5, 8)); assertEquals("21:00-07:00", due(plan("IN"), 2027, 7, 5, 6)); assertEquals("23:00-07:00", due(plan("IN"), 2027, 7, 5, 8))
+    }
+
     /** Every hour the same, or no price: nothing to wait for, and the car doesn't wait either. */
     @Test fun nothingToWaitFor() {
         for (t in listOf(Tariff.simple(), Tariff.simple(.3, .3), Tariff.simple(.3, null))) assertEquals("off", due(cheapest, at(1, 3), t))

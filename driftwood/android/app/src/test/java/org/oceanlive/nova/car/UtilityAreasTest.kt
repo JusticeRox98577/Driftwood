@@ -20,7 +20,7 @@ class UtilityAreasTest {
     }
 
     /** Where nobody is known or has plans here, and where there is no such ZIP code. */
-    @Test fun noneIsNone() { for (z in listOf("15033", "00000", "99999", "x")) assertEquals(z, emptyList<String>(), areas.at(z)) }
+    @Test fun noneIsNone() { for (z in listOf("98801", "00000", "99999", "x")) assertEquals(z, emptyList<String>(), areas.at(z)) }
 
     @Test fun nearest() {
         fun near(lat: Double, lon: Double) = areas.near(lat, lon)
