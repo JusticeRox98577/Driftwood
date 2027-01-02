@@ -26,6 +26,8 @@ object MiniRadarPlace {
     /** Pure: whether it takes a tap: it is seen, and what is in front was [answered] a moment ago. */
     fun takesTaps(hidden: Boolean, answered: Long?, now: Long) = !hidden && answered != null && now - answered <= ANSWER_MS
     private const val ANSWER_MS = 1_200L
+    /** Pure: whether [said] is an answer. Nothing said by the buttons service is none; without that [service] nobody can be asked, and it takes taps as it always did. */
+    fun answers(said: String?, service: Boolean) = said != null || !service
     fun ofAndroid(pkg: String) = pkg in NOT_APPS && pkg != org.oceanlive.nova.BuildConfig.APPLICATION_ID
     /** Android's own screens, and Driftwood's while it isn't there for a moment: it stood over the install of an update (the owner, 2027-01-01). */
     private val NOT_APPS = setOf(org.oceanlive.nova.BuildConfig.APPLICATION_ID, "android", "com.android.systemui", "com.android.settings", "com.android.packageinstaller", "com.google.android.packageinstaller", "com.android.permissioncontroller")

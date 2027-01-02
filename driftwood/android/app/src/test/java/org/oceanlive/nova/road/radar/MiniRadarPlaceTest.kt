@@ -50,5 +50,7 @@ class MiniRadarPlaceTest {
     @Test fun noTapOnAnOldAnswer() {
         assertEquals(listOf(true, true, false, false, false), listOf(MiniRadarPlace.takesTaps(false, 1_000, 1_000), MiniRadarPlace.takesTaps(false, 1_000, 2_000),
             MiniRadarPlace.takesTaps(false, 1_000, 3_000), MiniRadarPlace.takesTaps(false, null, 1_000), MiniRadarPlace.takesTaps(true, 1_000, 1_000)))
+        // one that fails again and again leaves the last answer to grow old
+        assertEquals(listOf(true, false, true), listOf(MiniRadarPlace.answers("a.b", true), MiniRadarPlace.answers(null, true), MiniRadarPlace.answers(null, false)))
     }
 }

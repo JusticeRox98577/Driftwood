@@ -152,7 +152,10 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
     private fun front(now: Long): String? {
         if (usedAt.let { it == null || now - it >= FRONT_MS } && asking.compareAndSet(false, true)) {
             usedAt = now
-            runCatching { LOOKS.execute { try { used = BackButtonService.usedPackage(); answeredAt = RoadData.now() } finally { asking.set(false) } } }.onFailure { asking.set(false) }
+            runCatching { LOOKS.execute { try {
+                val said = BackButtonService.usedPackage(); used = said
+                if (MiniRadarPlace.answers(said, BackButtonService.overlayService() != null)) answeredAt = RoadData.now()
+            } finally { asking.set(false) } } }.onFailure { asking.set(false) }
         }
         return used?.takeIf { MiniRadarPlace.ofAndroid(it) } ?: BackButtonService.frontApp.value
     }
