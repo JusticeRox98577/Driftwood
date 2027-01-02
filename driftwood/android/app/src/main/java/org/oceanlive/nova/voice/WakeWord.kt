@@ -97,12 +97,13 @@ class WakeGate(
  * When "Hey Nova" may hold the microphone. Pure: [decide] turns what is going on into listen or wait (with why).
  *
  * It listens only while every one of these holds: the switch is on, the screen is on, the model and the microphone
- * permission are there, no call (MicMute's rules), no other app recording (CoastPlay, a phone app, Alexa), Nova's own
+ * permission are there, no call (MicMute's rules), no CarPlay or Android Auto session in CoastPlay (Android 8.1 lets one app
+ * record: Siri, Gemini and calls get it), no other app recording (a phone app, Alexa), Nova's own
  * voice session isn't running (the panel, a spoken reply, the mic test), and the CPU isn't swamped (it backs off).
  * When a reason goes away it comes back after [resumeMs], so a reply that has just ended doesn't wake it.
  */
 object WakeMachine {
-    enum class Why { OFF, SCREEN_OFF, NO_MODEL, NO_PERMISSION, CALL, OTHER_APP_RECORDING, SESSION, BUSY_CPU, SETTLING }
+    enum class Why { OFF, SCREEN_OFF, NO_MODEL, NO_PERMISSION, CALL, PHONE_SESSION, OTHER_APP_RECORDING, SESSION, BUSY_CPU, SETTLING }
 
     data class Inputs(
         val switchOn: Boolean,
@@ -114,6 +115,8 @@ object WakeMachine {
         val session: Boolean,
         /** Elapsed-ms until which the listener backs off (a slow CPU); 0 = none. */
         val backOffUntil: Long = 0L,
+        /** A phone runs CarPlay or Android Auto in CoastPlay ([phoneSession]). */
+        val phoneSession: Boolean = false,
     )
 
     sealed interface Decision {
@@ -130,6 +133,7 @@ object WakeMachine {
         !i.modelReady -> Why.NO_MODEL
         !i.permission -> Why.NO_PERMISSION
         i.inCall -> Why.CALL
+        i.phoneSession -> Why.PHONE_SESSION
         i.session -> Why.SESSION
         i.otherRecording -> Why.OTHER_APP_RECORDING
         now < i.backOffUntil -> Why.BUSY_CPU
@@ -162,6 +166,17 @@ object WakeMachine {
             clearSince = now
         }
     }
+
+    /** While a session runs, or as long as CoastPlay hasn't answered, it is asked this often: it may have ended without a word. */
+    const val ASK_MS = 30_000L
+    /** A session counts this long after CoastPlay last answered: one that is gone or hangs doesn't keep "Hey Nova" off. */
+    const val ANSWER_MS = 90_000L
+
+    /** [running]: CoastPlay's last answer, given at [answeredAt]. */
+    fun phoneSession(running: Boolean, answeredAt: Long, now: Long): Boolean = running && now - answeredAt < ANSWER_MS
+
+    /** Time to ask CoastPlay again. [running] null: it hasn't answered yet. No session: it says itself when one starts. [askedAt] 0: never asked. */
+    fun askDue(running: Boolean?, askedAt: Long, now: Long): Boolean = askedAt == 0L || running != false && now - askedAt >= ASK_MS
 
     /** Another app is recording: any active recording that isn't one of Nova's own sessions ([ours]). */
     fun othersRecording(sessionIds: List<Int>, ours: Set<Int>): Boolean = sessionIds.any { it !in ours }

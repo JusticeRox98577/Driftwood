@@ -3,6 +3,7 @@ package org.oceanlive.nova.ui
 import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -16,10 +17,11 @@ import org.oceanlive.nova.icc.BridgeInject
 import org.oceanlive.nova.icc.CoastPlaySwap
 import org.oceanlive.nova.icc.CoastPlayUpdateAsk
 import org.oceanlive.nova.icc.LiveCamera
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
- * Whether a phone runs CarPlay or Android Auto in CoastPlay, for Home map "Automatic".
+ * Whether a phone runs CarPlay or Android Auto in CoastPlay, for Home map "Automatic" and "Hey Nova" (voice/WakeListener.kt).
  *
  *   content://com.coastplay.nova/session -> one row, one column: live (0 or 1)
  *
@@ -36,15 +38,22 @@ internal object CoastPlaySession {
     private val saidFlow = MutableStateFlow<Said?>(null)
     /** Null: not answered yet. */
     val said: StateFlow<Said?> get() = saidFlow
+    /** When CoastPlay last answered (elapsed ms). */
+    @Volatile var answeredAt = 0L; private set
     private var count = 0
     private var observed: String? = null
+    private val waiting = AtomicBoolean()
 
     /** Asks CoastPlay in the background. No answer at all (it is being replaced, say): what it said last stays. */
     fun refresh(c: Context) {
+        // one that still waits for its turn will read later than now
+        if (!waiting.compareAndSet(false, true)) return
         val app = c.applicationContext
         thread(name = "coastplay-session", isDaemon = true) {
             synchronized(this) {
+                waiting.set(false)
                 val got = runCatching { read(app) }.getOrElse { return@thread }
+                answeredAt = SystemClock.elapsedRealtime()          // before the answer: who hears of it looks at both
                 saidFlow.value = Said(old = got == null, session = if (got != true) null else saidFlow.value?.session ?: ++count)
             }
         }

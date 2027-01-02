@@ -3619,6 +3619,7 @@
  "Volume, temperature, fan, Home and the scroll wheel": "音量、溫度、風量、主畫面鍵和滾輪",
  "Waiting": "等候中",
  "Waiting (screen off, a call, or another app has the microphone).": "等候中（螢幕關閉、通話中，或其他 App 正在使用麥克風）。",
+ "Off while CarPlay or Android Auto is connected.": "CarPlay 或 Android Auto 連線時關閉。",
  "Waiting for CoastPlay to be closed": "正在等候 CoastPlay 關閉",
  "Waiting for CoastPlay's CarPlay or Android Auto session to end": "正在等候 CoastPlay 的 CarPlay 或 Android Auto 連線結束",
  "Waiting for GPS…": "正在等候 GPS…",

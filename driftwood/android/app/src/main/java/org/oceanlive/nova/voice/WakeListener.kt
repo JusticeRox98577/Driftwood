@@ -25,6 +25,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.oceanlive.nova.icc.CoastPlaySwap
+import org.oceanlive.nova.ui.CoastPlaySession
 import org.vosk.Recognizer
 import java.util.concurrent.Executors
 
@@ -38,10 +40,10 @@ import java.util.concurrent.Executors
  * the wake phrase is handled like a tap on the mic, VoiceEngine). The car's microphone mute is
  * cleared only while it listens and put back when it stops (MicMute; never touched during a call).
  *
- * It lets go of the microphone (and puts the mute back) whenever: the screen goes off, a call is on, another app
- * records (CoastPlay, a phone app), Nova's own voice session runs (the panel, a spoken reply, the mic test), the
- * switch goes off, or the CPU is busy; it comes back afterwards. On a wake it lets go and opens the voice panel, which
- * starts a normal listen. Logs timings only, never what was heard.
+ * It lets go of the microphone (and puts the mute back) whenever: the screen goes off, a call is on, a phone runs CarPlay
+ * or Android Auto in CoastPlay (for as long as it does), another app records, Nova's own voice session runs (the panel,
+ * a spoken reply, the mic test), the switch goes off, or the CPU is busy; it comes back afterwards. On a wake it lets go
+ * and opens the voice panel, which starts a normal listen. Logs timings only, never what was heard.
  */
 object WakeListener {
     private const val TAG = "NovaWake"
@@ -56,6 +58,10 @@ object WakeListener {
     private val _armed = MutableStateFlow(false)
     /** True while the listener holds the mic, waiting for "Hey Nova" (the mic button shows a dot). */
     val armed: StateFlow<Boolean> = _armed.asStateFlow()
+
+    private val _offForPhone = MutableStateFlow(false)
+    /** "Hey Nova" is off because a phone runs CarPlay or Android Auto. */
+    val offForPhone: StateFlow<Boolean> = _offForPhone.asStateFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val thread = Executors.newSingleThreadExecutor { r ->
@@ -74,6 +80,10 @@ object WakeListener {
     @Volatile private var opening = false
     @Volatile private var stopNow = false
     private var receiver: BroadcastReceiver? = null
+    private var appsReceiver: BroadcastReceiver? = null
+    private var sessionWatch: Job? = null
+    /** When CoastPlay was last asked about its session (elapsed ms); 0: ask now. */
+    @Volatile private var askedAt = 0L
     private var recordingCallback: AudioManager.AudioRecordingCallback? = null
     private val tracker = WakeMachine.Tracker()
 
@@ -105,6 +115,19 @@ object WakeListener {
             c.registerReceiver(r, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) })
             receiver = r
         }
+        // CoastPlay was installed, updated, switched off or removed: its session may have ended without a word
+        if (appsReceiver == null) runCatching {
+            val r = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    if (intent?.data?.schemeSpecificPart in CoastPlaySwap.PACKAGES) { askedAt = 0L; refresh() }
+                }
+            }
+            c.registerReceiver(r, IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_REPLACED); addAction(Intent.ACTION_PACKAGE_CHANGED); addDataScheme("package")
+            })
+            appsReceiver = r
+        }
         if (recordingCallback == null) runCatching {
             val am = c.getSystemService(AudioManager::class.java) ?: return@runCatching
             val cb = object : AudioManager.AudioRecordingCallback() {
@@ -119,6 +142,8 @@ object WakeListener {
             am.registerAudioRecordingCallback(cb, Handler(Looper.getMainLooper()))
             recordingCallback = cb
         }
+        // a session starts: the microphone is free before the phone asks for it
+        sessionWatch = scope.launch { CoastPlaySession.said.collect { if (it?.session != null) stopNow = true; refresh() } }
         loop = scope.launch { supervise(c) }
     }
 
@@ -127,9 +152,11 @@ object WakeListener {
     fun stop() {
         stopNow = true
         loop?.cancel(); loop = null
+        sessionWatch?.cancel(); sessionWatch = null
         val c = app ?: return
         runCatching { MicMute.restoreDeferred(c, othersNow(c)) }
         receiver?.let { runCatching { c.unregisterReceiver(it) } }; receiver = null
+        appsReceiver?.let { runCatching { c.unregisterReceiver(it) } }; appsReceiver = null
         recordingCallback?.let { cb -> runCatching { c.getSystemService(AudioManager::class.java)?.unregisterAudioRecordingCallback(cb) } }
         recordingCallback = null
     }
@@ -166,9 +193,23 @@ object WakeListener {
         while (ours.size > 16) ours.remove(ours.first())
     }
 
+    /** A phone runs CarPlay or Android Auto in CoastPlay, as far as it last said. */
+    private fun phoneSession(): Boolean =
+        WakeMachine.phoneSession(CoastPlaySession.said.value?.session != null, CoastPlaySession.answeredAt, SystemClock.elapsedRealtime())
+
+    /** Asks CoastPlay about its session where that is due; the answer comes to [sessionWatch]. Never while "Hey Nova" is off. */
+    private fun askCoastPlay(c: Context) {
+        val now = SystemClock.elapsedRealtime()
+        if (!wanted(c) || !WakeMachine.askDue(CoastPlaySession.said.value?.let { it.session != null }, askedAt, now)) return
+        askedAt = now
+        CoastPlaySession.refresh(c)
+    }
+
+    /** The switch; "Hey Nova" needs voice commands on too (Settings, Voice). */
+    private fun wanted(c: Context): Boolean = enabled(c) && runCatching { p(c).getBoolean("enabled", false) }.getOrDefault(false)
+
     private fun inputs(c: Context, checkCall: Boolean = true) = WakeMachine.Inputs(
-        // "Hey Nova" needs voice commands on too (Settings, Voice).
-        switchOn = enabled(c) && runCatching { p(c).getBoolean("enabled", false) }.getOrDefault(false),
+        switchOn = wanted(c),
         screenOn = screenOn,
         modelReady = VoiceModel.isReady(c),
         permission = VoiceEngine.hasPermission(c),
@@ -176,6 +217,7 @@ object WakeListener {
         otherRecording = otherRecording,
         session = session(),
         backOffUntil = backOffUntil,
+        phoneSession = phoneSession(),
     )
 
     private suspend fun supervise(c: Context) {
@@ -186,9 +228,11 @@ object WakeListener {
                 // A mute left off for an app that was recording comes back once that app stops.
                 runCatching { MicMute.restoreDeferred(c, otherRecording) }
             }
+            if (screenOn) askCoastPlay(c)
             val d = tracker.decide(inputs(c), SystemClock.elapsedRealtime())
             if (d is WakeMachine.Decision.Listen) {
                 lastWhy = null
+                _offForPhone.value = false
                 val woke = withContext(thread) { listen(c) }
                 // Whatever made it stop may not show as a blocker now: settle before opening the mic again.
                 tracker.reset(SystemClock.elapsedRealtime())
@@ -196,6 +240,7 @@ object WakeListener {
                 continue
             }
             val why = (d as WakeMachine.Decision.Wait).why
+            _offForPhone.value = why == WakeMachine.Why.PHONE_SESSION
             if (why != lastWhy) { Log.i(TAG, "waiting: $why"); lastWhy = why }
             // The model stays loaded only while the listener can soon use it.
             if (why == WakeMachine.Why.OFF || why == WakeMachine.Why.SCREEN_OFF) VoiceEngine.releaseWakeModel()
@@ -228,6 +273,7 @@ object WakeListener {
         val lock = VoiceEngine.micMutex
         if (!lock.tryLock()) { holdUntil = SystemClock.elapsedRealtime() + 1_000L; return false }
         stopNow = false
+        if (phoneSession()) { lock.unlock(); return false }     // it started just now: its stop may have come before this
         var stream: MicStream? = null
         var guard: MicMute.Guard? = null
         var rec: Recognizer? = null
@@ -258,10 +304,16 @@ object WakeListener {
             val am = c.getSystemService(AudioManager::class.java)
             var music = false
             while (coroutineContextActive()) {
+                if (stopNow && phoneSession()) otherRecording = othersNow(c)          // the phone may have the microphone already
                 if (stopNow || guard.callSeen) { forOtherApp = otherRecording && !guard.callSeen; return false }
                 if (++chunks % CHECK_EVERY_CHUNKS == 0) {
+                    askCoastPlay(c)
                     val why = WakeMachine.blocker(inputs(c, checkCall = false), SystemClock.elapsedRealtime())   // calls: the guard watches
-                    if (why != null) { forOtherApp = why == WakeMachine.Why.OTHER_APP_RECORDING; return false }
+                    if (why != null) {
+                        if (why == WakeMachine.Why.PHONE_SESSION) otherRecording = othersNow(c)
+                        forOtherApp = why == WakeMachine.Why.OTHER_APP_RECORDING || why == WakeMachine.Why.PHONE_SESSION && otherRecording
+                        return false
+                    }
                     music = runCatching { am?.isMusicActive == true }.getOrDefault(false)
                     val back = WakeMachine.backOffMs(busyMs, audioMs)
                     if (back > 0) {

@@ -3619,6 +3619,7 @@
  "Volume, temperature, fan, Home and the scroll wheel": "음량, 온도, 풍량, 홈, 스크롤 휠",
  "Waiting": "대기 중",
  "Waiting (screen off, a call, or another app has the microphone).": "대기 중 (화면 꺼짐, 통화, 또는 다른 앱이 마이크 사용).",
+ "Off while CarPlay or Android Auto is connected.": "CarPlay 또는 Android Auto가 연결된 동안 꺼져 있습니다.",
  "Waiting for CoastPlay to be closed": "CoastPlay가 닫히기를 기다리는 중",
  "Waiting for CoastPlay's CarPlay or Android Auto session to end": "CoastPlay의 CarPlay 또는 Android Auto 세션이 끝나기를 기다리는 중",
  "Waiting for GPS…": "GPS 대기 중…",

@@ -3619,6 +3619,7 @@
  "Volume, temperature, fan, Home and the scroll wheel": "Громкость, температура, вентилятор, «Домой» и колесо прокрутки",
  "Waiting": "Ожидание",
  "Waiting (screen off, a call, or another app has the microphone).": "Ожидание (экран выключен, идёт звонок или микрофон занят другим приложением).",
+ "Off while CarPlay or Android Auto is connected.": "Выключено, пока подключён CarPlay или Android Auto.",
  "Waiting for CoastPlay to be closed": "Ожидание закрытия CoastPlay",
  "Waiting for CoastPlay's CarPlay or Android Auto session to end": "Ожидание конца сеанса CarPlay или Android Auto в CoastPlay",
  "Waiting for GPS…": "Ожидание GPS…",

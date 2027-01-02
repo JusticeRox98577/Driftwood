@@ -3619,6 +3619,7 @@
  "Volume, temperature, fan, Home and the scroll wheel": "Ses, sıcaklık, fan, Ana ekran ve kaydırma tekeri",
  "Waiting": "Bekliyor",
  "Waiting (screen off, a call, or another app has the microphone).": "Bekliyor (ekran kapalı, görüşme var veya mikrofon başka bir uygulamada).",
+ "Off while CarPlay or Android Auto is connected.": "CarPlay veya Android Auto bağlıyken kapalı.",
  "Waiting for CoastPlay to be closed": "CoastPlay'in kapanması bekleniyor",
  "Waiting for CoastPlay's CarPlay or Android Auto session to end": "CoastPlay'in CarPlay veya Android Auto oturumunun bitmesi bekleniyor",
  "Waiting for GPS…": "GPS bekleniyor…",

@@ -184,9 +184,10 @@ object VoiceUiText {
         else "Needs the copilot switched on and signed in (Settings, Copilot). Until then Driftwood uses its offline voice."
 
     /** What "Hey Nova" is doing, under its switch. */
-    fun wakeStatus(voiceOn: Boolean, modelReady: Boolean, armed: Boolean) = when {
+    fun wakeStatus(voiceOn: Boolean, modelReady: Boolean, armed: Boolean, phone: Boolean = false) = when {
         !voiceOn -> "Turn on voice commands above first."
         !modelReady -> "Download the voice model above first."
+        phone -> "Off while CarPlay or Android Auto is connected."
         armed -> "Listening for \"Hey Nova\" (the dot on the mic button)."
         else -> "Waiting (screen off, a call, or another app has the microphone)."
     }
