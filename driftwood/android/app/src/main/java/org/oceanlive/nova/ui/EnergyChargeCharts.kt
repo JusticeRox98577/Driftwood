@@ -121,7 +121,30 @@ private fun ChargeSession.socCurve() = detail.powerBySoc.mapNotNull { (key,v) ->
     key.toDoubleOrNull()?.let { it to v }
 }.sortedBy { it.first }
 
-@Composable internal fun PowerCurve(session: ChargeSession, history: List<ChargeSession>) {
+/** One place on the curve: [at] percent (or minutes), what this charge had there, and what the ones before had on average. */
+internal class CurvePoint(val at: Double, val now: Double?, val usual: Double?)
+
+/** Pure: this charge's [points] with the average ([usual]) at the same places, and on from there as far as that is known, to [limit] at most (null: no further). */
+internal fun curvePoints(points: List<Pair<Double, Double>>, usual: Map<Double, Double>, limit: Double?): List<CurvePoint> {
+    val here = points.map { (at, kw) -> CurvePoint(at, kw, usual[at]) }
+    if (limit == null || points.isEmpty()) return here
+    val all = here + usual.keys.filter { it > points.last().first && it <= limit }.sorted().map { CurvePoint(it, null, usual[it]) }
+    return if (usualLine(all)) all else here   // (one alone is no line, and no reason for a longer chart)
+}
+/** Pure: whether the average has two places side by side, so that there is a line of it. */
+internal fun usualLine(all: List<CurvePoint>) = all.zipWithNext().any { (a, b) -> a.usual != null && b.usual != null }
+
+/** A dashed line. Not drawLine: Android before 9 leaves its dashes out, and the line is a plain one (seen in the car, 2027-01-02). */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.dashedLine(color: Color, from: Offset, to: Offset, width: Float, effect: PathEffect) =
+    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(from.x, from.y); lineTo(to.x, to.y) }, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width, pathEffect = effect))
+
+@Composable private fun CurveKey(color: Color, name: String) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Canvas(Modifier.size(14.dp)) { drawCircle(color) }
+    Text(name, color = energyInk, fontSize = 19.sp, maxLines = 1)
+}
+
+/** [limit]: this charge runs, and goes to there. */
+@Composable internal fun PowerCurve(session: ChargeSession, history: List<ChargeSession>, limit: Double? = null) {
     val soc = remember(session.detail.powerBySoc) { session.socCurve() }
     val bySoc = soc.size >= 2
     val points = remember(soc, session.curveKw, session.durationMs) {
@@ -136,46 +159,50 @@ private fun ChargeSession.socCurve() = detail.powerBySoc.mapNotNull { (key,v) ->
             .filter { it.start < session.start && it.peakKw > 0 && it.dc == session.dc && it.detail.powerBySoc.isNotEmpty() }
             .take(12).flatMap { it.socCurve().asSequence() }.groupBy({it.first},{it.second}).mapValues { it.value.average() }
     }
-    val first = points.first().first
-    val span = points.last().first-first
-    val positions = remember(points) { drivePositions(points) }
-    var cursor by remember(session.start,bySoc) { mutableStateOf(1f) }
-    val index = tripPick(cursor,positions)
+    val all = remember(points,compare,limit,bySoc) { curvePoints(points,compare,limit.takeIf { bySoc }) }
+    val usual = usualLine(all)
+    val first = all.first().at
+    val span = all.last().at-first
+    val positions = remember(all) { drivePositions(all.map { it.at to 0.0 }) }
+    // until it is touched it stands where the charge is now
+    var cursor by remember(session.start,bySoc) { mutableStateOf<Float?>(null) }
+    val index = cursor?.let { tripPick(it,positions) } ?: points.lastIndex
     val xUnit = if(bySoc) "%" else " min"
     val quiet = energyQuiet
     val tint = mint
-    val ticks = energyTicks(0.0,max(points.maxOf { it.second },compare.values.maxOrNull() ?: 0.0))
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { ChartReading("%.1f".format(points[index].first)+xUnit,"%.1f kW".format(points[index].second),tint) }
-        Text("Tap or drag to inspect",color=quiet,fontSize=19.sp)
+    val ticks = energyTicks(0.0,max(points.maxOf { it.second },if (usual) all.maxOf { it.usual ?: 0.0 } else 0.0))
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(28.dp),verticalAlignment=Alignment.CenterVertically) {
+        if (usual) { CurveKey(tint,"This charge"); CurveKey(chargeGold,"Your average") }
+        else Text(if (bySoc) "Power by state of charge" else "Power by elapsed time",color=quiet,fontSize=19.sp)
+        Spacer(Modifier.weight(1f))
+        Text("Tap or drag to inspect",color=quiet,fontSize=19.sp,maxLines=1)
+    }
+    Row(Modifier.fillMaxWidth().height(45.dp),horizontalArrangement=Arrangement.spacedBy(20.dp),verticalAlignment=Alignment.CenterVertically) {
+        val at = all[index]
+        Text("%.1f".format(at.at)+xUnit,color=quiet,fontSize=21.sp,maxLines=1)
+        at.now?.let { Text("%.1f kW".format(it),color=tint,fontSize=25.sp,maxLines=1) }
+        if (usual) at.usual?.let { Text("%.1f kW".format(it),color=chargeGold,fontSize=25.sp,maxLines=1) }
     }
     Row(Modifier.fillMaxWidth().height(190.dp)) {
         EnergyYTicks(ticks,"kW",Modifier.width(122.dp).fillMaxHeight())
         Canvas(Modifier.weight(1f).fillMaxHeight().padding(vertical=10.dp).scrubChart { cursor=it }) {
             fun y(v: Double) = size.height*(1f-(v/ticks.first()).toFloat())
             for (tick in ticks) drawLine(quiet.copy(alpha=.22f),Offset(0f,y(tick)),Offset(size.width,y(tick)))
-            var prev: Offset? = null
-            var ref: Offset? = null
-            val dash = PathEffect.dashPathEffect(floatArrayOf(8f,6f))
-            for ((i,p) in points.withIndex()) {
-                val x = positions[i]*size.width
-                val now = Offset(x,y(p.second))
-                val other = compare[p.first]?.let { Offset(x,y(it)) }
-                if (other != null) ref?.let { drawLine(chargeGold,it,other,2.dp.toPx(),pathEffect=dash) }
-                ref = other
-                prev?.let { drawLine(tint,it,now,3.dp.toPx()) }
-                prev=now
-                if (i == index) {
-                    drawLine(quiet,Offset(x,0f),Offset(x,size.height))
-                    drawCircle(tint,6.dp.toPx(),now)
-                }
+            fun path(of: (CurvePoint) -> Double?) = androidx.compose.ui.graphics.Path().apply {
+                var on = false
+                for ((i,p) in all.withIndex()) { val v = of(p); if (v == null) { on = false; continue }; val x = positions[i]*size.width; if (on) lineTo(x,y(v)) else moveTo(x,y(v)); on = true }
             }
+            fun line(width: androidx.compose.ui.unit.Dp, dash: PathEffect? = null) = androidx.compose.ui.graphics.drawscope.Stroke(width.toPx(),pathEffect=dash)
+            if (usual) drawPath(path { it.usual },chargeGold.copy(alpha=.75f),style=line(2.dp,PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(),7.dp.toPx()))))
+            drawPath(path { it.now },tint,style=line(3.5.dp))
+            val at = all[index]; val x = positions[index]*size.width
+            drawLine(quiet,Offset(x,0f),Offset(x,size.height))
+            if (usual) at.usual?.let { drawCircle(chargeGold,5.dp.toPx(),Offset(x,y(it))) }
+            at.now?.let { drawCircle(tint,6.dp.toPx(),Offset(x,y(it))) }
         }
     }
     Box(Modifier.padding(start=122.dp)) {
         EnergyXTicks(5,centred=false) { "%.1f".format(first+span*it/4)+xUnit }
     }
-    TripLine(if (bySoc && points.zipWithNext().any { it.first.first in compare && it.second.first in compare })
-        "Dashed line · previous ${if(session.dc) "DC" else "AC"} average at the same charge"
-        else if (bySoc) "Power by state of charge" else "Power by elapsed time", if (compare.isEmpty()) quiet else chargeGold)
+    Spacer(Modifier.height(18.dp))
 }

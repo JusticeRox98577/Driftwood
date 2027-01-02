@@ -98,6 +98,11 @@ data class Tariff(
     }
 
     // ---- what the driver changes by hand
+    /** What a kWh costs on [day] as a whole, for what has no hours of its own; of a plan that isn't filled in yet, what there is. */
+    fun usual(day: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Double? =
+        mean(day.atStartOfDay(zone).toInstant().toEpochMilli(), day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), zone) ?: prices.filterNotNull().takeIf { it.isNotEmpty() }?.average()
+    /** The price that stands for the others; where nothing was filled in or changed yet it is the only one. */
+    fun withBase(v: Double): Tariff = if (this == simple()) one(v) else withPrice(0, v)
     fun withPrice(number: Int, v: Double?): Tariff = copy(prices = prices.mapIndexed { i, p -> if (i == number) v else p })
     fun withSeason(i: Int, s: Season): Tariff = copy(seasons = seasons.mapIndexed { k, x -> if (k == i) s else x })
     fun morePrices(): Tariff = if (prices.size < MOST_PRICES) copy(prices = prices + null) else this
@@ -148,6 +153,9 @@ data class Tariff(
 
         /** A plan is old once nobody has looked at it for so long: prices change at least once a year nearly everywhere. */
         const val OLD_MONTHS = 18L
+
+        /** One price, all the time. */
+        fun one(price: Double?) = Tariff(listOf(price), listOf(Season(Day(listOf(Day.Part(0, 0))))))
 
         /** One window a day that costs [off], the other hours [peak]: what Driftwood had before, and how a plan by hand begins. */
         fun simple(peak: Double? = null, off: Double? = null, start: Int = 23 * 60, end: Int = 6 * 60): Tariff {

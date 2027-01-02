@@ -85,6 +85,12 @@ class GoToPlacesTest {
         assertNull(NavPlaces.tooVague(1_000, 8f)); assertNull(NavPlaces.tooVague(1_000, null)); assertNotNull(NavPlaces.tooVague(1_000, 900f)); assertNotNull(NavPlaces.tooVague(GpsStatus.FRESH_MS + 1, 8f)); assertNotNull(NavPlaces.tooVague(null, 8f))
     }
 
+    /** The street and the town, whichever of the two fields has them. */
+    @Test fun theWholeAddress() {
+        assertEquals("12 Main Street, Portage, US", NavPlaces.address("12 Main Street", "Portage, US")); assertEquals("12 Main Street, Portage, US", NavPlaces.address("12 Main Street", "12 Main Street, Portage, US"))
+        assertEquals("12 Main Street", NavPlaces.address("12 Main Street", " ")); assertEquals("Portage, US", NavPlaces.address("", "Portage, US"))
+    }
+
     /** The pills on Home's "More": a saved one goes there, one that isn't is saved. */
     @Test fun thePills() {
         val saved = listOf(place("Home", 33.70), place("Work", 33.65))

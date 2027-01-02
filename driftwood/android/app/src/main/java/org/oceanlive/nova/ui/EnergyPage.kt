@@ -315,7 +315,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                         ChargingPage(live,units,recorded,initialHistory ?: "30 days",chargeView,{chargeView=it},
                             icc && !demo,example,rangeMetric,settings = {
                                 if (reads != null) {
-                                    EnergyControls(panel, reads, target, busy) { busy = it }
+                                    EnergyControls(panel, reads, target, busy)
                                     edit.error?.let { SettingStatus(it, size = NovaType.Label) }
                                     Column(tile) {
                                         Heading("Charge scheduling")
@@ -333,7 +333,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                                     Heading("Charge scheduling")
                                     TripLine("Home AC  ·  11:00 PM – 6:00 AM")
                                 }
-                            }, target=target?.toDouble(), reads=reads)
+                            }, target=target?.toDouble(), reads=reads, stop = { if (reads != null) EnergyStartStop(reads) { busy = it } })
 
                     }
                 }
@@ -372,19 +372,20 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     }
 }
 
-@Composable private fun EnergyControls(panel: Modifier, reads: ChargingReads, target: Int?, busy: Boolean, onBusy: (Boolean) -> Unit) {
+/** Stop (or Start) in the card that says what the charge does; what it does needs no second line there. */
+@Composable private fun EnergyStartStop(reads: ChargingReads, onBusy: (Boolean) -> Unit) {
+    val controls = BatteryCharging.controls(reads.bridge, BatteryCharging.kind(reads.bridge, reads.startStop?.state))
+    if (controls.startStop && reads.startStop?.button != null) Column(Modifier.padding(top = 14.dp)) { ChargeStartStopControl(reads.startStop, onBusy = onBusy, showState = false) }
+}
+
+@Composable private fun EnergyControls(panel: Modifier, reads: ChargingReads, target: Int?, busy: Boolean) {
     val context = LocalContext.current.applicationContext
     val state = reads.startStop?.state
     val controls = BatteryCharging.controls(reads.bridge, BatteryCharging.kind(reads.bridge, state))
     val limit = controls.limit && target != null
     val rate = controls.rate && reads.tire != null
-    val startStop = controls.startStop && reads.startStop?.button != null
     Column(panel) {
         Heading("Settings")
-        Box(Modifier.fillMaxWidth().heightIn(min = 100.dp)) {
-            if (startStop) ChargeStartStopControl(reads.startStop, onBusy = onBusy, showState = true)
-            else Text("Start and stop unavailable", color = energyQuiet)
-        }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val field: @Composable (Boolean, Modifier) -> Unit = { isRate, modifier ->
                 Column(modifier.heightIn(min = 160.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {

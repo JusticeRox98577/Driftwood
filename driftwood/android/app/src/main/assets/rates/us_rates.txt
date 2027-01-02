@@ -1,4 +1,4 @@
-driftwood-rates 1 20260817
+driftwood-rates 1 20270101
 4-County Electric Power Assn	1	20150326	6641
 A & N Electric Coop (Virginia)	3	20150326	84
 Access Energy Coop	1	20150326	16611
@@ -1671,7 +1671,7 @@ Logan County Coop Power & Light	1	20150326	11203
 Long Island Power Authority	6	20260127	11171
 Lorain-Medina R E C, Inc	1	20260126	11200
 Los Alamos County	3	20150326	11204
-Los Angeles Department of Water & Power	4	20260424	11208
+Los Angeles Department of Water & Power	4	20270101	11208
 Loudon Utilities Board	1	20150326	11222
 Louisville Electric System	1	20150326	11247
 Louisville Gas & Electric Co	3	20251210	11249
@@ -7835,10 +7835,10 @@ County Time Of Use	20131219	20150326		0.1209,0.1174,0.0849,0.077	aaaabccccaaa|c0
 Residential	20131219	20150326		0.1028		
 Residential Time Of Use	20131219	20150326		0.1269,0.1232,0.0891,0.0808	aaaabccccaaa|c0a540c1320/c0;d0a540c1320/c0;d0b540d1200/d0	
 =1672
+Residential Service (R1A): Zone 1	20270101	20270101	t	0.27219		
+Residential Service (R1A): Zone 2	20270101	20270101	t	0.27219		
+Residential Time of Use (R1B)	20270101	20270101		0.35935,0.30095,0.27741,0.27351	aaaaabbbbaaa|c0b600c1200/c0;d0b600a780b1020d1200/d0	
 Residential Multi-Family (R-3)	20260401	20260424	d	0.20799,0.20149	aaaaabbbbaaa|b0;a0	
-Residential Service (R1A): Zone 1	20260401	20260424	t	0.24174		
-Residential Service (R1A): Zone 2	20260401	20260424	t	0.24174		
-Residential Time of Use (R1B)	20260401	20260424		0.33215,0.25298,0.23669,0.22199,0.21809	aaaaabbbbaaa|d0c600d1200/d0;e0b600a780b1020e1200/e0	
 =1673
 Residential Service	20130901	20150326	t	0.11112		
 =1674

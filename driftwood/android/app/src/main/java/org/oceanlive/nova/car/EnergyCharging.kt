@@ -82,26 +82,33 @@ data class ChargeDetail(
     val manual: Boolean = false,
     val input: ChargeInput? = null,
     /** Nobody saw when it ran: priced in the hours the car was set to. */
-    val likely: Boolean = false
+    val likely: Boolean = false,
+    /** At the map's Home, or away from it (car/ChargePlace.kt, or as the driver said); null: not known. */
+    val home: Boolean? = null,
+    /** ... the driver said so. */
+    val homeSaid: Boolean = false,
+    /** The price of a kWh the driver gave for this charge. */
+    val rate: Double? = null
 ) {
     internal fun json() = JSONObject().put("use",JSONObject(deltas)).putOpt("from",firstC).putOpt("to",lastC)
         .put("power",JSONObject(powerBySoc)).putOpt("source",source).putOpt("saving",saving)
         .putOpt("location",location).put("paid",paid).put("manual",manual).putOpt("input",input?.name)
-        .putOpt("likely",true.takeIf { likely })
+        .putOpt("likely",true.takeIf { likely }).putOpt("home",home).putOpt("homeSaid",true.takeIf { homeSaid }).putOpt("rate",rate)
     /** The price was set by the driver, not by the saved rates. */
     internal val ownPrice get() = paid || manual
     /** This session, then [other]: what the driver entered for the first part stays. */
     internal fun merge(other: ChargeDetail) = ChargeDetail(
         (deltas.keys + other.deltas.keys).associateWith { (deltas[it] ?: 0.0) + (other.deltas[it] ?: 0.0) },
         firstC ?: other.firstC, other.lastC ?: lastC, powerBySoc + other.powerBySoc,
-        if (ownPrice) source else other.source ?: source, saving, location ?: other.location, paid, manual,
-        input ?: other.input)
+        if (ownPrice) source else other.source ?: source, saving, location ?: other.location, paid, manual || !ownPrice && other.rate != null,
+        input ?: other.input, home = if (other.homeSaid || home == null) other.home else home, homeSaid = homeSaid || other.homeSaid, rate = rate ?: other.rate.takeUnless { ownPrice })
     companion object {
         internal fun read(o: JSONObject?) = if (o == null) ChargeDetail() else ChargeDetail(
             o.optJSONObject("use").numbers(),o.num("from"),o.num("to"),o.optJSONObject("power").numbers(),
             o.optString("source").takeIf { it.isNotBlank() },o.num("saving"),
             o.optString("location").takeIf { it.isNotBlank() },o.optBoolean("paid"),o.optBoolean("manual"),
-            ChargeInput.entries.find { it.name == o.optString("input") },o.optBoolean("likely"))
+            ChargeInput.entries.find { it.name == o.optString("input") },o.optBoolean("likely"),
+            if (o.has("home")) o.optBoolean("home") else null,o.optBoolean("homeSaid"),o.num("rate"))
     }
 }
 
@@ -124,6 +131,14 @@ internal class ChargeRecorder {
         // At most one observed point per whole SOC percent. Never infer SOC from elapsed time.
         if (soc !in detail.powerBySoc) detail = detail.copy(powerBySoc = detail.powerBySoc + (soc to kw))
     }
+    /** At home or not, as it was found; what the driver said stays. */
+    fun found(home: Boolean) { if (detail.home == null) detail = detail.copy(home = home) }
+    val home get() = detail.home
+    /** The driver says where this charge is ([home]), or what its kWh costs ([rate]). */
+    fun say(home: Boolean?, rate: Double?) {
+        if (home != null) detail = detail.copy(home = home, homeSaid = true)
+        if (rate != null) detail = detail.copy(rate = rate, manual = true)
+    }
     fun snapshot() = detail.copy(deltas = counters.snapshot())
     fun checkpoint() = detail.json().put("counts",counters.checkpoint())
     fun restore(o: JSONObject?) {
@@ -134,8 +149,8 @@ internal class ChargeRecorder {
 
 internal enum class ChargeSource(val label: String) { Home("Home AC"), Public("Public AC"), Fast("DC fast") }
 /**
- * What a charge costs: at home by the plan's hours ([home], Tariff.kt), on public AC and on a fast charger one price each. [ac]: which of
- * them an AC charge is; null: the standard rate (TripLog.pricePerKwh), as for anything without a price of its own here.
+ * What a charge costs: at home by the plan's hours ([home], Tariff.kt), on public AC and on a fast charger one price each. An AC charge is at
+ * home or public by where the car stands (ChargePlace.kt). [ac]: which of them it is where that isn't known; null: the home plan's usual price (TripLog.pricePerKwh), as for anything without a price of its own here.
  */
 internal data class ChargeRates(val home: Tariff = Tariff.simple(), val publicAc: Double? = null,
     val fast: Double? = null, val ac: ChargeSource? = null) {
@@ -145,16 +160,17 @@ internal data class ChargeRates(val home: Tariff = Tariff.simple(), val publicAc
 
     fun json() = JSONObject().put("home",home.json()).putOpt("public",publicAc)
         .putOpt("fast",fast).putOpt("ac",ac?.name).toString()
-    fun source(peakKw: Double, input: ChargeInput? = null) = when {
+    fun source(peakKw: Double, input: ChargeInput? = null, atHome: Boolean? = null) = when {
         input == ChargeInput.DC -> ChargeSource.Fast
-        input == ChargeInput.AC -> ac
+        input == ChargeInput.AC -> ac(atHome)
         peakKw > TripDetector.DC_KW -> ChargeSource.Fast
-        peakKw > 0 -> ac
+        peakKw > 0 -> ac(atHome)
         else -> null
     }
+    private fun ac(atHome: Boolean?) = when (atHome) { true -> ChargeSource.Home; false -> ChargeSource.Public; null -> ac ?: ChargeSource.Home.takeIf { home.priced } }
     /** The same for a whole session. One that nobody saw (the screen slept) was AC when it took no longer than AC would have. */
-    fun source(c: ChargeSession): ChargeSource? = source(c.peakKw,c.detail.input)
-        ?: ac.takeIf { c.unseen && c.detail.input==null && c.peakKw<=0 && c.billedKwh*3600000<=AC_KW*c.durationMs }
+    fun source(c: ChargeSession): ChargeSource? = source(c.peakKw,c.detail.input,c.detail.home)
+        ?: ac(c.detail.home).takeIf { c.unseen && c.detail.input==null && c.peakKw<=0 && c.billedKwh*3600000<=AC_KW*c.durationMs }
     // Split by local clock time, including overnight windows and daylight saving changes.
     // Approximate energy as uniform over the interval when the tariff changes mid-charge.
     fun rate(source: ChargeSource?, from: Long, to: Long, zone: ZoneId = ZoneId.systemDefault()): Double? = when (source) {
@@ -194,6 +210,13 @@ internal data class ChargeRates(val home: Tariff = Tariff.simple(), val publicAc
     }
     /** Prices a session that was just recorded or grew, unless the driver set its price. [set]: the hours the car was set to. */
     fun recorded(c: ChargeSession, set: OffPeak.Settings? = null, zone: ZoneId = ZoneId.systemDefault()) = if (c.detail.ownPrice) c else priced(c,set=set,zone=zone)
+    /** What the driver says of a finished charge: where it was ([home]), or what its kWh cost ([rate]). [standard]: for a place without a price. */
+    fun said(c: ChargeSession, home: Boolean?, rate: Double?, standard: Double? = null, set: OffPeak.Settings? = null, zone: ZoneId = ZoneId.systemDefault()): ChargeSession {
+        val at = if (home == null) c else c.copy(detail = c.detail.copy(home = home, homeSaid = true))
+        // (what it cost by the other place's price says nothing here)
+        return if (rate == null) recorded(if (home == null || c.detail.ownPrice) at else at.copy(cost = standard?.times(c.billedKwh)),set,zone)
+            else at.copy(cost = rate*c.billedKwh, detail = at.detail.copy(rate = rate, manual = true, paid = false, saving = null))
+    }
     companion object {
         /** The most an Ocean takes on AC, with what is lost on the way. */
         private const val AC_KW = 12.0
@@ -204,6 +227,7 @@ internal data class ChargeRates(val home: Tariff = Tariff.simple(), val publicAc
         @Synchronized fun save(context: Context, r: ChargeRates) {
             kept = r
             prefs(context).edit().putString("rates",r.json()).apply()
+            TripLog.follow(r.home)
         }
         @Synchronized internal fun forgetForTest() { kept = null }
         fun decode(raw: String?) = runCatching {
@@ -224,11 +248,11 @@ internal val ChargeSession.supplied get() = takenKwh?.takeIf { complete && it >=
 
 /** [this] with what the driver changed in [edit], which may have been made before the session grew. */
 internal fun ChargeSession.withEdit(edit: ChargeSession): ChargeSession {
-    val placed = copy(detail = detail.copy(location = edit.detail.location))
+    val placed = copy(detail = detail.copy(location = edit.detail.location, home = edit.detail.home ?: detail.home, homeSaid = edit.detail.homeSaid || detail.homeSaid))
     if (!edit.detail.ownPrice) return placed
     val cost = if (edit.detail.paid || edit.billedKwh <= 0) edit.cost else edit.cost?.times(billedKwh / edit.billedKwh)
     return placed.copy(cost = cost, detail = placed.detail.copy(source = edit.detail.source, saving = edit.detail.saving,
-        paid = edit.detail.paid, manual = edit.detail.manual))
+        paid = edit.detail.paid, manual = edit.detail.manual, rate = edit.detail.rate))
 }
 
 internal class ChargingStats(val sessions: List<ChargeSession>) {

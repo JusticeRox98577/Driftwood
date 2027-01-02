@@ -47,7 +47,7 @@ import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 
-/** What a kWh costs: the standard rate, the home plan with its hours (a utility's, or the driver's own) and the prices on the road. */
+/** What a kWh costs: the home plan with its hours (a utility's, or the driver's own) and the prices on the road. */
 
 /** Pictures and tests: what of the plan is open. */
 internal enum class PlanView { PLAN, HOURS, UTILITIES, PLANS }
@@ -101,7 +101,7 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
     val preview = LocalRatePreview.current
     var editor by remember { mutableStateOf<RateEdit?>(null) }
     var choosing by remember { mutableStateOf(false) }
-    var view by remember { mutableStateOf(preview?.view ?: PlanView.PLAN) }
+    var view by rememberKept(Tab.BATTERY, "ElectricityRates.view") { preview?.view ?: PlanView.PLAN }
     if (view == PlanView.UTILITIES || view == PlanView.PLANS) {
         PlanPicker(view == PlanView.PLANS, { view = PlanView.PLAN }) { t ->
             // the plan is for home: an AC charge goes by it, unless the driver said otherwise before
@@ -109,7 +109,7 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
         }
         return
     }
-    val price by TripLog.pricePerKwh.collectAsState()
+    var hasHome by remember { mutableStateOf(false) }
     Column(tile) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Heading("Electricity rates") }
@@ -122,11 +122,8 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
                 }
             }
         }
-        RateTile("Standard rate", price, Modifier.fillMaxWidth()) { editor = RateEdit("Standard rate", price) { TripLog.setPricePerKwh(it) } }
-        Text("Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.",
-            color = energyQuiet, fontSize = 20.sp, modifier = Modifier.padding(top = 12.dp))
     }
-    HomePlan(r.home, view == PlanView.HOURS, { view = if (it) PlanView.HOURS else PlanView.PLAN }, { view = PlanView.UTILITIES }, { editor = it }) { t ->
+    HomePlan(r.home, view == PlanView.HOURS, { view = if (it) PlanView.HOURS else PlanView.PLAN }, { view = PlanView.UTILITIES }, { editor = it }, { ChargeHomeRow { hasHome = it } }) { t ->
         // the first price of the home plan: from now on an AC charge goes by it, as with a utility's
         save(r.copy(home = t, ac = r.ac ?: ChargeSource.Home.takeIf { r.home.prices.all { it == null } && t.prices.any { it != null } }))
     }
@@ -136,22 +133,26 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
             RateTile("Public AC", r.publicAc, Modifier.weight(1f)) { editor = RateEdit("Public AC", r.publicAc) { save(r.copy(publicAc = it)) } }
             RateTile("DC fast", r.fast, Modifier.weight(1f)) { editor = RateEdit("DC fast", r.fast) { save(r.copy(fast = it)) } }
         }
-        val selected = r.ac?.label ?: "Standard rate"
-        Row(Modifier.fillMaxWidth().clickable { choosing = !choosing }.padding(vertical = 16.dp),
+        val selected = (r.ac ?: ChargeSource.Home).label
+        // where Home is known, the place decides
+        if (!hasHome) Row(Modifier.fillMaxWidth().clickable { choosing = !choosing }.padding(vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text("Use for AC charging", Modifier.weight(1f), color = energyInk, fontSize = 23.sp)
             Text(Lang.t(selected) + if (choosing) "  ▴" else "  ▾", color = energyAccent, fontSize = 24.sp)
         }
-        if (choosing) EnergyTabs(listOf("Standard rate","Home AC","Public AC"), selected) { label ->
+        if (choosing && !hasHome) EnergyTabs(listOf("Home AC","Public AC"), selected) { label ->
             save(r.copy(ac=ChargeSource.entries.find { it.label == label }))
             choosing = false
         }
+        val context = LocalContext.current
+        var asks by remember { mutableStateOf(ChargeAsk.on(context)) }
+        SettingSwitch("Ask when charging starts", "A card with the place and the price, to change them. It goes away by itself.", asks, { asks = it; ChargeAsk.set(context, it) }, Modifier.padding(top = 14.dp))
     }
     editor?.let { e -> EnergyNumberDialog("${Lang.t(e.name)} · ${energyMoney.code}/kWh", e.save, e.now) { editor = null } }
 }
 
-/** The home plan: whose it is, its prices, and the day with them for weekdays and weekends; [hours]: opened to change them. */
-@Composable private fun HomePlan(t: Tariff, hours: Boolean, open: (Boolean) -> Unit, choose: () -> Unit, edit: (RateEdit) -> Unit, save: (Tariff) -> Unit) {
+/** The home plan: where [home] is, whose the plan is, its prices, and the day with them for weekdays and weekends; [hours]: opened to change them. */
+@Composable private fun HomePlan(t: Tariff, hours: Boolean, open: (Boolean) -> Unit, choose: () -> Unit, edit: (RateEdit) -> Unit, home: @Composable () -> Unit, save: (Tariff) -> Unit) {
     val context = LocalContext.current
     val today = LocalRatePreview.current?.today ?: LocalDate.now()
     val h24 = remember(context) { runCatching { android.text.format.DateFormat.is24HourFormat(context) }.getOrDefault(true) }
@@ -164,6 +165,8 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
     fun name(n: Int) = names?.get(all.indexOf(n)) ?: "Price ${all.indexOf(n) + 1}"
     Column(tile) {
         Heading("Home plan")
+        home()
+        Spacer(Modifier.height(22.dp))
         val whose: @Composable () -> Unit = {
             PlanName(t.plan ?: Lang.t("Your own rates"), 23)
             t.utility?.let { PlanName(it, 20, energyQuiet) }
@@ -194,6 +197,8 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
         if (hours) PlanHours(t, season, { chosen = it }, ::name, h24, save)
         Text("The charging schedule uses these hours only when it is set to Cheapest.",
             modifier = Modifier.padding(top = 14.dp),color=energyQuiet,fontSize=20.sp)
+        Text("Used for solar savings, for charges without a price of their own, and for driving costs until your charges have one. Changing currency keeps all amounts unchanged.",
+            color = energyQuiet, fontSize = 20.sp, modifier = Modifier.padding(top = 12.dp))
         if (t.utility != null) Text(RateBook.CREDIT, color = energyQuiet, fontSize = NovaType.Label, modifier = Modifier.padding(top = 8.dp))
     }
 }
@@ -287,9 +292,21 @@ private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(Forma
     val all by produceState(preview?.utilities) {
         if (preview == null) value = withContext(Dispatchers.IO) { at = UtilityPlace.known(context); areas = UtilityAreas.read(context); RateBook.utilities(context) }
     }
-    var typed by remember { mutableStateOf(preview?.typed.orEmpty()) }
-    var utility by remember { mutableStateOf(if (atPlans) preview?.utilities?.firstOrNull() else null) }
-    var most by remember(typed, utility) { mutableIntStateOf(ROWS) }
+    var typed by rememberKept(Tab.BATTERY, "ElectricityRates.typed") { preview?.typed.orEmpty() }
+    var utility by rememberKept(Tab.BATTERY, "ElectricityRates.utility", saved = false) { if (atPlans) preview?.utilities?.firstOrNull() else null }
+    val named = remember(all) { all.orEmpty().associateBy { it.name } }
+    // the 2,700 names are gone through a moment after the last letter, and never where the letters are drawn
+    fun search(names: List<RateBook.Utility>): FoundUtilities {
+        val zip = UtilityAreas.zip(typed)
+        return FoundUtilities(if (zip != null) areas?.at(zip).orEmpty().mapNotNull(named::get) else RateBook.find(names, if (UtilityAreas.zipBegun(typed)) "" else typed), zip != null)
+    }
+    var found by remember { mutableStateOf(preview?.utilities?.let(::search)) }
+    if (preview == null) LaunchedEffect(all, areas, typed) {
+        val names = all ?: return@LaunchedEffect
+        if (found != null) kotlinx.coroutines.delay(TYPED_MS)
+        found = withContext(Dispatchers.Default) { search(names) }
+    }
+    var most by remember(found, utility) { mutableIntStateOf(ROWS) }
     val up = { if (utility != null) utility = null else back() }
     if (!LocalInspectionMode.current) androidx.activity.compose.BackHandler { up() }
     Row { EnergyLink(if (utility != null) "‹  Choose your utility" else "‹  Electricity rates", energyInk) { up() } }
@@ -303,9 +320,7 @@ private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(Forma
                 if (all != null && at == null) PlaceKey({ note = it }) { at = it; typed = "" }
             }
             note?.let { PlanNote(it) }
-            val zip = UtilityAreas.zip(typed)
             val begun = UtilityAreas.zipBegun(typed)
-            val named = remember(all) { all.orEmpty().associateBy { it.name } }
             val near = remember(named, areas, at) { at?.let { p -> areas?.near(p.lat, p.lon) }.orEmpty().mapNotNull(named::get) }
             if (near.isNotEmpty() && (typed.isBlank() || begun)) {
                 Heading("Near you", Modifier.padding(top = 22.dp))
@@ -313,14 +328,15 @@ private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(Forma
                 for (x in near) UtilityRow(x, today) { utility = x }
                 Heading("All utilities", Modifier.padding(top = 30.dp))
             }
-            val found = remember(all, areas, typed) { all?.let { if (zip != null) areas?.at(zip).orEmpty().mapNotNull(named::get) else RateBook.find(it, if (begun) "" else typed) } }
-            if (found == null) PlanNote("Reading the plans…")
-            else if (found.isEmpty() && zip != null) PlanNote("No plans here for this ZIP code. Search by name instead.")
-            else if (found.isEmpty()) PlanNote("Nothing found. You can enter your own rates instead.")
+            val rows = found?.rows
+            val byZip = found?.byZip == true
+            if (rows == null) PlanNote("Reading the plans…")
+            else if (rows.isEmpty() && byZip) PlanNote("No plans here for this ZIP code. Search by name instead.")
+            else if (rows.isEmpty()) PlanNote("Nothing found. You can enter your own rates instead.")
             else {
-                if (zip != null) PlanNote(MAYBE)
-                for (x in found.take(most)) UtilityRow(x, today) { utility = x }
-                if (found.size > most) EnergyLink("Show more", energyInk) { most += ROWS }
+                if (byZip) PlanNote(MAYBE)
+                for (x in rows.take(most)) UtilityRow(x, today) { utility = x }
+                if (rows.size > most) EnergyLink("Show more", energyInk) { most += ROWS }
             }
         } else {
             WithIcon(u.number) { PlanName(u.name, 25, weight = FontWeight.SemiBold) }
@@ -336,6 +352,10 @@ private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(Forma
     }
 }
 private const val ROWS = 12
+/** So long after the last letter the list follows. */
+private const val TYPED_MS = 350L
+/** What the list shows, and whether it is that of a ZIP code. */
+private class FoundUtilities(val rows: List<RateBook.Utility>, val byZip: Boolean)
 /** Above those of a place: the sources go by counties, and not every utility has plans here. */
 private const val MAYBE = "These may deliver there. Yours can be missing."
 

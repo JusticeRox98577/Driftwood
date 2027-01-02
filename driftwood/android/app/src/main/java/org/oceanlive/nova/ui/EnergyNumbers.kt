@@ -36,9 +36,18 @@ private val LocalEntry = staticCompositionLocalOf<MutableState<Entry?>> { error(
     }
 }
 
+/** Whether the home plan has more than one price: those are changed on its own page, with their hours. */
+@Composable internal fun rememberPlanHours(): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val price by TripLog.pricePerKwh.collectAsState()
+    val preview = LocalInspectionMode.current
+    return remember(price) { !preview && org.oceanlive.nova.car.ChargeRates.read(context).home.let { it.prices.size > 1 && it.priced } }
+}
+
 @Composable internal fun EnergyPriceDialog(close: () -> Unit) {
     val price by TripLog.pricePerKwh.collectAsState()
-    EnergyNumberDialog("Standard rate · ${energyMoney.code}/kWh", { TripLog.setPricePerKwh(it) }, price, close)
+    if (rememberPlanHours()) { LaunchedEffect(Unit) { org.oceanlive.nova.voice.VoiceNav.open(Tab.BATTERY, "rates"); close() }; return }
+    EnergyNumberDialog("${Lang.t("Home plan")} · ${energyMoney.code}/kWh", { TripLog.setPricePerKwh(it) }, price, close)
 }
 
 @Composable internal fun EnergyNumberDialog(title: String, save: (Double) -> Unit, current: Double? = null, close: () -> Unit) {

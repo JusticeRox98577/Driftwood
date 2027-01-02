@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -116,7 +117,7 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
 
     // map or list: the list when the map can't run here (or the driver picked it)
     var mapProblem by remember { mutableStateOf(if (inspect) "preview" else NavMapGate.blocked(context)) }
-    var listView by rememberSaveable { mutableStateOf(false) }
+    var listView by org.oceanlive.nova.ui.rememberKept(org.oceanlive.nova.ui.Tab.NAVIGATE, "NavigateScreen.listView") { false }
     var follow by remember { mutableStateOf(true) }
     var lastGesture by remember { mutableLongStateOf(0L) }
     // after a pan, follow again by itself 10 s later (nothing to fiddle with while driving)
@@ -376,14 +377,14 @@ private fun Planner(ui: NavUi, modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<NavPlace>>(emptyList()) }
+    var query by org.oceanlive.nova.ui.rememberKept(org.oceanlive.nova.ui.Tab.NAVIGATE, "NavigateScreen.query") { "" }
+    var results by org.oceanlive.nova.ui.rememberKept<List<NavPlace>>(org.oceanlive.nova.ui.Tab.NAVIGATE, "NavigateScreen.results", saved = false) { emptyList() }
     var searching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     var searchNote by remember { mutableStateOf<String?>(null) }
     // one address at more than one map point: the gateway's note over the list (the driver picks; nothing is chosen)
     var conflictNote by remember { mutableStateOf<String?>(null) }
-    var searchedFor by remember { mutableStateOf("") }
+    var searchedFor by org.oceanlive.nova.ui.rememberKept(org.oceanlive.nova.ui.Tab.NAVIGATE, "NavigateScreen.searchedFor", saved = false) { "" }
     var searchMs by remember { mutableLongStateOf(0L) }
     // a business search asks the web through the gateway and takes a few seconds: say so on the button
     LaunchedEffect(searching) {
@@ -645,6 +646,25 @@ private fun Preview(ui: NavUi) {
             ui.external?.let { (app, uri) ->
                 NavButton("Open in $app", false) { NavHandoff.openExternal(context, uri)?.let(toast) }
             }
+        }
+        ui.destination?.let { SaveDestination(it) }
+    }
+}
+
+/** "Save as Home", "Save as Work" for what was looked up, each as long as none is saved: an address can be Home without the car standing there. */
+@Composable
+private fun SaveDestination(place: NavPlace) {
+    val context = LocalContext.current
+    val toast = LocalToast.current
+    val scope = rememberCoroutineScope()
+    var rev by remember { mutableIntStateOf(0) }
+    val inspect = LocalInspectionMode.current
+    val open by produceState(emptyList<String>(), rev, place) {
+        if (!inspect) value = withContext(Dispatchers.IO) { runCatching { NavPlaces.favourites(context).let { saved -> listOf(NavPlaces.HOME, NavPlaces.WORK).filter { NavPlaces.named(saved, it, null) == null } } }.getOrDefault(emptyList()) }
+    }
+    if (open.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (name in open) NavButton(org.oceanlive.nova.ui.Lang.t("Save as ${org.oceanlive.nova.ui.Lang.t(name)}"), false) {
+            scope.launch { withContext(Dispatchers.IO) { NavPlaces.saveFree(context, name, place) }?.let { toast(it.words) }; rev++ }
         }
     }
 }

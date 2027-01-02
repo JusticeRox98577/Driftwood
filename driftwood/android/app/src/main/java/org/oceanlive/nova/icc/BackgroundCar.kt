@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * and Navigate need while no page is open, through the vehicle-data bridge and with nothing plugged in. HeadUnit hands
  * [signals] on with its own readings.
  *
- * One request of at most 16 readings ([NAMES]) every 5 s while driving or charging, every 30 s while parked, none while the
+ * One request of at most 16 readings ([NAMES]) every 5 s while driving or charging, every 30 s while parked (every 4 s whether it is plugged in), none while the
  * car is asleep, in Demo or without the bridge. While a page polls the same things (LiveCarData), its values are taken
  * instead of asking twice.
  *
@@ -46,13 +46,18 @@ object BackgroundCar {
         LiveCatalog.CABLE, ChargeStartStop.CONNECT_LAMP, LiveCatalog.CHARGE_ADDED, LiveCatalog.TIME_TO_LIMIT, LiveCatalog.CHARGE_LIMIT)
     /** What changes slowly: every half minute is enough. */
     private val SLOW = listOf(LiveCatalog.OUTSIDE, LiveCatalog.OUTSIDE_VALID) + TIRE_LAMPS
+    /** What says that the plug went in: soon, also in Park, as the driver is asked about that charge (ui/ChargeAsk.kt). */
+    private val PLUG = listOf(LiveCatalog.CHARGE_KW, LiveCatalog.CHARGE_STATE, LiveCatalog.CABLE, ChargeStartStop.CONNECT_LAMP)
+    const val PLUG_MS = 4_000L
+    /** So new the cable's reading has to be to outweigh another one that says it charges. */
+    const val CABLE_MS = 10_000L
     /** One request (VhalBridge.MAX_BATCH). */
     val NAMES: List<String> = QUICK + SLOW
 
-    /** Pure: how often [name] is read while the car is [doing] that; null: not at all. */
-    fun everyMs(name: String, doing: Doing): Long? = when (doing) {
+    /** Pure: how often [name] is read while the car is [doing] that; null: not at all. [dark]: the screen is, so nobody is there to be asked. */
+    fun everyMs(name: String, doing: Doing, dark: Boolean = false): Long? = when (doing) {
         Doing.DRIVING, Doing.CHARGING -> if (name in SLOW) PARKED_MS else BUSY_MS
-        Doing.PARKED -> PARKED_MS
+        Doing.PARKED -> if (name in PLUG && !dark) PLUG_MS else PARKED_MS
         Doing.ASLEEP -> null
     }
 
@@ -145,7 +150,8 @@ object BackgroundCar {
             val dark = if (screenOn()) { darkSince = null; null } else t - (darkSince ?: t.also { darkSince = it })
             val driven = driven(m?.gear, m?.speedKmh)
             val d = doingOf(m?.gear, m?.speedKmh, chargingOf(driven, chargeState(::raw)) == true, dark)
-            if (d != doing || doingSince == NEVER) { doing = d; doingSince = t }
+            // (all of it together from then on, and at once)
+            if (d != doing || doingSince == NEVER) { doing = d; doingSince = t; synchronized(lock) { askedAt.clear() } }
             if (d == Doing.ASLEEP) return ABSENT_MS                       // not even whether the bridge is there
             val others = synchronized(lock) { joined.toList() }.filter { j -> j.every(d, t - doingSince)?.let { t - j.askedAt >= it } == true }
             val own = due(d, t)
@@ -180,25 +186,28 @@ object BackgroundCar {
                     askedAt[n] = t
                 }
             }
-            return synchronized(lock) { NAMES.filter { n -> everyMs(n, doing)?.let { t - (askedAt[n] ?: NEVER) >= it - SLACK_MS } == true } }
+            return synchronized(lock) { NAMES.filter { n -> everyMs(n, doing, darkSince != null)?.let { t - (askedAt[n] ?: NEVER) >= it - SLACK_MS } == true } }
         }
 
         private fun wait(doing: Doing, t: Long): Long {
-            val (own, others) = synchronized(lock) { NAMES.mapNotNull { n -> everyMs(n, doing)?.let { (askedAt[n] ?: t) + it - t } } to joined.toList() }
+            val (own, others) = synchronized(lock) { NAMES.mapNotNull { n -> everyMs(n, doing, darkSince != null)?.let { (askedAt[n] ?: t) + it - t } } to joined.toList() }
             val theirs = others.mapNotNull { j -> j.every(doing, t - doingSince)?.let { (if (j.askedAt == NEVER) t else j.askedAt) + it - t } }
             return (own + theirs).minOrNull()?.coerceIn(MIN_WAIT_MS, TICK_MS) ?: TICK_MS
         }
 
         /** [name] as the car last said it, while that counts. */
-        fun raw(name: String): String? {
+        fun raw(name: String, newer: Long = Long.MAX_VALUE): String? {
             val t = now()
             val r = synchronized(lock) { reads[name] } ?: return null
             val most = if (name == LiveCatalog.CHARGE_KW && (doing == Doing.DRIVING || doing == Doing.CHARGING)) POWER_STALE_MS else STALE_MS
-            return r.raw.takeIf { t - r.at in 0..most }
+            return r.raw.takeIf { t - r.at in 0..minOf(most, newer) }
         }
 
         fun signals(): Map<String, Double> = if (synchronized(lock) { reads.isEmpty() }) emptyMap() else
-            signalsOf(moving().let { driven(it?.gear, it?.speedKmh) }, ::raw)
+            moving().let { driven(it?.gear, it?.speedKmh) }.let { driven ->
+                // power flows in, and only an older look at the cable says that it is out: not known then
+                signalsOf(driven, ::raw).let { s -> if (!driven && s[CarKeys.CHARGING] == 0.0 && (s[CarKeys.POWER_KW] ?: 0.0) > TripDetector.CHARGE_KW && raw(ChargeStartStop.CABLE, CABLE_MS) == null) s - CarKeys.CHARGING else s }
+            }
 
         fun forget() = synchronized(lock) { reads.clear(); askedAt.clear(); darkSince = null; doing = Doing.PARKED; doingSince = NEVER }
 
@@ -256,6 +265,8 @@ object BackgroundCar {
 
     /** One of [NAMES] as the car last said it; null: not read, or too long ago. */
     fun raw(name: String): String? = if (thread == null) null else reader.raw(name)
+    /** The same, no older than [newer] ms. */
+    fun raw(name: String, newer: Long): String? = if (thread == null) null else reader.raw(name, newer)
 
     /** Whether the car can be asked now: the reader runs, not in Demo, and the bridge answers. Blocks a moment: off the main thread. */
     fun canAsk(): Boolean = thread != null && !org.oceanlive.nova.Demo.on.value && VhalBridge.available()

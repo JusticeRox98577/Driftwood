@@ -926,15 +926,16 @@ fun QuickSettingsHost(modifier: Modifier = Modifier, content: @Composable () -> 
     val openTab = LocalOpenTab.current
     val c = remember { QsController() }
     LaunchedEffect(Unit) { QuickNotes.load(context) }
+    val moving by org.oceanlive.nova.icc.SteeringAdjustRunner.recallProgress.collectAsState()
     // CoastPlay fills the screen: it gets every touch, so a pull would do nothing, and its little tab would only promise one
     val root = androidx.compose.ui.platform.LocalView.current.rootView
     val full = LocalPanelWindow.current?.exposedSlot?.let { it.height() > root.height * .8f } == true
     val on = swipe && !full
-    Box(modifier.quickSwipe(c, on)) {
+    Box(modifier.quickSwipe(c, on && moving == null)) {
         CompositionLocalProvider(LocalQuickSheet provides c) { content() }
         // where to pull: a small faint pill at the top middle (in every screenshot of Driftwood too)
         if (on && !c.open && c.followDp == null) QsGrabber(Modifier.align(Alignment.TopCenter))
-        if (on || c.open || c.followDp != null) QuickSettingsLive(c, openTab)
+        if (moving == null && (on || c.open || c.followDp != null)) QuickSettingsLive(c, openTab)
     }
 }
 

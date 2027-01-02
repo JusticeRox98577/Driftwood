@@ -99,4 +99,16 @@ class TariffTest {
         assertEquals(.12852, less.mean(t(2026, 12, 2, 1), t(2026, 12, 2, 2), ny)!!, 0.0); assertEquals(listOf(.79321, .49613, .12852), less.numbers(less.seasons[0]).map(less::price))
         assertFalse(plan.old(LocalDate.of(2027, 12, 31))); assertTrue(plan.old(LocalDate.of(2028, 1, 2))); assertFalse(Tariff.simple().old(LocalDate.MAX))
     }
+
+    /** The home plan's price where no hours are known: a day's mean; the one rate from before is a plan with one price. */
+    @Test fun whatAKwhUsuallyCosts() {
+        val day = java.time.LocalDate.of(2027, 1, 4); val zone = java.time.ZoneId.of("America/Los_Angeles")
+        org.junit.Assert.assertEquals(.27219, Tariff.one(.27219).usual(day, zone)!!, 0.0)
+        org.junit.Assert.assertEquals((.40 * 18 + .20 * 6) / 24, Tariff.simple(.40, .20, 0, 6 * 60).usual(day, zone)!!, 1e-9)
+        org.junit.Assert.assertNull(Tariff.simple().usual(day, zone)); org.junit.Assert.assertFalse(Tariff.simple().priced)
+        // the old rate fills in a plan that has only its cheap hours, and takes nothing from it
+        val night = Tariff.simple(null, .12, 23 * 60, 6 * 60)
+        org.junit.Assert.assertEquals(night.copy(prices = listOf(.30, .12)), night.withBase(.30)); org.junit.Assert.assertEquals(Tariff.one(.30), Tariff.simple().withBase(.30))
+        val hours = Tariff.simple(null, null, 0, 7 * 60); org.junit.Assert.assertEquals("hours without a price yet", hours.withPrice(0, .30), hours.withBase(.30))
+    }
 }

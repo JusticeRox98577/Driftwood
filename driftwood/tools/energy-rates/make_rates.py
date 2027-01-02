@@ -46,6 +46,15 @@ RATEBOOK = ("ratebook.zip", "https://codeload.github.com/cbetz/ratebook/zip/refs
 DELIVERY = re.compile(r"(delivery|distribution) only|\(unbundled\)|supply charge is not included|does not include any charges associated with generation", re.I)
 # Ratebook's plans that don't name their entry in URDB: what they are called there, or None.
 CALLED = {"pge-ev2-a": "Electric Vehicle EV2 (Sch)", "sce-tou-d-prime": "TOU-D-PRIME", "sdge-ev-tou-5": "EV-TOU-5"}
+# What a utility's own page says where URDB is behind: LADWP changes its adjustment factors every quarter, URDB had April's in January. An entry of URDB's made later wins.
+# https://ladwp.com/account/customer-service/electric-rates/residential-rates, read 2027-01-01: R-1A 0.27219 for the first step, R-1B 0.30095 / 0.30095 / 0.27741 from January
+# to March. Its June to September prices for 2027 aren't out: here they are the summer's energy charges on that page with this quarter's factors (0.20077), as URDB does it.
+# utility: {plan: (read on, in force since, prices, hours, flags)}
+OWN = {"Los Angeles Department of Water & Power": {
+    "Residential Service (R1A): Zone 1": ("20270101", "20270101", "0.27219", "", "t"),
+    "Residential Service (R1A): Zone 2": ("20270101", "20270101", "0.27219", "", "t"),
+    "Residential Time of Use (R1B)": ("20270101", "20270101", "0.35935,0.30095,0.27741,0.27351", "aaaaabbbbaaa|c0b600c1200/c0;d0b600a780b1020d1200/d0", ""),
+}}
 EVENTS = re.compile(r"\bCPP\b|critical[- ]peak", re.I)
 
 # Holidays that count as weekend, for all plans of a utility. URDB has none of them, so only what a utility says itself, with where it says so; Ratebook's
@@ -226,7 +235,16 @@ def main(folder, target, fetch=False):
             books[u].pop((x, False), None), books[u].pop((x, True), None)
         books[u][name, False] = on, since, name, made, days
         replaced += 1
-    newest = max([newest] + [b[5] for b in better])
+    for u, own in OWN.items():
+        for name, (on, since, prices, hours, flags) in own.items():
+            was = books[u].get((name, False))
+            if not was:
+                sys.exit(f"no {name} of {u} any more")
+            if was[0] > on:
+                print("URDB's is newer:", u, name)
+                continue
+            books[u][name, False] = on, since, name, (prices, hours, flags), was[4]
+    newest = max([newest] + [b[5] for b in better] + [o[0] for own in OWN.values() for o in own.values()])
     # "(Utility Company)" only tells two of one name apart
     short = {}
     for u in books:
