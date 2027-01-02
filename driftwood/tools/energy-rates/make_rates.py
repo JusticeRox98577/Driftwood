@@ -12,7 +12,7 @@ To refresh it before a release, with a new folder for what it downloads:
 
     python3 -I make_rates.py --fetch <new folder> ../../android/app/src/main/assets/rates/us_rates.txt
 
-(without --fetch: what is in the folder already), then run RateBookTest, and make_icons.py beside this file for the utilities' pictures. Nothing but the Python standard library.
+(without --fetch: what is in the folder already), then run RateBookTest, and beside this file make_icons.py for the utilities' pictures and make_zips.py for where they deliver. Nothing but the Python standard library.
 
 What goes in: residential plans without an end date, whose price per kWh is known for every hour. What doesn't:
   - plans for the energy alone
