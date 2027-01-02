@@ -157,7 +157,7 @@ object TripRoutes {
         }
         scope.launch {
             while (!TripLog.complete) delay(1_000)
-            TripLog.trips.collect { trips -> runCatching { tidy(app, trips.take(TripStore.MAX_TRIPS).map { it.start }.toSet()) } }
+            TripLog.trips.collect { trips -> runCatching { tidy(app, (trips.take(TripStore.MAX_TRIPS).map { it.start } + listOfNotNull(TripLog.resumed)).toSet()) } }
         }
     }
 

@@ -826,6 +826,9 @@ object TripLog {
     /** The history was really read: until then a trip that isn't in [trips] may still be in the archive (TripRoutes deletes nothing before). */
     @Volatile internal var complete = false
         private set
+    /** The start of the drive that goes on after a restart, known before [complete]: its route stays, also while nothing records it yet. */
+    @Volatile internal var resumed: Long? = null
+        private set
     /** The charge that ended last while this runs (or grew), as it was kept: never one that a restore brought in. */
     @Volatile internal var finished: ChargeSession? = null
         private set
@@ -925,6 +928,7 @@ object TripLog {
                 // a record already in the history (written just before a crash) isn't reopened
                 restoreOpen(TripStore.withoutFinished(savedOpen, data), System.currentTimeMillis())
             }
+            resumed = det.live()?.takeIf { it.trip }?.since
             complete = wasRead
             loaded = true      // only now: the last drive, cut off when the car went to sleep, is back too (TripRoutes deletes routes without a trip)
             archiveRevision.value++
@@ -963,7 +967,7 @@ object TripLog {
                     edits.clear()
                     energyHistory = EnergyHistory()
                     sp.edit().remove("cruise").remove("recentEnergy").remove("energyParking").apply()
-                    auxHistory = AuxHistory(System.currentTimeMillis())
+                    auxHistory = AuxHistory(Battery12VGuard.state.value.lastAt)
                     auxPrefs.edit().remove("history").apply()
                     clearAsked = false; _trips.value = emptyList(); _charges.value = emptyList(); det.lastCharge = null; dirty = true }
                 while (true) {

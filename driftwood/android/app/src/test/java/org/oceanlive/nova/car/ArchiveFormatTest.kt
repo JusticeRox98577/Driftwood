@@ -184,6 +184,8 @@ class ArchiveFormatTest {
         val log = src("car/TripLog")
         assertTrue("the trips are out first", log.indexOf("_trips.value = data.trips") in 1 until log.indexOf("complete = wasRead") && log.indexOf("restoreOpen(TripStore.withoutFinished") < log.indexOf("complete = wasRead"))
         assertTrue(log.indexOf("_trips.value = (drives.toList() + merged.trips)") in 1 until log.indexOf("if (!complete) { complete = true"))
+        assertTrue("the drive that goes on is known first", log.indexOf("resumed = det.live()") in log.indexOf("restoreOpen(TripStore.withoutFinished") until log.indexOf("complete = wasRead"))
+        assertTrue("TripLog.resumed" in src("car/TripRoutes"))
         assertTrue("while (!TripLog.complete) delay" in src("car/TripRoutes")); assertFalse("TripLog.charges" in src("network/OceanNetwork"))
     }
 
@@ -192,9 +194,19 @@ class ArchiveFormatTest {
         assertEquals("park,5000,65000", ArchiveFormat.csv(ArchiveFormat.Row("park", 90_000, "65000,60000,0.1,90000")).split(',').take(3).joinToString(","))
     }
 
+    /** Any amount is in the currency here, also when only the cheap hours have a price. */
+    @Test fun whatCountsAsAPrice() {
+        assertFalse(ChargeRates().anyPrice)
+        assertTrue(ChargeRates(peak = null, off = .12).let { !it.home.priced && it.anyPrice })
+        assertTrue(ChargeRates(publicAc = .4).anyPrice); assertTrue(ChargeRates(fast = .6).anyPrice)
+    }
+
     @Test fun aReadingFromBeforeAClearIsNone() {
         val at = 1_800_000_000_000L; val state = V12UiState().copy(lastAt = at, lastVolts = 12.6)
-        val cleared = AuxHistory(at + 1); cleared.observe(at + 2_000, org.oceanlive.nova.link.Gear.P, state); assertTrue(cleared.snapshot(at + 2_000).points.isEmpty())
+        val cleared = AuxHistory(at); cleared.observe(at + 2_000, org.oceanlive.nova.link.Gear.P, state); assertTrue(cleared.snapshot(at + 2_000).points.isEmpty())
+        // the clock was set back an hour right after: the next reading counts at once
+        val back = at - 3_600_000L
+        cleared.observe(back + 1_000, org.oceanlive.nova.link.Gear.P, state.copy(lastAt = back)); assertEquals(1, cleared.snapshot(back + 1_000).points.size)
         val before = AuxHistory(); before.observe(at + 2_000, org.oceanlive.nova.link.Gear.P, state); assertEquals(1, before.snapshot(at + 2_000).points.size)
     }
 }

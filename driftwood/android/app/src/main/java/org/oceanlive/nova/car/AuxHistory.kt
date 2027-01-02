@@ -7,9 +7,12 @@ internal data class AuxPoint(val at: Long, val volts: Double, val kind: V12Kind?
 internal data class AuxPark(val start: Long, val end: Long, val from: Double, val to: Double)
 internal data class AuxSnapshot(val points: List<AuxPoint>, val park: AuxPark?)
 
-/** Display-only history of the guard's published measurements. Never feeds the grade or alerts. */
-/** [since]: nothing read until then counts; the guard still has its last reading after a clear. */
-internal class AuxHistory(private val since: Long = 0L) {
+/**
+ * Display-only history of the guard's published measurements. Never feeds the grade or alerts.
+ * [cleared]: the time of the reading the guard had when the history was cleared, which it still shows: that one doesn't count.
+ * Told by which reading it is, not by how late: the car's clock may be set back right after.
+ */
+internal class AuxHistory(private val cleared: Long? = null) {
     private val lows = ArrayDeque<AuxPoint>()
     private var latest: AuxPoint? = null
     private var clock = HistoryClock()
@@ -21,7 +24,7 @@ internal class AuxHistory(private val since: Long = 0L) {
     @Synchronized fun observe(now: Long, gear: Gear?, state: V12UiState) {
         val at = state.lastAt
         val v = state.lastVolts
-        if (at == null || v == null || at <= since || now - at !in 0..45_000 || v !in 1.0..20.0) {
+        if (at == null || v == null || at == cleared || now - at !in 0..45_000 || v !in 1.0..20.0) {
             active = null
             return
         }

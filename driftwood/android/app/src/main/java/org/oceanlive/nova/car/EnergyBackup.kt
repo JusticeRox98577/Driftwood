@@ -233,7 +233,9 @@ internal object EnergyBackup {
                 // a cost is a bare number: never one history in two currencies
                 val here = rawQuery("SELECT 1 FROM records WHERE kind='charge' AND cost IS NOT NULL LIMIT 1", null).use { it.moveToFirst() }
                 val chosen = c.getSharedPreferences("nova_trips",0).getString(CURRENCY,null)
-                mine = if (chosen != null || here || ChargeRates.read(c).let { it.home.priced || it.publicAc != null || it.fast != null }) org.oceanlive.nova.ui.EnergyMoney(chosen).code else null
+                // (a gas price, and the one rate from before the home plan, are amounts too)
+                val amounts = c.getSharedPreferences("energyTrips",0).contains("gal") || c.getSharedPreferences("nova_trips",0).contains("price")
+                mine = if (chosen != null || here || amounts || ChargeRates.read(c).anyPrice) org.oceanlive.nova.ui.EnergyMoney(chosen).code else null
                 var priced = false
                 temp.inputStream().use { input -> ArchiveFormat.read(input) { row ->
                     if (row.kind == "charge" && !priced) priced = ArchiveFormat.legacy(row.payload).charges.single().cost != null
