@@ -173,11 +173,62 @@ object Lang {
             if (en.endsWith(mark)) return t(en.removeSuffix(mark)) + mark
         }
         // where a setting is, "General › More › Driving side": each step by itself, as its own page writes it
-        val said = if (STEP in en) en.split(STEP).joinToString(STEP) { t(it) } else matchTemplate(en)
+        val said = if (STEP in en) en.split(STEP).joinToString(STEP) { t(it) } else long(en) ?: joined(en) ?: matchTemplate(en)
             // two lines in one, "Update check failed  ·  Build 55", too long for the table's pattern of them
             ?: if (BESIDE in en) en.split(BESIDE).joinToString(BESIDE) { t(it) } else en
         return said.also { synchronized(found) { found[en] = it } }
     }
+
+    /** [en], a line of the table with {0} in it, in the current language and filled with [words], which are in that language already. */
+    fun fill(en: String, vararg words: String): String = words.foldIndexed(t(en)) { i, said, word -> said.replace("{$i}", word) }
+
+    /** [en] as one text of the table that has several sentences itself: before its sentences are looked up one by one. */
+    private fun long(en: String): String? = if (NEXT !in en) null else templates.firstNotNullOfOrNull { t -> if (t.sentences) t.fill(en) else null }
+
+    /** Several texts in one, "AUTO · Fan 3" or sentence after sentence: each by itself, if the table has them all. */
+    private fun joined(en: String): String? {
+        if (DOT in en) en.split(DOT).map { said(it) ?: return null }.let { return it.joinToString(DOT) }
+        if (NEXT !in en && !en.endsWith(".")) {
+            // "Parking brake: The car doesn't report it", a name of the table and what is said of it
+            val at = en.indexOf(": ").takeIf { it > 0 } ?: return null
+            return (map[en.take(at)] ?: return null) + colon + (said(en.drop(at + 2)) ?: return null)
+        }
+        val parts = en.split(NEXT)
+        val out = StringBuilder()
+        for ((i, part) in parts.withIndex()) {
+            val bare = part.removeSuffix(".")
+            val ends = i < parts.lastIndex || bare != part
+            val words = if (!ends) said(bare) ?: return null
+                else map["$bare."] ?: matchTemplate("$bare.", stop = true) ?: (said(bare) ?: return null).let { if (it.last() in ".。!?…") it else it + stop }
+            if (out.isNotEmpty() && !out.endsWith("。")) out.append(' ')
+            out.append(words)
+        }
+        return out.toString()
+    }
+
+    private fun said(part: String): String? = map[part] ?: if (part.none { it.isLetter() }) part else matchTemplate(part, stop = false)
+
+    /** "Video card firmware 1.2" in a line: a name of the table and its version. */
+    private fun versioned(en: String): String? = VERSION.matchEntire(en)?.let { m -> map[m.groupValues[1]]?.plus(m.groupValues[2]) }
+    private val VERSION = Regex("""(.+)( v?\d\S*)""")
+
+    /** "left vent, right vent and roof" in a line: the words of the table, in its own "and". */
+    private fun list(en: String): String? {
+        val parts = en.split(", ", AND).takeIf { it.size > 1 } ?: return null
+        val words = parts.map { map[it] ?: it.takeIf { w -> w.first().isDigit() }?.let { w -> matchTemplate(w, nested = true) } ?: return null }
+        return if (AND in en) words.dropLast(1).joinToString(comma) + (map[AND] ?: return null) + words.last() else words.joinToString(comma)
+    }
+
+    private const val DOT = " · "
+    private const val NEXT = ". "
+    private const val AND = " and "
+    /** The end of a sentence. */
+    private var stop = "."
+    /** Between a name and what is said of it. */
+    private var colon = ": "
+    /** Between the words of a list. */
+    var comma = ", "
+        private set
 
     /** A [value] in a line put together from parts: inside an Arabic one it still runs from the left. */
     fun value(value: String): String = if (rightToLeft) Reading.own(value) else value
@@ -211,17 +262,21 @@ object Lang {
         map = exact
         rtlMap = exact.takeIf { code == Tongue.ARABIC.code }
         plural = Plurals.of(code)
+        stop = if (Tongue.of(code) in listOf(Tongue.JAPANESE, Tongue.CHINESE, Tongue.CHINESE_TRADITIONAL)) "。" else "."
+        colon = when (code) { "fr" -> " : "; "zh", "zh-TW" -> "："; else -> ": " }
+        comma = when (code) { "ar" -> "، "; "ja", "zh", "zh-TW" -> "、"; else -> ", " }
         templates = temps.sortedByDescending { it.literal }
         synchronized(found) { found.clear() }
     }
 
-    private fun matchTemplate(en: String, nested: Boolean = false): String? {
-        for (t in templates) t.fill(en, nested)?.let { return it }
+    /** [stop]: only those that end with a full stop, or only those that don't; null: all. */
+    private fun matchTemplate(en: String, nested: Boolean = false, stop: Boolean? = null): String? {
+        for (t in templates) if (stop == null || t.stop == stop) t.fill(en, nested)?.let { return it }
         return null
     }
 
     /** [label]: "Failed: {0}", a name and what it is: no English sentence of another kind begins like that. */
-    private class Template(val regex: Regex, val words: String, val literal: Int, val label: Boolean) {
+    private class Template(val regex: Regex, val words: String, val literal: Int, val label: Boolean, val stop: Boolean, val sentences: Boolean) {
         /** [nested]: a captured word may itself be a short template, such as "24 h" inside a longer line. */
         fun fill(en: String, nested: Boolean = false): String? {
             val m = regex.matchEntire(en) ?: return null
@@ -230,14 +285,14 @@ object Lang {
             if (!groupsFit(en, groups)) return null
             var out = Plurals.fill(words, groups, plural)
             groups.forEachIndexed { i, g ->
-                val word = map[g] ?: ofNote(g) ?: if (nested) null else matchTemplate(g, nested = true)
+                val word = map[g] ?: ofNote(g) ?: versioned(g) ?: list(g) ?: if (nested) null else joined(g) ?: matchTemplate(g, nested = true)
                 out = out.replace("{$i}", (word ?: g).let { if (rightToLeft) Reading.own(it) else it })
             }
             return out
         }
 
         private fun groupsFit(en: String, groups: List<String>): Boolean {
-            if (literal >= 12 || label) return true
+            if (literal >= 12 || label || groups.all { it in map }) return true
             if (en.length > 42) return false
             for (g in groups) {
                 if (g.length > 28) return false
@@ -268,7 +323,7 @@ object Lang {
                     if (i < marks.size) pattern.append("(.+?)")
                 }
                 pattern.append("$")
-                return Template(Regex(pattern.toString()), words, literal, LABEL.matches(en))
+                return Template(Regex(pattern.toString()), words, literal, LABEL.matches(en), en.endsWith('.'), literal >= 12 && parts.any { NEXT in it })
             }
         }
     }

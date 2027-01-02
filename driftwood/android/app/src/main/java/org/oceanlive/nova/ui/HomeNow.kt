@@ -64,9 +64,8 @@ internal object HomeNow {
         // on the road only what must be shut there: windows are open because somebody opened them
         val doors = open.filter { it.kind == OpenParts.Kind.DOOR || it.kind == OpenParts.Kind.TRUNK }
         val left = parts?.let { OpenParts.left(it) }.orEmpty()
-        fun big(s: String) = s.replaceFirstChar { it.uppercase() }
         val all = listOfNotNull(
-            if (moving && doors.isNotEmpty()) Line(About.DOOR, big(OpenParts.names(doors)) + " open") else null,
+            if (moving && doors.isNotEmpty()) Line(About.DOOR, OpenParts.opened(doors, emptyMap())) else null,
             org.oceanlive.nova.icc.LowTire.words(wheels)?.let { Line(About.TIRE, it) } ?: if (tires == TireText.CHECK) Line(About.TIRE, "Check the tires") else null,
             if (charge == ChargeWords.Doing.ERROR) Line(About.CHARGE_ERROR, "Charging error. Connect the cable again") else null,
             if (parked) note?.let { Line(About.HEALTH, it) } else null,

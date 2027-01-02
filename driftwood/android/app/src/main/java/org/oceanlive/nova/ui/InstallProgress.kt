@@ -196,9 +196,9 @@ private fun JobRow(job: InstallJob, board: InstallBoard, modifier: Modifier = Mo
             }
             Column(Modifier.weight(1f)) {
                 Text(job.title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead, color = NovaColors.Ink,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Text(label, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = NovaType.Body, color = tone,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    maxLines = 5, overflow = TextOverflow.Ellipsis)
             }
             if (pct != null) Text(liveNumbers("$pct%"), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = NovaColors.Ink)
             CloseButton(if (phase.finished) "Dismiss" else "Hide") { board.dismiss(job.id) }

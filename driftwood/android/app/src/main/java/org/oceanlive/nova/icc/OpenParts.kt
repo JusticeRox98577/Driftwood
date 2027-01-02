@@ -1,6 +1,7 @@
 package org.oceanlive.nova.icc
 
 import org.oceanlive.nova.OwnerPreview
+import org.oceanlive.nova.ui.Lang
 
 /**
  * What is open on the car, in plain words: the doors, the trunk, the windows, the rear window and the roof, from the car's
@@ -209,18 +210,21 @@ object OpenParts {
     /** "partly open", "all the way down"; "open" where nobody knows how far. */
     private fun how(a: Float?): String = when { a == null -> "open"; a >= ALL_DOWN -> "all the way down"; else -> "partly open" }
 
+    /** "Trunk open", "roof partly open": [names] as they are written. */
+    private fun isOpen(names: String, a: Float?): String = Lang.fill("{0} " + how(a), names)
+
     /** Pure: [parts], which are open, with how far where that says something: "Trunk open, both doggy windows partly open". */
     fun opened(parts: List<Part>, amount: Map<Part, Float>): String {
         val doggy = parts.filter { it in DOGGY }.takeIf { d -> d.isNotEmpty() && d.all { it in amount } }.orEmpty()
         val rest = parts - doggy.toSet()
         val out = ArrayList<String>()
-        if (rest.isNotEmpty()) out += names(rest) + " " + how(rest.singleOrNull()?.let { far(it, amount) })
-        if (doggy.size == 1) out += doggy[0].label + " " + how(amount[doggy[0]])
+        if (rest.isNotEmpty()) out += isOpen(names(rest), rest.singleOrNull()?.let { far(it, amount) })
+        if (doggy.size == 1) out += isOpen(Lang.t(doggy[0].label), amount[doggy[0]])
         if (doggy.size == 2) {
             val (l, r) = listOf(Part.SMALL_LEFT, Part.SMALL_RIGHT).map { how(amount[it]) }
-            out += if (l == r) "both doggy windows $l" else "left doggy window $l, right one $r"
+            out += if (l == r) isOpen(Lang.t("both doggy windows"), amount[Part.SMALL_LEFT]) else Lang.fill("left doggy window {0}, right one {1}", Lang.t(l), Lang.t(r))
         }
-        return big(out.joinToString(", "))
+        return big(out.joinToString(Lang.comma))
     }
 
     /** "Trunk", "Trunk and rear left window", "2 doors, trunk and 3 windows": several of a kind are counted. */
@@ -228,12 +232,12 @@ object OpenParts {
         val out = ArrayList<String>()
         for (k in Kind.entries) {
             val of = parts.filter { it.kind == k }
-            when { of.isEmpty() -> {}; of.size == 1 -> out += of[0].label; else -> out += "${of.size} ${if (k == Kind.DOOR) "doors" else "windows"}" }
+            when { of.isEmpty() -> {}; of.size == 1 -> out += Lang.t(of[0].label); else -> out += Lang.t("${of.size} ${if (k == Kind.DOOR) "doors" else "windows"}") }
         }
         return list(out)
     }
 
-    private fun list(words: List<String>): String = if (words.size < 2) words.joinToString("") else words.dropLast(1).joinToString(", ") + " and " + words.last()
+    private fun list(words: List<String>): String = if (words.size < 2) words.joinToString("") else words.dropLast(1).joinToString(Lang.comma) + Lang.t(" and ") + words.last()
     private fun big(s: String) = s.replaceFirstChar { it.uppercase() }
 
     /**
@@ -243,7 +247,7 @@ object OpenParts {
     fun words(n: Now): String? = when {
         !n.read -> null
         n.open.isNotEmpty() -> opened(n.open, n.amount)
-        n.maybe.isNotEmpty() -> big(names(n.maybe)) + " may be open"
+        n.maybe.isNotEmpty() -> big(Lang.fill("{0} may be open", names(n.maybe)))
         n.closed.size == Part.entries.size -> "All closed"
         else -> {
             // a car that says nothing clear of its doggy windows: then it is the doors' windows that are closed, and it says so
@@ -252,14 +256,14 @@ object OpenParts {
             val windows = if (all) "windows" else "door windows"
             val known = listOfNotNull("doors".takeIf { whole(Kind.DOOR) }, windows.takeIf { whole(Kind.WINDOW) }, "trunk".takeIf { whole(Kind.TRUNK) },
                 "rear window".takeIf { whole(Kind.REAR_WINDOW) }, "roof".takeIf { whole(Kind.ROOF) })
-            if (known.size < 2 && !whole(Kind.DOOR) && !whole(Kind.WINDOW)) "Nothing open, as far as the car says".takeIf { !n.unsure } else big(list(known)) + " closed"
+            if (known.size < 2 && !whole(Kind.DOOR) && !whole(Kind.WINDOW)) "Nothing open, as far as the car says".takeIf { !n.unsure } else big(Lang.fill("{0} closed", list(known.map { Lang.t(it) })))
         }
     }
 
     /** The card's sentence as the driver gets out: "The rear left window is still partly open". */
     fun stillOpen(parts: List<Part>, amount: Map<Part, Float> = emptyMap()): String {
         val how = parts.map { how(far(it, amount)) }.distinct().singleOrNull() ?: "open"
-        return if (parts.toSet() == DOGGY) "Both doggy windows are still $how" else if (parts.size == 1) "The ${parts[0].label} is still $how" else "The " + names(parts) + " are still open"
+        return if (parts.toSet() == DOGGY) Lang.t("Both doggy windows are still $how") else if (parts.size == 1) Lang.fill("The {0} is still $how", Lang.t(parts[0].label)) else Lang.fill("The {0} are still open", names(parts))
     }
 
     /** What one forgets when getting out. The doors aren't in it: they stand open just then because people get out. */
