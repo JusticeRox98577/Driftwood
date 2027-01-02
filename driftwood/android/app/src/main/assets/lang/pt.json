@@ -2524,7 +2524,7 @@
  "Quiet": "Silencioso",
  "README": "README",
  "READY": "PRONTO",
- "Recorded periods only. Efficiency uses measured distance. Capacity needs two complete charges gaining at least 20 percentage points. Compare similar temperatures and charge levels.": "Apenas períodos registados. A eficiência usa a distância medida. A capacidade precisa de dois carregamentos completos de pelo menos 20 pontos percentuais. Compare temperaturas e níveis de carga semelhantes.",
+ "Recorded periods only. Efficiency uses measured distance. Capacity needs two complete charges gaining at least 20 percentage points. Compare similar temperatures and charge levels.": "Apenas períodos registados. A eficiência usa a distância medida. A capacidade precisa de dois carregamentos medidos do início ao fim, de pelo menos 20 pontos percentuais. Compare temperaturas e níveis de carga semelhantes.",
  "REGEN": "REGEN",
  "Range": "Autonomia",
  "Range added": "Autonomia ganha",

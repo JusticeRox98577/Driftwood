@@ -891,7 +891,7 @@ object TripLog {
             var demo = false
             // the one rate from before the home plan becomes the home plan, if that has no price (also one from an older backup)
             fun adoptRate() {
-                sp.getFloat("price", -1f).takeIf { it >= 0f }?.let { old ->
+                sp.getFloat("price", -1f).takeIf { it.isFinite() && it >= 0f }?.let { old ->
                     val r = ChargeRates.read(app)
                     if (!r.home.priced) ChargeRates.save(app, r.copy(home = r.home.withBase(old.toString().toDouble())))
                     sp.edit().remove("price").apply()

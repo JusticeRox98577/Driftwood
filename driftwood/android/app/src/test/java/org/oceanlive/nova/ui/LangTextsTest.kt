@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.oceanlive.nova.car.ArchiveFormat
 import org.oceanlive.nova.car.CarHealth
+import org.oceanlive.nova.car.EnergyBackup
 import org.oceanlive.nova.icc.*
 import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.update.CheckResult
@@ -75,12 +76,13 @@ class LangTextsTest {
         fun src(n: String) = File("src/main/java/org/oceanlive/nova/$n.kt").readText()
         val said = listOf("car/EnergyBackup", "car/TripLog", "ui/EnergyFiles").flatMap { f ->
             Regex("""(?:status\.value = |job\(|EnergyLink\((?:if \(expanded\) "[^"]+" else )?)"([^"]+[^" ])"""").findAll(src(f)).map { it.groupValues[1] } } +
-            listOf("Hide energy backups", "Backup verified · Jan 2, 2027, 8:00:00 AM", "Backup verified · Jan 2, 2027, 8:00:00 AM · 3 damaged records left out",
+            listOf("Hide energy backups", EnergyBackup.verified("Jan 2, 2027, 8:00:00 AM", 0), EnergyBackup.verified("Jan 2, 2027, 8:00:00 AM", 3),
+                "Monthly and annual trends", "Annual", "Show earlier periods", "Measured charges", "2 of 3 priced", "First recorded charge Jan 2, 2027",
                 ArchiveFormat.otherCurrency(null, "CAD", true)!!, ArchiveFormat.otherCurrency("USD", "CAD", true)!!)
         assertTrue("only ${said.size} found", said.size > 22)
         for (t in Tongue.entries - Tongue.ENGLISH) { load(t.code); assertEquals(t.code, emptyList<String>(), said.filter { Lang.t(it) == it }) }
         load("de")
-        assertEquals("Sicherung geprüft · Jan 2 · 3 beschädigte Einträge ausgelassen", Lang.t("Backup verified · Jan 2 · 3 damaged records left out"))
+        assertEquals("Sicherung geprüft · Jan 2 · 3 beschädigte Einträge ausgelassen", Lang.t(EnergyBackup.verified("Jan 2", 3)))
     }
 
     /**

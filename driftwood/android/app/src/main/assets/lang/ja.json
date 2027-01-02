@@ -2524,7 +2524,7 @@
  "Quiet": "静か",
  "README": "README",
  "READY": "READY",
- "Recorded periods only. Efficiency uses measured distance. Capacity needs two complete charges gaining at least 20 percentage points. Compare similar temperatures and charge levels.": "記録された期間のみです。電費は測定した距離で計算します。容量には、20ポイント以上増えた完全な充電が2回必要です。似た気温と充電量で比べてください。",
+ "Recorded periods only. Efficiency uses measured distance. Capacity needs two complete charges gaining at least 20 percentage points. Compare similar temperatures and charge levels.": "記録された期間のみです。電費は測定した距離で計算します。容量には、20ポイント以上増え、最初から最後まで測定された充電が2回必要です。似た気温と充電量で比べてください。",
  "REGEN": "回生",
  "Range": "航続距離",
  "Range added": "追加距離",

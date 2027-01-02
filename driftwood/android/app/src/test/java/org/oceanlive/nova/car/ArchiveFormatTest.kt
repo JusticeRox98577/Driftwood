@@ -203,6 +203,10 @@ class ArchiveFormatTest {
         assertTrue(ArchiveFormat.amounts(ChargeRates(peak = null, off = .12), null, -1f))
         assertTrue(ArchiveFormat.amounts(ChargeRates(), "3.65", -1f)); assertTrue(ArchiveFormat.amounts(ChargeRates(), null, .2f))
         assertFalse(ChargeRates(publicAc = -1.0, fast = Double.NaN).anyPrice); assertFalse(ArchiveFormat.amounts(ChargeRates(), null, Float.NaN))
+        assertFalse(ArchiveFormat.amounts(ChargeRates(), null, Float.POSITIVE_INFINITY))
+        // and none is used to price a charge
+        assertEquals(ChargeRates(publicAc = .4), ChargeRates.decode(ChargeRates(publicAc = .4, fast = -1.0).json()))
+        assertFalse(ChargeRates.decode(ChargeRates(peak = -1.0, off = -2.0).json()).anyPrice)
         for (gal in listOf(null, "", "abc", "NaN", "-1")) assertFalse(ArchiveFormat.amounts(ChargeRates(), gal, -1f))
     }
 

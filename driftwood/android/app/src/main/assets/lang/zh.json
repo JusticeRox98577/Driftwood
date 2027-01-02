@@ -2524,7 +2524,7 @@
  "Quiet": "安静",
  "README": "README",
  "READY": "就绪",
- "Recorded periods only. Efficiency uses measured distance. Capacity needs two complete charges gaining at least 20 percentage points. Compare similar temperatures and charge levels.": "仅限有记录的时段。能效按实测距离计算。容量需要两次至少增加 20 个百分点的完整充电。请比较相近的温度和电量。",
+ "Recorded periods only. Efficiency uses measured distance. Capacity needs two complete charges gaining at least 20 percentage points. Compare similar temperatures and charge levels.": "仅限有记录的时段。能效按实测距离计算。容量需要两次至少增加 20 个百分点且全程测量的充电。请比较相近的温度和电量。",
  "REGEN": "回收",
  "Range": "续航",
  "Range added": "增加续航",

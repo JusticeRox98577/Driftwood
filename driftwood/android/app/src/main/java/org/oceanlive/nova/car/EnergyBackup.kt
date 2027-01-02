@@ -211,9 +211,9 @@ internal object EnergyBackup {
         check(p.edit().putString("previous",last).putString("latest",uri.toString()).putLong("saved",now).commit())
         if (discard != null && discard != last && discard != uri.toString())
             runCatching { DocumentsContract.deleteDocument(resolver,Uri.parse(discard)) }
-        status.value = "Backup verified · " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(now)) +
-            if (left > 0) " · $left damaged records left out" else ""
+        status.value = verified(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(now)), left)
     }
+    fun verified(time: String, left: Int) = "Backup verified · $time" + if (left > 0) " · $left damaged records left out" else ""
 
     fun csv(c: Context, uri: Uri) = job("CSV export failed. Check free space.") {
         capture(c)

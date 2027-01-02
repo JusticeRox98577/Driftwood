@@ -159,7 +159,7 @@ internal data class ChargeRates(val home: Tariff = Tariff.simple(), val publicAc
         this(Tariff.simple(peak, off, start, end), publicAc, fast, ac)
 
     /** Any amount was filled in, also only a plan's cheap hours: all of them are in the currency here. */
-    val anyPrice: Boolean get() = (home.prices + publicAc + fast).any { it != null && it.isFinite() && it >= 0 }
+    val anyPrice: Boolean get() = (home.prices + publicAc + fast).any(::isPrice)
 
     fun json() = JSONObject().put("home",home.json()).putOpt("public",publicAc)
         .putOpt("fast",fast).putOpt("ac",ac?.name).toString()
@@ -239,9 +239,12 @@ internal data class ChargeRates(val home: Tariff = Tariff.simple(), val publicAc
             val j = JSONObject(requireNotNull(raw))
             val ac = ChargeSource.entries.find { it.name == j.optString("ac") }
             // before the plans: two prices and one window
-            if (j.has("home")) ChargeRates(Tariff.read(j.getJSONObject("home")) ?: Tariff.simple(),j.num("public"),j.num("fast"),ac)
-            else ChargeRates(j.num("peak"),j.num("off"),j.num("public"),j.num("fast"),j.getInt("start"),j.getInt("end"),ac)
+            // (what is no price, from a damaged backup, is none)
+            fun price(name: String) = j.num(name).takeIf(::isPrice)
+            if (j.has("home")) ChargeRates((Tariff.read(j.getJSONObject("home")) ?: Tariff.simple()).let { h -> h.copy(prices = h.prices.map { it.takeIf(::isPrice) }) },price("public"),price("fast"),ac)
+            else ChargeRates(price("peak"),price("off"),price("public"),price("fast"),j.getInt("start"),j.getInt("end"),ac)
         }.getOrDefault(ChargeRates())
+        private fun isPrice(v: Double?) = v != null && v.isFinite() && v >= 0
     }
 }
 

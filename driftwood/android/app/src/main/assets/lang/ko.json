@@ -2524,7 +2524,7 @@
  "Quiet": "조용함",
  "README": "README",
  "READY": "READY",
- "Recorded periods only. Efficiency uses measured distance. Capacity needs two complete charges gaining at least 20 percentage points. Compare similar temperatures and charge levels.": "기록된 기간만 표시합니다. 효율은 측정된 거리를 사용합니다. 용량에는 20퍼센트포인트 이상 늘어난 완전한 충전이 두 번 필요합니다. 비슷한 온도와 충전량끼리 비교하세요.",
+ "Recorded periods only. Efficiency uses measured distance. Capacity needs two complete charges gaining at least 20 percentage points. Compare similar temperatures and charge levels.": "기록된 기간만 표시합니다. 효율은 측정된 거리를 사용합니다. 용량에는 20퍼센트포인트 이상 늘어나고 처음부터 끝까지 측정된 충전이 두 번 필요합니다. 비슷한 온도와 충전량끼리 비교하세요.",
  "REGEN": "REGEN",
  "Range": "주행 가능 거리",
  "Range added": "추가 주행거리",
