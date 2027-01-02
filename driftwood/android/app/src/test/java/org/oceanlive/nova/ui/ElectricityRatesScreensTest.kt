@@ -65,6 +65,8 @@ class ElectricityRatesScreensTest {
             val ev = plans(RateBook.find(all, "sdge").first()).first { it.name.startsWith("EV-TOU-5") }.tariff
             val before = ev.withPrice(0, .6).let { it.copy(listed = it.terms, checked = false, since = LocalDate.of(2026, 6, 1), updated = LocalDate.of(2026, 7, 1)) }
             one("checked", l, n, rates(PlanView.PLAN, ev, now = ev)); one("new", l, n, rates(PlanView.PLAN, before, now = ev)); one("changed", l, n, rates(PlanView.PLAN, before.withPrice(1, .5), now = ev))
+            val month = plans(RateBook.find(all, "hawaiian").first { it.checked != null }); one("month", l, n, rates(PlanView.PLAN, month.first { it.tariff.changes != null }.tariff)); one("months", l, n, rates(PlanView.PLANS, u = listOf(RateBook.find(all, "peco").first())))
+            one("saturday", l, n, rates(PlanView.HOURS, plans(RateBook.find(all, "seattle").first()).first { it.tariff.workSaturday }.tariff))
             one("own", l, n, rates(PlanView.PLAN, Tariff.simple(.3, .12)))
         }
         screen.unsafeUpdateConfig(tall(640, 1900)); one("narrow", NovaLooks.Stock, true, rates(PlanView.HOURS))

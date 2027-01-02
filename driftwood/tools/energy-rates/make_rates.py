@@ -3,7 +3,7 @@
 
     python3 -I make_rates.py <wattalog>
 
-The plans come from Wattalog, an open database of electricity companies: https://github.com/cariacou/wattalog. <wattalog> is a copy of that
+The plans come from Wattalog, an open database of electricity companies: https://github.com/cariacou/wattalog (release v2027.1.2). <wattalog> is a copy of that
 repository; used are data/us/plans.json, companies.json and plans-left-out.csv, and data/_plans. Wattalog has them from the Utility Rate Database of
 OpenEI, National Laboratory of the Rockies, by D. Zimny-Schmitt and J. Huggins (https://openei.org/wiki/Utility_Rate_Database, CC0 1.0, its catalogue
 page CC BY 4.0); from Ratebook, those checked there (https://github.com/cbetz/ratebook, data CC0 1.0); and read by itself in the companies' own tariffs: only these
@@ -19,10 +19,10 @@ Of a plan with steps the first one counts (flag t), a charge for peak power is n
 
 The file, in UTF-8, one thing a line, fields between tabs:
     driftwood-rates 1 <day of the newest entry, yyyymmdd>
-    <utility> <number of plans> <newest update, yyyymmdd> <its number at the US Energy Information Administration, or nothing> <day its tariff was checked, yyyymmdd or nothing>      one a utility, by name
+    <utility> <number of plans> <newest update, yyyymmdd> <its number at the US Energy Information Administration, or nothing> <day its tariff was checked, yyyymmdd or nothing> <day from which all its checked prices are others, or nothing>      one a utility, by name
     (an empty line)
     =<the utility's place in that list, from 0>                                  then its plans: the checked ones first, then by year, newest first:
-    <plan> <in force since, yyyymmdd or nothing> <updated or checked, yyyymmdd> <flags> <prices, dearest first> <hours, as car/Tariff.kt writes them> <holidays that count as weekend, and S where a Saturday does not, or nothing> <names it had before, between |>
+    <plan> <in force since, yyyymmdd or nothing> <updated or checked, yyyymmdd> <flags> <prices, dearest first> <hours, as car/Tariff.kt writes them> <holidays that count as weekend, and S where a Saturday does not, or nothing> <names it had before, between |> <day from which its price is another, yyyymmdd or nothing>
 Flags: t, d, as above; p: the delivery only; c: checked in the company's own tariff. At the end of a line nothing is written for empty fields.
 """
 import collections
@@ -52,7 +52,7 @@ def entry(p):
     if prices != sorted(set(prices), reverse=True):
         hours, prices = again(hours, prices)
     return dict(name=p["name"], since=day(p.get("since") or p.get("effective")), updated=max(day(p["updated"]), day(p.get("checked"))), flags=flags,
-                prices=",".join(f"{x:.5f}".rstrip("0").rstrip(".") for x in prices), hours=hours, holidays=" ".join(filter(None, [p.get("holidays"), "S" * (p.get("saturday") == "weekday")])), was=[])
+                prices=",".join(f"{x:.5f}".rstrip("0").rstrip(".") for x in prices), hours=hours, changes=day(p.get("next_change")), holidays=" ".join(filter(None, [p.get("holidays"), "S" * (p.get("saturday") == "weekday")])), was=[])
 
 
 def again(hours, prices):
@@ -135,12 +135,14 @@ def main(wattalog, target=TARGET):
     lines = [f"driftwood-rates 1 {newest}"]
     for u in order:
         all_ = books[u].values()
-        lines.append(line(shown.get(u, u), str(len(all_)), max(e["updated"] for e in all_), number[u], max((e["updated"] for e in all_ if "c" in e["flags"]), default="")))
+        ends = [e["changes"] for e in all_ if "c" in e["flags"]]
+        last = max(ends) if ends and all(ends) else ""
+        lines.append(line(shown.get(u, u), str(len(all_)), max(e["updated"] for e in all_), number[u], max((e["updated"] for e in all_ if "c" in e["flags"]), default=""), last))
     lines.append("")
     for i, u in enumerate(order):
         lines.append(f"={i}")
         for e in sorted(books[u].values(), key=lambda e: ("c" not in e["flags"], -int(e["updated"][:4]), e["name"].lower(), e["name"], e["flags"])):
-            lines.append(line(e["name"], e["since"], e["updated"], e["flags"], e["prices"], e["hours"], e["holidays"], "|".join(e["was"])))
+            lines.append(line(e["name"], e["since"], e["updated"], e["flags"], e["prices"], e["hours"], e["holidays"], "|".join(e["was"]), e["changes"]))
     text = "\n".join(lines) + "\n"
     target.write_text(text, "utf-8", newline="\n")
     print(f"{sum(map(len, books.values()))} plans of {len(books)} utilities, up to {newest}: {len(text.encode())} bytes, {len(gzip.compress(text.encode()))} compressed")

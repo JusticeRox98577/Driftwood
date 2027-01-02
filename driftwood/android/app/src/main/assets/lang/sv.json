@@ -5263,6 +5263,7 @@
  "Old, from {0}": "Gammalt, från {0}",
  "Old, from {0}: check the prices on your bill": "Gammalt, från {0}: kontrollera priserna på din räkning",
  "Checked in {0}": "Kontrollerat {0}",
+ "Price of {0}": "Pris från {0}",
  "New prices: {0}. Use them": "Nya priser: {0}. Använd dem",
  "Delivery only": "Bara elnät",
  "Listed as delivery only: add the supply price if your bill is higher": "Bara elnät angivet: lägg till elpriset om din räkning är högre",

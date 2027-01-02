@@ -17,9 +17,9 @@ object RateBook {
 
     /**
      * [number]: the utility's at the US Energy Information Administration, by which its picture is found (UtilityIcons.kt); empty if it has none.
-     * [checked]: when its own tariff was read; null: never.
+     * [checked]: when its own tariff was read; null: never. [changes]: from then on none of its checked prices is sure any more; null: not known.
      */
-    class Utility(val place: Int, val name: String, val plans: Int, val updated: LocalDate?, val number: String = "", val checked: LocalDate? = null) {
+    class Utility(val place: Int, val name: String, val plans: Int, val updated: LocalDate?, val number: String = "", val checked: LocalDate? = null, val changes: LocalDate? = null) {
         /** The name as [find] goes through it, taken apart once. */
         internal val words by lazy(LazyThreadSafetyMode.PUBLICATION) { words(name) }
         internal val run by lazy(LazyThreadSafetyMode.PUBLICATION) { words.joinToString("") }
@@ -42,7 +42,7 @@ object RateBook {
         val out = ArrayList<Utility>(2_700)
         while (true) {
             val f = r.readLine()?.takeIf { it.isNotEmpty() }?.split('\t') ?: return out
-            out += Utility(out.size, f[0], f[1].toInt(), date(f[2]), f.getOrElse(3) { "" }, date(f.getOrElse(4) { "" }))
+            out += Utility(out.size, f[0], f[1].toInt(), date(f[2]), f.getOrElse(3) { "" }, date(f.getOrElse(4) { "" }), date(f.getOrElse(5) { "" }))
         }
     }
 
@@ -62,7 +62,7 @@ object RateBook {
         val (seasons, months) = Tariff.hoursOf(f.getOrElse(5) { "" }, prices.size)!!
         val (holidays, monday) = Tariff.daysOf(f.getOrElse(6) { "" })
         val since = date(f[1]); val updated = date(f[2])
-        val t = Tariff(prices, seasons, months, holidays, monday, of.name, f[0], since, updated, 't' in f[3], 'd' in f[3], 'p' in f[3], 'c' in f[3], workSaturday = Tariff.workSaturday(f.getOrElse(6) { "" }))
+        val t = Tariff(prices, seasons, months, holidays, monday, of.name, f[0], since, updated, 't' in f[3], 'd' in f[3], 'p' in f[3], 'c' in f[3], workSaturday = Tariff.workSaturday(f.getOrElse(6) { "" }), changes = date(f.getOrElse(8) { "" }))
         Plan(f[0], since, updated, t.copy(listed = t.terms), f.getOrElse(7) { "" }.split('|').filter { it.isNotEmpty() })
     }.getOrNull()
     private fun date(t: String): LocalDate? = t.takeIf { it.length == 8 }?.let { runCatching { LocalDate.parse(it, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }

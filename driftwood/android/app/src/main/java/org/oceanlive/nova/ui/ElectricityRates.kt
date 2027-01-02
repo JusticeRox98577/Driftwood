@@ -218,11 +218,14 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
     androidx.compose.material3.Text(name, color = color, fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontFamily = Body, fontWeight = weight, maxLines = lines, overflow = TextOverflow.Ellipsis)
 
 private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+/** "Price of December 2026": the month before the one from which it is another. */
+private fun priceOf(t: Tariff) = "Price of ${t.changes!!.minusMonths(1).format(DateTimeFormatter.ofPattern("LLLL yyyy"))}"
 /** Since when it is in force; whether it was checked in the utility's tariff, as long as it is that plan; one that nobody has looked at for long says so. */
 @Composable private fun PlanAge(t: Tariff, today: LocalDate) {
     val updated = t.updated
     if (t.since != null) PlanNote("In force since ${day(t.since)}")
-    if (updated != null && t.checked && t.untouched && !oldPlan(updated, today)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (t.untouched && t.over(today)) PlanNote(priceOf(t), NovaColors.Warn)
+    else if (updated != null && t.untouched && t.surelyNow(today)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PlanNote("Checked in ${updated.year}"); Icon(NovaIcon.CHECK, energyQuiet, 22.dp)
     }
     if (updated != null && oldPlan(updated, today)) PlanNote("Old, from ${updated.year}: check the prices on your bill", NovaColors.Warn)
@@ -394,7 +397,7 @@ private const val NO_ACCESS = "Driftwood doesn't have location access."
 
 /** "Jun 1, 2026 · $0.12 to $0.79/kWh": since when, and from the least to the most. */
 @Composable private fun planLine(p: RateBook.Plan, today: LocalDate): String {
-    val age = if (oldPlan(p.updated, today)) p.updated?.let { Lang.t("Old, from ${it.year}") } else p.since?.let { day(it) }
+    val age = if (p.tariff.over(today) && !oldPlan(p.updated, today)) Lang.t(priceOf(p.tariff)) else if (oldPlan(p.updated, today)) p.updated?.let { Lang.t("Old, from ${it.year}") } else p.since?.let { day(it) }
     return listOfNotNull(age, priceRange(p.tariff), if (p.tariff.part) Lang.t("Delivery only") else null).joinToString("  ·  ")
 }
 
@@ -404,13 +407,13 @@ private const val NO_ACCESS = "Driftwood doesn't have location access."
 }
 
 @Composable private fun PickRow(p: RateBook.Plan, today: LocalDate, pick: () -> Unit) {
-    val warn = oldPlan(p.updated, today) || p.tariff.part
+    val warn = oldPlan(p.updated, today) || p.tariff.part || p.tariff.over(today)
     Row(Modifier.fillMaxWidth().clickable(onClick = pick).padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             PlanName(p.name, 23)
             Text(planLine(p, today), color = if (warn) NovaColors.Warn else energyQuiet, fontSize = 20.sp)
         }
-        if (p.tariff.checked) PlanYear(p.updated, true, today)
+        if (p.tariff.surelyNow(today)) PlanYear(p.updated, true, today)
     }
     RowLine()
 }
@@ -420,12 +423,12 @@ private const val NO_ACCESS = "Driftwood doesn't have location access."
 @Composable private fun UtilityRow(u: RateBook.Utility, today: LocalDate, pick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).clickable(onClick = pick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { WithIcon(u.number) { PlanName(u.name, 23, lines = 1) } }
-        PlanYear(u.checked ?: u.updated, u.checked != null, today)
+        PlanYear(u.checked ?: u.updated, u.checked != null && (u.changes == null || today < u.changes), today)
     }
     RowLine()
 }
 
-/** The year at a row's edge; the check mark only for what was read in the utility's own tariff. */
+/** The year at a row's edge; the check mark only for what was read in the utility's own tariff, until its prices change. */
 @Composable private fun PlanYear(day: LocalDate?, checked: Boolean, today: LocalDate) {
     if (day == null) return
     val old = oldPlan(day, today)

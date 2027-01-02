@@ -5263,6 +5263,7 @@
  "Old, from {0}": "Старий, {0} року",
  "Old, from {0}: check the prices on your bill": "Старий, {0} року: звірте ціни з рахунком",
  "Checked in {0}": "Перевірено {0}",
+ "Price of {0}": "Ціна: {0}",
  "New prices: {0}. Use them": "Нові ціни: {0}. Застосувати",
  "Delivery only": "Лише доставка",
  "Listed as delivery only: add the supply price if your bill is higher": "Вказано лише доставку: додайте ціну енергії, якщо рахунок вищий",

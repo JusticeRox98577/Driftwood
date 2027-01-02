@@ -5263,6 +5263,7 @@
  "Old, from {0}": "Alt, von {0}",
  "Old, from {0}: check the prices on your bill": "Alt, von {0}: Preise mit der Rechnung vergleichen",
  "Checked in {0}": "Geprüft {0}",
+ "Price of {0}": "Preis von {0}",
  "New prices: {0}. Use them": "Neue Preise: {0}. Übernehmen",
  "Delivery only": "Nur Netzpreis",
  "Listed as delivery only: add the supply price if your bill is higher": "Nur als Netzpreis gelistet: Strompreis dazurechnen, wenn die Rechnung höher ist",

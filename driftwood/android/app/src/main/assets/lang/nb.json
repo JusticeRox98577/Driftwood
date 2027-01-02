@@ -5263,6 +5263,7 @@
  "Old, from {0}": "Gammel, fra {0}",
  "Old, from {0}: check the prices on your bill": "Gammel, fra {0}: sjekk prisene på regningen",
  "Checked in {0}": "Sjekket i {0}",
+ "Price of {0}": "Pris fra {0}",
  "New prices: {0}. Use them": "Nye priser: {0}. Bruk dem",
  "Delivery only": "Bare nettleie",
  "Listed as delivery only: add the supply price if your bill is higher": "Bare nettleie oppgitt: legg til strømprisen hvis regningen er høyere",

@@ -73,6 +73,24 @@ class RateBookTest {
         val both = book("R\t\t20270102\t\t0.3", "R\t\t20260102\tp\t0.1"); assertEquals(.1, RateBook.same(both, both[1].tariff)!!.prices[0])
     }
 
+    /** Where the utility sets its prices anew, a check says nothing from that day on. */
+    @Test fun aCheckEndsWhenThePriceChanges() {
+        val p = book("R\t20261201\t20270102\tc\t0.3\t\t\t\t20270201").single().tariff; val end = LocalDate.of(2027, 2, 1)
+        assertEquals(end, p.changes); assertEquals(p, Tariff.read(org.json.JSONObject(p.json().toString())))
+        assertTrue(p.surelyNow(end.minusDays(1))); assertFalse(p.surelyNow(end)); assertFalse(p.over(end.minusDays(1))); assertTrue(p.over(end))
+        assertTrue("no such day known", p.copy(changes = null).surelyNow(LocalDate.of(2027, 12, 31))); assertFalse("not checked", p.copy(checked = false).surelyNow(end.minusDays(1))); assertFalse("old", p.copy(changes = null).surelyNow(LocalDate.of(2028, 8, 1)))
+        for (u in all.filter { it.checked != null }) { val ends = open { RateBook.plans(it, u) }.filter { it.tariff.checked }.map { it.tariff.changes }; assertEquals(u.name, if (null in ends) null else ends.maxOf { it!! }, u.changes) }
+        assertTrue(all.any { it.changes != null })
+    }
+
+    /** Seattle's Saturdays have the weekday's hours, its holidays Sunday's. */
+    @Test fun aSaturdayLikeAWeekday() {
+        val p = plans("seattle").first { it.name.startsWith("Residential Time of Use") }.tariff; assertTrue(p.workSaturday)
+        assertEquals(listOf(0..359), p.cheap(LocalDate.of(2027, 3, 6))); assertEquals(p.week(LocalDate.of(2027, 3, 5)), p.week(LocalDate.of(2027, 3, 6)))
+        assertNotEquals(p.week(LocalDate.of(2027, 3, 6)), p.week(LocalDate.of(2027, 3, 7))); assertEquals("Christmas 2027 is a Saturday", p.week(LocalDate.of(2027, 3, 7)), p.week(LocalDate.of(2027, 12, 25)))
+    }
+    private fun Tariff.week(d: LocalDate) = day(d)
+
     @Test fun foundByWhatPeopleType() {
         for ((typed, name) in listOf("sdge" to "San Diego Gas", "pg&e" to "Pacific Gas", "SCE" to "Southern California Edison", "con ed" to "Consolidated Edison", "coned" to "Consolidated Edison", "ladwp" to "Los Angeles Department",
             "FPL" to "Florida Power & Light", "san diego" to "San Diego Gas", "austin" to "Austin Energy")) assertTrue("$typed: ${RateBook.find(all, typed).take(3).map { it.name }}", RateBook.find(all, typed).take(4).any { it.name.startsWith(name) })

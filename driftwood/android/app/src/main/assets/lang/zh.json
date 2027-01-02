@@ -5263,6 +5263,7 @@
  "Old, from {0}": "旧数据，{0} 年",
  "Old, from {0}: check the prices on your bill": "旧数据，{0} 年：请核对账单上的价格",
  "Checked in {0}": "{0} 年核对",
+ "Price of {0}": "{0}的价格",
  "New prices: {0}. Use them": "新价格：{0}。使用",
  "Delivery only": "仅输配电",
  "Listed as delivery only: add the supply price if your bill is higher": "仅列出输配电价：若账单更高，请加上购电价格",

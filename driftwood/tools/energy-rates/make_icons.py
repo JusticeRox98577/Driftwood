@@ -3,7 +3,7 @@
 
     python3 -I make_icons.py <wattalog> [--sheet <new folder>]
 
-The pictures come from Wattalog, an open database of electricity companies: https://github.com/cariacou/wattalog (release v2027.1.1). <wattalog> is
+The pictures come from Wattalog, an open database of electricity companies: https://github.com/cariacou/wattalog (release v2027.1.2). <wattalog> is
 a copy of that repository; used are data/us/companies.csv, logos/logos.csv and the pictures they name. Run it again when Wattalog or
 assets/rates/us_rates.txt changed, then UtilityIconsTest. It writes assets/rates/icons/ anew and assets/utility-icons.NOTICE. Needs Pillow and numpy.
 

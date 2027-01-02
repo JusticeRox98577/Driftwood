@@ -5263,6 +5263,7 @@
  "Old, from {0}": "Antiguo, de {0}",
  "Old, from {0}: check the prices on your bill": "Antiguo, de {0}: comprueba los precios en tu factura",
  "Checked in {0}": "Revisado en {0}",
+ "Price of {0}": "Precio de {0}",
  "New prices: {0}. Use them": "Precios nuevos: {0}. Usarlos",
  "Delivery only": "Solo distribución",
  "Listed as delivery only: add the supply price if your bill is higher": "Figura solo la distribución: suma la energía si tu factura es más alta",

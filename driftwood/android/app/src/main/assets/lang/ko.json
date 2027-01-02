@@ -5263,6 +5263,7 @@
  "Old, from {0}": "오래됨, {0}년",
  "Old, from {0}: check the prices on your bill": "오래됨, {0}년: 청구서에서 요금을 확인하세요",
  "Checked in {0}": "{0}년에 확인됨",
+ "Price of {0}": "{0} 요금",
  "New prices: {0}. Use them": "새 요금: {0}. 사용하기",
  "Delivery only": "송배전만",
  "Listed as delivery only: add the supply price if your bill is higher": "송배전만 표시됨: 청구액이 더 높으면 전력 요금을 더하세요",

@@ -5263,6 +5263,7 @@
  "Old, from {0}": "Vanha, vuodelta {0}",
  "Old, from {0}: check the prices on your bill": "Vanha, vuodelta {0}: tarkista hinnat laskustasi",
  "Checked in {0}": "Tarkistettu {0}",
+ "Price of {0}": "Hinta: {0}",
  "New prices: {0}. Use them": "Uudet hinnat: {0}. Ota käyttöön",
  "Delivery only": "Vain siirto",
  "Listed as delivery only: add the supply price if your bill is higher": "Vain siirto ilmoitettu: lisää energian hinta, jos laskusi on suurempi",

@@ -5263,6 +5263,7 @@
  "Old, from {0}": "Stara, z {0}",
  "Old, from {0}: check the prices on your bill": "Stara, z {0}: sprawdź ceny na rachunku",
  "Checked in {0}": "Sprawdzono w {0}",
+ "Price of {0}": "Cena: {0}",
  "New prices: {0}. Use them": "Nowe ceny: {0}. Użyj ich",
  "Delivery only": "Tylko dystrybucja",
  "Listed as delivery only: add the supply price if your bill is higher": "Podano tylko dystrybucję: dodaj cenę energii, jeśli rachunek jest wyższy",

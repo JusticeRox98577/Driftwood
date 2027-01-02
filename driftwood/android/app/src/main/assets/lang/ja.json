@@ -5263,6 +5263,7 @@
  "Old, from {0}": "古い情報（{0}年）",
  "Old, from {0}: check the prices on your bill": "古い情報（{0}年）: 請求書の料金を確認してください",
  "Checked in {0}": "{0}年に確認",
+ "Price of {0}": "{0}の料金",
  "New prices: {0}. Use them": "新しい料金: {0}。使用する",
  "Delivery only": "配送のみ",
  "Listed as delivery only: add the supply price if your bill is higher": "配送のみの記載: 請求額が高ければ電力の単価を足してください",
