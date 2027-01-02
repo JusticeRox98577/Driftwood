@@ -63,8 +63,8 @@ object QuickControls {
     private fun audio(c: Context) = c.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     @Volatile private var lastAmp: Float? = null
     /** 0..1, or null without an audio service. Off the main thread. */
-    fun volume(c: Context): Float? {
-        if (org.oceanlive.nova.icc.AmpVolume.inCall(c)) return org.oceanlive.nova.icc.AmpVolume.phoneLevel()
+    fun volume(c: Context, call: Boolean = org.oceanlive.nova.icc.AmpVolume.inCall(c)): Float? {
+        if (call) return org.oceanlive.nova.icc.AmpVolume.phoneShown()
             ?.let { QsTiles.level(it, org.oceanlive.nova.icc.AmpVolume.MAX) }
         if (org.oceanlive.nova.icc.VhalBridge.availableCached() == true) {
             // the level stays while the speakers are off: at its end, so that a drag doesn't turn them on at the old level
@@ -78,25 +78,29 @@ object QuickControls {
         }
     }
     /** How many steps [volume] has: the amplifier's, or Android's without the bridge. */
-    fun volumeMax(c: Context): Int = if (org.oceanlive.nova.icc.VhalBridge.availableCached() == true) org.oceanlive.nova.icc.AmpVolume.MAX
+    fun volumeMax(c: Context, call: Boolean = false): Int = if (call || org.oceanlive.nova.icc.VhalBridge.availableCached() == true) org.oceanlive.nova.icc.AmpVolume.MAX
         else runCatching { audio(c)?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrNull()?.takeIf { it > 0 } ?: org.oceanlive.nova.icc.AmpVolume.MAX
-    /** Off the main thread. */
-    private fun setVolume(c: Context, f: Float) {
+    /** What the slider was let go at, and whose volume it said it was then ([ofCall]). */
+    private class Slid(val to: Float, val ofCall: Boolean)
+    /** Off the main thread. A call that began or ended since: the level was meant for the other volume, and goes nowhere. */
+    private fun setVolume(c: Context, slid: Slid) {
+        val f = slid.to
         if (org.oceanlive.nova.icc.VhalBridge.available()) {
-            org.oceanlive.nova.icc.CarButtonsRunner.slideTo(c, QsTiles.toLevel(f, org.oceanlive.nova.icc.AmpVolume.MAX))
+            org.oceanlive.nova.icc.CarButtonsRunner.slideTo(c, QsTiles.toLevel(f, org.oceanlive.nova.icc.AmpVolume.MAX), slid.ofCall)
             return
         }
+        if (slid.ofCall || org.oceanlive.nova.icc.AmpVolume.inCall(c)) return
         val a = audio(c) ?: return
         runCatching { a.setStreamVolume(AudioManager.STREAM_MUSIC, QsTiles.toLevel(f, a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0) }
     }
 
     // The sliders' values are written off the main thread, in order and rate limited (LatestWriter): a drag gives 60 a second.
     private val sliders by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "qs-sliders").apply { isDaemon = true } } }
-    private var volumeWriter: LatestWriter<Float>? = null
+    private var volumeWriter: LatestWriter<Slid>? = null
     private var brightnessWriter: LatestWriter<Float>? = null
-    fun slideVolume(c: Context, f: Float) {
+    fun slideVolume(c: Context, f: Float, ofCall: Boolean = false) {
         val app = c.applicationContext
-        (volumeWriter ?: LatestWriter<Float>(sliders, { Thread.sleep(60) }) { setVolume(app, it) }.also { volumeWriter = it }).set(f)
+        (volumeWriter ?: LatestWriter<Slid>(sliders, { Thread.sleep(60) }) { setVolume(app, it) }.also { volumeWriter = it }).set(Slid(f, ofCall))
     }
     /** [failed] (any thread): the level couldn't be set. */
     fun slideBrightness(c: Context, f: Float, failed: () -> Unit) {

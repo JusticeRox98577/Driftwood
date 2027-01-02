@@ -265,4 +265,18 @@ class AmpVolumeTest {
         clock += VhalBridge.PROBE_DOWN_TTL_MS
         assertEquals(batch.size, VhalBridge.readBatchInto(batch, replies, out))                  // back, ~2 s, not 30
     }
+
+    /** A call's own volume only where the car's bridge can set it; elsewhere the keys and the slider stay with Android's. */
+    @Test fun theCallsVolumeNeedsTheBridge() {
+        assertEquals(listOf(true, false, false), listOf(AmpVolume.callsOwn(true) { true }, AmpVolume.callsOwn(true) { false }, AmpVolume.callsOwn(false) { true }))
+    }
+
+    /** A level from the slider goes only to the volume it stood for, and the strip's tap doesn't turn the music off under a call. */
+    @Test fun theCallsSliderNeverSetsTheMusic() {
+        fun src(f: String) = java.io.File("src/main/java/org/oceanlive/nova/$f").readText()
+        val quick = src("ui/QuickControls.kt").substringAfter("private fun setVolume(").substringBefore("audio(c)")
+        assertTrue("MAX), slid.ofCall)" in quick && "if (slid.ofCall || " in quick)
+        assertTrue("call == AmpVolume.inCall(c) && slide(c, level, call)" in src("icc/CarButtonsRunner.kt"))
+        assertTrue("if (AmpVolume.inCall(app)) return false" in src("icc/ClimateOverlay.kt").substringAfter("private fun toggleMute()").substringBefore("CarButtonsRunner.toggleMute(app)"))
+    }
 }

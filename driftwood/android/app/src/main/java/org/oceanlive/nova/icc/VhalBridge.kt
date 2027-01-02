@@ -1543,7 +1543,7 @@ object VhalBridge {
     /** The hands-free level, 0 to 40 as the media one; taken and read back in a car (2027-01-01). Never send a media level here. */
     internal fun callLevel(to: Int, active: () -> Boolean): Result = synchronized(volumeLock) {
         val p = VhalProps.byName.getValue(WriteRules.CALL_SET)
-        if (!AmpVolume.phoneEnabled() || !WriteRules.writable(p) || WriteRules.checkVolume(to, demo()) != null)
+        if (!WriteRules.writable(p) || WriteRules.checkVolume(to, demo()) != null)
             return Result.Err("refused")
         notNow("volume", press = true)?.let { return it }
         if (!active()) return Result.Err("refused")

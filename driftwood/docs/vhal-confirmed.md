@@ -103,6 +103,8 @@ Fisker's launcher hidden on the owner's car, so nothing overrides the write any 
 - `AMP_MUTECTRLSTS` hasn't been looked at in a car. The strip asks for it every 2 s and "louder" before it goes up, so a mute from
   elsewhere (camping mode, Car data) shows as Off. After speakers off or on was sent it counts only once it has said the same: a
   reading that comes late or never changes can't turn the strip round.
+- **During a call** the keys and the slider set the call's own level, `SETI FISKER_BUS1_ICC_HFTVOLSET` (0 to 40), read back as
+  `FISKER_BUS1_AMP_HFTVOLSETSTS`. Confirmed on one car, 2027-01-01; on in every build since 2.25.0 (AmpVolume.inCall).
 - A level the car didn't keep: `AMP_MAIVOLSETSTS`, asked for 1.2 s after the last step, is another one. The strip then says
   "Volume 5: the car didn't keep 4" (`AmpVolume.notKept`). `adb logcat -s CarKeys` and the Media sources check (Developer
   options) have it with the launcher's state, and which player each track button went to.

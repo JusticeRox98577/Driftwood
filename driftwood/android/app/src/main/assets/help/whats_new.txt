@@ -1,3 +1,17 @@
+2.25.0
+• Charging costs by place: save your home, and AC charging there is priced by your home plan, elsewhere as public AC. DC fast has its own price. What a drive costs is estimated from what you paid for the charges before it.
+• When charging starts, a card shows the place and the price as far as they are known, to confirm or to change. In Park only. Turn it off in Electricity rates.
+• One electricity rate: your home plan. A standard rate you typed before is used where the plan has no price yet.
+• Charging page: Stop charging is at the top, a tap on Est. rate changes the price of the charge that runs, and the cost remaining includes what is lost while charging. The charging curve shows this charge beside your average, once there are enough earlier charges of the same kind.
+• Electricity rates: find the US utilities for your ZIP code. LADWP has its prices for January to March 2027.
+• CoastPlay: no black strip or flashes beside Driftwood, full screen also on a turned screen, and it is there again when you come back to Home. Pages stay where you were when it opens or closes.
+• Drivers: a linked profile also keeps your climate, seat, mirror and wheel positions, theme, apps and sound. Driftwood doesn't move the seat, mirrors or wheel to them. With Guest, somebody else can drive and your profile stays as it is.
+• Save my climate on the climate page keeps the climate as it is for you.
+• Steering wheel: Up, Down, In and Out are in Settings and on the Car page, in Park only.
+• Car page: doors, locks, windows, small rear windows and the tailgate glass, compared with one car so far. OV Oops has a Car key in its menu. A side camera closes when you ask.
+• Quick settings: Restart screen, in Park, where the car allows it. With the vehicle-data bridge the volume goes from 0 to 40, as the car counts it.
+• During a phone call the volume keys and the volume slider set how loud the call is; the music keeps its volume. This needs the vehicle-data bridge. Tried in one car so far, so tell us if it doesn't work in yours.
+
 2.24.0
 • Charge in the cheap hours: several windows a day, other hours at weekends, or the cheapest hours of your electricity plan.
 • When one window is over, Driftwood sends the next one to the car by itself: in Park, and only while the car isn't charging. While the screen sleeps, the car keeps to the hours it got last. This is new and not tried in every car yet, so look in the morning whether the car is charged.

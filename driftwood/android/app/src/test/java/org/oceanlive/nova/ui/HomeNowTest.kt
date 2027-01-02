@@ -149,4 +149,10 @@ class HomeNowTest {
         for (r in listOf(true, false)) { assertTrue(OpenShapes.left(Part.REAR_LEFT_DOOR, r)); assertTrue(!OpenShapes.left(Part.REAR_RIGHT_DOOR, r)) }
         for ((p, at) in OpenShapes.GLASS) for (v in at) assertTrue("$p", v in 0f..1f)
     }
+
+    /** A translation of the notes that hasn't this version yet doesn't leave its drivers without any. */
+    @Test fun notesInEnglishWhereTheTranslationLags() {
+        val own = "2.13.1\n• b"; val english = "2.25.0\n• new\n\n2.13.1\n• a"
+        assertEquals(listOf("• new", "• b", "• new", null), listOf(WhatsNew.notes(own, english, "2.25.0"), WhatsNew.notes(own, english, "2.13.1"), WhatsNew.notes(null, english, "2.25.0"), WhatsNew.notes(own, english, "9.9.9")))
+    }
 }

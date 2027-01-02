@@ -442,7 +442,7 @@ object ClimateOverlay {
                         val notKept = CarButtonsRunner.observeVolume(c, amp, asked)
                         r = r.copy(muted = CarButtonsRunner.mutedShown(c, amp))
                         val call = AmpVolume.inCall(c)
-                        if (call) r = r.copy(volume = AmpVolume.phoneLevel(), volumeMax = AmpVolume.MAX, muted = false)
+                        if (call) r = r.copy(volume = AmpVolume.phoneShown(), volumeMax = AmpVolume.MAX, muted = false)
                         if (CarButtonsRunner.fanOffByStrip && r.toggles[ClimateControl.Control.AC] == true) CarButtonsRunner.fanOffByStrip = false
                         r = r.copy(fanOff = fanOffShown(CarButtonsRunner.fanOffByStrip, r.toggles[ClimateControl.Control.AC]))
                         main.post {
@@ -697,6 +697,8 @@ object ClimateOverlay {
     /** The middle of the volume place tapped: speakers off, or back on (CarButtonsRunner.toggleMute); whether it was taken. Main thread. */
     private fun toggleMute(): Boolean {
         val app = appContext ?: return false
+        // the call's volume stands there: a tap on it would turn the music off, unseen
+        if (AmpVolume.inCall(app)) return false
         // speakers on/off is the amplifier's: it needs the bridge (CarButtonsRunner.toggleMute sends nothing without)
         if (VhalBridge.availableCached() != true) {
             note(if (CarButtonsRunner.speakersOff(app)) AmpMute.OFF_NO_BRIDGE else "Speakers on/off: bridge not answering"); return false

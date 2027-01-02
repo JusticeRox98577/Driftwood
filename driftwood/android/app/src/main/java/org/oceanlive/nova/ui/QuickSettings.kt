@@ -674,16 +674,17 @@ private data class Sys(val wifiOn: Boolean?, val wifiNet: String?, val throughCa
     companion object {
         fun read(c: android.content.Context): Sys {
             val icc = runCatching { org.oceanlive.nova.Platform.isIcc(c) }.getOrDefault(false)
+            val call = org.oceanlive.nova.icc.AmpVolume.inCall(c)      // once, for the level, its range and its name
             return Sys(
                 QuickControls.wifiOn(c), QuickControls.wifiNetwork(c), QuickControls.throughCar(c), QuickControls.bluetoothOn(), QuickControls.dndOn(c),
-                QuickControls.brightness(c), QuickControls.canSetBrightness(c), QuickControls.volume(c), QuickControls.driverDisplay(c),
+                QuickControls.brightness(c), QuickControls.canSetBrightness(c), QuickControls.volume(c, call), QuickControls.driverDisplay(c),
                 QuickControls.brightnessAuto(c) == true, QuickControls.canRestoreAutoBrightness(c),
                 climateDisplay = icc && org.oceanlive.nova.icc.ClimateOverlay.hasDisplay(c),
                 climateStrip = icc && org.oceanlive.nova.icc.ClimateOverlay.enabled(c),
                 hotspot = org.oceanlive.nova.icc.Wifi.hotspotOn(c),
                 restart = org.oceanlive.nova.icc.ScreenPower.offeredNow(org.oceanlive.nova.icc.ScreenPower.Action.RESTART, icc),
                 powerOff = org.oceanlive.nova.icc.ScreenPower.offeredNow(org.oceanlive.nova.icc.ScreenPower.Action.POWER_OFF, icc),
-                volumeMax = QuickControls.volumeMax(c), volumeOfCall = org.oceanlive.nova.icc.AmpVolume.inCall(c),
+                volumeMax = QuickControls.volumeMax(c, call), volumeOfCall = call,
             )
         }
     }
@@ -811,7 +812,7 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
             brightness = { f -> QuickControls.slideBrightness(context, f) { main.post { hint = "Driftwood can't change brightness on this screen yet." } } },
             brightnessAuto = { scope.launch(Dispatchers.IO) { QuickControls.restoreAutoBrightness(context) } },
             autoLight = { on -> scope.launch(Dispatchers.IO) { org.oceanlive.nova.icc.ScreenLightRunner.setOn(context, on) } },
-            volume = { f -> QuickControls.slideVolume(context, f) },
+            volume = { f -> QuickControls.slideVolume(context, f, ofCall = s.volumeOfCall) },
             openNote = { key ->
                 val pkg = QuickNotes.packageOf(key)
                 // a video app's or a game's notification opens that app: the same rule as its icon (car/Driving.kt)
