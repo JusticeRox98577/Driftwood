@@ -826,7 +826,7 @@ object TripLog {
     /** The history was really read: until then a trip that isn't in [trips] may still be in the archive (TripRoutes deletes nothing before). */
     @Volatile internal var complete = false
         private set
-    /** The start of the drive that goes on after a restart, known before [complete]: its route stays, also while nothing records it yet. */
+    /** The start of the drive that goes on after a restart, known before [complete]: its route stays, also while nothing records it yet. Null once it has ended. */
     @Volatile internal var resumed: Long? = null
         private set
     /** The charge that ended last while this runs (or grew), as it was kept: never one that a restore brought in. */
@@ -969,6 +969,7 @@ object TripLog {
                     sp.edit().remove("cruise").remove("recentEnergy").remove("energyParking").apply()
                     auxHistory = AuxHistory(Battery12VGuard.state.value.lastAt)
                     auxPrefs.edit().remove("history").apply()
+                    EnergyBackup.clearing(app)
                     clearAsked = false; _trips.value = emptyList(); _charges.value = emptyList(); det.lastCharge = null; dirty = true }
                 while (true) {
                     val update = edits.poll() ?: break
@@ -1023,6 +1024,7 @@ object TripLog {
                 }
                 if (det.plugStarts() != starts) starts = det.plugStarts()
                 _live.value = live
+                if (live?.trip != true) resumed = null
                 // the plug went in: the card comes up (ui/ChargeAsk.kt)
                 plugged?.let { org.oceanlive.nova.ui.ChargeAsk.began(app, it) }
                 val simulated = org.oceanlive.nova.Demo.on.value
@@ -1119,6 +1121,7 @@ object TripLog {
         if (started) { clearAsked = true; return }   // the recorder's own loop writes the file (no race with a new trip)
         context.getSharedPreferences("energyAux", Context.MODE_PRIVATE).edit().remove("history").apply()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("cruise").remove("recentEnergy").remove("energyParking").apply()
+        EnergyBackup.clearing(context)
         val f = File(context.applicationContext.filesDir, FILE)
         scope.launch(Dispatchers.IO) {
             EnergyArchive(context.applicationContext).closing { it.save(emptyList(), emptyList(), true) }

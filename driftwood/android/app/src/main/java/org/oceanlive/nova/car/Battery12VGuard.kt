@@ -129,6 +129,9 @@ object Battery12VGuard {
             asleep = hub.linkUp && st.power == PowerState.SLEEP, source = "car")
     }
 
+    /** Pure: a reading after [last] is published though nothing changed: every 30 s, and at once when the clock was set back. */
+    internal fun due(last: Long?, now: Long): Boolean = last == null || now - last !in 0 until 30_000
+
     private fun step(r: V12Input) {
         val s = tracker.feed(r)
         for (p in s.points) addPoint(p, r.time)
@@ -139,7 +142,7 @@ object Battery12VGuard {
         }
         val cur = _state.value
         val voltsChanged = cur.lastVolts == null || kotlin.math.abs(cur.lastVolts - r.volts) >= 0.05
-        val stale = cur.lastAt == null || r.time - cur.lastAt >= 30_000
+        val stale = due(cur.lastAt, r.time)
         // Republish only on a visible change, so the card doesn't recompose every sample.
         if (s.points.isEmpty() && !voltsChanged && cur.lastKind == s.kind && !stale) return
         _state.value = cur.copy(lastVolts = r.volts.round2(), lastKind = s.kind, lastAt = r.time, lastSource = r.source)

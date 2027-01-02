@@ -35,10 +35,22 @@ internal object EnergyBackup {
     private fun tree(c: Context) = prefs(c).getString("folder", null)?.let(Uri::parse)
     fun changed() { changed.set(true) }
 
+    /** Counts the clears: a capture that read the stores before one writes nothing after it. */
+    private val clears = AtomicInteger()
+    private fun wakes(c: Context) = V12Store.decode(c.getSharedPreferences("battery12v",0).getString("points",null))
+    private fun wakeStamp(p: V12Point) = p.time / 1000 * 1000
+
+    /** The rolling stores are empty now, and the archive is next. The 12 V guard keeps its own points: those it has by now stay out, told by which they are (the clock may be set back). */
+    fun clearing(c: Context) {
+        prefs(c).edit().putStringSet("clearedWakes", wakes(c).map { wakeStamp(it).toString() }.toSet()).apply()
+        clears.incrementAndGet()
+    }
+
     fun cleared(c: Context) {
         changed.set(false)
         disable(c)
-        prefs(c).edit().clear().putLong("cleared",System.currentTimeMillis()).apply()
+        val old = prefs(c).getStringSet("clearedWakes",null).orEmpty().toSet()
+        prefs(c).edit().clear().putStringSet("clearedWakes",old).apply()
         automatic.value = false
         status.value = "History cleared. Automatic backup off. Delete any exported files separately."
     }
@@ -110,24 +122,25 @@ internal object EnergyBackup {
     /** Copy the rolling stores before their display/alert windows expire. Keep the original
      * windows small. The 12 V guard never grades a restored sample. */
     private fun capture(c: Context) {
+        val round = clears.get()      // before the stores are read
         fun text(file: String, key: String) = c.getSharedPreferences(file,0).getString(key,null)
-        val points = V12Store.decode(text("battery12v","points"))
+        val points = wakes(c)
         val aux = text("energyAux","history")?.split('|')?.getOrNull(2).orEmpty()
         val park = text("nova_trips","energyParking").orEmpty()
         val now = System.currentTimeMillis()
         val solar = JSONObject(SolarHistory.snapshotForBackup(c)).getJSONObject("hours")
         val zone = ZoneId.systemDefault()
         val since = if (lastCapture > now) 0L else lastCapture
-        val cleared = prefs(c).getLong("cleared",0L)
+        val old = prefs(c).getStringSet("clearedWakes",null).orEmpty()
         TripLog.archive.write {
+            if (clears.get() != round) return@write
             for (p in points) {
-                val stamp = p.time / 1000 * 1000
-                if (stamp >= since && stamp > cleared) point("wake", stamp, V12Store.encode(listOf(p)), false)
+                val stamp = wakeStamp(p)
+                if (stamp >= since && stamp.toString() !in old) point("wake", stamp, V12Store.encode(listOf(p)), false)
             }
             for (entry in aux.split(';')) {
                 val at = entry.substringBefore(',').toLongOrNull() ?: continue
-                // (the 12 V guard still has its last reading after a clear)
-                if (at >= since && at > cleared) point("voltage", at / AuxHistory.BUCKET * AuxHistory.BUCKET, entry)
+                if (at >= since) point("voltage", at / AuxHistory.BUCKET * AuxHistory.BUCKET, entry)
             }
             for (entry in park.split(';')) {
                 val parts = entry.split(',')
@@ -233,9 +246,8 @@ internal object EnergyBackup {
                 // a cost is a bare number: never one history in two currencies
                 val here = rawQuery("SELECT 1 FROM records WHERE kind='charge' AND cost IS NOT NULL LIMIT 1", null).use { it.moveToFirst() }
                 val chosen = c.getSharedPreferences("nova_trips",0).getString(CURRENCY,null)
-                // (a gas price, and the one rate from before the home plan, are amounts too)
-                val amounts = c.getSharedPreferences("energyTrips",0).contains("gal") || c.getSharedPreferences("nova_trips",0).contains("price")
-                mine = if (chosen != null || here || amounts || ChargeRates.read(c).anyPrice) org.oceanlive.nova.ui.EnergyMoney(chosen).code else null
+                mine = if (chosen != null || here || ArchiveFormat.amounts(ChargeRates.read(c), c.getSharedPreferences("energyTrips",0).getString("gal",null),
+                        c.getSharedPreferences("nova_trips",0).getFloat("price",-1f))) org.oceanlive.nova.ui.EnergyMoney(chosen).code else null
                 var priced = false
                 temp.inputStream().use { input -> ArchiveFormat.read(input) { row ->
                     if (row.kind == "charge" && !priced) priced = ArchiveFormat.legacy(row.payload).charges.single().cost != null
@@ -258,6 +270,7 @@ internal object EnergyBackup {
                 for (key in keys) if (!p.contains(key) && values.has(key) && !(key == CURRENCY && mine != null) && !(foreign && key in PRICES)) {
                     when (key) {
                         "price" -> values.optDouble(key).takeIf { it.isFinite() && it >= 0 && it < 100000 }?.let { editor.putFloat(key,it.toFloat()) }
+                        "gal","mpg" -> values.optString(key).takeIf(ArchiveFormat::amount)?.let { editor.putString(key,it) }
                         "Trip A","Trip B" -> editor.putLong(key,values.optLong(key))
                         else -> (values.opt(key) as? String)?.let { editor.putString(key,it) }
                     }

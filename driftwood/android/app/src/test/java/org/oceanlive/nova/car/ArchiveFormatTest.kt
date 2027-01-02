@@ -185,7 +185,7 @@ class ArchiveFormatTest {
         assertTrue("the trips are out first", log.indexOf("_trips.value = data.trips") in 1 until log.indexOf("complete = wasRead") && log.indexOf("restoreOpen(TripStore.withoutFinished") < log.indexOf("complete = wasRead"))
         assertTrue(log.indexOf("_trips.value = (drives.toList() + merged.trips)") in 1 until log.indexOf("if (!complete) { complete = true"))
         assertTrue("the drive that goes on is known first", log.indexOf("resumed = det.live()") in log.indexOf("restoreOpen(TripStore.withoutFinished") until log.indexOf("complete = wasRead"))
-        assertTrue("TripLog.resumed" in src("car/TripRoutes"))
+        assertTrue("current ?: TripLog.resumed" in src("car/TripRoutes")); assertTrue("if (live?.trip != true) resumed = null" in log)
         assertTrue("while (!TripLog.complete) delay" in src("car/TripRoutes")); assertFalse("TripLog.charges" in src("network/OceanNetwork"))
     }
 
@@ -199,6 +199,10 @@ class ArchiveFormatTest {
         assertFalse(ChargeRates().anyPrice)
         assertTrue(ChargeRates(peak = null, off = .12).let { !it.home.priced && it.anyPrice })
         assertTrue(ChargeRates(publicAc = .4).anyPrice); assertTrue(ChargeRates(fast = .6).anyPrice)
+        // each of them alone; what isn't a number is no price
+        assertTrue(ArchiveFormat.amounts(ChargeRates(peak = null, off = .12), null, -1f))
+        assertTrue(ArchiveFormat.amounts(ChargeRates(), "3.65", -1f)); assertTrue(ArchiveFormat.amounts(ChargeRates(), null, .2f))
+        for (gal in listOf(null, "", "abc", "NaN", "-1")) assertFalse(ArchiveFormat.amounts(ChargeRates(), gal, -1f))
     }
 
     @Test fun aReadingFromBeforeAClearIsNone() {
@@ -208,5 +212,21 @@ class ArchiveFormatTest {
         val back = at - 3_600_000L
         cleared.observe(back + 1_000, org.oceanlive.nova.link.Gear.P, state.copy(lastAt = back)); assertEquals(1, cleared.snapshot(back + 1_000).points.size)
         val before = AuxHistory(); before.observe(at + 2_000, org.oceanlive.nova.link.Gear.P, state); assertEquals(1, before.snapshot(at + 2_000).points.size)
+    }
+
+    /** A steady 12 V battery after the clock was set back: the next reading comes out at once, not when the clock has caught up. */
+    @Test fun theGuardAfterAClockSetBack() {
+        val at = 1_800_000_000_000L
+        assertTrue(Battery12VGuard.due(null, at)); assertFalse(Battery12VGuard.due(at, at + 2_000)); assertTrue(Battery12VGuard.due(at, at + 30_000))
+        assertTrue(Battery12VGuard.due(at, at - 3_600_000))
+    }
+
+    /** What was there before a clear stays out of the archive by which it is, never by its time. */
+    @Test fun aClearAndTheArchive() {
+        fun src(n: String) = java.io.File("src/main/java/org/oceanlive/nova/$n.kt").readText()
+        val b = src("car/EnergyBackup"); val capture = b.substringAfter("private fun capture(")
+        assertTrue(capture.indexOf("clears.get()") in 1 until capture.indexOf("wakes(c)"))
+        assertTrue("if (clears.get() != round) return@write" in capture); assertFalse("currentTimeMillis" in b.substringAfter("fun clearing(").substringBefore("fun tick("))
+        val log = src("car/TripLog"); assertTrue(log.indexOf("auxPrefs.edit().remove(\"history\")") in 1 until log.indexOf("EnergyBackup.clearing(app)"))
     }
 }

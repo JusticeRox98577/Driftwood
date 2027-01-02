@@ -138,6 +138,7 @@ class TripRoutesTest {
         assertEquals(setOf(1L), TripRoutes.toDelete(listOf(s(1), s(2), s(3)), setOf(2, 3), null))
         assertEquals("history cleared", setOf(1L, 2L), TripRoutes.toDelete(listOf(s(1), s(2), s(3)), emptySet(), current = 3))
         assertEquals("maybe still open after a restart", emptySet<Long>(), TripRoutes.toDelete(listOf(s(3, age = 60_000)), emptySet(), null))
+        assertEquals("the one that goes on, also past the limit and not in the history", setOf(2L), TripRoutes.toDelete(listOf(s(1), s(2), s(3)), setOf(2, 3), current = 1, maxTotal = 15))
         assertEquals("the oldest past the limit", setOf(1L), TripRoutes.toDelete(listOf(s(1), s(2), s(3)), setOf(1, 2, 3), null, maxTotal = 25))
     }
 
