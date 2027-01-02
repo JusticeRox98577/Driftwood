@@ -3619,6 +3619,7 @@
  "Volume, temperature, fan, Home and the scroll wheel": "Volume, température, ventilation, Accueil et molette",
  "Waiting": "En attente",
  "Waiting (screen off, a call, or another app has the microphone).": "En attente (écran éteint, appel, ou une autre appli utilise le micro).",
+ "Off while CarPlay or Android Auto is connected.": "Désactivé tant que CarPlay ou Android Auto est connecté.",
  "Waiting for CoastPlay to be closed": "En attente de la fermeture de CoastPlay",
  "Waiting for CoastPlay's CarPlay or Android Auto session to end": "En attente de la fin de la session CarPlay ou Android Auto de CoastPlay",
  "Waiting for GPS…": "En attente du GPS…",

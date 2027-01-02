@@ -3619,6 +3619,7 @@
  "Volume, temperature, fan, Home and the scroll wheel": "Äänenvoimakkuus, lämpötila, puhallin, Koti ja ratin rulla",
  "Waiting": "Odottaa",
  "Waiting (screen off, a call, or another app has the microphone).": "Odottaa (näyttö pois, puhelu tai toinen sovellus käyttää mikrofonia).",
+ "Off while CarPlay or Android Auto is connected.": "Pois päältä, kun CarPlay tai Android Auto on yhdistetty.",
  "Waiting for CoastPlay to be closed": "Odotetaan CoastPlayn sulkemista",
  "Waiting for CoastPlay's CarPlay or Android Auto session to end": "Odotetaan CoastPlayn CarPlay- tai Android Auto -istunnon päättymistä",
  "Waiting for GPS…": "Odotetaan GPS:ää…",

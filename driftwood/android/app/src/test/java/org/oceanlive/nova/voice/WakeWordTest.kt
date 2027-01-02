@@ -94,6 +94,8 @@ class WakeWordTest {
         assertEquals(Why.NO_MODEL, WakeMachine.blocker(ok.copy(modelReady = false), 0))
         assertEquals(Why.NO_PERMISSION, WakeMachine.blocker(ok.copy(permission = false), 0))
         assertEquals(Why.CALL, WakeMachine.blocker(ok.copy(inCall = true, session = true), 0))
+        assertEquals(Why.CALL, WakeMachine.blocker(ok.copy(inCall = true, phoneSession = true), 0))
+        assertEquals(Why.PHONE_SESSION, WakeMachine.blocker(ok.copy(phoneSession = true, session = true, otherRecording = true), 0))
         assertEquals(Why.SESSION, WakeMachine.blocker(ok.copy(session = true, otherRecording = true), 0))
         assertEquals(Why.OTHER_APP_RECORDING, WakeMachine.blocker(ok.copy(otherRecording = true), 0))
         assertEquals(Why.BUSY_CPU, WakeMachine.blocker(ok.copy(backOffUntil = 100), 50))
@@ -132,6 +134,28 @@ class WakeWordTest {
         assertEquals(Decision.Wait(Why.SETTLING), t.decide(ok, 1_300))
         assertEquals(Decision.Wait(Why.SETTLING), t.decide(ok, 2_199))
         assertEquals(Decision.Listen, t.decide(ok, 2_200))
+    }
+
+    /** CarPlay or Android Auto: the microphone is the phone's from the first moment to the end, also of a session that ended without a word. */
+    @Test fun aPhoneSessionHasTheMicrophone() {
+        val t = WakeMachine.Tracker(resumeMs = 1_000)
+        t.decide(ok, 0); assertEquals(Decision.Listen, t.decide(ok, 1_000))
+        assertEquals(Decision.Wait(Why.PHONE_SESSION), t.decide(ok.copy(phoneSession = true), 1_100))
+        assertEquals(Decision.Wait(Why.SETTLING), t.decide(ok, 50_000))
+        assertEquals(Decision.Listen, t.decide(ok, 51_000))
+        assertEquals(2_000L, WakeListener.pauseMs(Why.PHONE_SESSION, mutePending = false))
+
+        assertFalse(WakeMachine.phoneSession(running = false, answeredAt = 1_000, now = 1_000))
+        assertTrue(WakeMachine.phoneSession(running = true, answeredAt = 1_000, now = 1_000 + WakeMachine.ASK_MS * 2))
+        // CoastPlay doesn't answer any more: it doesn't count for good
+        assertFalse(WakeMachine.phoneSession(running = true, answeredAt = 1_000, now = 1_000 + WakeMachine.ANSWER_MS))
+
+        assertTrue(WakeMachine.askDue(running = null, askedAt = 0, now = 5_000))
+        assertFalse(WakeMachine.askDue(running = null, askedAt = 5_000, now = 6_000))
+        assertTrue(WakeMachine.askDue(running = null, askedAt = 5_000, now = 5_000 + WakeMachine.ASK_MS))
+        assertTrue(WakeMachine.askDue(running = true, askedAt = 5_000, now = 5_000 + WakeMachine.ASK_MS))
+        // no session: CoastPlay tells of the next one, and isn't asked over and over
+        assertFalse(WakeMachine.askDue(running = false, askedAt = 5_000, now = 5_000_000))
     }
 
     @Test fun otherRecordersAndCpuBackOff() {
