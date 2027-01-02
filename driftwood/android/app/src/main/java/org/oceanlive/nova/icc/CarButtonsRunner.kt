@@ -423,12 +423,48 @@ object CarButtonsRunner {
      * is being sent go out together after it ([roll]); true for those too.
      */
     fun volume(dir: Int, repeat: Boolean = false, done: (Int?, Int?) -> Unit = { _, _ -> }): Boolean {
+        val c = app
+        if (AmpVolume.inCall(c)) {
+            if (repeat) return task(loud, true) { phoneVolume(c, dir, 1, done) }
+            if (!phoneRoll.press(dir)) return true
+            val taken = task(loud) {
+                val steps = phoneRoll.take()
+                if (steps != 0) phoneVolume(c, Integer.signum(steps), kotlin.math.abs(steps), done)
+            }
+            if (!taken) phoneRoll.take()
+            return taken
+        }
         if (repeat) return task(loud, true) { volumeStep(dir, 1, true, done) }
         if (!roll.press(dir)) return true                          // the one that waits takes it along
         val taken = task(loud) { roll.take().let { n -> if (n != 0) volumeStep(Integer.signum(n), Math.abs(n), false, done) } }
         if (!taken) roll.take()
         return taken
     }
+    private val phoneRoll = AmpVolume.Roll()
+
+    /** The level last sent in a call, and when: the car tells it only half a second later, and the next click goes on from it. */
+    private var callSent: Int? = null
+    private var callSentAt = 0L
+
+    private fun phoneVolume(c: Context?, dir: Int, presses: Int, done: (Int?, Int?) -> Unit): Int? {
+        val now = SystemClock.elapsedRealtime()
+        val sent = callSent?.takeIf { now - callSentAt in 0..CarButtons.PENDING_MS }
+        val plan = AmpVolume.plan(if (sent == null) AmpVolume.phoneLevel() else null, sent, now - callSentAt, dir, presses)
+        if (!AmpVolume.inCall(c)) return null
+        if (plan is AmpVolume.Plan.Send && !phoneTo(c, plan.value)) { callSent = null; return null }
+        val level = when (plan) {
+            is AmpVolume.Plan.Send -> plan.value
+            is AmpVolume.Plan.AtEnd -> plan.level
+            else -> null
+        }
+        ClimateOverlay.flash(AmpVolume.note(plan), c, icon = VOLUME)
+        done(level, AmpVolume.MAX)
+        return level
+    }
+
+    private fun phoneTo(c: Context?, level: Int): Boolean =
+        VhalBridge.callLevel(level) { AmpVolume.inCall(c) }.isOk.also { if (it) { callSent = level; callSentAt = SystemClock.elapsedRealtime() } }
+
     private val roll = AmpVolume.Roll()
     /** A step that took this long from the key to the car's answer is worth a line. */
     private const val SLOW_MS = 700L
@@ -466,6 +502,7 @@ object CarButtonsRunner {
     private fun volumeStep(dir: Int, presses: Int, repeat: Boolean, done: (Int?, Int?) -> Unit) {
         val c = app
         val now = SystemClock.elapsedRealtime()
+        if (AmpVolume.inCall(c)) return
         val up = VhalBridge.atHand()
         // the first notch in a while: all it has to know in one go, or nothing at all when the strip has just read it
         val fresh = pendingVol != null && now - pendingVolAt in 0..CarButtons.PENDING_MS
@@ -477,7 +514,7 @@ object CarButtonsRunner {
             if (!up && muteState(c).muted) ClimateOverlay.flash(AmpMute.OFF_NO_BRIDGE, c, refresh = !repeat, icon = VOLUME)
         }
         val step = AmpVolume.step(dir, pendingVol, now - pendingVolAt, up, presses,
-            read = { levelAhead(now)?.let { VhalBridge.Result.Ok("$it") } ?: pressRead?.takeIf { r -> r != VhalBridge.Result.Err(VhalBridge.NO_REPLY) } ?: VhalBridge.read(AmpVolume.STATUS) }, write = { VhalBridge.writeVolume(it) })
+            read = { levelAhead(now)?.let { VhalBridge.Result.Ok("$it") } ?: pressRead?.takeIf { r -> r != VhalBridge.Result.Err(VhalBridge.NO_REPLY) } ?: VhalBridge.read(AmpVolume.STATUS) }, write = { if (AmpVolume.inCall(c)) VhalBridge.Result.Err("refused") else VhalBridge.writeVolume(it) })
         val took = SystemClock.elapsedRealtime() - loud.askedAt
         val line = "volume ${if (dir > 0) "+" else "-"}$presses${if (repeat) " (repeat)" else ""}: bridge ${if (up) "up" else "not answering"} -> $step, $took ms after the key"
         // a slow one is kept for the owner's report
@@ -684,10 +721,17 @@ object CarButtonsRunner {
      * a step during or right after it goes on from there (one after the other, with the steps). Above 0 it turns the speakers
      * on. Waits until it is sent; false when the car didn't take it. Off the main thread.
      */
-    fun slideTo(c: Context, level: Int): Boolean =
-        runCatching { loud.worker.submit(java.util.concurrent.Callable { slide(c, level) }).get() }.getOrDefault(false)
+    fun slideTo(c: Context, level: Int): Boolean {
+        val call = AmpVolume.inCall(c)
+        return runCatching { loud.worker.submit(java.util.concurrent.Callable {
+            call == AmpVolume.inCall(c) && slide(c, level)
+        }).get() }.getOrDefault(false)
+    }
 
     private fun slide(c: Context, level: Int): Boolean {
+        if (AmpVolume.inCall(c)) {
+            return phoneTo(c, level).also { if (it) ClimateOverlay.volumeShown(level, AmpVolume.MAX) }
+        }
         if (VhalBridge.writeVolume(level) is VhalBridge.Result.Err) { levelLost(); return false }
         val now = SystemClock.elapsedRealtime()
         pendingVol = level; pendingVolAt = now

@@ -17,6 +17,12 @@ object MiniRadarPlace {
     const val LANDSCAPE_H_DP = 230
     const val PORTRAIT_W_DP = 300
     const val PORTRAIT_H_DP = 210
+    /**
+     * Pure: whether it stays away. [coast]: CoastPlay is seen, on a page of Driftwood's or over the whole screen. It lay over the
+     * phone's own map and keys (the owner, 2027-01-01).
+     */
+    fun away(resumed: Boolean, overlay: Boolean, reverse: Boolean, coast: Boolean): Boolean = resumed || overlay || reverse || coast
+
     /** Gap from the edges and the reserved bands (dp), and from the top band (dp: the quick settings pull-down). */
     const val MARGIN_DP = 12
     const val TOP_GAP_DP = 36

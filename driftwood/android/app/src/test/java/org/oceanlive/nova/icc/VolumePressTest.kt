@@ -25,9 +25,12 @@ class VolumePressTest {
     /** One entry for each connection, its lines joined. */
     private val talks = java.util.Collections.synchronizedList(ArrayList<String>())
     private var level = 12
+    private var phone = 5
     private val slept = java.util.Collections.synchronizedList(ArrayList<Long>())
 
     private fun reply(l: String): String = when {
+        l == "GETI 557842821" -> "OK $phone"
+        l.startsWith("SETI 557843782 ") -> { phone = l.substringAfterLast(' ').toInt(); "OK" }
         l == "GETI 557842824" -> "OK $level"
         l.startsWith("SETI 557843777 ") -> { level = l.substringAfterLast(' ').toInt(); "OK" }
         else -> "OK 0"
@@ -49,6 +52,28 @@ class VolumePressTest {
     private fun turn(dir: Int) {
         val done = CountDownLatch(1)
         assertTrue(CarButtonsRunner.volume(dir) { _, _ -> done.countDown() }); assertTrue(done.await(5, TimeUnit.SECONDS))
+    }
+
+    @Test fun aCallUsesItsOwnReadingAndTheNextPressIsMediaAgain() {
+        val waits = org.oceanlive.nova.phone.Calls::class.java.getDeclaredField("waits").apply { isAccessible = true }
+            .get(org.oceanlive.nova.phone.Calls) as org.oceanlive.nova.phone.AfterCall
+        turn(+1)
+        assertEquals(13, level)
+        talks.clear()
+        try {
+            waits.set(true)
+            turn(+1)
+            assertEquals(6, phone)
+            assertEquals(13, level)
+            assertEquals(listOf("SETI 557843782 6"), talks.filter { it.startsWith("SETI") })
+            // the next click goes on from it: the car tells the new level only half a second later
+            val asked = talks.count { it == "GETI 557842821" }
+            turn(+1)
+            assertEquals(7, phone); assertEquals(asked, talks.count { it == "GETI 557842821" })
+        } finally { waits.set(false) }
+        turn(-1)
+        assertEquals(12, level)
+        assertEquals(7, phone)
     }
 
     /** Nobody read anything lately: one question with all it needs, then the level. It was four, each behind everybody else's. */

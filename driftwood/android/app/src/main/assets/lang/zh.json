@@ -40,6 +40,8 @@
  "%,.0f mi": "%,.0f mi",
  "%.0f kW": "%.0f kW",
  "%.0f%%": "%.0f%%",
+ "A small Road view over other apps. Never over Driftwood or CoastPlay.": "在其他应用上方显示小型道路视图。不会覆盖 Driftwood 或 CoastPlay。",
+ "Call volume": "通话音量",
  "%.1f V": "%.1f V",
  "(hidden: private)": "（已隐藏：私密）",
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "（iPhone：个人热点，也可通过蓝牙共享；Android：蓝牙网络共享），然后加入其 ",

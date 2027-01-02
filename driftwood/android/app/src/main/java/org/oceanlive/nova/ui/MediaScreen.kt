@@ -252,7 +252,7 @@ private fun FullMediaCard(n: NowPlaying?, allowed: Boolean, modifier: Modifier) 
 @Composable
 fun MediaScreen() {
     // the songs played last and the sleep timer (ui/PlayedPage.kt)
-    var more by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var more by rememberKept(Tab.MEDIA, "MediaScreen.more") { false }
     // asked for from elsewhere (the settings search); OV Oops has a "More" of its own for them (ui/StockMore.kt)
     val asked by org.oceanlive.nova.voice.VoiceNav.pending.collectAsState()
     androidx.compose.runtime.LaunchedEffect(asked) {

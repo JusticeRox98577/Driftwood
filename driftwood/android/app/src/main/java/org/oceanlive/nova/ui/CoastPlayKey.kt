@@ -26,6 +26,7 @@ internal object CoastPlayKey {
 
     /** Main thread. [here]: whether Driftwood is on screen, asked again and again. */
     fun tap(context: Context, pkg: String, here: () -> Boolean) {
+        if (OreoPanel.carShowsCamera()) return      // nothing of Driftwood's brings it up over that
         job?.cancel()
         words.value = CoastPlaySwap.KEY_OPENING
         val at = SystemClock.elapsedRealtime()

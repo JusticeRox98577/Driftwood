@@ -40,6 +40,8 @@
  "%,.0f mi": "%,.0fmi",
  "%.0f kW": "%.0fkW",
  "%.0f%%": "%%%.0f",
+ "A small Road view over other apps. Never over Driftwood or CoastPlay.": "Diğer uygulamaların üzerinde küçük bir yol görünümü. Driftwood veya CoastPlay üzerinde asla görünmez.",
+ "Call volume": "Arama ses düzeyi",
  "%.1f V": "%.1fV",
  "(hidden: private)": "(gizli: özel)",
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: Kişisel Erişim Noktası, Bluetooth üzerinden de paylaşır; Android: Bluetooth ile internet paylaşımı), sonra ağına ",

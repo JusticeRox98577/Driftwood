@@ -40,6 +40,8 @@
  "%,.0f mi": "%,.0f миль",
  "%.0f kW": "%.0fкВт",
  "%.0f%%": "%.0f%%",
+ "A small Road view over other apps. Never over Driftwood or CoastPlay.": "Небольшой вид дороги поверх других приложений. Никогда поверх Driftwood и CoastPlay.",
+ "Call volume": "Громкость звонка",
  "%.1f V": "%.1fВ",
  "(hidden: private)": "(скрыто: личное)",
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: «Режим модема», работает и по Bluetooth; Android: Bluetooth-модем), затем подключитесь к его ",

@@ -153,6 +153,10 @@ class StockSettingsState(open: StockName = StockName.GENERAL, built: Int = 1, do
     internal var built: Int by mutableIntStateOf(built)
     internal val stagger = built == 1
     internal val scroll = ScrollState(down)
+    /** How far down the other of Driftwood's two screens stood, which this one goes on from ([SettingsKept]). */
+    internal var resume: Int? = null
+    /** The same for the one list: its row, [resume] being how far into that. */
+    internal var resumeRow: Int? = null
 
     companion object { const val ALL = 99 }
 }
@@ -225,13 +229,23 @@ internal fun StockSettingsFrame(search: SettingsSearchState = rememberSettingsSe
         SettingsFound.comes(f.group); SettingsFound.rowMissing(f.group, o.title)
         SettingsFocus.done(f)
     }
+    val screen = rememberScreenId()
+    LaunchedEffect(st, screen) {
+        androidx.compose.runtime.snapshotFlow { st.more to st.scroll.value }.collect { (more, down) ->
+            // (not while it is still on its way back down)
+            if (st.resume == null) SettingsKept.note(screen) { copy(more = more, down = down) }
+        }
+    }
     // the car's Back key leaves "More" first
     if (st.more && androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) androidx.activity.compose.BackHandler { st.more = false }
     LaunchedEffect(st.open, st.more) {
         if (!st.stagger) return@LaunchedEffect
-        st.scroll.scrollTo(0)
-        if (!st.more) return@LaunchedEffect
-        for (n in 1..st.open.groups.size + 1) { st.built = n; withFrameNanos { }; withFrameNanos { } }
+        val back = st.resume
+        st.resume = null
+        if (back == null) st.scroll.scrollTo(0)
+        if (st.more) for (n in 1..st.open.groups.size + 1) { st.built = n; withFrameNanos { }; withFrameNanos { } }
+        else if (back != null) { withFrameNanos { }; withFrameNanos { } }
+        if (back != null) st.scroll.scrollTo(back)
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 900.dp
@@ -340,14 +354,16 @@ private fun StockMoreTitle(name: StockName, onBack: () -> Unit) {
 
 /** The open name lives as long as the page, and longer in [place]; asked for a section ([SettingsFocus]), it opens on that one's at once. */
 @Composable
-private fun rememberStockSettings(place: MutableState<String?>?): StockSettingsState = remember {
+private fun rememberStockSettings(place: MutableState<String?>?): StockSettingsState { val screen = rememberScreenId(); return remember {
     val asked = SettingsFocus.flow.value?.takeIf { SettingsFocus.isFor(it, it.group) && !it.dev }
     val first = asked?.let { StockFirst.meant(it) }
+    val kept = if (asked == null) SettingsKept.from(screen) else null
     val section = asked?.let { it.outer ?: it.group }
-    StockSettingsState(first?.under ?: (section ?: place?.value)?.let { StockName.of(it) } ?: lastOpen, more = asked != null && first == null, place = place)
+    StockSettingsState(first?.under ?: (section ?: place?.value.takeIf { kept == null })?.let { StockName.of(it) } ?: lastOpen, more = if (asked != null) first == null else kept?.more == true, place = place)
+        .also { s -> s.resume = kept?.down; s.resumeRow = kept?.row?.takeIf { it >= 0 } }
         .also { it.open = it.open }          // so that [place] has it
         .also { lastOpen = it.open; it.whole = section?.takeIf { first == null && !SettingsFound.waits(asked.group) } }
-}
+} }
 
 /** The name open last: the one list (also in the floating Driftwood, made again and again) comes back to it. */
 private var lastOpen: StockName = StockName.GENERAL

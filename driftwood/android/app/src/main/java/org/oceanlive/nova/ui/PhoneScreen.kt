@@ -133,7 +133,7 @@ fun PhoneScreen() {
     val book by PhoneBook.book.collectAsState()
     val open by remember { Hub.state.map { PhoneOpen.of(it.vehicle) }.distinctUntilChanged() }.collectAsState(PhoneOpen.of(Hub.state.value.vehicle))
     val demo by Demo.on.collectAsState()
-    var more by rememberSaveable { mutableStateOf(false) }
+    var more by rememberKept(Tab.PHONE, "PhoneScreen.more") { false }
     val toast = LocalToast.current
     // here and not in the part that has the key: that one is gone as soon as the page is on
     val turnOn = rememberPhoneSwitch { it?.let(toast) }
@@ -205,8 +205,8 @@ private const val CONTACTS = 1
 
 @Composable
 private fun Lists(ui: CallsUi, book: PhoneBook.Book, open: PhoneOpen, onAllow: () -> Unit, onMore: () -> Unit) {
-    var tab by rememberSaveable { mutableStateOf(LAST_FOR_PREVIEW ?: RECENTS) }
-    var which by remember { mutableStateOf<Person?>(null) }
+    var tab by rememberKept(Tab.PHONE, "PhoneScreen.tab") { LAST_FOR_PREVIEW ?: RECENTS }
+    var which by rememberKept<Person?>(Tab.PHONE, "PhoneScreen.which", saved = false) { null }
     val toast = LocalToast.current
     val shown = if (open.open) tab else RECENTS
     val dial = { number: String -> which = null; Calls.dial(number); Unit }
@@ -338,7 +338,7 @@ private fun CallSign(says: String, onClick: () -> Unit) = Box(Modifier.size(80.d
 @Composable
 private fun Contacts(ui: CallsUi, book: PhoneBook.Book, onAllow: () -> Unit, onDial: (String) -> Unit) {
     // not kept with the page: what is typed here goes nowhere, not even into Android's saved state
-    var find by remember { mutableStateOf("") }
+    var find by rememberKept(Tab.PHONE, "PhoneScreen.find", saved = false) { "" }
     var more by remember { mutableStateOf<Person?>(null) }
     val people = remember(book.people, find) { book.people.filter { p -> AppSearch.matches(p.name, find) || find.filter(Char::isDigit).let { d -> d.length >= 3 && p.numbers.any { d in it.second.filter(Char::isDigit) } } } }
     Column(Modifier.fillMaxSize()) {
@@ -368,7 +368,7 @@ private fun Numbers(p: Person, open: Boolean, onBack: () -> Unit, onDial: (Strin
 
 @Composable
 private fun Keypad(onDial: (String) -> Unit) {
-    var number by remember { mutableStateOf("") }
+    var number by rememberKept(Tab.PHONE, "PhoneScreen.number", saved = false) { "" }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 700.dp && maxHeight >= 640.dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), Arrangement.spacedBy(if (wide) 22.dp else 8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {

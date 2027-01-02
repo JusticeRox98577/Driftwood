@@ -51,8 +51,12 @@ internal fun energyDetail(page: String?): String? = when (page) {
 fun BatteryScreen() {
     val frame = LocalStockFrame.current
     val given = frame?.part
-    var detail by remember { mutableStateOf(energyDetail(given)) }
+    val screen = rememberScreenId()
+    val kept = remember { EnergyKept.from(screen) }
+    var detail by remember { mutableStateOf(energyDetail(given) ?: kept?.detail) }
     var selected by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Now") }
+    remember { kept?.let { selected = it.page } }
+    androidx.compose.runtime.LaunchedEffect(selected, detail) { EnergyKept.note(screen, selected) { copy(detail = detail) } }
     val voice by org.oceanlive.nova.voice.VoiceNav.pending.collectAsState()
     androidx.compose.runtime.LaunchedEffect(voice) {
         val request = voice?.takeIf { it.tab == Tab.BATTERY } ?: return@LaunchedEffect

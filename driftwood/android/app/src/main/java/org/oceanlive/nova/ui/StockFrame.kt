@@ -71,6 +71,7 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
     val host = LocalPanelWindow.current
     // Under the car's lock, or with the gear unread, a tap uses CoastPlay's ordinary driving window.
     fun handleDrivingTap(): Boolean {
+        if (OreoPanel.carShowsCamera()) return true
         if (!HomeProjection.localPanel()) return false
         val entry = OreoPanel.entry()
         return when {
@@ -87,6 +88,11 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
     // the floating CoastPlay button, over the floating Driftwood or a page without the panel
     if (host != null && HomeProjection.tall && shown.supportsPanel()) androidx.compose.runtime.LaunchedEffect(shown) { HomeProjection.tall = false; expanded = true }
     val frame = LocalStockFrame.current ?: remember(shown) { StockFrameState() }
+    val screen = rememberScreenId()
+    if (shown == Tab.HOME) {
+        remember(frame) { PageKept.from(screen, Tab.HOME, "more")?.let { frame.homeMore = it.value == true } }
+        androidx.compose.runtime.LaunchedEffect(frame) { androidx.compose.runtime.snapshotFlow { frame.homeMore }.collect { PageKept.note(screen, Tab.HOME, "more", it) } }
+    }
     // goes up with a tap on the key that is lit: its page starts again at its first view
     // what opens under the status bar; another page closes it
     val bar = LocalStockBar.current ?: remember(shown) { StockBar() }
@@ -103,13 +109,12 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
                 .forPage(shown)
         }
         val projectionToast = LocalToast.current
-        if (expanded && turned) androidx.compose.runtime.LaunchedEffect(Unit) { HomeProjection.returnTo = null; expanded = false }
-        if (HomeProjection.tallStands(expanded, turned) && host != null) {
+        if (expanded && host != null) {
             val homeSlot = remember(base, keys.size, divider, liftDp, rhd) {
                 StockSizes.of(maxWidth.value, maxHeight.value, keys.size, StockSizes.Slot.HOME,
                     liftDp.toFloat(), rhd, divider = divider).withProjection(keys.size, divider)?.map
             }
-            ExpandedCoastPlay(host, homeSlot, base.status.bottom, foot = (maxHeight.value - base.menu.bottom).takeIf { it > 0f }) { restore ->
+            ExpandedCoastPlay(host, homeSlot, base.status.bottom, turned = turned, foot = (maxHeight.value - base.menu.bottom).takeIf { it > 0f }) { restore ->
                 if (restore == true) {
                     frame.homeMore = false
                     val to = HomeProjection.returnTo?.takeIf { it in tabs }
@@ -196,9 +201,11 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
         val fullScreen = grow
         StockMenuColumn(keys, StockMenu.of(shown), z, Modifier.at(z.menu)) { k ->
             if (k == StockKey.COASTPLAY && handleDrivingTap()) return@StockMenuColumn
-            if (k == StockKey.COASTPLAY) when (CoastPlayKeyWay.of(turned, host != null, target != null)) {
+            if (k == StockKey.COASTPLAY) when (CoastPlayKeyWay.of(turned, host != null, target != null, HomeProjection.localPanel())) {
                 CoastPlayKeyWay.TALL -> fullScreen()
-                CoastPlayKeyWay.PANEL -> if (panel == null) onRestore(true) else panel.open()
+                // the floating Driftwood has no window for it: the screen under it brings it up, as large as this key means it
+                CoastPlayKeyWay.PANEL -> if (HomeProjection.localPanel()) HomeProjection.requestHost(projectionToast, tall = true)
+                    else if (panel == null) onRestore(true) else panel.open()
                 CoastPlayKeyWay.APP -> coastPlay?.let { CoastPlayKey.tap(context, it, here) }
             }
             else StockMenu.entry(k, tabs)?.let { t -> if (t == shown) { frame.homeMore = false; again++ } else onPick(t) }

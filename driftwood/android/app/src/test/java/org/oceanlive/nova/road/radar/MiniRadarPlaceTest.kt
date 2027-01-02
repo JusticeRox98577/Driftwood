@@ -17,6 +17,14 @@ class MiniRadarPlaceTest {
         assertTrue("near the top", s.y < h / 3)
     }
 
+    /** A touch on CoastPlay beside Driftwood's page pauses Driftwood, which is seen all the same. */
+    @Test fun awayWhileDriftwoodIsSeen() {
+        fun away(resumed: Boolean = false, overlay: Boolean = false, reverse: Boolean = false, coast: Boolean = false) =
+            MiniRadarPlace.away(resumed, overlay, reverse, coast)
+        org.junit.Assert.assertTrue(away(coast = true) && away(resumed = true) && away(overlay = true) && away(reverse = true))
+        org.junit.Assert.assertFalse(away())
+    }
+
     @Test fun landscapeAndPortraitBothSides() {
         for (left in listOf(true, false)) {
             check(1920, 1080, 1.5f, 36, 0, left, 144)

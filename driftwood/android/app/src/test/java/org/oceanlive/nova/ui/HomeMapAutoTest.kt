@@ -100,4 +100,13 @@ class HomeMapAutoTest {
         window = true; had = true
         assertEquals(CLOSE, look(null))
     }
+
+    /** Hidden while driving it stays hidden in Park too, until the next phone. */
+    @Test fun hiddenOnTheRoadStaysHiddenInPark() {
+        val a = HomeMapAuto()
+        assertEquals(HomeMapAuto.Step.NOTHING, a.step(1, had = true, window = true, parked = false, ready = false))
+        assertEquals(HomeMapAuto.Step.NOTHING, a.step(1, had = true, window = false, parked = false, ready = false, hidden = true))
+        assertEquals(HomeMapAuto.Step.NOTHING, a.step(1, had = false, window = false, parked = true, ready = true, hidden = true))
+        assertEquals(HomeMapAuto.Step.OPEN, a.step(2, had = false, window = false, parked = true, ready = true, hidden = true))
+    }
 }

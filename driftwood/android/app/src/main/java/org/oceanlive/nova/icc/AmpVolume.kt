@@ -12,6 +12,15 @@ package org.oceanlive.nova.icc
  * bridge writes: its notches go out together, one step each ([Roll]), at most [ROLL_MAX] at a time.
  */
 object AmpVolume {
+    // iccLocal inherits iccPublic. The owner's preview flags are deliberately off in this build.
+    internal fun phoneEnabled() = org.oceanlive.nova.BuildConfig.BUILD_TYPE == "iccLocal" || VhalBridge.ownerBuild()
+
+    fun inCall(c: android.content.Context?) = c != null && phoneEnabled() &&
+        org.oceanlive.nova.voice.MicMute.inCallNow(c)
+
+    fun phoneLevel(): Int? = reading((VhalBridge.read(VhalBridge.WriteRules.CALL_STATUS) as? VhalBridge.Result.Ok)?.value)
+        ?.takeIf { it in RANGE }
+
     val SET: String get() = VhalBridge.WriteRules.VOLUME_SET
     val STATUS: String get() = VhalBridge.WriteRules.VOLUME_STATUS
     val RANGE: IntRange get() = VhalBridge.WriteRules.VOLUME_RANGE

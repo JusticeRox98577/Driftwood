@@ -128,6 +128,17 @@ class DriveOverlayTest {
         assertNull(DriveOverlay.alwaysFront(null, null, n))
     }
 
+    /** "Call HD" and its like lie over what is there: the floating Driftwood stayed away for them, and what was under it came up. */
+    @Test fun aNoticeOfCoastPlaysIsNoScreenOfIt() {
+        val n = "org.oceanlive.nova"; val app = android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION; val system = android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM
+        for (c in CoastPlaySwap.PACKAGES) {
+            for (type in listOf(null, system)) for (cls in listOf("android.widget.TextView", "android.widget.LinearLayout", "android.view.View")) assertNull("$c $cls $type", DriveOverlay.alwaysFront(c, cls, n, windowType = type))
+            for (type in listOf(null, system, app)) assertEquals(false, DriveOverlay.alwaysFront(c, "com.shilapi.xcertplay.CarPlayHostActivity", n, windowType = type))
+            assertEquals("a view of its screen", false, DriveOverlay.alwaysFront(c, "android.view.SurfaceView", n, windowType = app))
+        }
+        assertEquals("other apps as before", false, DriveOverlay.alwaysFront("com.google.android.apps.maps", "android.widget.FrameLayout", n))
+    }
+
     @Test fun onlyFiskersHomeKeepsTheFloatingNova() {
         val n = "org.oceanlive.nova"
         val f = "com.tomtom.ivi.fisker.product.fiskerapp"

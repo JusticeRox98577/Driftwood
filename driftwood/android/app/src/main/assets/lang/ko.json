@@ -40,6 +40,8 @@
  "%,.0f mi": "%,.0f mi",
  "%.0f kW": "%.0f kW",
  "%.0f%%": "%.0f%%",
+ "A small Road view over other apps. Never over Driftwood or CoastPlay.": "다른 앱 위에 작은 도로 보기를 표시합니다. Driftwood와 CoastPlay 위에는 표시하지 않습니다.",
+ "Call volume": "통화 음량",
  "%.1f V": "%.1f V",
  "(hidden: private)": "(숨김: 비공개)",
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: 개인용 핫스팟, Bluetooth로도 공유됨. Android: Bluetooth 테더링) 그런 다음 연결할 네트워크: ",

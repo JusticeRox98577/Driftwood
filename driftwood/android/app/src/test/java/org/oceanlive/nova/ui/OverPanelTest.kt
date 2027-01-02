@@ -65,4 +65,17 @@ class OverPanelTest {
         val host = java.io.File(src, "PanelWindow.kt").readText()
         assertTrue(host.indexOf("Region.Op.DIFFERENCE") in 0 until host.indexOf("for (card in panel.over.areas)"))
     }
+
+    /** The window of Home's screen is made anew each time the floating Driftwood goes: a CoastPlay that was hidden stays hidden. */
+    @Test fun hiddenStaysHiddenInANewWindow() {
+        if (android.os.Looper.myLooper() == null) android.os.Looper.prepare()
+        val activity = android.app.Activity()
+        val first = PanelWindow(activity, homeId = 1); var open: Boolean? = null
+        try {
+            first.dismissed = false; assertFalse(PanelWindow(activity, homeId = 1).dismissed)
+            first.dismiss { open = it }; assertEquals(false, open)
+            val next = PanelWindow(activity, homeId = 1); assertTrue(next.dismissed)
+            next.dismissed = false; assertFalse("asked for again", PanelWindow(activity, homeId = 1).dismissed)
+        } finally { first.dismissed = false }
+    }
 }

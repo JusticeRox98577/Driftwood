@@ -40,6 +40,8 @@
  "%,.0f mi": "%,.0f mi",
  "%.0f kW": "%.0f kW",
  "%.0f%%": "%.0f%%",
+ "A small Road view over other apps. Never over Driftwood or CoastPlay.": "Lille vejvisning over andre apps. Aldrig over Driftwood eller CoastPlay.",
+ "Call volume": "Opkaldslydstyrke",
  "%.1f V": "%.1f V",
  "(hidden: private)": "(skjult: privat)",
  "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its ": "(iPhone: Internetdeling, som også deles via Bluetooth; Android: Bluetooth-netdeling), og opret så forbindelse til dens ",

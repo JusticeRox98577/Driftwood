@@ -81,15 +81,15 @@ private data class Row(val pkg: String, val name: String, val line: String, val 
 fun StoreScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var view by remember { mutableStateOf(StoreView.LIBRARY) }
+    var view by rememberKept(Tab.STORE, "StoreScreen.view") { StoreView.LIBRARY }
     var catalog by remember { mutableStateOf<Store.Catalog?>(null) }
     var library by remember { mutableStateOf<List<AppLibrary.App>>(emptyList()) }
     var storeMsg by remember { mutableStateOf(LOADING_STORE) }
     var libraryMsg by remember { mutableStateOf(LOADING_LIBRARY) }
     var loading by remember { mutableStateOf(false) }
     val msg = listOf(storeMsg, libraryMsg).filter { it.isNotEmpty() }.joinToString("\n")
-    var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf<String?>(null) }
+    var query by rememberKept(Tab.STORE, "StoreScreen.query") { "" }
+    var category by rememberKept<String?>(Tab.STORE, "StoreScreen.category") { null }
     val jobs by InstallCenter.jobs.collectAsState()
     // Store installs run on Nova's installer (they go on when the Store is left); the row of the one running shows its bar.
     val storeJobs = remember(jobs) { jobs.mapNotNull { j -> Store.pkgOfJob(j.id)?.let { it to j } }.toMap() }
