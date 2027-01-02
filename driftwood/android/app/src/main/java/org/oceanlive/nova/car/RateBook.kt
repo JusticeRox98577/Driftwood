@@ -16,7 +16,11 @@ object RateBook {
     const val CREDIT = "Plans: OpenEI Utility Rate Database and Ratebook, shortened"
 
     /** [number]: the utility's at the US Energy Information Administration, by which its picture is found (UtilityIcons.kt); empty if it has none. */
-    class Utility(val place: Int, val name: String, val plans: Int, val updated: LocalDate?, val number: String = "")
+    class Utility(val place: Int, val name: String, val plans: Int, val updated: LocalDate?, val number: String = "") {
+        /** The name as [find] goes through it, taken apart once. */
+        internal val words by lazy(LazyThreadSafetyMode.PUBLICATION) { words(name) }
+        internal val run by lazy(LazyThreadSafetyMode.PUBLICATION) { words.joinToString("") }
+    }
     class Plan(val name: String, val since: LocalDate?, val updated: LocalDate?, val tariff: Tariff)
 
     fun utilities(context: Context): List<Utility> = open(context) { utilities(it) }.orEmpty()
@@ -64,18 +68,19 @@ object RateBook {
         val old = { u: Utility -> newest != null && oldPlan(u.updated, newest) }
         if (q.isEmpty()) return all.sortedBy(old)
         return all.mapNotNull { u ->
-            val words = words(u.name)
+            val words = u.words
             val rank = when {
                 starts(q, words, 0) -> 0
                 words.indices.any { starts(q, words, it) } -> 1
-                q.length > 2 && q in words.joinToString("") -> 2
+                q.length > 2 && q in u.run -> 2
                 else -> null
             }
             rank?.let { it to u }
         }.sortedWith(compareBy({ old(it.second) }, { it.first }, { -it.second.plans })).map { it.second }
     }
     private fun letters(t: String) = t.lowercase().filter { it.isLetterOrDigit() }
-    private fun words(name: String) = name.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() && it !in SMALL }
+    private fun words(name: String) = name.lowercase().split(BETWEEN).filter { it.isNotEmpty() && it !in SMALL }
+    private val BETWEEN = Regex("[^\\p{L}\\p{N}]+")
     private val SMALL = setOf("of", "and", "the")
     /** Whether [q] is made of the beginnings of [words] from [i] on, none left out. */
     private fun starts(q: String, words: List<String>, i: Int): Boolean {

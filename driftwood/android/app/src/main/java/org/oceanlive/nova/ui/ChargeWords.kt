@@ -180,7 +180,7 @@ internal fun chargeSoFar(now: ChargeNow): String? {
     val preview = androidx.compose.ui.platform.LocalInspectionMode.current
     // the plan's price of the hours it has run in so far, as the session will have it
     val own = l?.session?.takeUnless { preview }?.let { c ->
-        remember(c.start, c.end / 60_000, now.input) { ChargeRates.read(context).let { r -> r.rate(r.source(c.peakKw, now.input ?: c.detail.input), c.start, c.end) } }
+        remember(c.start, c.end / 60_000, now.input, c.detail.home, c.detail.rate) { ChargeRates.read(context).let { r -> c.detail.rate ?: r.rate(r.source(c.peakKw, now.input ?: c.detail.input, c.detail.home), c.start, c.end) } }
     }
     return ChargeWords.soFar(ChargeWords.energy(l), own ?: price)
 }

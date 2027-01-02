@@ -63,7 +63,7 @@ class RoutePrefs(context: Context) {
         save("recents", list)
     }
 
-    fun setFavourite(p: Place, on: Boolean) {
+    fun setFavourite(p: Place, on: Boolean) = synchronized(LOCK) {
         val rest = favourites.filterNot { same(it, p) }
         save("favourites", if (on) (rest + p.copy(kind = PlaceKind.FAVOURITE)).take(maxOf(MAX_FAVOURITES, rest.size)) else rest)
     }
@@ -88,6 +88,8 @@ class RoutePrefs(context: Context) {
     }
 
     companion object {
+        /** Held from reading the favourites until they are written again. */
+        internal val LOCK = Any()
         const val MAX_RECENTS = 12
         const val MAX_FAVOURITES = 8
 

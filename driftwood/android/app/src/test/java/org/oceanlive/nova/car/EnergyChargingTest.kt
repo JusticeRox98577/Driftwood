@@ -171,4 +171,11 @@ class EnergyChargingTest {
         one(null).let { assertEquals(listOf(0.0,0.0,5.0),listOf(it.ac,it.dc,it.unknown)) }
         one(null,50.0).let { assertEquals(listOf(0.0,5.0,0.0),listOf(it.ac,it.dc,it.unknown)) }
     }
+
+    /** What is still to come, also where the car's own count of the energy left isn't to be trusted. */
+    @Test fun theRestToTheLimit() {
+        assertEquals(15.0, org.oceanlive.nova.ui.toLimitKwh(65.0, 80.0, null, 100.0)!!, 1e-9); assertEquals(15.0, org.oceanlive.nova.ui.toLimitKwh(60.0, 75.0, 60.0, 100.0)!!, 1e-9)
+        assertEquals(0.0, org.oceanlive.nova.ui.toLimitKwh(80.0, 80.0, null, 100.0)!!, 1e-9); assertEquals("empty", 80.0, org.oceanlive.nova.ui.toLimitKwh(0.0, 80.0, 0.0, 100.0)!!, 1e-9)
+        for ((level, limit) in listOf(null to 80.0, 65.0 to null, 85.0 to 80.0, -1.0 to 80.0)) assertNull(org.oceanlive.nova.ui.toLimitKwh(level, limit, null, 100.0))
+    }
 }

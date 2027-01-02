@@ -365,7 +365,7 @@ object QuickStrip {
     }
 
     /** What Compose needs from an activity, for a window that has none. */
-    private class Owner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+    internal class Owner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
         private val registry = LifecycleRegistry(this)
         private val saved = SavedStateRegistryController.create(this).also { it.performRestore(null) }
         override val lifecycle: Lifecycle get() = registry

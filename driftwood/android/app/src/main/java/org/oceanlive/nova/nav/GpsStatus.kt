@@ -149,13 +149,18 @@ object GpsStatus {
         freshestOf(l.map(::ageMs), l.map { it.provider == LocationManager.GPS_PROVIDER })?.let(l::get)
     }
 
-    /** The best last-known position of the gps, network and passive providers (see [pickLastKnown]), or null. */
+    /** What the gps, network and passive providers each know last. */
     @android.annotation.SuppressLint("MissingPermission")
-    fun lastKnown(context: Context, maxAgeMs: Long = LAST_KNOWN_MAX_AGE_MS): Location? {
-        if (!hasPermission(context)) return null
-        val lm = context.applicationContext.getSystemService(LocationManager::class.java) ?: return null
-        val found = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+    fun allLastKnown(context: Context): List<Location> {
+        if (!hasPermission(context)) return emptyList()
+        val lm = context.applicationContext.getSystemService(LocationManager::class.java) ?: return emptyList()
+        return listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
             .mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+    }
+
+    /** The best of them ([pickLastKnown]), or null. */
+    fun lastKnown(context: Context, maxAgeMs: Long = LAST_KNOWN_MAX_AGE_MS): Location? {
+        val found = allLastKnown(context)
         val cands = found.map { LastKnown(it.provider ?: "", ageMs(it), if (it.hasAccuracy()) it.accuracy else null) }
         val best = pickLastKnown(cands, maxAgeMs) ?: return null
         return found[cands.indexOf(best)]

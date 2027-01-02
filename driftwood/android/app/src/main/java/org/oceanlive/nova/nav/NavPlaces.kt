@@ -70,16 +70,29 @@ object NavPlaces {
         return listOf(Place(name, here.lat, here.lon, kind = PlaceKind.FAVOURITE, here = spot.all { it.here })) + rest
     }
 
+    /** [p], picked from a search, saved as [name]: in this car only, as one saved where the car stands. */
+    fun saveAs(c: Context, name: String, p: NavPlace): Saved = synchronized(RoutePrefs.LOCK) {
+        val prefs = RoutePrefs(c)
+        already(prefs.favourites, name, LatLon(p.lat, p.lon))?.let { return@synchronized Saved.Not("This place is saved as $it already") }
+        val list = with(prefs.favourites, name, LatLon(p.lat, p.lon)) ?: return@synchronized Saved.Not(FULL)
+        prefs.saveFavourites(list.mapIndexed { i, it -> if (i == 0) it.copy(detail = p.label.ifBlank { p.name }) else it })
+        Saved.Done(name)
+    }
+
+    /** As [saveAs], unless something is saved as [name] by now: null then. */
+    fun saveFree(c: Context, name: String, p: NavPlace): Saved? = synchronized(RoutePrefs.LOCK) { if (RoutePrefs(c).favourites.any { same(it.name, name) }) null else saveAs(c, name, p) }
+
     /** The car's place now, saved as [name]. */
-    fun saveHere(c: Context, name: String): Saved {
-        val at: Location = GpsStatus.freshest(NavLocation.last, LiveMap.location.value)
-            ?: return Saved.Not((GpsStatus.message(GpsStatus.state(c)) ?: "Waiting for GPS. Try again in a moment.").trimEnd('.'))
-        tooVague(GpsStatus.ageMs(at), if (at.hasAccuracy()) at.accuracy else null)?.let { return Saved.Not(it) }
+    fun saveHere(c: Context, name: String): Saved = synchronized(RoutePrefs.LOCK) {
+        // (Driftwood's own are only as new as its map was open: the car's last one is from just now)
+        val at: Location = GpsStatus.freshest(NavLocation.last, LiveMap.location.value, *GpsStatus.allLastKnown(c).toTypedArray())
+            ?: return@synchronized Saved.Not((GpsStatus.message(GpsStatus.state(c)) ?: "Waiting for GPS. Try again in a moment.").trimEnd('.'))
+        tooVague(GpsStatus.ageMs(at), if (at.hasAccuracy()) at.accuracy else null)?.let { return@synchronized Saved.Not(it) }
         val prefs = RoutePrefs(c)
         val here = LatLon(at.latitude, at.longitude)
-        already(prefs.favourites, name, here)?.let { return Saved.Not("This place is saved as $it already") }
-        val list = with(prefs.favourites, name, here) ?: return Saved.Not(FULL)
+        already(prefs.favourites, name, here)?.let { return@synchronized Saved.Not("This place is saved as $it already") }
+        val list = with(prefs.favourites, name, here) ?: return@synchronized Saved.Not(FULL)
         prefs.saveFavourites(list)
-        return Saved.Done(name)
+        Saved.Done(name)
     }
 }

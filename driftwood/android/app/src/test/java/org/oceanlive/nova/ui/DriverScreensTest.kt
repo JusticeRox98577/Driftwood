@@ -122,6 +122,15 @@ class DriverScreensTest {
         }
     }
 
+    @Test fun aChargeBegins() {
+        for (look in listOf(NovaLooks.Stock, NovaLooks.Driftwood)) {
+            shot("charge-ask-home-${look.name}", look) { ChargeAskCard(org.oceanlive.nova.car.ChargeSource.Home, true, .312, true, at = {}, type = {}, close = {}) {} }
+            shot("charge-ask-public-${look.name}", look) { ChargeAskCard(org.oceanlive.nova.car.ChargeSource.Public, false, null, false, at = {}, type = {}, close = {}) {} }
+        }
+        paparazzi.unsafeUpdateConfig(screen(1920, 1080))
+        shot("charge-ask-fast-wide") { ChargeAskCard(org.oceanlive.nova.car.ChargeSource.Fast, false, .59, true, at = {}, type = {}, close = {}) {} }
+    }
+
     @Test fun settingsProfile() {
         shot("first", content = settings(false)); shot("first", night = false, content = settings(false))
         shot("more", content = settings(true, 420)); shot("more", night = false, content = settings(true, 420))

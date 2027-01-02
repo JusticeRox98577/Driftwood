@@ -217,7 +217,7 @@ class BackButtonService : AccessibilityService() {
         if (!org.oceanlive.nova.SafeStart.paused) org.oceanlive.nova.ui.CallWindow.install(this)
         refreshMicButton()
         // Quick settings over other apps: the thin strip along the top edge, pull down for the sheet (QuickStrip.kt)
-        if (!org.oceanlive.nova.SafeStart.paused) QuickStrip.install(this)
+        if (!org.oceanlive.nova.SafeStart.paused) { QuickStrip.install(this); ChargeCard.install(this) }
         // "Hey Nova" (opt-in, Settings, Voice): follows the screen, calls and other recorders; listens only when allowed.
         // (after the first frame: when it listens it loads the voice model, which the start doesn't need)
         val svc = this
@@ -2295,6 +2295,7 @@ class BackButtonService : AccessibilityService() {
         org.oceanlive.nova.ui.VoiceOverlayWindow.uninstall()
         org.oceanlive.nova.ui.CallWindow.uninstall()
         QuickStrip.uninstall()
+        ChargeCard.uninstall()
         org.oceanlive.nova.voice.WakeListener.stop()
         val wm = getSystemService(WindowManager::class.java)
         buttons.forEach { b -> runCatching { wm?.removeView(b) } }

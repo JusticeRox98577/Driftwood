@@ -36,7 +36,14 @@ internal data class ChargingExample(val active: ChargeSession?, val rates: Charg
 private fun Double?.shown(format: String) = this?.let { format.format(it) } ?: "—"
 private fun ChargeSession.averagePower() = if (!unseen && durationMs > 0) addedKwh * 3600000 / durationMs else null
 internal fun ChargeSession.sourceLabel() = ChargeSource.entries.find { it.name == detail.source && detail.ownPrice }?.label
+    ?: detail.home?.let { source()?.label }
     ?: detail.input?.name ?: when { dc -> "Likely DC"; peakKw > 0 -> "Likely AC"; else -> "Unknown source" }
+/** Pure: what has still to go in from [level] to [limit] percent: by [available], the energy that is in now, else by the battery's [size]. */
+internal fun toLimitKwh(level: Double?, limit: Double?, available: Double?, size: Double): Double? = when {
+    level == null || limit == null || level < 0 || limit < level -> null
+    available != null && level > 0 -> available * (limit / level - 1)
+    else -> size * (limit - level) / 100
+}
 private val periods = listOf("7 days","30 days","365 days","All recorded")
 
 @Composable internal fun ChargingPage(live: EnergyData, units: Units, history: List<ChargeSession>,
@@ -48,8 +55,8 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
     val today by produceState(LocalDate.now(zone)) {
         if (!preview) while(true) { delay(60000); value=LocalDate.now(zone) }
     }
-    var period by remember { mutableStateOf(initial) }
-    var metric by remember { mutableStateOf(example?.metric ?: "Energy") }
+    var period by rememberKept(Tab.BATTERY, "EnergyChargingPage.period") { initial }
+    var metric by rememberKept(Tab.BATTERY, "EnergyChargingPage.metric") { example?.metric ?: "Energy" }
     var rates by remember { mutableStateOf(example?.rates ?: ChargeRates.read(context)) }
     val fallback by TripLog.pricePerKwh.collectAsState()
     val kept = remember(history) { keptSince(history.map { it.start },TripStore.MAX_CHARGES,zone) }
@@ -88,12 +95,15 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
                 units.distance(km * power / available) else null
             val minutes = live.minutes?.takeIf { it in 0.0..1440.0 }
             val done = (if (limit == 100.0) null else status?.doneAt) ?: minutes?.let { System.currentTimeMillis() + (it * 60000).toLong() }
-            val source = rates.source(active?.peakKw ?: power ?: 0.0, input)
-            val rate = remember(rates,source,done?.div(60000),fallback,System.currentTimeMillis()/60000) {
+            val source = rates.source(active?.peakKw ?: power ?: 0.0, input, active?.detail?.home)
+            val own = active?.detail?.rate
+            val rate = remember(rates,source,own,done?.div(60000),fallback,System.currentTimeMillis()/60000) {
                 val now = System.currentTimeMillis()
-                rates.rate(source,now,done ?: now) ?: fallback
+                own ?: rates.rate(source,now,done ?: now) ?: fallback
             }
-            val left = if (ratio != null && available != null && rate != null) available*(ratio-1)*rate else null
+            // by what the car says is left, or by the battery's size where that reading isn't to be trusted
+            val size = remember { if (preview) org.oceanlive.nova.obd.Battery.BIG else org.oceanlive.nova.obd.Battery.of(org.oceanlive.nova.Prefs(context).obdBattery) }.usableKwh
+            val left = toLimitKwh(level,limit,available,size)?.let { kwh -> rate?.times(kwh) }
             val atLimit = Metric(limit?.let { "Range at %.0f%%".format(it) } ?: "Range at limit",
                 targetRange.shown("%.0f "+units.distance), if (targetRange != null) "Estimated" else null)
             Column(tile) {
@@ -115,8 +125,8 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
                 Heading(if (charging) "Live charging curve" else "Session so far")
                 if (active != null) PowerCurve(active,history)
                 else Box(Modifier.height(320.dp)) { TripLine("Waiting for charging samples") }
-                val sessionRate = remember(active?.start,active?.end?.div(60000),rates,source,fallback) {
-                    active?.let { rates.rate(source,it.start,it.end) ?: fallback }
+                val sessionRate = remember(active?.start,active?.end?.div(60000),rates,source,own,fallback) {
+                    active?.let { own ?: rates.rate(source,it.start,it.end) ?: fallback }
                 }
                 val cost = if (sessionRate!=null && active!=null) (active.takenKwh ?: active.addedKwh)*sessionRate else null
                 Metrics(Metric("Elapsed",active?.let { TripText.duration(it.durationMs) } ?: "—"),
@@ -125,6 +135,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
                 Metrics(Metric("Energy added",(active?.addedKwh ?: live.added).shown("%.1f kWh")),
                     Metric("Range added",live.addedKm?.let { units.distance(it) }.shown("%.1f "+units.distance),live.addedKm?.let { "Unconfirmed" }),
                     Metric("Est. session cost",energyMoney.money(cost)),stable=true)
+                if (active != null) ChargeNowPrice(active,source,sessionRate)
             }
             settings()
             EnergyLink("Electricity rates  ›",energyInk) { open(ChargeView.Rates) }
@@ -304,7 +315,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
         Row {
             for (source in ChargeSource.entries) EnergyLink(source.label,energyInk) {
                 if (rates.rate(source,c.start,c.end) == null) editor="No rate"
-                else update(rates.priced(c.copy(detail=c.detail.copy(paid=false,manual=true)),source,
+                else update(rates.priced(c.copy(detail=c.detail.copy(paid=false,manual=true,rate=null)),source,
                     // the hours it is thought to have run in stay those
                     if (c.detail.likely) org.oceanlive.nova.icc.OffPeakRunner.kept(context,c.start) else null))
             }
@@ -321,7 +332,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
             }) { Text("Save") }}, dismissButton={TextButton(onClick={editor=null}) { Text("Cancel") }})
         "Amount paid","Edit rate" -> EnergyNumberDialog(if(label=="Edit rate")"Price · ${energyMoney.code}/kWh" else "Amount paid · ${energyMoney.code}",{v ->
             val paid=label=="Amount paid"
-            update(c.copy(cost=if(paid)v else v*(c.takenKwh ?: c.addedKwh),detail=c.detail.copy(paid=paid,manual=true,saving=null)))
+            update(c.copy(cost=if(paid)v else v*(c.takenKwh ?: c.addedKwh),detail=c.detail.copy(paid=paid,manual=true,saving=null,rate=v.takeIf { !paid })))
         }) { editor=null }
     }
 }

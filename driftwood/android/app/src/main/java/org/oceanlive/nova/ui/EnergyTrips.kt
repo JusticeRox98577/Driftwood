@@ -47,7 +47,7 @@ private val options = listOf("This drive","Since charge","7 days","30 days","365
     val preview = LocalInspectionMode.current
     val prefs = remember(context) { context.getSharedPreferences("energyTrips", Context.MODE_PRIVATE) }
     val rate by TripLog.pricePerKwh.collectAsState()
-    val price = if (preview) sampleRate else rate
+    val charges by TripLog.charges.collectAsState()
     val zone = remember { ZoneId.systemDefault() }
     val today by produceState(LocalDate.now(zone)) {
         if (!preview) while (true) { delay(60000); value = LocalDate.now(zone) }
@@ -58,8 +58,8 @@ private val options = listOf("This drive","Since charge","7 days","30 days","365
         meters = items
         prefs.edit().putString("meters", saveMeters(items)).apply()
     }
-    var choice by remember { mutableStateOf(initialPeriod ?: if (active == null) "7 days" else "This drive") }
-    var byDistance by remember { mutableStateOf(initialDistance) }
+    var choice by rememberKept(Tab.BATTERY, "EnergyTrips.choice") { initialPeriod ?: if (active == null) "7 days" else "This drive" }
+    var byDistance by rememberKept(Tab.BATTERY, "EnergyTrips.byDistance") { initialDistance }
     var editing by remember { mutableStateOf<TripMeter?>(null) }
     var reset by remember { mutableStateOf<TripMeter?>(null) }
     var deleting by remember { mutableStateOf(false) }
@@ -80,10 +80,16 @@ private val options = listOf("This drive","Since charge","7 days","30 days","365
         DriveStats(listOfNotNull(active?.let { Trip(it.since, System.currentTimeMillis(), it.km, false,
             it.drawn ?: 0.0, it.recovered ?: 0.0, socEnd = it.soc, counterDeltas = it.counterDeltas) }))
     } else window.stats
+    // what the energy in the battery really cost, home, public and fast charges together; the standard rate until one has a price
+    val paid = remember(charges,stats) { if (preview || stats.drives.isEmpty()) null else DrivingPrice.of(charges, stats.drives.minOf { it.start }, stats.drives.maxOf { it.start }) }
+    val standard = if (preview) sampleRate else rate
+    // each drive by the charges before it, never by one that came later
+    val rates = remember(charges,stats,standard,preview) { drivingRates(stats.drives, if (preview) emptyList() else charges, standard) }
     val ink = energyInk
     val muted = energyQuiet
     val unit = units.distance
-    val cost = stats.net?.takeIf { it >= 0 }?.let { price?.times(it) }
+    val cost = stats.net?.takeIf { it >= 0 }?.let { stats.measured.takeIf { m -> m.isNotEmpty() && m.all { it.start in rates } }?.sumOf { t -> rates.getValue(t.start) * t.netKwh } }
+    val price = if (cost != null && stats.net!! > 0) cost / stats.net else standard
     val per = cost?.takeIf { stats.measuredKm > 0 }?.div(units.distance(stats.measuredKm))
     val change = baseline.efficiency?.takeIf { it > 0 }?.let { avg -> stats.efficiency?.let { 100*(1-it/avg) } }
     val comparison = when {
@@ -146,7 +152,7 @@ private val options = listOf("This drive","Since charge","7 days","30 days","365
                 Metric("Driving costs",energyMoney.money(cost),per?.let { energyMoney.money(it, 3) + "/$unit" } ?: "Estimated",onClick={open(TripSection.Costs)}),
                 Metric("Drive history",stats.drives.size.toString(),if (current) "Active drive" else "Drives in selection",onClick={open(TripSection.History)}),
                 cards=true)
-            ElectricityRateButton(price,ink) { editRate=true }
+            ElectricityRateButton(standard,ink) { editRate=true }
             if (cut != null) Text("Driftwood keeps the last ${TripStore.MAX_TRIPS} drives, so this starts ${cut.format(dateLabel)}.",color=muted)
             if (choice == "All recorded") Text("Totals cover recorded drives only. Earlier energy use is unknown.",color=muted)
         }
@@ -194,7 +200,7 @@ private val options = listOf("This drive","Since charge","7 days","30 days","365
             highlights.filterNotNull().firstOrNull { it.start == picked }?.let { t ->
                 Column(tile) {
                     Heading(TripText.dayTime(t.start))
-                    DriveDetails(t, units, price)
+                    DriveDetails(t, units, rates[t.start])
                 }
             }
         }
@@ -211,12 +217,14 @@ private val options = listOf("This drive","Since charge","7 days","30 days","365
             }
         }
         TripSection.Costs -> {
-            TripHero("Estimated electricity cost", energyMoney.money(cost), coverage ?: "At your current rate, excluding charging losses")
+            TripHero("Estimated electricity cost", energyMoney.money(cost), coverage ?: if (paid != null) "At what your charges cost, with what was lost" else "At your current rate, excluding charging losses")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 TripTile("Cost per $unit", energyMoney.money(per, 3), distance(stats.km.takeIf { stats.drives.isNotEmpty() }, units) + " driven")
                 TripTile("Net energy", energy(stats.net), price?.let { energyMoney.rate(it) } ?: "Set your electricity rate")
             }
-            ElectricityRateButton(price, ink) { editRate = true }
+            if (paid != null) PaidMix(paid)
+            // drives from before the first priced charge need the standard rate
+            if (paid == null || cost == null) ElectricityRateButton(standard, ink) { editRate = true }
             fuel?.let { f ->
                 val gas = if (stats.drives.isEmpty()) null else f.cost(if (stats.measured.isEmpty()) stats.km else stats.measuredKm)   // the distance the electricity is for
                 val delta = if (gas != null && cost != null) gas - cost else null
@@ -232,7 +240,7 @@ private val options = listOf("This drive","Since charge","7 days","30 days","365
             }
             EnergyLink(if (fuel == null) "Compare with gasoline" else "Edit gasoline comparison", ink) { fuelEditor = true }
         }
-        TripSection.History -> TripHistory(stats,units,price)
+        TripSection.History -> TripHistory(stats,units,rates)
         TripSection.Meters -> {
             EnergyLink("+ New trip",ink) { editing=TripMeter(UUID.randomUUID().toString(),"",System.currentTimeMillis()) }
             for (m in meters) Column(Modifier.clickable { choice=m.id;summary() }.then(tile)) {
@@ -370,6 +378,16 @@ private fun TripMeter.range(zone:ZoneId) = (if(start==0L) "First recorded drive"
     }
 }
 
+/** Where the energy came from: "62% home · 10% public AC · 28% DC fast". */
+@Composable private fun PaidMix(p: DrivingPrice) {
+    val parts = listOf(ChargeSource.Home to p.home, ChargeSource.Public to p.public, ChargeSource.Fast to p.fast).filter { it.second >= .005 }
+    Column(tile) {
+        Heading("Your charging mix")
+        if (parts.isEmpty()) TripLine("${p.charges} charges") else Metrics(*parts.map { (s, share) -> Metric(s.label, "%.0f%%".format(share * 100)) }.toTypedArray(), stable = true)
+        TripLine(energyMoney.rate(p.rate), energyInk)
+    }
+}
+
 @Composable private fun DriveDetails(t: Trip, units: Units, price: Double?, summaryShown: Boolean = false) {
     val fields = listOf(
         "Distance" to distance(t.distanceKm, units), "Duration" to TripText.duration(t.durationMs),
@@ -387,7 +405,7 @@ private fun TripMeter.range(zone:ZoneId) = (if(start==0L) "First recorded drive"
     }
 }
 
-@Composable private fun TripHistory(stats: DriveStats, units: Units, price: Double?) {
+@Composable private fun TripHistory(stats: DriveStats, units: Units, rates: Map<Long, Double>) {
     var limit by remember { mutableIntStateOf(8) }
     var expanded by remember { mutableStateOf<Trip?>(null) }
     val overlaps = remember(stats.drives) { overlappingDrives(stats.drives) }
@@ -408,7 +426,7 @@ private fun TripMeter.range(zone:ZoneId) = (if(start==0L) "First recorded drive"
             if (show) {
                 TripLine("Ended ${TripText.dayTime(t.end)}")
                 TripLine(if (t.fromOdometer) "Distance from odometer" else "Distance from speed over time")
-                DriveDetails(t, units, price, summaryShown = true)
+                DriveDetails(t, units, rates[t.start], summaryShown = true)
             }
         }
     }

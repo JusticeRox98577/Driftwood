@@ -68,10 +68,10 @@ fun TripsPanel(modifier: Modifier = Modifier, charges: Boolean = false) {
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { ClusterConfig.load(context) } }
     val units = ClusterConfig.settings.collectAsState().value.units
     val trips by TripLog.trips.collectAsState()
-    var charging by rememberSaveable { mutableStateOf(charges) }
+    var charging by rememberKept(Tab.BATTERY, "TripsScreen.charging") { charges }
     val charges by TripLog.charges.collectAsState()
     val price by TripLog.pricePerKwh.collectAsState()
-    var shown by rememberSaveable(charging) { mutableIntStateOf(PAGE) }
+    var shown by rememberKept(Tab.BATTERY, "TripsScreen.shown", charging) { PAGE }
     // with a few of them the newest is open: its details are what there is to see (Stock; the other looks stay closed)
     var open by rememberSaveable(charging) { mutableLongStateOf(if (!Stock.on) -1L else if (charging) charges.takeIf { it.size < 4 }?.firstOrNull()?.start ?: -1L
         else trips.takeIf { it.size < 4 }?.firstOrNull()?.start ?: -1L) }
@@ -353,6 +353,12 @@ internal const val PRICE_LINE = "For one kWh"
 /** The price of one kWh, typed; empty: not set. */
 @Composable
 internal fun PriceField(price: Double?) {
+    if (rememberPlanHours()) {
+        val openTab = LocalOpenTab.current
+        val open = { org.oceanlive.nova.voice.VoiceNav.open(Tab.BATTERY, "rates"); openTab(Tab.BATTERY) }
+        if (Stock.on) StockButton("Open") { open() } else Toggle("Open", false) { open() }
+        return
+    }
     // The text is the field's own while it's being edited; the price is saved on Done or when the field loses focus
     // (saving on every key turned "0." into "0" under the cursor). It follows the saved price only while not focused.
     var text by rememberSaveable { mutableStateOf(price?.let { TripText.plain(it) } ?: "") }

@@ -519,7 +519,7 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
             if (!LocalInspectionMode.current) ProfilePickerHost()
             if (!LocalInspectionMode.current) GuestSetupHost()
             // the steering wheel was moved: whether it is to be kept for the driver
-            if (!LocalInspectionMode.current && platform == org.oceanlive.nova.Platform.ICC) WheelSaveHost(knownPlace())
+            if (!LocalInspectionMode.current && platform == org.oceanlive.nova.Platform.ICC) { WheelSaveHost(knownPlace()); ChargeAskHost() }
             // who got in, when the car knew them by their phone or key (profile/WhoDrives.kt)
             if (!LocalInspectionMode.current) ProfileKnownHost(knownPlace().overPanel())
             // First start on the Ocean: the tour, over everything (Settings, About replays it).
