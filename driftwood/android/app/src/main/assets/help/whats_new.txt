@@ -1,3 +1,9 @@
+2.24.0
+• Charge in the cheap hours: several windows a day, other hours at weekends, or the cheapest hours of your electricity plan.
+• When one window is over, Driftwood sends the next one to the car by itself: in Park, and only while the car isn't charging. While the screen sleeps, the car keeps to the hours it got last. This is new and not tried in every car yet, so look in the morning whether the car is charged.
+• Electricity rates: pick your US utility and plan, or enter your own prices and hours, with seasons and holidays. Old plans are marked. Your saved prices are kept.
+• A charge at home is priced by the hours it ran in, by your plan. A price you typed for a charge stays.
+
 2.23.0
 • CoastPlay's panel stays while you drive, in every gear but Reverse, and comes back after the car's driving lock. Full screen ends above the climate bar, and the floating buttons or the car's Home button lead back.
 • The title bar stays at the top over CoastPlay's panel in every look, with Hide CoastPlay at the left.

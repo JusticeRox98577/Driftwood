@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.oceanlive.nova.car.*
 import org.oceanlive.nova.cluster.Units
-import org.oceanlive.nova.icc.OffPeak
 import org.oceanlive.nova.icc.LiveCatalog
 import java.time.LocalDate
 import java.time.ZoneId
@@ -160,7 +159,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
         }
         ChargeView.Rates -> RateSettings(rates) { next ->
             rates = next
-            if (!preview) ChargeRates.prefs(context).edit().putString("rates",next.json()).apply()
+            if (!preview) ChargeRates.save(context,next)
         }
         ChargeView.Efficiency -> ChargeEfficiency(stats)
         ChargeView.Insights -> ChargeInsights(stats,history,today,zone)
@@ -246,108 +245,6 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
     TripHero("Projected annual cost",energyMoney.money(annual),if(annual==null)"Needs 90 days of priced history" else "Based on the last 90 days")
 }
 
-@Composable private fun RateTile(name: String, price: Double?, modifier: Modifier, edit: () -> Unit) {
-    val tint = energyAccent
-    Column(modifier.background(energyInk.copy(alpha = .075f), RoundedCornerShape(18.dp))
-        .clickable(onClickLabel = "Edit $name", onClick = edit).padding(20.dp)) {
-        Text(name, color = energyQuiet, fontSize = 22.sp)
-        Row(Modifier.fillMaxWidth().heightIn(min = 51.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (price == null) Text("+ Set rate", color = tint, fontSize = 27.sp, fontWeight = FontWeight.SemiBold)
-            else {
-                BoxWithConstraints(Modifier.weight(1f)) {
-                    val label = energyMoney.rate(price)
-                    val size = (maxWidth.value / (.64f * label.length)).coerceIn(17f, 32f)
-                    Text(label, color = energyInk, fontSize = size.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Canvas(Modifier.size(26.dp)) {
-                    val u = size.width / 24f
-                    drawLine(tint, Offset(5*u,19*u), Offset(18*u,6*u), 5*u)
-                    drawLine(tint, Offset(19*u,5*u), Offset(21*u,3*u), 5*u)
-                    drawCircle(tint, u, Offset(3*u,21*u))
-                }
-            }
-        }
-    }
-}
-
-@Composable internal fun RateSettings(r: ChargeRates, save: (ChargeRates)->Unit) {
-    var editor by remember { mutableStateOf<String?>(null) }
-    var choosing by remember { mutableStateOf(false) }
-    val price by TripLog.pricePerKwh.collectAsState()
-    val options = listOf("Home peak","Home off-peak","Public AC","DC fast")
-    val rates = listOf(r.peak,r.off,r.publicAc,r.fast)
-    val context = LocalContext.current
-    val h24 = remember(context) { runCatching { android.text.format.DateFormat.is24HourFormat(context) }.getOrDefault(true) }
-    Column(tile) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Heading("Electricity rates") }
-            val currency = energyMoney.code
-            Dropped("Currency", currency, { Text(currency) }) { close ->
-                val choices = EnergyMoney.choices
-                DropList(choices, choices.indexOf(currency).takeIf { it >= 0 }, null) { i ->
-                    TripLog.setCurrencyCode(choices[i])
-                    close()
-                }
-            }
-        }
-        RateTile("Standard rate", price, Modifier.fillMaxWidth()) { editor = "Standard rate" }
-        Text("Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.",
-            color = energyQuiet, fontSize = 20.sp, modifier = Modifier.padding(top = 12.dp))
-    }
-    Column(tile) {
-        Heading("Optional rates")
-        for (i in listOf(0,2)) Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            for (n in i..i+1) RateTile(options[n], rates[n], Modifier.weight(1f)) { editor = options[n] }
-        }
-        val selected = r.ac?.label ?: "Standard rate"
-        Row(Modifier.fillMaxWidth().clickable { choosing = !choosing }.padding(vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text("Use for AC charging", Modifier.weight(1f), color = energyInk, fontSize = 23.sp)
-            Text(selected + if (choosing) "  ▴" else "  ▾", color = energyAccent, fontSize = 24.sp)
-        }
-        if (choosing) EnergyTabs(listOf("Standard rate","Home AC","Public AC"), selected) { label ->
-            save(r.copy(ac=ChargeSource.entries.find { it.label == label }))
-            choosing = false
-        }
-    }
-    Column(tile) {
-        Heading("Home off-peak hours")
-        val times = OffPeak.Settings(true,r.start,r.end)
-        @Composable fun time(start: Boolean, modifier: Modifier) {
-            Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (start) "Start" else "End", color = energyQuiet, fontSize = 21.sp, modifier = Modifier.padding(bottom = 8.dp))
-                EnergyStepper(OffPeak.clock(if(start) r.start else r.end,h24),true,true) { up ->
-                    val next = if(start) OffPeak.start(times,up) else OffPeak.end(times,up)
-                    save(r.copy(start=next.start,end=next.end))
-                }
-            }
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (maxWidth >= 820.dp) Row {
-                time(true,Modifier.weight(1f))
-                time(false,Modifier.weight(1f))
-            } else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                time(true,Modifier.fillMaxWidth())
-                time(false,Modifier.fillMaxWidth())
-            }
-        }
-        DayBar(times,h24)
-        Text("These hours affect cost estimates only. Your charging schedule stays the same.",
-            modifier = Modifier.padding(top = 14.dp),color=energyQuiet,fontSize=20.sp)
-    }
-    editor?.let { name ->
-        if (name=="Standard rate") EnergyPriceDialog { editor=null }
-        else EnergyNumberDialog("$name · ${energyMoney.code}/kWh",{v ->
-            save(when(options.indexOf(name)) {
-                0 -> r.copy(peak=v)
-                1 -> r.copy(off=v)
-                2 -> r.copy(publicAc=v)
-                else -> r.copy(fast=v)
-            })
-        }, rates[options.indexOf(name)]) { editor=null }
-    }
-}
-
 @Composable private fun Sessions(rows: List<ChargeSession>, history: List<ChargeSession>, units: Units, rates: ChargeRates, showFirst: Boolean) {
     var selected by remember { mutableStateOf(if(showFirst) rows.firstOrNull()?.start else null) }
     var limit by remember { mutableIntStateOf(6) }
@@ -367,6 +264,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
         return
     }
     val preview=LocalInspectionMode.current
+    val context=LocalContext.current
     if(!preview) androidx.activity.compose.BackHandler { selected=null }
     var editor by remember(item.start) { mutableStateOf<String?>(null) }
     var place by remember(item.start) { mutableStateOf(item.detail.location.orEmpty()) }
@@ -396,6 +294,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
         Metrics(Metric(if(c.detail.paid)"Amount paid" else "Estimated cost",energyMoney.money(c.cost)),
             Metric("Effective rate",energyMoney.rate(c.cost?.div(amount))),stable=true)
         TripLine(if (c.takenKwh==null) "Based on battery energy" else "Based on supplied energy")
+        if (c.detail.likely) TripLine("Priced in your cheap hours, as the screen slept")
         Row {
             for (label in listOf("Edit rate","Amount paid","Free charge")) EnergyLink(label,energyInk) {
                 if (label=="Free charge") update(c.copy(cost=0.0,detail=c.detail.copy(paid=true,manual=true,saving=null))) else editor=label
@@ -405,7 +304,9 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
         Row {
             for (source in ChargeSource.entries) EnergyLink(source.label,energyInk) {
                 if (rates.rate(source,c.start,c.end) == null) editor="No rate"
-                else update(rates.priced(c.copy(detail=c.detail.copy(paid=false,manual=true)),source))
+                else update(rates.priced(c.copy(detail=c.detail.copy(paid=false,manual=true)),source,
+                    // the hours it is thought to have run in stay those
+                    if (c.detail.likely) org.oceanlive.nova.icc.OffPeakRunner.kept(context,c.start) else null))
             }
         }
         if(editor=="No rate") TripLine("Set this source’s electricity rate first")

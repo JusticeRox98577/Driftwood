@@ -242,7 +242,9 @@ object SettingsIndex {
             row("Charging current", words = "ac limit charge rate amps current speed 8 a 16 a 32 a")
             row("Charge limit", words = "percent soc maximum target", first = StockFirst.LIMIT)
             row("Charging now", words = "start stop")
-            row(StockMore.OFF_PEAK.title, words = "night rate off peak tariff schedule timer cheap electricity")
+            row(StockMore.OFF_PEAK.title, words = "night rate off peak tariff schedule timer cheap cheapest electricity utility plan time of use weekend weekday hours")
+            row("Charging hours", words = "cheapest my own night rate off peak plan schedule")
+            row("Other hours at weekends", words = "weekday weekend night rate off peak schedule")
             row("Starts at", words = "night rate cheap hours charging time", line = "When your night rate begins")
             row("Ends at", words = "night rate cheap hours charging time", line = "The car stops charging then")
         }

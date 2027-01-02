@@ -5,6 +5,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import org.oceanlive.nova.car.ChargeRates
 import org.oceanlive.nova.car.CarKeys
 import org.oceanlive.nova.car.ChargeInput
 import org.oceanlive.nova.car.LiveRecording
@@ -175,7 +176,13 @@ internal fun chargeSoFar(now: ChargeNow): String? {
     if (!now.charging) return now.doing?.help
     val l by TripLog.live.collectAsState()
     val price by TripLog.pricePerKwh.collectAsState()
-    return ChargeWords.soFar(ChargeWords.energy(l), price)
+    val context = LocalContext.current
+    val preview = androidx.compose.ui.platform.LocalInspectionMode.current
+    // the plan's price of the hours it has run in so far, as the session will have it
+    val own = l?.session?.takeUnless { preview }?.let { c ->
+        remember(c.start, c.end / 60_000, now.input) { ChargeRates.read(context).let { r -> r.rate(r.source(c.peakKw, now.input ?: c.detail.input), c.start, c.end) } }
+    }
+    return ChargeWords.soFar(ChargeWords.energy(l), own ?: price)
 }
 
 /** Under it, while the time or the word is the car's own and nobody has compared that with a car yet; null: nothing to say. */

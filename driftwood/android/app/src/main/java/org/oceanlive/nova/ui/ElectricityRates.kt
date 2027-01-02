@@ -1,0 +1,309 @@
+package org.oceanlive.nova.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.oceanlive.nova.Hub
+import org.oceanlive.nova.car.*
+import org.oceanlive.nova.icc.OffPeak
+import org.oceanlive.nova.ui.kit.OutlinedButton
+import java.time.LocalDate
+import java.time.Month
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.format.TextStyle
+import java.util.Locale
+
+/** What a kWh costs: the standard rate, the home plan with its hours (a utility's, or the driver's own) and the prices on the road. */
+
+/** Pictures and tests: what of the plan is open. */
+internal enum class PlanView { PLAN, HOURS, UTILITIES, PLANS }
+internal class RatePreview(val view: PlanView, val typed: String = "", val utilities: List<RateBook.Utility> = emptyList(), val plans: List<RateBook.Plan> = emptyList(), val today: LocalDate? = null)
+internal val LocalRatePreview = staticCompositionLocalOf<RatePreview?> { null }
+
+@Composable private fun RateTile(name: String, price: Double?, modifier: Modifier, mark: Float? = null, edit: () -> Unit) {
+    val tint = energyAccent
+    Column(modifier.background(energyInk.copy(alpha = .075f), RoundedCornerShape(18.dp))
+        .clickable(onClickLabel = "Edit $name", onClick = edit).padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (mark != null) Box(Modifier.size(16.dp).background(priceColor(mark), RoundedCornerShape(4.dp)))
+            Text(name, color = energyQuiet, fontSize = 22.sp)
+        }
+        Row(Modifier.fillMaxWidth().heightIn(min = 51.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (price == null) Text("+ Set rate", color = tint, fontSize = 27.sp, fontWeight = FontWeight.SemiBold)
+            else {
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    val label = energyMoney.rate(price)
+                    val size = (maxWidth.value / (.64f * label.length)).coerceIn(17f, 32f)
+                    Text(label, color = energyInk, fontSize = size.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Canvas(Modifier.size(26.dp)) {
+                    val u = size.width / 24f
+                    drawLine(tint, Offset(5*u,19*u), Offset(18*u,6*u), 5*u)
+                    drawLine(tint, Offset(19*u,5*u), Offset(21*u,3*u), 5*u)
+                    drawCircle(tint, u, Offset(3*u,21*u))
+                }
+            }
+        }
+    }
+}
+
+/** A price to type: what it is called, what it is now, and where it goes. */
+private class RateEdit(val name: String, val now: Double?, val save: (Double) -> Unit)
+
+/** The rates by themselves, as the charge schedule opens them. */
+@Composable internal fun RatesPage() {
+    val context = LocalContext.current
+    val preview = LocalInspectionMode.current
+    var rates by remember { mutableStateOf(if (preview) ChargeRates() else ChargeRates.read(context)) }
+    EnergyNumberHost {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            RateSettings(rates) { rates = it; if (!preview) ChargeRates.save(context, it) }
+        }
+    }
+}
+
+@Composable internal fun RateSettings(r: ChargeRates, save: (ChargeRates)->Unit) {
+    val preview = LocalRatePreview.current
+    var editor by remember { mutableStateOf<RateEdit?>(null) }
+    var choosing by remember { mutableStateOf(false) }
+    var view by remember { mutableStateOf(preview?.view ?: PlanView.PLAN) }
+    if (view == PlanView.UTILITIES || view == PlanView.PLANS) {
+        PlanPicker(view == PlanView.PLANS, { view = PlanView.PLAN }) { t ->
+            // the plan is for home: an AC charge goes by it, unless the driver said otherwise before
+            save(r.copy(home = t, ac = r.ac ?: ChargeSource.Home)); view = PlanView.PLAN
+        }
+        return
+    }
+    val price by TripLog.pricePerKwh.collectAsState()
+    Column(tile) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Heading("Electricity rates") }
+            val currency = energyMoney.code
+            Dropped("Currency", currency, { Text(currency) }) { close ->
+                val choices = EnergyMoney.choices
+                DropList(choices, choices.indexOf(currency).takeIf { it >= 0 }, null) { i ->
+                    TripLog.setCurrencyCode(choices[i])
+                    close()
+                }
+            }
+        }
+        RateTile("Standard rate", price, Modifier.fillMaxWidth()) { editor = RateEdit("Standard rate", price) { TripLog.setPricePerKwh(it) } }
+        Text("Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.",
+            color = energyQuiet, fontSize = 20.sp, modifier = Modifier.padding(top = 12.dp))
+    }
+    HomePlan(r.home, view == PlanView.HOURS, { view = if (it) PlanView.HOURS else PlanView.PLAN }, { view = PlanView.UTILITIES }, { editor = it }) { t ->
+        // the first price of the home plan: from now on an AC charge goes by it, as with a utility's
+        save(r.copy(home = t, ac = r.ac ?: ChargeSource.Home.takeIf { r.home.prices.all { it == null } && t.prices.any { it != null } }))
+    }
+    Column(tile) {
+        Heading("Optional rates")
+        Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            RateTile("Public AC", r.publicAc, Modifier.weight(1f)) { editor = RateEdit("Public AC", r.publicAc) { save(r.copy(publicAc = it)) } }
+            RateTile("DC fast", r.fast, Modifier.weight(1f)) { editor = RateEdit("DC fast", r.fast) { save(r.copy(fast = it)) } }
+        }
+        val selected = r.ac?.label ?: "Standard rate"
+        Row(Modifier.fillMaxWidth().clickable { choosing = !choosing }.padding(vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Use for AC charging", Modifier.weight(1f), color = energyInk, fontSize = 23.sp)
+            Text(Lang.t(selected) + if (choosing) "  ▴" else "  ▾", color = energyAccent, fontSize = 24.sp)
+        }
+        if (choosing) EnergyTabs(listOf("Standard rate","Home AC","Public AC"), selected) { label ->
+            save(r.copy(ac=ChargeSource.entries.find { it.label == label }))
+            choosing = false
+        }
+    }
+    editor?.let { e -> EnergyNumberDialog("${Lang.t(e.name)} · ${energyMoney.code}/kWh", e.save, e.now) { editor = null } }
+}
+
+/** The home plan: whose it is, its prices, and the day with them for weekdays and weekends; [hours]: opened to change them. */
+@Composable private fun HomePlan(t: Tariff, hours: Boolean, open: (Boolean) -> Unit, choose: () -> Unit, edit: (RateEdit) -> Unit, save: (Tariff) -> Unit) {
+    val context = LocalContext.current
+    val today = LocalRatePreview.current?.today ?: LocalDate.now()
+    val h24 = remember(context) { runCatching { android.text.format.DateFormat.is24HourFormat(context) }.getOrDefault(true) }
+    var chosen by remember { mutableIntStateOf(t.months[today.monthValue - 1]) }
+    val season = chosen.coerceIn(t.seasons.indices)
+    val s = t.seasons[season]
+    val all = t.numbers(s)
+    val names = priceNames(all.size)
+    val driving = Driving.knownDriving(Hub.state.collectAsState().value.vehicle)
+    fun name(n: Int) = names?.get(all.indexOf(n)) ?: "Price ${all.indexOf(n) + 1}"
+    Column(tile) {
+        Heading("Home plan")
+        PlanName(t.plan ?: Lang.t("Your own rates"), 23)
+        t.utility?.let { PlanName(it, 20, energyQuiet) }
+        if (t.utility != null) PlanAge(t.since, t.updated, today)
+        if (t.part) PlanNote("Listed as delivery only: add the supply price if your bill is higher", NovaColors.Warn)
+        if (t.tiered) PlanNote("Only the first price step is used")
+        if (t.demand) PlanNote("The charge for peak power isn't included")
+        Row(Modifier.padding(top = 10.dp)) { EnergyLink("Choose your utility  ›", energyInk) { if (!driving) choose() } }
+        if (driving) PlanNote("In Park only")
+        if (t.seasons.size > 1) Box(Modifier.padding(top = 16.dp)) { EnergyTabs(t.seasons.indices.map { seasonName(t, it) }, seasonName(t, season)) { label -> chosen = t.seasons.indices.first { seasonName(t, it) == label } } }
+        PlanBars(t, s, h24)
+        Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            val across = if (all.size == 3) 3 else 2
+            for (row in all.chunked(across)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                for (n in row) RateTile(name(n), t.prices[n], Modifier.weight(1f), dearness(all, n)) { edit(RateEdit(name(n), t.prices[n]) { save(t.withPrice(n, it)) }) }
+                if (row.size < across && all.size > across) Spacer(Modifier.weight((across - row.size).toFloat()))
+            }
+        }
+        Row(Modifier.padding(top = 14.dp)) { EnergyLink(if (hours) "Done" else "Change the hours  ›", energyInk) { open(!hours) } }
+        if (hours) PlanHours(t, season, { chosen = it }, ::name, h24, save)
+        Text("The charging schedule uses these hours only when it is set to Cheapest.",
+            modifier = Modifier.padding(top = 14.dp),color=energyQuiet,fontSize=20.sp)
+        if (t.utility != null) Text(RateBook.CREDIT, color = energyQuiet, fontSize = NovaType.Label, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable private fun PlanNote(words: String, color: androidx.compose.ui.graphics.Color = energyQuiet) = Text(words, color = color, fontSize = 20.sp, modifier = Modifier.padding(top = 4.dp))
+
+/** A utility's or a plan's own name, in no language but its own. */
+@Composable internal fun PlanName(name: String, size: Int, color: androidx.compose.ui.graphics.Color = energyInk, weight: FontWeight? = null) =
+    androidx.compose.material3.Text(name, color = color, fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontFamily = Body, fontWeight = weight)
+
+private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+/** Since when it is in force; one that nobody has looked at for long says so. */
+@Composable private fun PlanAge(since: LocalDate?, updated: LocalDate?, today: LocalDate) {
+    if (since != null) PlanNote("In force since ${day(since)}")
+    if (updated != null && oldPlan(updated, today)) PlanNote("Old, from ${updated.year}: check the prices on your bill", NovaColors.Warn)
+}
+
+/** The hours of a season by hand: each part's start and price, for weekdays and weekends; the months; and the days that count as weekend. */
+@Composable private fun PlanHours(t: Tariff, season: Int, show: (Int) -> Unit, name: (Int) -> String, h24: Boolean, save: (Tariff) -> Unit) {
+    val s = t.seasons[season]
+    var weekend by remember { mutableStateOf(false) }
+    val same = s.week == s.weekend
+    val day = if (weekend) s.weekend else s.week
+    fun set(d: Tariff.Day) = save(t.withSeason(season, if (weekend) s.copy(weekend = d) else if (same && !weekend) Tariff.Season(d) else s.copy(week = d)))
+    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        EnergyTabs(listOf("Weekdays", "Weekends"), if (weekend) "Weekends" else "Weekdays") { weekend = it == "Weekends" }
+        val money = energyMoney
+        // a price no hour has yet is among them, so that it can be given to one
+        val labels = t.prices.indices.map { n -> (if (t.seasons[season].let { n in t.numbers(it) }) name(n) else "New price").let { Lang.t(it) } + "  " + Lang.value(money.rate(t.price(n))) }
+        day.parts.forEachIndexed { i, p ->
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val from: @Composable () -> Unit = {
+                    if (i == 0) Text(OffPeak.clock(0, h24), color = energyInk, fontSize = 24.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp))
+                    else EnergyStepper(OffPeak.clock(p.from, h24), day.mayMove(i, false), day.mayMove(i, true)) { set(day.move(i, it)) }
+                }
+                val costs: @Composable () -> Unit = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DropButton("Price", labels, p.price) { set(day.priced(i, it)) }
+                        if (day.parts.size > 1) { val words = Lang.t("Remove these hours"); OutlinedButton(onClick = { set(day.without(i)) }, modifier = Modifier.semantics { contentDescription = words }) { Text("✕") } }
+                    }
+                }
+                if (maxWidth >= 760.dp) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) { from(); costs() }
+                else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { from(); costs() }
+            }
+        }
+        Row {
+            EnergyLink("Add hours", energyInk) { (if (t.prices.size < 2) t.morePrices() else t).let { x -> val d = day.split(x.prices.size); save(x.withSeason(season, if (weekend) s.copy(weekend = d) else if (same) Tariff.Season(d) else s.copy(week = d))) } }
+            if (t.prices.size < Tariff.MOST_PRICES && t.prices.indices.all { t.used(it) }) EnergyLink("Add a price", energyInk) { save(t.morePrices()) }
+            t.prices.indices.firstOrNull { it > 0 && !t.used(it) }?.let { n -> EnergyLink("Remove the unused price", energyInk) { save(t.withoutPrice(n)) } }
+            if (weekend && !same) EnergyLink("Same as weekdays", energyInk) { save(t.withSeason(season, s.copy(weekend = s.week))) }
+        }
+        Heading("Months")
+        for (row in (0..11).chunked(6)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            for (m in row) {
+                val mine = t.months[m] == season
+                Box(Modifier.weight(1f).heightIn(min = 54.dp).background(if (mine) energyAccent.copy(alpha = .35f) else energyInk.copy(alpha = .08f), RoundedCornerShape(16.dp))
+                    .clickable(enabled = !mine) { val x = t.withMonth(m, season); save(x); show(x.months[m]) }, contentAlignment = Alignment.Center) {
+                    Text(Month.of(m + 1).getDisplayName(TextStyle.SHORT, Locale.getDefault()), color = if (mine) energyInk else energyQuiet, fontSize = 20.sp)
+                }
+            }
+        }
+        Row {
+            if (t.seasons.size < Tariff.MOST_SEASONS && t.months.count { it == season } > 1) EnergyLink("Add a season", energyInk) { val x = t.moreSeasons(season); save(x); show(x.seasons.size - 1) }
+            if (t.seasons.size > 1) EnergyLink("Remove this season", energyInk) { save(t.withoutSeason(season)); show(0) }
+        }
+        if (t.seasons.any { it.week != it.weekend }) {
+            Heading("Holidays charged as weekends")
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (h in Holiday.entries) { val on = h in t.holidays; Chip(h.label, on) { save(t.copy(holidays = if (on) t.holidays - h else t.holidays + h)) } }
+            }
+            if (t.holidays.isNotEmpty()) Row { Chip("One on a Sunday counts on Monday", t.onMonday) { save(t.copy(onMonday = !t.onMonday)) } }
+        }
+    }
+}
+
+@Composable private fun Chip(name: String, on: Boolean, tap: () -> Unit) =
+    Box(Modifier.heightIn(min = 50.dp).background(if (on) energyAccent.copy(alpha = .35f) else energyInk.copy(alpha = .08f), RoundedCornerShape(25.dp))
+        .semantics { selected = on }.clickable(onClick = tap).padding(horizontal = 20.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+        Text(name, color = if (on) energyInk else energyQuiet, fontSize = 19.sp)
+    }
+
+/** The utility by its name, then its plan; both from the file that comes with Driftwood (car/RateBook.kt), read only now. */
+@Composable private fun PlanPicker(atPlans: Boolean, back: () -> Unit, take: (Tariff) -> Unit) {
+    val context = LocalContext.current
+    val preview = LocalRatePreview.current
+    val today = preview?.today ?: LocalDate.now()
+    val all by produceState(preview?.utilities) { if (preview == null) value = withContext(Dispatchers.IO) { RateBook.utilities(context) } }
+    var typed by remember { mutableStateOf(preview?.typed.orEmpty()) }
+    var utility by remember { mutableStateOf(if (atPlans) preview?.utilities?.firstOrNull() else null) }
+    var most by remember(typed, utility) { mutableIntStateOf(ROWS) }
+    val up = { if (utility != null) utility = null else back() }
+    if (!LocalInspectionMode.current) androidx.activity.compose.BackHandler { up() }
+    Row { EnergyLink(if (utility != null) "‹  Choose your utility" else "‹  Electricity rates", energyInk) { up() } }
+    Column(tile) {
+        val u = utility
+        if (u == null) {
+            Heading("Choose your utility")
+            OutlinedTextField(typed, { typed = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name or initials, United States only") })
+            val found = remember(all, typed) { all?.let { RateBook.find(it, typed) } }
+            if (found == null) PlanNote("Reading the plans…")
+            else if (found.isEmpty()) PlanNote("Nothing found. You can enter your own rates instead.")
+            else {
+                for (x in found.take(most)) PickRow(x.name, x.updated?.let { if (oldPlan(it, today)) "Old, from ${it.year}" else "Checked in ${it.year}" } ?: "", oldPlan(x.updated, today)) { utility = x }
+                if (found.size > most) EnergyLink("Show more", energyInk) { most += ROWS }
+            }
+        } else {
+            PlanName(u.name, 25, weight = FontWeight.SemiBold)
+            val plans by produceState(preview?.plans, u) { if (preview == null) value = withContext(Dispatchers.IO) { RateBook.plans(context, u) } }
+            val list = plans
+            if (list == null) PlanNote("Reading the plans…")
+            else {
+                for (p in list.take(most)) PickRow(p.name, planLine(p, today), oldPlan(p.updated, today) || p.tariff.part) { take(p.tariff) }
+                if (list.size > most) EnergyLink("Show more", energyInk) { most += ROWS }
+            }
+        }
+        Text(RateBook.CREDIT, color = energyQuiet, fontSize = NovaType.Label, modifier = Modifier.padding(top = 14.dp))
+    }
+}
+private const val ROWS = 12
+
+/** "Jun 1, 2026 · $0.12 to $0.79/kWh": since when, and from the least to the most. */
+@Composable private fun planLine(p: RateBook.Plan, today: LocalDate): String {
+    val prices = p.tariff.prices.filterNotNull()
+    val money = energyMoney
+    val cost = if (prices.size > 1) "${money.money(prices.min(), 2)} – ${money.money(prices.max(), 2)}/kWh" else "${money.money(prices.max(), 2)}/kWh"
+    val age = if (oldPlan(p.updated, today)) p.updated?.let { Lang.t("Old, from ${it.year}") } else p.since?.let { day(it) }
+    return listOfNotNull(age, cost, if (p.tariff.part) Lang.t("Delivery only") else null).joinToString("  ·  ")
+}
+
+@Composable private fun PickRow(name: String, line: String, old: Boolean, pick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = pick).padding(vertical = 14.dp)) {
+        PlanName(name, 23)
+        if (line.isNotEmpty()) Text(line, color = if (old) NovaColors.Warn else energyQuiet, fontSize = 20.sp)
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(energyInk.copy(alpha = .1f)))
+}

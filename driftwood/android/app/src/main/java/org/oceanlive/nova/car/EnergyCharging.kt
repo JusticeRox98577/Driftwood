@@ -6,6 +6,7 @@ import org.json.JSONObject
 import org.oceanlive.nova.icc.BackgroundCar
 import org.oceanlive.nova.icc.ChargeCodes
 import org.oceanlive.nova.icc.LiveCatalog
+import org.oceanlive.nova.icc.OffPeak
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -79,11 +80,14 @@ data class ChargeDetail(
     val location: String? = null, val paid: Boolean = false,
     /** The driver chose the rate or the charger type for this session: never repriced automatically. */
     val manual: Boolean = false,
-    val input: ChargeInput? = null
+    val input: ChargeInput? = null,
+    /** Nobody saw when it ran: priced in the hours the car was set to. */
+    val likely: Boolean = false
 ) {
     internal fun json() = JSONObject().put("use",JSONObject(deltas)).putOpt("from",firstC).putOpt("to",lastC)
         .put("power",JSONObject(powerBySoc)).putOpt("source",source).putOpt("saving",saving)
         .putOpt("location",location).put("paid",paid).put("manual",manual).putOpt("input",input?.name)
+        .putOpt("likely",true.takeIf { likely })
     /** The price was set by the driver, not by the saved rates. */
     internal val ownPrice get() = paid || manual
     /** This session, then [other]: what the driver entered for the first part stays. */
@@ -97,7 +101,7 @@ data class ChargeDetail(
             o.optJSONObject("use").numbers(),o.num("from"),o.num("to"),o.optJSONObject("power").numbers(),
             o.optString("source").takeIf { it.isNotBlank() },o.num("saving"),
             o.optString("location").takeIf { it.isNotBlank() },o.optBoolean("paid"),o.optBoolean("manual"),
-            ChargeInput.entries.find { it.name == o.optString("input") })
+            ChargeInput.entries.find { it.name == o.optString("input") },o.optBoolean("likely"))
     }
 }
 
@@ -129,10 +133,18 @@ internal class ChargeRecorder {
 }
 
 internal enum class ChargeSource(val label: String) { Home("Home AC"), Public("Public AC"), Fast("DC fast") }
-internal data class ChargeRates(val peak: Double? = null, val off: Double? = null, val publicAc: Double? = null,
-    val fast: Double? = null, val start: Int = 1380, val end: Int = 360, val ac: ChargeSource? = null) {
-    fun json() = JSONObject().putOpt("peak",peak).putOpt("off",off).putOpt("public",publicAc)
-        .putOpt("fast",fast).put("start",start).put("end",end).putOpt("ac",ac?.name).toString()
+/**
+ * What a charge costs: at home by the plan's hours ([home], Tariff.kt), on public AC and on a fast charger one price each. [ac]: which of
+ * them an AC charge is; null: the standard rate (TripLog.pricePerKwh), as for anything without a price of its own here.
+ */
+internal data class ChargeRates(val home: Tariff = Tariff.simple(), val publicAc: Double? = null,
+    val fast: Double? = null, val ac: ChargeSource? = null) {
+    /** One window a day, the same every day. */
+    constructor(peak: Double?, off: Double?, publicAc: Double? = null, fast: Double? = null, start: Int = 1380, end: Int = 360, ac: ChargeSource? = null) :
+        this(Tariff.simple(peak, off, start, end), publicAc, fast, ac)
+
+    fun json() = JSONObject().put("home",home.json()).putOpt("public",publicAc)
+        .putOpt("fast",fast).putOpt("ac",ac?.name).toString()
     fun source(peakKw: Double, input: ChargeInput? = null) = when {
         input == ChargeInput.DC -> ChargeSource.Fast
         input == ChargeInput.AC -> ac
@@ -140,46 +152,66 @@ internal data class ChargeRates(val peak: Double? = null, val off: Double? = nul
         peakKw > 0 -> ac
         else -> null
     }
+    /** The same for a whole session. One that nobody saw (the screen slept) was AC when it took no longer than AC would have. */
+    fun source(c: ChargeSession): ChargeSource? = source(c.peakKw,c.detail.input)
+        ?: ac.takeIf { c.unseen && c.detail.input==null && c.peakKw<=0 && c.billedKwh*3600000<=AC_KW*c.durationMs }
     // Split by local clock time, including overnight windows and daylight saving changes.
     // Approximate energy as uniform over the interval when the tariff changes mid-charge.
-    fun rate(source: ChargeSource?, from: Long, to: Long, zone: ZoneId = ZoneId.systemDefault()): Double? {
-        when (source) {
-            ChargeSource.Fast -> return fast
-            ChargeSource.Public -> return publicAc
-            null -> return null
-            else -> Unit
-        }
-        if (off == null || start == end) return peak
-        if (to - from > 7 * 86400000L) return null
-        var at = from
-        val stop = maxOf(to, from + 1)
-        var cheap = 0L
-        while (at < stop) {
-            val d = Instant.ofEpochMilli(at).atZone(zone)
-            val minute = d.hour * 60 + d.minute
-            val next = minOf(stop, at + 60000L - Math.floorMod(at,60000L))
-            if (if (start < end) minute in start until end else minute >= start || minute < end) cheap += next-at
-            at = next
-        }
-        if (cheap == stop-from) return off
-        return peak?.let { it + (off-it) * cheap / (stop-from) }
+    fun rate(source: ChargeSource?, from: Long, to: Long, zone: ZoneId = ZoneId.systemDefault()): Double? = when (source) {
+        ChargeSource.Fast -> fast
+        ChargeSource.Public -> publicAc
+        ChargeSource.Home -> home.mean(from,to,zone)
+        null -> null
     }
-    fun priced(c: ChargeSession, source: ChargeSource? = source(c.peakKw, c.detail.input)): ChargeSession {
-        val rate = rate(source,c.start,c.end)
+    /**
+     * When a charge that nobody saw ran, as far as it can be told: in the hours the car had been [set] to, when its energy fits
+     * there and nothing seen of it says otherwise. Null: not known, so any time from its start to its end.
+     */
+    internal fun likely(c: ChargeSession, set: OffPeak.Settings?, zone: ZoneId): List<LongRange>? {
+        if (!c.unseen || set == null || !set.on || c.durationMs > 7*86400000L) return null
+        val begin = Instant.ofEpochMilli(c.start).atZone(zone)
+        if (c.peakKw > 0 && !OffPeak.inside(set, begin.hour*60+begin.minute)) return null
+        val last = Instant.ofEpochMilli(c.end).atZone(zone).toLocalDate()
+        val spans = generateSequence(begin.toLocalDate().minusDays(1)) { it.plusDays(1) }.takeWhile { it <= last }.mapNotNull { day ->
+            fun at(d: LocalDate, minute: Int) = d.atTime(minute/60,minute%60).atZone(zone).toInstant().toEpochMilli()
+            val from = maxOf(c.start,at(day,set.start))
+            val to = minOf(c.end,at(if (set.end > set.start) day else day.plusDays(1),set.end))
+            (from..to).takeIf { to > from }
+        }.toList()
+        return spans.takeIf { s -> s.sumOf { it.last-it.first }*AC_KW >= c.billedKwh*3600000 }
+    }
+    fun priced(c: ChargeSession, source: ChargeSource? = source(c), set: OffPeak.Settings? = null, zone: ZoneId = ZoneId.systemDefault()): ChargeSession {
+        val hours = if (source == ChargeSource.Home) likely(c,set,zone) else null
+        val rate = if (hours == null) rate(source,c.start,c.end,zone) else {
+            val parts = hours.map { rate(source,it.first,it.last,zone) to it.last-it.first }
+            if (parts.any { it.first == null }) null else if (parts.size == 1) parts[0].first
+            else parts.sumOf { it.first!!*it.second }/parts.sumOf { it.second }
+        }
         val amount = c.takenKwh ?: c.addedKwh
-        val saving = if (source == ChargeSource.Home && rate != null && peak != null)
-            (peak-rate).coerceAtLeast(0.0)*amount else null
-        return c.copy(cost = rate?.times(amount) ?: c.cost, detail = c.detail.copy(source=source?.name,saving=saving))
+        val top = if (source == ChargeSource.Home) home.top(Instant.ofEpochMilli(c.start).atZone(zone).toLocalDate()) else null
+        val saving = if (rate != null && top != null) (top-rate).coerceAtLeast(0.0)*amount else null
+        return c.copy(cost = rate?.times(amount) ?: c.cost, detail = c.detail.copy(source=source?.name,saving=saving,likely=hours!=null && rate!=null))
     }
-    /** Prices a session that was just recorded or grew, unless the driver set its price. */
-    fun recorded(c: ChargeSession) = if (c.detail.ownPrice) c else priced(c)
+    /** Prices a session that was just recorded or grew, unless the driver set its price. [set]: the hours the car was set to. */
+    fun recorded(c: ChargeSession, set: OffPeak.Settings? = null, zone: ZoneId = ZoneId.systemDefault()) = if (c.detail.ownPrice) c else priced(c,set=set,zone=zone)
     companion object {
-        fun prefs(context: Context) = context.getSharedPreferences("chargePricing",Context.MODE_PRIVATE)
-        fun read(context: Context) = decode(prefs(context).getString("rates",null))
+        /** The most an Ocean takes on AC, with what is lost on the way. */
+        private const val AC_KW = 12.0
+        private var kept: ChargeRates? = null
+        private fun prefs(context: Context) = context.getSharedPreferences("chargePricing",Context.MODE_PRIVATE)
+        /** Kept once read: the schedule asks every few seconds. */
+        @Synchronized fun read(context: Context): ChargeRates = kept ?: decode(prefs(context).getString("rates",null)).also { kept = it }
+        @Synchronized fun save(context: Context, r: ChargeRates) {
+            kept = r
+            prefs(context).edit().putString("rates",r.json()).apply()
+        }
+        @Synchronized internal fun forgetForTest() { kept = null }
         fun decode(raw: String?) = runCatching {
             val j = JSONObject(requireNotNull(raw))
-            ChargeRates(j.num("peak"),j.num("off"),j.num("public"),j.num("fast"),j.getInt("start"),j.getInt("end"),
-                ChargeSource.entries.find { it.name == j.optString("ac") })
+            val ac = ChargeSource.entries.find { it.name == j.optString("ac") }
+            // before the plans: two prices and one window
+            if (j.has("home")) ChargeRates(Tariff.read(j.getJSONObject("home")) ?: Tariff.simple(),j.num("public"),j.num("fast"),ac)
+            else ChargeRates(j.num("peak"),j.num("off"),j.num("public"),j.num("fast"),j.getInt("start"),j.getInt("end"),ac)
         }.getOrDefault(ChargeRates())
     }
 }

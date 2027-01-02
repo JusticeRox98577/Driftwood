@@ -161,6 +161,9 @@ object Lang {
         return said.also { synchronized(found) { found[en] = it } }
     }
 
+    /** A [value] in a line put together from parts: inside an Arabic one it still runs from the left. */
+    fun value(value: String): String = if (rightToLeft) Reading.own(value) else value
+
     private val MARKS = listOf("‹  ", "  ›", " ↗")
 
     fun t(en: CharSequence): CharSequence = t(en.toString())

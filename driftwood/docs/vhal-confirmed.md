@@ -803,13 +803,30 @@ Its page says that it is new. Don't send it by hand.**
 
 Battery and car, "Charge in the cheap hours", and Settings, Charging (`icc/OffPeak.kt`, `VhalBridge.writeOffPeak`): in Park, never in
 Demo. One send for a change (a few quick taps on the hours go out as
-one, 1.5 s after the last), never by itself, in this order:
+one, 1.5 s after the last), in this order:
 
 | Property | Value |
 |---|---|
 | `FISKER_BUS1_ICC_SCHEDULECHARG_START_HR` (557847188), `_START_MINS` (557847186) | 0 to 23, 0 to 59: the charge may start |
 | `FISKER_BUS1_ICC_SCHEDULECHARG_END_HR` (557847187), `_END_MINS` (557847185) | the same: it has to be over |
 | `FISKER_BUS2_ICC_RESVACCHRGSTRTSET` (557844327) | then 1 = keep to them; switched off only this one goes out: 2 |
+
+The car keeps one window, every day the same. The driver may want more: several a day, others at the weekend, or the cheapest hours of
+the plan (`car/Tariff.kt`). So the car gets the one that applies next (`OffPeak.next`: windows that touch, over midnight too, are
+one), and another when that changes. The driver's own change goes out at once; by itself (`OffPeakRunner.look`, from the trip recorder's
+loop, which runs anyway) only when all of this is true: the schedule is on, the next window is another than the car has, the gear is P, it isn't Demo, and the
+charging power is known and is none. Each window goes out once: one that fails is shown as not sent and waits for "Send again", and
+only the window after it is tried again. The same five properties and the same checks; nothing wakes the car or the screen or keeps them awake.
+
+Why not at the minute a window ends: a charge may still run then. The car is meant to stop it by the window it has. Were the next window sent
+in that moment, the car would be outside its hours and might cut the charge, or, with the two windows swapped under it, start
+anew. Waiting for no power costs nothing, as there is no charge in the gap, and it also spares a charge that was started by hand, one
+on a fast charger, and one that runs by an old window after the screen slept. If the car doesn't stop at the end of its window,
+nothing is sent and the page says so; the driver can still change the hours or tap Stop charging.
+
+What this can't do: while the screen sleeps nothing is sent, so the car keeps to the window it got last, also on a day it isn't meant for, and a
+second window of that day is missed. The page says it in one line. A window longer than 23 h 45 min (a whole weekend) can't be said
+with one start and one end: a quarter of an hour a day is left out, before it begins after its start, later after its end.
 
 No reading says what the car keeps. The page says "sent to the car" and goes by the charging power: plugged in on AC (cable 2)
 outside the hours and no power is "Starts at …", power there is "The car started anyway", unless Start charging was tapped;
@@ -827,6 +844,10 @@ To try, at home on AC:
 5. Lock the car, let it sleep, and look in the morning (or the app): did it charge in the hours? The next evening, without touching
    anything: does it wait again? If not, the car forgets them when it sleeps, and they have to be sent again after every wake.
 6. On a DC fast charger outside the hours: it has to start as always.
+7. Two windows a day, the second a quarter of an hour after the first, in Park with the screen on: does the next one go out after the first charge has
+   ended (Drive check log, "Cheap hours"), and does the car start again in it?
+8. The same with the screen asleep from the first window on: what does the car do in the second, and the next day?
+9. A charge through a night with the screen asleep: is its cost near the bill's, and does it say "Priced in your cheap hours"?
 
 ### Sound: equalizer, place, surround (to try in the car)
 

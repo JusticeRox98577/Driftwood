@@ -932,10 +932,12 @@
      "id": "charge-in-the-cheap-hours",
      "title": "Charge in the cheap hours",
      "lines": [
-      "Car → Battery and Settings → Charging (with OV Oops: Battery and car). Plug in at home and the car waits until your night rate starts, then stops at the end of it. It needs the vehicle-data bridge.",
-      "• Set Starts at and Ends at in steps of 15 minutes, then switch it on, in Park. The hours may go over midnight. The car goes by its own clock.",
+      "Car → Battery and Settings → Charging (with OV Oops: Battery and car). Plug in at home and the car waits until your cheap hours start, then stops at the end of them. It needs the vehicle-data bridge.",
+      "• Charging hours, My own: set Starts at and Ends at in steps of 15 minutes, then switch it on, in Park. Add hours gives up to four windows a day, and the weekend can have its own. Hours may go over midnight and belong to the day they start. The car goes by its own clock.",
+      "• Charging hours, Cheapest: Driftwood takes the cheapest hours of your plan for each day. Electricity rates opens the plan.",
+      "• The car keeps one window at a time. When it is over, Driftwood sends the next one by itself: in Park, and only while no power flows, so it never stops a charge. While the screen sleeps nothing can be sent, and the car keeps to the hours it got last. So a second window on the same day may be missed.",
       "• \"Plugged in. Starts at 23:00\": the car waits. \"The car started anyway\": it charges outside your hours although nobody tapped Start charging. \"Plugged in, but not charging in these hours\": the hours have begun and no power comes; tap Start charging.",
-      "• The car doesn't tell which hours it keeps, so Driftwood says what it sent. \"Not sent to the car yet\": tap Send again.",
+      "• The car doesn't tell which hours it keeps, so Driftwood says what it sent. \"Next hours: …, not sent yet\" goes out when the charge is over. \"Not sent to the car yet\": tap Send again.",
       "• Start charging is there for when you can't wait.",
       "• New, not tried in every car yet: look once in the evening whether the car waits, and in the morning whether it's charged."
      ],
@@ -1008,6 +1010,25 @@
       }
      ],
      "owner": true
+    },
+    {
+     "id": "electricity-rates",
+     "title": "Electricity rates",
+     "lines": [
+      "Energy → Charging → Electricity rates, or Electricity rates under Charge in the cheap hours. From these prices Driftwood works out what a charge costs, and which hours are the cheapest.",
+      "• Choose your utility (United States): type its name or initials, then tap your plan. The plans come with Driftwood: no account, no location and no internet needed. Recent plans come first. Each shows since when it is in force, and one marked Old may have changed: compare it with your bill.",
+      "• By hand: tap a price to change it, and Change the hours for the times, the weekend, the months of a season and the holidays charged as weekends. This works without a utility too, in any country.",
+      "• A charge at home is priced by the hours it ran in, with its season and weekend. A price you typed for a charge stays. Public AC and DC fast have prices of their own.",
+      "• Not part of a charge's cost: daily and monthly fees, and charges for peak power. Of a plan with price steps the first one counts. Where a plan is listed with the delivery only, add the supply price.",
+      "• When the screen slept during a charge, Driftwood only sees it afterwards. It then counts your cheap hours, if the energy fits into them, and says so on the charge.",
+      "• Source: Utility Rate Database by OpenEI (openei.org) and the plans checked by Ratebook (github.com/cbetz/ratebook), both open data, shortened for Driftwood."
+     ],
+     "actions": [
+      {
+       "id": "tab:BATTERY",
+       "label": "Open Battery"
+      }
+     ]
     },
     {
      "id": "while-the-car-charges",

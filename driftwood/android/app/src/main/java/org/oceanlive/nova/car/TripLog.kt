@@ -776,8 +776,8 @@ object TripLog {
             val det = TripDetector(capacity()).apply {
                 pricePerKwh = _price.value
                 onTrip = { t -> _trips.value = (listOf(t) + _trips.value.filterNot { it == t }).take(TripStore.MAX_TRIPS); dirty = true }
-                onCharge = { c -> _charges.value = (listOf(ChargeRates.read(app).recorded(c)) + _charges.value).take(TripStore.MAX_CHARGES); dirty = true }
-                onChargeGrown = { old, c -> _charges.value = (listOf(ChargeRates.read(app).recorded(c)) + _charges.value.filter { it.start != old.start }).take(TripStore.MAX_CHARGES); dirty = true }
+                onCharge = { c -> _charges.value = (listOf(ChargeRates.read(app).recorded(c, org.oceanlive.nova.icc.OffPeakRunner.kept(app, c.start))) + _charges.value).take(TripStore.MAX_CHARGES); dirty = true }
+                onChargeGrown = { old, c -> _charges.value = (listOf(ChargeRates.read(app).recorded(c, org.oceanlive.nova.icc.OffPeakRunner.kept(app, c.start))) + _charges.value.filter { it.start != old.start }).take(TripStore.MAX_CHARGES); dirty = true }
                 lastCharge = data.charges.firstOrNull()
                 // a record already in the history (written just before a crash) isn't reopened
                 restoreOpen(TripStore.withoutFinished(savedOpen, data), System.currentTimeMillis())
@@ -802,6 +802,8 @@ object TripLog {
                     if (det.lastCharge?.start == old.start) det.lastCharge = edited
                     dirty = true
                 }
+                // the cheap hours that apply next, if they changed (icc/OffPeak.kt); what the car does comes from the reading there is anyway
+                runCatching { org.oceanlive.nova.icc.OffPeakRunner.look(app, BackgroundCar.chargeState(BackgroundCar::raw)) }
                 det.pricePerKwh = _price.value
                 det.capacityKwh = capacity()     // the battery size may be chosen (or corrected) while this runs
                 val reading = runCatching { sample() }.getOrNull()
