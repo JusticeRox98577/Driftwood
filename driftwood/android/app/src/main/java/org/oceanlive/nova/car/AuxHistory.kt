@@ -8,7 +8,8 @@ internal data class AuxPark(val start: Long, val end: Long, val from: Double, va
 internal data class AuxSnapshot(val points: List<AuxPoint>, val park: AuxPark?)
 
 /** Display-only history of the guard's published measurements. Never feeds the grade or alerts. */
-internal class AuxHistory {
+/** [since]: nothing read until then counts; the guard still has its last reading after a clear. */
+internal class AuxHistory(private val since: Long = 0L) {
     private val lows = ArrayDeque<AuxPoint>()
     private var latest: AuxPoint? = null
     private var clock = HistoryClock()
@@ -20,7 +21,7 @@ internal class AuxHistory {
     @Synchronized fun observe(now: Long, gear: Gear?, state: V12UiState) {
         val at = state.lastAt
         val v = state.lastVolts
-        if (at == null || v == null || now - at !in 0..45_000 || v !in 1.0..20.0) {
+        if (at == null || v == null || at <= since || now - at !in 0..45_000 || v !in 1.0..20.0) {
             active = null
             return
         }

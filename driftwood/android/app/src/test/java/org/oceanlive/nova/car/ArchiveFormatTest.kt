@@ -165,8 +165,8 @@ class ArchiveFormatTest {
 
     /** Costs are bare numbers: two currencies never become one history. */
     @Test fun oneCurrency() {
-        assertNotNull(ArchiveFormat.otherCurrency("USD", "CAD", true))
-        for ((theirs, mine, priced) in listOf(Triple("USD", "USD", true), Triple("USD", null, true), Triple(null, "CAD", true), Triple("USD", "CAD", false)))
+        assertNotNull(ArchiveFormat.otherCurrency("USD", "CAD", true)); assertNotNull(ArchiveFormat.otherCurrency(null, "CAD", true)); assertNotNull(ArchiveFormat.otherCurrency(null, null, true))
+        for ((theirs, mine, priced) in listOf(Triple("USD", "USD", true), Triple("USD", null, true), Triple(null, "CAD", false), Triple("USD", "CAD", false)))
             assertNull(ArchiveFormat.otherCurrency(theirs, mine, priced))
     }
 
@@ -181,6 +181,20 @@ class ArchiveFormatTest {
     /** No route goes before the history was read, and only a charge that ended here is told of. */
     @Test fun aHistoryThatIsntReadOrIsRestored() {
         fun src(n: String) = java.io.File("src/main/java/org/oceanlive/nova/$n.kt").readText()
+        val log = src("car/TripLog")
+        assertTrue("the trips are out first", log.indexOf("_trips.value = data.trips") in 1 until log.indexOf("complete = wasRead") && log.indexOf("restoreOpen(TripStore.withoutFinished") < log.indexOf("complete = wasRead"))
+        assertTrue(log.indexOf("_trips.value = (drives.toList() + merged.trips)") in 1 until log.indexOf("if (!complete) { complete = true"))
         assertTrue("while (!TripLog.complete) delay" in src("car/TripRoutes")); assertFalse("TripLog.charges" in src("network/OceanNetwork"))
+    }
+
+    /** The start in the CSV is the measured time before the end, also after the clock was set back. */
+    @Test fun aParkInTheCsv() {
+        assertEquals("park,5000,65000", ArchiveFormat.csv(ArchiveFormat.Row("park", 90_000, "65000,60000,0.1,90000")).split(',').take(3).joinToString(","))
+    }
+
+    @Test fun aReadingFromBeforeAClearIsNone() {
+        val at = 1_800_000_000_000L; val state = V12UiState().copy(lastAt = at, lastVolts = 12.6)
+        val cleared = AuxHistory(at + 1); cleared.observe(at + 2_000, org.oceanlive.nova.link.Gear.P, state); assertTrue(cleared.snapshot(at + 2_000).points.isEmpty())
+        val before = AuxHistory(); before.observe(at + 2_000, org.oceanlive.nova.link.Gear.P, state); assertEquals(1, before.snapshot(at + 2_000).points.size)
     }
 }

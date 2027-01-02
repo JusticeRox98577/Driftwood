@@ -71,8 +71,11 @@ internal object ArchiveFormat {
 
     /** Pure: why a backup in [theirs] can't be merged into a history in [mine] (null: it has no prices yet, and takes theirs); null: it can. */
     fun otherCurrency(theirs: String?, mine: String?, priced: Boolean): String? =
-        if (!priced || theirs == null || mine == null || theirs == mine) null
-        else "This backup's costs are in $theirs, and this car uses $mine. Choose $theirs in Electricity rates, then restore again."
+        when {
+            !priced || theirs != null && (mine == null || theirs == mine) -> null
+            theirs == null -> "This backup doesn't say which currency its costs are in. Nothing was restored."
+            else -> "This backup's costs are in $theirs, and this car's are in $mine. Nothing was restored, so that they don't mix."
+        }
     private const val HEADER = "Driftwood Energy 1"
     private const val LINE_LIMIT = 2 * 1024 * 1024
     private const val LIMIT = 128L * 1024 * 1024
@@ -157,6 +160,8 @@ internal object ArchiveFormat {
             }
             "park" -> {
                 val p = row.payload.split(',')
+                // (the row goes by its first start; the clock may have been set since)
+                fields[0] = p[0].toLong() - p[1].toLong()
                 fields[1] = p[0].toLong()
                 fields[13] = p[2].toDouble()
             }

@@ -859,12 +859,13 @@ object TripLog {
             val file = File(app.filesDir, FILE)
             val openFile = File(app.filesDir, OPEN_FILE)
             archive = EnergyArchive(app)
+            var wasRead = false
             val data = withContext(Dispatchers.IO) {
                 try {
                     if (archive.migrate(file, openFile)) {
                         EnergyBackup.status.value = "Some older records could not be imported. The original file was kept."
                     }
-                    archive.history().also { complete = true }
+                    archive.history().also { wasRead = true }
                 } catch (failure: Exception) {
                     EnergyBackup.status.value = "Could not load energy history. Recording continues in memory."
                     TripStore.load(file)
@@ -924,6 +925,7 @@ object TripLog {
                 // a record already in the history (written just before a crash) isn't reopened
                 restoreOpen(TripStore.withoutFinished(savedOpen, data), System.currentTimeMillis())
             }
+            complete = wasRead
             loaded = true      // only now: the last drive, cut off when the car went to sleep, is back too (TripRoutes deletes routes without a trip)
             archiveRevision.value++
             var lastCheckpoint = SystemClock.elapsedRealtime()
@@ -943,10 +945,11 @@ object TripLog {
                     }
                 }
                 if (merged != null) {
-                    if (!complete) { complete = true; EnergyBackup.status.value = "" }
                     _trips.value = (drives.toList() + merged.trips).distinct().sortedByDescending { it.start }
                     _charges.value = (sessions.values + merged.charges).distinctBy { it.start }.sortedByDescending { it.start }
                     det.lastCharge = _charges.value.firstOrNull()
+                    // (after the trips are out: what TripRoutes sees then is all there is)
+                    if (!complete) { complete = true; EnergyBackup.status.value = "" }
                     adoptRate()
                     _currencyCode.value = sp.getString("energyCurrency", null)
                     if (fromBackup && !demo) energyHistory = EnergyHistory().also(::restoreEnergy)
@@ -960,7 +963,7 @@ object TripLog {
                     edits.clear()
                     energyHistory = EnergyHistory()
                     sp.edit().remove("cruise").remove("recentEnergy").remove("energyParking").apply()
-                    auxHistory = AuxHistory()
+                    auxHistory = AuxHistory(System.currentTimeMillis())
                     auxPrefs.edit().remove("history").apply()
                     clearAsked = false; _trips.value = emptyList(); _charges.value = emptyList(); det.lastCharge = null; dirty = true }
                 while (true) {

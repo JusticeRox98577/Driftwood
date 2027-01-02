@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.withLock
 internal object EnergyBackup {
     private const val PERIOD = 30 * 60_000L
     private const val CURRENCY = "energyCurrency"
+    private val PRICES = setOf("price", "rates", "gal")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     /** One at a time; what the driver asked for waits for the one before it, and isn't dropped. */
     private val turn = Mutex()
@@ -61,14 +62,17 @@ internal object EnergyBackup {
 
     private class Refused(message: String) : Exception(message)
     private fun job(failed: String, wait: Boolean = true, block: () -> Unit): Boolean {
-        if (!wait && jobs.get() > 0) return false
-        jobs.incrementAndGet()
-        busy.value = true
+        // the count and what the page goes by change together: else the end of one job could hide the next
+        synchronized(jobs) {
+            if (!wait && jobs.get() > 0) return false
+            jobs.incrementAndGet()
+            busy.value = true
+        }
         scope.launch {
             try { turn.withLock { block() } }
             catch (e: Refused) { status.value = e.message!! }
             catch (e: Exception) { status.value = failed }
-            finally { if (jobs.decrementAndGet() == 0) busy.value = false }
+            finally { synchronized(jobs) { if (jobs.decrementAndGet() == 0) busy.value = false } }
         }
         return true
     }
@@ -224,11 +228,12 @@ internal object EnergyBackup {
                     }
                 }
             }
+            var mine: String? = null
             val settings = TripLog.archive.write {
                 // a cost is a bare number: never one history in two currencies
                 val here = rawQuery("SELECT 1 FROM records WHERE kind='charge' AND cost IS NOT NULL LIMIT 1", null).use { it.moveToFirst() }
                 val chosen = c.getSharedPreferences("nova_trips",0).getString(CURRENCY,null)
-                val mine = if (chosen != null || here) org.oceanlive.nova.ui.EnergyMoney(chosen).code else null
+                mine = if (chosen != null || here || ChargeRates.read(c).let { it.home.priced || it.publicAc != null || it.fast != null }) org.oceanlive.nova.ui.EnergyMoney(chosen).code else null
                 var priced = false
                 temp.inputStream().use { input -> ArchiveFormat.read(input) { row ->
                     if (row.kind == "charge" && !priced) priced = ArchiveFormat.legacy(row.payload).charges.single().cost != null
@@ -246,7 +251,9 @@ internal object EnergyBackup {
                 }
                 val p = c.getSharedPreferences(file,0)
                 val editor = p.edit()
-                for (key in keys) if (!p.contains(key) && values.has(key)) {
+                // prices of another currency say nothing here, and what is here keeps its own
+                val foreign = mine != null && settings.optJSONObject("nova_trips")?.optString(CURRENCY) != mine
+                for (key in keys) if (!p.contains(key) && values.has(key) && !(key == CURRENCY && mine != null) && !(foreign && key in PRICES)) {
                     when (key) {
                         "price" -> values.optDouble(key).takeIf { it.isFinite() && it >= 0 && it < 100000 }?.let { editor.putFloat(key,it.toFloat()) }
                         "Trip A","Trip B" -> editor.putLong(key,values.optLong(key))
