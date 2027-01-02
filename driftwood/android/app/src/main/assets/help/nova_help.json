@@ -171,6 +171,7 @@
       "The volume slider needs the vehicle-data bridge. Without it, use the car's own volume control.",
       "Automatic brightness: where Fisker's launcher is hidden, the center screen can follow the light outside, with the vehicle-data bridge. Tap Auto beside the brightness slider, or see Settings → Quick settings. Move the slider and it gets brighter or darker by day and by night. While the sun is up it never goes dark by itself. The driver display follows the center screen's brightness, as bright and as dark. Turn that off with Driver display follows brightness, under Automatic brightness.",
       "Over other apps, swipe down from the middle of the top edge (it needs the Driftwood back button). It doesn't work over CoastPlay or AutoKit. Switch the swipe off, or choose whether notifications show there, in Settings → Quick settings.",
+      "During a phone call the volume slider and the car's volume keys set how loud the call is, and the music keeps its volume. This needs the vehicle-data bridge, and has been tried in one car so far.",
       "Drag it back up, tap outside it, or press Back to close it. Look for the small pill at the top middle.",
       "On the car, Climate bar swaps the climate display between Driftwood's bar and Fisker's own climate strip; hold it for both choices. Fisker's is there only while Fisker's launcher isn't hidden; otherwise Driftwood's stays.",
       "Over other apps, a tap that starts right at the middle of the top edge reaches the app a moment late."

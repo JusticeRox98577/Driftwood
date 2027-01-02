@@ -265,4 +265,9 @@ class AmpVolumeTest {
         clock += VhalBridge.PROBE_DOWN_TTL_MS
         assertEquals(batch.size, VhalBridge.readBatchInto(batch, replies, out))                  // back, ~2 s, not 30
     }
+
+    /** A call's own volume only where the car's bridge can set it; elsewhere the keys and the slider stay with Android's. */
+    @Test fun theCallsVolumeNeedsTheBridge() {
+        assertEquals(listOf(true, false, false), listOf(AmpVolume.callsOwn(true) { true }, AmpVolume.callsOwn(true) { false }, AmpVolume.callsOwn(false) { true }))
+    }
 }

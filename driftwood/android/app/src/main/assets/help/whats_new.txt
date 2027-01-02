@@ -10,6 +10,7 @@
 • Steering wheel: Up, Down, In and Out are in Settings and on the Car page, in Park only.
 • Car page: doors, locks, windows, small rear windows and the tailgate glass, compared with one car so far. OV Oops has a Car key in its menu. A side camera closes when you ask.
 • Quick settings: Restart screen, in Park, where the car allows it. With the vehicle-data bridge the volume goes from 0 to 40, as the car counts it.
+• During a phone call the volume keys and the volume slider set how loud the call is; the music keeps its volume. This needs the vehicle-data bridge. Tried in one car so far, so tell us if it doesn't work in yours.
 
 2.24.0
 • Charge in the cheap hours: several windows a day, other hours at weekends, or the cheapest hours of your electricity plan.

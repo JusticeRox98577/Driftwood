@@ -12,11 +12,13 @@ package org.oceanlive.nova.icc
  * bridge writes: its notches go out together, one step each ([Roll]), at most [ROLL_MAX] at a time.
  */
 object AmpVolume {
-    // iccLocal inherits iccPublic. The owner's preview flags are deliberately off in this build.
-    internal fun phoneEnabled() = org.oceanlive.nova.BuildConfig.BUILD_TYPE == "iccLocal" || VhalBridge.ownerBuild()
-
-    fun inCall(c: android.content.Context?) = c != null && phoneEnabled() &&
-        org.oceanlive.nova.voice.MicMute.inCallNow(c)
+    /**
+     * The volume is the call's own now: a call runs, and the car's bridge is there to set it. Without that bridge (another car or device, or
+     * it doesn't answer) it stays Android's volume, as out of a call. Confirmed in a car 2027-01-01.
+     */
+    fun inCall(c: android.content.Context?) = c != null && callsOwn(VhalBridge.lately()) { org.oceanlive.nova.voice.MicMute.inCallNow(c) }
+    /** Pure: [bridge]: it is there, or was a moment ago. */
+    internal fun callsOwn(bridge: Boolean, call: () -> Boolean) = bridge && call()
 
     fun phoneLevel(): Int? = reading((VhalBridge.read(VhalBridge.WriteRules.CALL_STATUS) as? VhalBridge.Result.Ok)?.value)
         ?.takeIf { it in RANGE }

@@ -174,7 +174,7 @@
   {"section": "settings", "entry": "Theme", "lines": [
     "Theme Android Settings: On the car, Android's own Settings are dark when your theme is dark and as usual when it's light. Its questions about installing, removing and allowing apps follow too, as a popup with large buttons. The first time it starts after the screen's next restart. Default: On."],
    "actions": ["settings:Theme"]},
-  {"section": "spaces", "entry": "Quick settings", "lines": [
+  {"section": "spaces", "entry": "Quick settings", "lines": ["During a phone call the volume slider and the car's volume keys set how loud the call is, and the music keeps its volume. This needs the vehicle-data bridge, and has been tried in one car so far.", 
     "Drag it back up, tap outside it, or press Back to close it. Look for the small pill at the top middle.",
     "On the car, Climate bar swaps the climate display between Driftwood's bar and Fisker's own climate strip; hold it for both choices. Fisker's is there only while Fisker's launcher isn't hidden; otherwise Driftwood's stays.",
     "Over other apps, a tap that starts right at the middle of the top edge reaches the app a moment late."],
