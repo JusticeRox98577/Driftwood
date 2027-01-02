@@ -487,10 +487,9 @@ fun SettingsScreen() {
         val dashboard = "Battery dashboard from BatteryBuddy by DarrenHD23 (MIT)"
         // the pictures under Electricity rates; all about them: assets/utility-icons.NOTICE
         val companies = "Names and logos of electricity companies are trademarks of their owners." +
-            " They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement." +
-            " Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller."
-        // assets/utility-areas.NOTICE
-        val areas = "ZIP codes of electricity companies: National Laboratory of the Rockies, CC BY 4.0, shortened."
+            " They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement."
+        // what both are from; assets/utility-areas.NOTICE
+        val areas = "Pictures and ZIP codes of electricity companies: Wattalog (github.com/cariacou/wattalog). ZIP codes: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, shortened."
         if (Stock.on) StockReadAll("Credits", "$credits\n\n$companies\n\n$areas\n\n$dashboard")
         else {
             Text(credits, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))

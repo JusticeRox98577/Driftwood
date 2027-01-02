@@ -5259,7 +5259,7 @@
  "All utilities": "すべての電力会社",
  "No plans here for this ZIP code. Search by name instead.": "この郵便番号のプランはありません。名前で検索してください。",
  "These may deliver there. Yours can be missing.": "この地域に供給している可能性がある会社です。ご契約の会社がない場合もあります。",
- "ZIP codes of electricity companies: National Laboratory of the Rockies, CC BY 4.0, shortened.": "電力会社の郵便番号: National Laboratory of the Rockies、CC BY 4.0、短縮版。",
+ "Pictures and ZIP codes of electricity companies: Wattalog (github.com/cariacou/wattalog). ZIP codes: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, shortened.": "電力会社の画像と郵便番号: Wattalog (github.com/cariacou/wattalog)。郵便番号: J. Huggins, National Laboratory of the Rockies、CC BY 4.0、短縮版。",
  "Reading the plans…": "プランを読み込み中…",
  "Nothing found. You can enter your own rates instead.": "見つかりません。自分の料金を入力できます。",
  "Plans: OpenEI Utility Rate Database and Ratebook, shortened": "プラン: OpenEI Utility Rate Database と Ratebook（要約）",
@@ -5270,5 +5270,5 @@
  "Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.": "走行費用、ソーラーの節約額、個別料金のない充電に使います。通貨を変えても金額は変わりません。",
  "Priced in your cheap hours, as the screen slept": "画面がスリープ中だったため、安い時間帯で計算",
  "Charging hours": "充電時間帯",
- "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "電力会社の名称とロゴは各所有者の商標です。会社を識別するためだけに表示しており、DriftwoodのMITライセンスの対象外で、推奨や承認を意味しません。Libertyのロゴ: Dmitry.semin1231、CC BY-SA 4.0、縮小。"
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement.": "電力会社の名称とロゴは各所有者の商標です。会社を識別するためだけに表示しており、DriftwoodのMITライセンスの対象外で、推奨や承認を意味しません。"
 }

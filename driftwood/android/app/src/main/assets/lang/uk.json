@@ -5259,7 +5259,7 @@
  "All utilities": "Усі енергокомпанії",
  "No plans here for this ZIP code. Search by name instead.": "Для цього індексу тарифів немає. Шукайте за назвою.",
  "These may deliver there. Yours can be missing.": "Ці компанії можуть працювати там. Вашої може не бути.",
- "ZIP codes of electricity companies: National Laboratory of the Rockies, CC BY 4.0, shortened.": "Поштові індекси енергокомпаній: National Laboratory of the Rockies, CC BY 4.0, скорочено.",
+ "Pictures and ZIP codes of electricity companies: Wattalog (github.com/cariacou/wattalog). ZIP codes: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, shortened.": "Зображення та поштові індекси енергокомпаній: Wattalog (github.com/cariacou/wattalog). Поштові індекси: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, скорочено.",
  "Reading the plans…": "Читаю тарифи…",
  "Nothing found. You can enter your own rates instead.": "Нічого не знайдено. Можна ввести власні ціни.",
  "Plans: OpenEI Utility Rate Database and Ratebook, shortened": "Тарифи: OpenEI Utility Rate Database і Ratebook, скорочено",
@@ -5270,5 +5270,5 @@
  "Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.": "Для вартості поїздок, сонячної економії та заряджань без власної ціни. Зміна валюти не змінює сум.",
  "Priced in your cheap hours, as the screen slept": "Пораховано за дешевими годинами, бо екран спав",
  "Charging hours": "Години заряджання",
- "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "Назви й логотипи постачальників електроенергії — торговельні марки їхніх власників. Вони показані лише для впізнавання компанії, не підпадають під ліцензію MIT застосунку Driftwood і не означають схвалення. Логотип Liberty: Dmitry.semin1231, CC BY-SA 4.0, зменшено."
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement.": "Назви й логотипи постачальників електроенергії — торговельні марки їхніх власників. Вони показані лише для впізнавання компанії, не підпадають під ліцензію MIT застосунку Driftwood і не означають схвалення."
 }

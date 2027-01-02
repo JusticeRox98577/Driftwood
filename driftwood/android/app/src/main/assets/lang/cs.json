@@ -5259,7 +5259,7 @@
  "All utilities": "Všichni dodavatelé",
  "No plans here for this ZIP code. Search by name instead.": "Pro toto PSČ tu nejsou žádné tarify. Hledejte podle názvu.",
  "These may deliver there. Yours can be missing.": "Tyto společnosti tam mohou dodávat. Vaše může chybět.",
- "ZIP codes of electricity companies: National Laboratory of the Rockies, CC BY 4.0, shortened.": "PSČ dodavatelů elektřiny: National Laboratory of the Rockies, CC BY 4.0, zkráceno.",
+ "Pictures and ZIP codes of electricity companies: Wattalog (github.com/cariacou/wattalog). ZIP codes: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, shortened.": "Obrázky a PSČ dodavatelů elektřiny: Wattalog (github.com/cariacou/wattalog). PSČ: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, zkráceno.",
  "Reading the plans…": "Načítání tarifů…",
  "Nothing found. You can enter your own rates instead.": "Nic nenalezeno. Můžete zadat vlastní ceny.",
  "Plans: OpenEI Utility Rate Database and Ratebook, shortened": "Tarify: OpenEI Utility Rate Database a Ratebook, zkráceno",
@@ -5270,5 +5270,5 @@
  "Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.": "Pro náklady na jízdu, úsporu ze slunce a nabíjení bez vlastní ceny. Změna měny ponechá všechny částky.",
  "Priced in your cheap hours, as the screen slept": "Spočteno v levných hodinách, protože obrazovka spala",
  "Charging hours": "Hodiny nabíjení",
- "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "Názvy a loga dodavatelů elektřiny jsou ochranné známky jejich vlastníků. Slouží jen k rozpoznání firmy, nevztahuje se na ně licence MIT aplikace Driftwood a neznamenají žádnou podporu. Logo Liberty: Dmitry.semin1231, CC BY-SA 4.0, zmenšeno."
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement.": "Názvy a loga dodavatelů elektřiny jsou ochranné známky jejich vlastníků. Slouží jen k rozpoznání firmy, nevztahuje se na ně licence MIT aplikace Driftwood a neznamenají žádnou podporu."
 }

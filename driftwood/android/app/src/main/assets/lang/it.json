@@ -5259,7 +5259,7 @@
  "All utilities": "Tutti i fornitori",
  "No plans here for this ZIP code. Search by name instead.": "Nessun piano per questo codice postale. Cerca per nome.",
  "These may deliver there. Yours can be missing.": "Queste potrebbero servire quella zona. La tua può mancare.",
- "ZIP codes of electricity companies: National Laboratory of the Rockies, CC BY 4.0, shortened.": "Codici postali delle società elettriche: National Laboratory of the Rockies, CC BY 4.0, abbreviato.",
+ "Pictures and ZIP codes of electricity companies: Wattalog (github.com/cariacou/wattalog). ZIP codes: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, shortened.": "Immagini e codici postali delle società elettriche: Wattalog (github.com/cariacou/wattalog). Codici postali: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, abbreviato.",
  "Reading the plans…": "Lettura dei piani…",
  "Nothing found. You can enter your own rates instead.": "Nessun risultato. Puoi inserire le tue tariffe.",
  "Plans: OpenEI Utility Rate Database and Ratebook, shortened": "Piani: OpenEI Utility Rate Database e Ratebook, abbreviati",
@@ -5270,5 +5270,5 @@
  "Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.": "Per i costi di guida, il risparmio solare e le ricariche senza un prezzo proprio. Cambiare valuta lascia invariati gli importi.",
  "Priced in your cheap hours, as the screen slept": "Calcolato nelle tue ore economiche, perché lo schermo era in standby",
  "Charging hours": "Ore di ricarica",
- "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "I nomi e i loghi dei fornitori di elettricità sono marchi dei rispettivi proprietari. Servono solo a identificare l’azienda, non rientrano nella licenza MIT di Driftwood e non implicano alcuna approvazione. Logo Liberty: Dmitry.semin1231, CC BY-SA 4.0, rimpicciolito."
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement.": "I nomi e i loghi dei fornitori di elettricità sono marchi dei rispettivi proprietari. Servono solo a identificare l’azienda, non rientrano nella licenza MIT di Driftwood e non implicano alcuna approvazione."
 }

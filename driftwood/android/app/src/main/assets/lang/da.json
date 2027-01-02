@@ -5259,7 +5259,7 @@
  "All utilities": "Alle elselskaber",
  "No plans here for this ZIP code. Search by name instead.": "Ingen aftaler her for dette postnummer. Søg efter navn i stedet.",
  "These may deliver there. Yours can be missing.": "Disse leverer måske der. Dit selskab kan mangle.",
- "ZIP codes of electricity companies: National Laboratory of the Rockies, CC BY 4.0, shortened.": "Elselskabernes postnumre: National Laboratory of the Rockies, CC BY 4.0, forkortet.",
+ "Pictures and ZIP codes of electricity companies: Wattalog (github.com/cariacou/wattalog). ZIP codes: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, shortened.": "Elselskabernes billeder og postnumre: Wattalog (github.com/cariacou/wattalog). Postnumre: J. Huggins, National Laboratory of the Rockies, CC BY 4.0, forkortet.",
  "Reading the plans…": "Læser aftalerne…",
  "Nothing found. You can enter your own rates instead.": "Intet fundet. Du kan indtaste dine egne priser.",
  "Plans: OpenEI Utility Rate Database and Ratebook, shortened": "Aftaler: OpenEI Utility Rate Database og Ratebook, forkortet",
@@ -5270,5 +5270,5 @@
  "Used for driving costs, solar savings and charges without a specific price. Changing currency keeps all amounts unchanged.": "Til kørselsudgifter, solbesparelse og ladninger uden egen pris. Skift af valuta ændrer ingen beløb.",
  "Priced in your cheap hours, as the screen slept": "Beregnet i dine billige timer, da skærmen sov",
  "Charging hours": "Ladetimer",
- "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement. Liberty logo: Dmitry.semin1231, CC BY-SA 4.0, made smaller.": "Elselskabers navne og logoer er varemærker, der tilhører deres ejere. De vises kun for at kende selskabet, er ikke omfattet af Driftwoods MIT-licens og betyder ingen godkendelse. Liberty-logo: Dmitry.semin1231, CC BY-SA 4.0, gjort mindre."
+ "Names and logos of electricity companies are trademarks of their owners. They are shown only to identify the company, are not under Driftwood's MIT License, and imply no endorsement.": "Elselskabers navne og logoer er varemærker, der tilhører deres ejere. De vises kun for at kende selskabet, er ikke omfattet af Driftwoods MIT-licens og betyder ingen godkendelse."
 }

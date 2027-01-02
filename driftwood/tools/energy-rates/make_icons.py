@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Makes the utilities' pictures that Driftwood shows beside their names under Electricity rates (car/UtilityIcons.kt).
 
-    python3 -I make_icons.py <collection> [--sheet <new folder>]
+    python3 -I make_icons.py <wattalog> [--sheet <new folder>]
 
-<collection> is a folder with the pictures, data/companies.csv (eiaid, icon, icon_background, icon_for_dark, icon_confidence, icon_of, icon_source,
-logo, logo_background, logo_of, logo_source) and logos/logos.csv (page, commons, licence, author). Run it again when the collection or assets/rates/us_rates.txt
-changed, then UtilityIconsTest. It writes assets/rates/icons/ anew and assets/utility-icons.NOTICE. Needs Pillow and numpy.
+The pictures come from Wattalog, an open database of electricity companies: https://github.com/cariacou/wattalog (release v2027.1.1). <wattalog> is
+a copy of that repository; used are data/us/companies.csv, logos/logos.csv and the pictures they name. Run it again when Wattalog or
+assets/rates/us_rates.txt changed, then UtilityIconsTest. It writes assets/rates/icons/ anew and assets/utility-icons.NOTICE. Needs Pillow and numpy.
 
 A utility and its picture are matched by the utility's number at the US Energy Information Administration, which both files have, never by
-name. Out stay: utilities Driftwood doesn't list, pictures the collection itself calls doubtful (unless somebody looked: SEEN), pictures under 24
+name. Out stay: utilities Driftwood doesn't list, pictures Wattalog itself calls doubtful (unless somebody looked: SEEN), pictures under 24
 pixels, and what the sets below name.
 
 What is done to a picture: a white box around the mark becomes transparent, from the edges inwards, so that white inside the mark stays; empty edges are cut; it is made smaller, to 64 pixels
@@ -37,16 +37,16 @@ MOST, LEAST = 64, 24
 DARK = ["#2f3033", "#0d3b4f", "#0a1e3a", "#1b123a", "#030804"]
 LIGHT = ["#ffffff", "#d6d7dc"]
 
-# What people looked at and decided, by number; look at the sheets again after the collection changed.
+# What people looked at and decided, by number; look at the sheets again after Wattalog changed.
 # A utility goes here that asks for its mark to be taken out:
 REMOVED = set()
 # The picture is another utility's of the same or a like name, or another town's:
 NOT_THEIRS = set()
 # Not the utility's or the town's sign but something else of the website's (a padlock, a photo, another club's), or nothing to be made out at this size:
-UNCLEAR = set("406 2412 3701 3813 3986 4317 6152 9612 10568 10606 10892 10970 12532 13048 13388 15385 16610 17891 18942 19266 20140".split())
+UNCLEAR = set("2412 3701 3813 3986 6152 15385 18813".split())
 # Called doubtful, but seen to be theirs: in the full logo too, or it names them:
-SEEN = set("""182 560 719 1367 1896 2138 2144 2487 4295 4265 4390 5343 5551 5661 6617 6709 6803 7295 7559 8131 9128 10040 10321 10345 10536 10830 11124
-    12825 12897 13444 13809 13963 14610 15048 15175 16604 17252 17599 17900 18125 19060 19273 20472 20481 20639 20885 21533 24590 25060 27238 55982""".split())
+SEEN = set("""182 560 719 765 1367 1896 2138 2144 2487 4295 4265 4390 5343 5551 5661 6617 6709 6803 7295 7559 8131 9128 10040 10321 10345 10536 10830 11124
+    12825 12897 13444 13809 13963 14610 15048 15175 16604 17252 17599 17900 18125 19060 19273 20472 20639 20885 21533 24590 25060 27238 55982""".split())
 # The full logo is the same mark in a better picture, and as good as square:
 LOGO = {"1325", "1615", "3287", "3938", "5529", "9599", "11811", "15048", "16518", "20153"}
 # How near a picture comes to one of the signs (mean difference of 255) to be taken for it: where the collection says it is shared, and elsewhere
@@ -195,7 +195,7 @@ def written(im):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("collection", type=pathlib.Path)
+    p.add_argument("wattalog", type=pathlib.Path)
     p.add_argument("--sheet", type=pathlib.Path)
     a = p.parse_args()
     listed = {}
@@ -203,19 +203,19 @@ def main():
         f = line.split("\t")
         if f[3]:
             listed.setdefault(f[3], []).append((f[0], f[2]))
-    every = table(a.collection / "data/companies.csv")
+    every = [r for r in table(a.wattalog / "data/us/companies.csv") if r["eiaid"]]
     rows = [r for r in every if r["eiaid"] in listed]
     if len({r["eiaid"] for r in rows}) != len(rows):
         sys.exit("a number twice in companies.csv")
-    commons = {r["file"]: r for r in table(a.collection / "logos/logos.csv")}
+    commons = {r["file"]: r for r in table(a.wattalog / "logos/logos.csv") if r["commons"]}
     done, lines, credits, cells, count = {}, [], {}, [], {}
 
     def note(what, r):
         count.setdefault(what, []).append(r["eiaid"])
 
     def picture(r, kind="icon"):
-        path = (a.collection / r[kind]).resolve()
-        if not path.is_relative_to(a.collection.resolve()):
+        path = (a.wattalog / r[kind]).resolve()
+        if not path.is_relative_to(a.wattalog.resolve()):
             sys.exit(f"{path}")
         if path not in done:
             im, box = prepared(path, kind != "icon_for_dark" and r[kind + "_background"] == "white box")
@@ -290,7 +290,8 @@ def notice(credits):
 
 The names and logos of the electricity companies are trademarks of their owners. They are here only so that a driver can recognise the
 company. They are not under this project's MIT License, no right to them is given, and nobody endorses, sponsors or approved Driftwood by them.
-Most come from the companies' own websites. An owner who wants one removed can open an issue at https://github.com/JusticeRox98577/Driftwood/issues.
+They come from Wattalog, an open database of electricity companies (https://github.com/cariacou/wattalog), which has most from the companies'
+own websites. An owner who wants one removed can open an issue at https://github.com/JusticeRox98577/Driftwood/issues.
 
 Changed: made smaller, and a white box around a mark made transparent.
 
