@@ -300,7 +300,7 @@ private fun BatteryStrip(r: PlanResult, modifier: Modifier) {
         fun x(km: Double) = (km / total * w).toFloat()
         fun y(pct: Double) = (h - pct.coerceIn(0.0, 100.0) / 100.0 * h).toFloat()
         drawLine(dim, Offset(0f, y(0.0)), Offset(w, y(0.0)), 1f)
-        drawLine(warn.copy(alpha = 0.6f), Offset(0f, y(r.reservePct)), Offset(w, y(r.reservePct)), 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+        dashedLine(warn.copy(alpha = 0.6f), Offset(0f, y(r.reservePct)), Offset(w, y(r.reservePct)), 1.5f, PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
         val path = Path()
         pts.forEachIndexed { i, (km, pct) -> if (i == 0) path.moveTo(x(km), y(pct)) else path.lineTo(x(km), y(pct)) }
         drawPath(path, if (r.feasible) accent else warn, style = Stroke(width = 4f))

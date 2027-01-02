@@ -137,7 +137,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
             pricing?.let { of -> EnergyNumberDialog(Lang.t("Price of this charge") + " · ${energyMoney.code}/kWh", { TripLog.sayOfCharge(of, rate = it) }, rate) { pricing = null } }
             if (active != null || charging) Column(tile) {
                 Heading(if (charging) "Live charging curve" else "Session so far")
-                if (active != null) PowerCurve(active,history)
+                if (active != null) PowerCurve(active,history,limit.takeIf { charging })
                 else Box(Modifier.height(320.dp)) { TripLine("Waiting for charging samples") }
                 val sessionRate = remember(active?.start,active?.end?.div(60000),rates,source,own,fallback) {
                     active?.let { own ?: rates.rate(source,it.start,it.end) ?: fallback }

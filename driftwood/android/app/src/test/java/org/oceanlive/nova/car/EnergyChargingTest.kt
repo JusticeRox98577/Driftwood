@@ -186,4 +186,12 @@ class EnergyChargingTest {
         assertEquals(.9, share(5.0, null), 1e-9); assertEquals(.95, share(5.0, null, fast = true), 1e-9); assertEquals("no such reading", .9, share(10.0, 30.0), 1e-9)
         assertEquals(.9, org.oceanlive.nova.ui.chargeShare(null, null, false), 1e-9)
     }
+
+    /** The average goes on ahead of a charge that runs, to its limit at most; one that ended has nothing ahead. */
+    @Test fun theCurveLooksAhead() {
+        val now = listOf(65.0 to 4.6, 66.0 to 4.8, 67.0 to 5.3); val before = mapOf(64.0 to 5.0, 65.0 to 5.4, 66.0 to 5.3, 70.0 to 5.2, 80.0 to 5.0, 81.0 to 4.0)
+        val all = org.oceanlive.nova.ui.curvePoints(now, before, 80.0)
+        assertEquals(listOf(65.0, 66.0, 67.0, 70.0, 80.0), all.map { it.at }); assertEquals(listOf(4.6, 4.8, 5.3, null, null), all.map { it.now }); assertEquals(listOf(5.4, 5.3, null, 5.2, 5.0), all.map { it.usual })
+        assertEquals(3, org.oceanlive.nova.ui.curvePoints(now, before, null).size); assertEquals("none before", 3, org.oceanlive.nova.ui.curvePoints(now, emptyMap(), 80.0).size)
+    }
 }

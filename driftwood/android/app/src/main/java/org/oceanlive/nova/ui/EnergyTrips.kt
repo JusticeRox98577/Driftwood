@@ -498,7 +498,7 @@ internal fun drivePositions(points: List<Pair<Double, Double>>): List<Float> {
                     for (v in ticks) drawLine(if (v == 0.0) grid.copy(alpha = .5f) else grid,
                         Offset(0f, y(v)), Offset(size.width, y(v)))
                     avg?.let { drawLine(ink, Offset(0f,y(it)), Offset(size.width,y(it)), 1.6.dp.toPx()) }
-                    usual?.let { drawLine(gold, Offset(0f,y(it)), Offset(size.width,y(it)), 2.dp.toPx(), pathEffect = dash) }
+                    usual?.let { dashedLine(gold, Offset(0f,y(it)), Offset(size.width,y(it)), 2.dp.toPx(), dash) }
                     if (cursor != null) {
                         val x = positions[index] * size.width
                         drawLine(ink.copy(alpha = .65f), Offset(x,0f), Offset(x,size.height), 2.dp.toPx())
@@ -539,8 +539,8 @@ internal fun drivePositions(points: List<Pair<Double, Double>>): List<Float> {
                 val value = if (second) usual else avg
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Canvas(Modifier.width(32.dp).height(14.dp)) {
-                        if (value != null) drawLine(color, Offset(0f,center.y), Offset(size.width,center.y),
-                            2.dp.toPx(), pathEffect = if (second) dash else null)
+                        if (value != null) Offset(size.width,center.y).let { to ->
+                            if (second) dashedLine(color, Offset(0f,center.y), to, 2.dp.toPx(), dash) else drawLine(color, Offset(0f,center.y), to, 2.dp.toPx()) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(name + "  " + (value?.let { "%.3f $unit".format(it) } ?: "—"), color = color, fontSize = 20.sp, maxLines = 1)
