@@ -40,7 +40,7 @@ object CampingChip {
                 val more = st.warning ?: if (st.noV12) CampingModeLogic.HINT_NO_V12 else null
                 val line = if (forNotice) st.notice else CampingModeLogic.chipText(SystemClock.elapsedRealtime() - st.startedAt,
                     CampingModeLogic.used(st.startSoc, st.soc), st.soc) + (more?.let { "\n$it" } ?: "")
-                text = line?.let { org.oceanlive.nova.ui.Lang.t(it) }
+                text = line?.split('\n')?.joinToString("\n") { org.oceanlive.nova.ui.Lang.t(it) }
                 setTextColor((if (forNotice || more != null) 0xFFFFC46B else 0xFFE8EEF4).toInt())
             }
             main.postDelayed(this, if (forNotice) NOTICE_MS else REFRESH_MS)

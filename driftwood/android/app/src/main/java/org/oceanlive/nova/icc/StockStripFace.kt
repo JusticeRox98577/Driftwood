@@ -13,6 +13,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import org.oceanlive.nova.ui.Lang
 import org.oceanlive.nova.ui.StripArt
 import org.oceanlive.nova.ui.StripPic
 import org.oceanlive.nova.ui.StripPictures
@@ -121,7 +122,8 @@ internal class StockStripFace(
     private var noteText: String? = null
     private var noted: StockStripPages.Note? = null
     private var notedFor: Pair<String, Int>? = null
-    private fun noted(text: String): StockStripPages.Note {
+    private fun noted(english: String): StockStripPages.Note {
+        val text = Lang.t(english)
         val key = text to page
         return noted?.takeIf { notedFor == key } ?: p.note(text, page, width).also { noted = it; notedFor = key; beside = null }
     }
@@ -201,7 +203,7 @@ internal class StockStripFace(
         word.color = Color.WHITE; word.textSize = n.size; word.textAlign = Paint.Align.CENTER
         val step = n.size * 1.2f
         for ((i, l) in n.lines.withIndex())
-            cv.drawText(l, p.W / 2, (p.NOTE_TOP + p.NOTE_BOTTOM) / 2 + (i - (n.lines.size - 1) / 2f) * step + capital * n.size / 2, word)
+            cv.drawText(org.oceanlive.nova.ui.Reading.line(l), p.W / 2, (p.NOTE_TOP + p.NOTE_BOTTOM) / 2 + (i - (n.lines.size - 1) / 2f) * step + capital * n.size / 2, word)
     }
 
     /** The touched place, lit up for a moment behind its sign: a tap was taken. */

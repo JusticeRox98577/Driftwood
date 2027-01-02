@@ -73,7 +73,8 @@ class LangTest {
             for (k in all) {
                 val v = o.getString(k); val at = "${t.code}: $k"
                 assertEquals(at, places.findAll(k).map { it.value }.sorted().toList(), places.findAll(v).map { it.value }.sorted().toList())
-                assertEquals(at, k.takeWhile { it.isWhitespace() } to k.takeLastWhile { it.isWhitespace() }, v.takeWhile { it.isWhitespace() } to v.takeLastWhile { it.isWhitespace() })
+                // " and " between two words: Japanese and Chinese have no spaces there, Arabic none after it
+                if (k != " and ") assertEquals(at, k.takeWhile { it.isWhitespace() } to k.takeLastWhile { it.isWhitespace() }, v.takeWhile { it.isWhitespace() } to v.takeLastWhile { it.isWhitespace() })
                 assertEquals("$at is empty", k.isBlank(), v.isBlank())
                 for (c in counted.findAll(v)) { assertEquals(at, 3, c.groupValues[2].split('|').size); assertEquals(at, true, "{${c.groupValues[1]}}" in k && Plurals.of(t.code) != null) }
             }

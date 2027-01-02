@@ -9,6 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.oceanlive.nova.icc.ClimateControl.Control
 import org.oceanlive.nova.link.Gear
+import org.oceanlive.nova.ui.Lang
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
@@ -291,6 +292,8 @@ object CarProfilePlanner {
     /** [control]: null for a temperature or a vent, which [name] names. */
     data class ItemResult(val control: Control?, val outcome: Outcome, val detail: String? = null, val name: String = control?.label.orEmpty()) {
         val text: String get() = "$name: ${outcome.text}" + (detail?.let { " ($it)" } ?: "")
+        /** The same for the screen. */
+        val said: String get() = Lang.t("$name: ${outcome.text}") + (detail?.let { " (${Lang.t(it)})" } ?: "")
     }
 
     /** What apply touches. [readStatus] reads the control's status straight from the car (null: no reading). */
@@ -737,7 +740,7 @@ object CarProfiles {
         val (next, r) = byItself(p, w.first, "key fob ${w.slot}, in Park")
         if (next == OwnClimate.Next.WAIT) return POLL_MS
         waits = null
-        _lastAuto.value = if (r != null && r.refused == null) "Applied \"${p.name}\" for key fob ${w.slot}: " + r.items.joinToString(" · ") { it.text }.ifEmpty { "nothing to do" }
+        _lastAuto.value = if (r != null && r.refused == null) "Applied \"${p.name}\" for key fob ${w.slot}: " + r.items.joinToString(" · ") { it.said }.ifEmpty { "nothing to do" }
             else "\"${p.name}\" not applied for key fob ${w.slot}: ${r?.refused ?: w.first.why}"
         return POLL_MS
     }

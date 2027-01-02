@@ -42,6 +42,9 @@ internal object Reading {
     /** Pure: a value or a name inside an Arabic line, kept in one piece in its own direction: the minus stays before its number. */
     fun own(word: String): String = if (arabic(word) || word.all { it.isDigit() }) word else "\u2066$word\u2069"
 
+    /** [words] for a plain view or canvas, which takes the way of a line from its first letter: an Arabic one may begin with a name. */
+    fun line(words: String): String = if (Lang.rightToLeft && arabic(words)) "\u200F$words" else words
+
     /** [style] for [words]. A text stands on the side its page starts at, whichever way it runs. */
     @Composable
     fun style(words: CharSequence, style: TextStyle): TextStyle =

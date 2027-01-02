@@ -52,7 +52,7 @@ import java.util.Locale
 /** Pictures and tests: what of the plan is open. */
 internal enum class PlanView { PLAN, HOURS, UTILITIES, PLANS }
 internal class RatePreview(val view: PlanView, val typed: String = "", val utilities: List<RateBook.Utility> = emptyList(), val plans: List<RateBook.Plan> = emptyList(), val today: LocalDate? = null,
-    val areas: UtilityAreas? = null, val at: LatLon? = null, val note: String? = null)
+    val areas: UtilityAreas? = null, val at: LatLon? = null, val note: String? = null, val now: Tariff? = null)
 internal val LocalRatePreview = staticCompositionLocalOf<RatePreview?> { null }
 
 @Composable private fun RateTile(name: String, price: Double?, modifier: Modifier, mark: Float? = null, edit: () -> Unit) {
@@ -178,7 +178,15 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
             val number by produceState(listed?.let { l -> l.firstOrNull { it.name == utility }?.number.orEmpty() }, utility) { if (listed == null) value = withContext(Dispatchers.IO) { RateBook.number(context, utility) } }
             WithIcon(number) { whose() }
         }
-        if (t.utility != null) PlanAge(t.since, t.updated, today)
+        if (t.utility != null) {
+            // what the list has for it today: its dates while nothing differs, and its prices on a tap
+            val preview = LocalRatePreview.current
+            val now by key(t.utility, t.plan, t.part) { produceState(preview?.now) { if (preview == null) value = withContext(Dispatchers.IO) { RateBook.today(context, t) } } }
+            val fresh = now?.takeIf { t.untouched }
+            val changed = fresh != null && t.changedIn(fresh)
+            PlanAge(if (fresh != null && !changed) fresh else t, today)
+            if (fresh != null && changed) Row(Modifier.padding(top = 10.dp)) { EnergyLink("New prices: ${priceRange(fresh)}. Use them  ›", energyAccent) { if (!driving) save(fresh) } }
+        }
         if (t.part) PlanNote("Listed as delivery only: add the supply price if your bill is higher", NovaColors.Warn)
         if (t.tiered) PlanNote("Only the first price step is used")
         if (t.demand) PlanNote("The charge for peak power isn't included")
@@ -210,9 +218,16 @@ private class RateEdit(val name: String, val now: Double?, val save: (Double) ->
     androidx.compose.material3.Text(name, color = color, fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontFamily = Body, fontWeight = weight, maxLines = lines, overflow = TextOverflow.Ellipsis)
 
 private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
-/** Since when it is in force; one that nobody has looked at for long says so. */
-@Composable private fun PlanAge(since: LocalDate?, updated: LocalDate?, today: LocalDate) {
-    if (since != null) PlanNote("In force since ${day(since)}")
+/** "Price of December 2026": the month before the one from which it is another. */
+private fun priceOf(t: Tariff) = "Price of ${t.changes!!.minusMonths(1).format(DateTimeFormatter.ofPattern("LLLL yyyy"))}"
+/** Since when it is in force; whether it was checked in the utility's tariff, as long as it is that plan; one that nobody has looked at for long says so. */
+@Composable private fun PlanAge(t: Tariff, today: LocalDate) {
+    val updated = t.updated
+    if (t.since != null) PlanNote("In force since ${day(t.since)}")
+    if (t.untouched && t.over(today)) PlanNote(priceOf(t), NovaColors.Warn)
+    else if (updated != null && t.untouched && t.surelyNow(today)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PlanNote("Checked in ${updated.year}"); Icon(NovaIcon.CHECK, energyQuiet, 22.dp)
+    }
     if (updated != null && oldPlan(updated, today)) PlanNote("Old, from ${updated.year}: check the prices on your bill", NovaColors.Warn)
 }
 
@@ -224,7 +239,7 @@ private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(Forma
     val day = if (weekend) s.weekend else s.week
     fun set(d: Tariff.Day) = save(t.withSeason(season, if (weekend) s.copy(weekend = d) else if (same && !weekend) Tariff.Season(d) else s.copy(week = d)))
     Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        EnergyTabs(listOf("Weekdays", "Weekends"), if (weekend) "Weekends" else "Weekdays") { weekend = it == "Weekends" }
+        EnergyTabs(listOf(weekName(t), weekendName(t)), if (weekend) weekendName(t) else weekName(t)) { weekend = it == weekendName(t) }
         val money = energyMoney
         // a price no hour has yet is among them, so that it can be given to one
         val labels = t.prices.indices.map { n -> (if (t.seasons[season].let { n in t.numbers(it) }) name(n) else "New price").let { Lang.t(it) } + "  " + Lang.value(money.rate(t.price(n))) }
@@ -265,6 +280,7 @@ private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(Forma
             if (t.seasons.size > 1) EnergyLink("Remove this season", energyInk) { save(t.withoutSeason(season)); show(0) }
         }
         if (t.seasons.any { it.week != it.weekend }) {
+            Row { Chip("Saturday counts as a weekday", t.workSaturday) { save(t.copy(workSaturday = !t.workSaturday)) } }
             Heading("Holidays charged as weekends")
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -344,7 +360,7 @@ private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(Forma
             val list = plans
             if (list == null) PlanNote("Reading the plans…")
             else {
-                for (p in list.take(most)) PickRow(p.name, planLine(p, today), oldPlan(p.updated, today) || p.tariff.part) { take(p.tariff) }
+                for (p in list.take(most)) PickRow(p, today) { take(p.tariff) }
                 if (list.size > most) EnergyLink("Show more", energyInk) { most += ROWS }
             }
         }
@@ -381,37 +397,47 @@ private const val NO_ACCESS = "Driftwood doesn't have location access."
 
 /** "Jun 1, 2026 · $0.12 to $0.79/kWh": since when, and from the least to the most. */
 @Composable private fun planLine(p: RateBook.Plan, today: LocalDate): String {
-    val prices = p.tariff.prices.filterNotNull()
-    val money = energyMoney
-    val cost = if (prices.size > 1) "${money.money(prices.min(), 2)} – ${money.money(prices.max(), 2)}/kWh" else "${money.money(prices.max(), 2)}/kWh"
-    val age = if (oldPlan(p.updated, today)) p.updated?.let { Lang.t("Old, from ${it.year}") } else p.since?.let { day(it) }
-    return listOfNotNull(age, cost, if (p.tariff.part) Lang.t("Delivery only") else null).joinToString("  ·  ")
+    val age = if (p.tariff.over(today) && !oldPlan(p.updated, today)) Lang.t(priceOf(p.tariff)) else if (oldPlan(p.updated, today)) p.updated?.let { Lang.t("Old, from ${it.year}") } else p.since?.let { day(it) }
+    return listOfNotNull(age, priceRange(p.tariff), if (p.tariff.part) Lang.t("Delivery only") else null).joinToString("  ·  ")
 }
 
-@Composable private fun PickRow(name: String, line: String, old: Boolean, pick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = pick).padding(vertical = 14.dp)) {
-        PlanName(name, 23)
-        if (line.isNotEmpty()) Text(line, color = if (old) NovaColors.Warn else energyQuiet, fontSize = 20.sp)
+@Composable private fun priceRange(t: Tariff): String {
+    val prices = t.prices.filterNotNull(); val money = energyMoney
+    return if (prices.size > 1) "${money.money(prices.min(), 2)} – ${money.money(prices.max(), 2)}/kWh" else "${money.money(prices.max(), 2)}/kWh"
+}
+
+@Composable private fun PickRow(p: RateBook.Plan, today: LocalDate, pick: () -> Unit) {
+    val warn = oldPlan(p.updated, today) || p.tariff.part || p.tariff.over(today)
+    Row(Modifier.fillMaxWidth().clickable(onClick = pick).padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            PlanName(p.name, 23)
+            Text(planLine(p, today), color = if (warn) NovaColors.Warn else energyQuiet, fontSize = 20.sp)
+        }
+        if (p.tariff.surelyNow(today)) PlanYear(p.updated, true, today)
     }
     RowLine()
 }
 @Composable private fun RowLine() = Box(Modifier.fillMaxWidth().height(1.dp).background(energyInk.copy(alpha = .1f)))
 
-/** A utility on one line: its picture, its name, and at the edge the year its plans were last checked, with a check mark unless they are old. */
+/** A utility on one line: its picture, its name, and at the edge the year its tariff was checked, or else that of its newest plan. */
 @Composable private fun UtilityRow(u: RateBook.Utility, today: LocalDate, pick: () -> Unit) {
-    val old = oldPlan(u.updated, today)
     Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).clickable(onClick = pick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { WithIcon(u.number) { PlanName(u.name, 23, lines = 1) } }
-        u.updated?.let { day ->
-            val said = Lang.t(if (old) "Old, from ${day.year}" else "Checked in ${day.year}")
-            Row(Modifier.padding(start = 20.dp).clearAndSetSemantics { contentDescription = said }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // as the book has it in every language; digits of one width, so that the years stand under each other
-                androidx.compose.material3.Text(buildAnnotatedString { withStyle(OwnNumberStyle) { append("${day.year}") } }, color = if (old) NovaColors.Warn else energyQuiet, fontSize = 20.sp)
-                Box(Modifier.size(22.dp)) { if (!old) Icon(NovaIcon.CHECK, energyQuiet, 22.dp) }
-            }
-        }
+        PlanYear(u.checked ?: u.updated, u.checked != null && (u.changes == null || today < u.changes), today)
     }
     RowLine()
+}
+
+/** The year at a row's edge; the check mark only for what was read in the utility's own tariff, until its prices change. */
+@Composable private fun PlanYear(day: LocalDate?, checked: Boolean, today: LocalDate) {
+    if (day == null) return
+    val old = oldPlan(day, today)
+    val said = if (old) Lang.t("Old, from ${day.year}") else if (checked) Lang.t("Checked in ${day.year}") else "${day.year}"
+    Row(Modifier.padding(start = 20.dp).clearAndSetSemantics { contentDescription = said }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // as the book has it in every language; digits of one width, so that the years stand under each other
+        androidx.compose.material3.Text(buildAnnotatedString { withStyle(OwnNumberStyle) { append("${day.year}") } }, color = if (old) NovaColors.Warn else energyQuiet, fontSize = 20.sp)
+        Box(Modifier.size(22.dp)) { if (checked && !old) Icon(NovaIcon.CHECK, energyQuiet, 22.dp) }
+    }
 }
 
 /** The utility's picture, then the words; they start at the same place with a picture, without one and while it is being read (number null). */

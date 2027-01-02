@@ -378,10 +378,12 @@ object StockStripPages {
         for (most in if (page == ADJUST) listOf(noteMax(page), NOTE_WIDER, NOTE_WIDE) else listOf(NOTE_WIDE)) {
             val room = most - 2 * NOTE_IN
             for (size in listOf(26f, 21f)) width(text, size).let { w -> if (w <= room) return Note(listOf(text), size, w + 2 * NOTE_IN) }
-            val words = text.split(' ')
-            val n = (words.size downTo 1).firstOrNull { width(words.take(it).joinToString(" "), NOTE_SMALL) <= room } ?: 0
-            val first = if (n == 0) cut(text, NOTE_SMALL, room, width) else words.take(n).joinToString(" ")
-            val rest = if (n == 0) "" else words.drop(n).joinToString(" ")
+            // (Japanese and Chinese have no spaces: a line may end at any sign, but the next doesn't begin with a full stop)
+            val gap = if (CJK.containsMatchIn(text)) "" else " "
+            val words = if (gap.isEmpty()) CJK_PARTS.findAll(text).map { it.value }.toList() else text.split(' ')
+            val n = (words.size downTo 1).firstOrNull { width(words.take(it).joinToString(gap), NOTE_SMALL) <= room } ?: 0
+            val first = if (n == 0) cut(text, NOTE_SMALL, room, width) else words.take(n).joinToString(gap).trimEnd()
+            val rest = if (n == 0) "" else words.drop(n).joinToString(gap).trimStart()
             val whole = n > 0 && width(rest, NOTE_SMALL) <= room
             if (!whole && most < NOTE_WIDE) continue
             val lines = listOf(first, if (whole) rest else cut(rest, NOTE_SMALL, room, width)).filter { it.isNotEmpty() }
@@ -390,6 +392,8 @@ object StockStripPages {
         error("no width left")
     }
     private const val NOTE_SMALL = 20f
+    private val CJK = Regex("[\\u3040-\\u30ff\\u4e00-\\u9fff]")
+    private val CJK_PARTS = Regex("(?:[A-Za-z0-9./-]+|.)[、。，：）)」]*")
 
     private fun cut(text: String, size: Float, room: Float, width: (String, Float) -> Float): String {
         if (text.isEmpty()) return text
