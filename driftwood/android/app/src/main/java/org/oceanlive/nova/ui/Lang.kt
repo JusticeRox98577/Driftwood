@@ -220,7 +220,8 @@ object Lang {
         return null
     }
 
-    private class Template(val regex: Regex, val words: String, val literal: Int) {
+    /** [label]: "Failed: {0}", a name and what it is: no English sentence of another kind begins like that. */
+    private class Template(val regex: Regex, val words: String, val literal: Int, val label: Boolean) {
         /** [nested]: a captured word may itself be a short template, such as "24 h" inside a longer line. */
         fun fill(en: String, nested: Boolean = false): String? {
             val m = regex.matchEntire(en) ?: return null
@@ -236,7 +237,7 @@ object Lang {
         }
 
         private fun groupsFit(en: String, groups: List<String>): Boolean {
-            if (literal >= 12) return true
+            if (literal >= 12 || label) return true
             if (en.length > 42) return false
             for (g in groups) {
                 if (g.length > 28) return false
@@ -249,6 +250,7 @@ object Lang {
         }
 
         companion object {
+            private val LABEL = Regex("""[^{}]{3,}: \{0\}""")
             private val STOP = listOf(
                 " the ", " your ", " when ", " with ", " and ", " that ", " this ",
                 " you ", " from ", " into ", " then ", " of ", " for ",
@@ -266,7 +268,7 @@ object Lang {
                     if (i < marks.size) pattern.append("(.+?)")
                 }
                 pattern.append("$")
-                return Template(Regex(pattern.toString()), words, literal)
+                return Template(Regex(pattern.toString()), words, literal, LABEL.matches(en))
             }
         }
     }
