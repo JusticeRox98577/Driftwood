@@ -4135,7 +4135,7 @@
  "Confidence": "信頼度",
  "Cost": "費用",
  "Cost over the same distance": "同じ距離の費用",
- "Estimated cost remaining": "残りの推定費用",
+ "Est. cost remaining": "残りの推定費用",
  "Counters are assumed to be in kWh and may overlap.": "カウンターはkWh単位と仮定しており、重複している可能性があります。",
  "Current voltage": "現在の電圧",
  "Daily average": "1日平均",

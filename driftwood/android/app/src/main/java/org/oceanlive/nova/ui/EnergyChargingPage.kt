@@ -124,7 +124,7 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
                 Level(level,limit,reserve=true)
                 Spacer(Modifier.height(14.dp))
                 Metrics(Metric("Target",limit.shown("%.0f%%")),
-                    if (charging) Metric("Estimated cost remaining",energyMoney.money(left)) else Metric("Energy added",live.added.shown("%.1f kWh")),
+                    if (charging) Metric("Est. cost remaining",energyMoney.money(left)) else Metric("Energy added",live.added.shown("%.1f kWh")),
                     if (charging) range else Metric("Time to limit",minutes.shown("%.0f min")),stable=true)
                 // (the line under a number belongs to it, not to what comes below)
                 if (charging) Spacer(Modifier.height(18.dp))

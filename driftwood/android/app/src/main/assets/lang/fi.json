@@ -4135,7 +4135,7 @@
  "Confidence": "Luotettavuus",
  "Cost": "Hinta",
  "Cost over the same distance": "Hinta samalla matkalla",
- "Estimated cost remaining": "Arvioitu jäljellä oleva hinta",
+ "Est. cost remaining": "Arvioitu jäljellä oleva hinta",
  "Counters are assumed to be in kWh and may overlap.": "Laskureiden oletetaan olevan kilowattitunteina, ja ne voivat mennä päällekkäin.",
  "Current voltage": "Nykyinen jännite",
  "Daily average": "Päivän keskiarvo",

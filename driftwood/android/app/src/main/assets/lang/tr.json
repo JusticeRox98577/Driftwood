@@ -4135,7 +4135,7 @@
  "Confidence": "Güvenilirlik",
  "Cost": "Maliyet",
  "Cost over the same distance": "Aynı mesafedeki maliyet",
- "Estimated cost remaining": "Tahmini kalan maliyet",
+ "Est. cost remaining": "Tahmini kalan maliyet",
  "Counters are assumed to be in kWh and may overlap.": "Sayaçların kWh olduğu varsayılır ve çakışabilirler.",
  "Current voltage": "Şu anki gerilim",
  "Daily average": "Günlük ortalama",
