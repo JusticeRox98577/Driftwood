@@ -390,12 +390,13 @@
     "actions": ["tab:BATTERY", "settings:Charging"]},
    {"title": "Electricity rates", "lines": [
     "Energy → Charging → Electricity rates, or Electricity rates under Charge in the cheap hours. From these prices Driftwood works out what a charge costs, and which hours are the cheapest.",
-    "• Choose your utility (United States): type its name or initials, then tap your plan. The plans come with Driftwood: no account, no location and no internet needed. Recent plans come first. Each shows since when it is in force, and one marked Old may have changed: compare it with your bill.",
+    "• Choose your utility (United States): type its name or initials, then tap your plan. The plans come with Driftwood: no account, no location and no internet needed. Plans with a check mark were checked in the utility's own tariff in the year beside it, and come first, then the newest. One marked Old may have changed: compare it with your bill.",
+    "• When an update of Driftwood brings new prices for your plan, a line under its name offers them: one tap takes them. A plan you changed yourself stays as it is.",
     "• By hand: tap a price to change it, and Change the hours for the times, the weekend, the months of a season and the holidays charged as weekends. This works without a utility too, in any country.",
     "• A charge at home is priced by the hours it ran in, with its season and weekend. A price you typed for a charge stays. Public AC and DC fast have prices of their own.",
     "• Not part of a charge's cost: daily and monthly fees, and charges for peak power. Of a plan with price steps the first one counts. Where a plan is listed with the delivery only, add the supply price.",
     "• When the screen slept during a charge, Driftwood only sees it afterwards. It then counts your cheap hours, if the energy fits into them, and says so on the charge.",
-    "• Source: Utility Rate Database by OpenEI (openei.org) and the plans checked by Ratebook (github.com/cbetz/ratebook), both open data, shortened for Driftwood."],
+    "• Source: Wattalog (github.com/cariacou/wattalog), which has the plans from OpenEI's Utility Rate Database (openei.org), from Ratebook (github.com/cbetz/ratebook) and from the utilities' own tariffs; shortened for Driftwood."],
     "actions": ["tab:BATTERY"]}
   ]},
   {"section": "climate", "entries": [
