@@ -152,19 +152,20 @@ object OceanNetwork {
     private suspend fun watchCharges(app: Context) {
         while (!TripLog.loaded) delay(1_000)
         var place: LatLon? = null
-        var seen = TripLog.charges.value.firstOrNull()?.end ?: 0L
+        // (only one that ended here: a restored history may have newer ones, from elsewhere)
+        var seen = TripLog.finished?.end ?: 0L
         while (true) {
             if (_on.value && !org.oceanlive.nova.Demo.on.value) {
                 val live = TripLog.live.value
                 if (live != null && !live.trip && place == null) { place = here(app); if (place != null) Chargers.refresh(app) }   // the chargers round here, from the saved list when there is one
-                val last = TripLog.charges.value.firstOrNull()
+                val last = TripLog.finished
                 if (last != null && last.end > seen) {
                     seen = last.end
                     val at = place; place = null
                     if (at != null && NetworkRules.tellable(last))
                         NetworkRules.chargerAt(at, Chargers.state.value.items.map { it.charger })?.let { share(app, it, last) }
                 } else if (live?.trip == true) place = null
-            } else { place = null; seen = TripLog.charges.value.firstOrNull()?.end ?: seen }
+            } else { place = null; seen = TripLog.finished?.end ?: seen }
             delay(5_000)
         }
     }

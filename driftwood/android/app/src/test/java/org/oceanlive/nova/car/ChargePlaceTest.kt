@@ -169,4 +169,19 @@ class ChargePlaceTest {
         for (i in 0..3) d.feed(sample(i * 10_000L, 7.2, 50.0))
         assertTrue(d.chargeSaid(null, true, .2)); assertEquals(true, d.chargeHome); assertEquals(.2, d.live()!!.session!!.detail.rate!!, 1e-9)
     }
+
+    /** With years of history each drive looks only at the charges round it, and gets what it got before. */
+    @Test fun manyDrivesAreQuick() {
+        val day = 86_400_000L
+        val charges = (1..1_500).map { ChargeSession(it * day, it * day + 3_600_000, if (it % 7 == 0) 1.0 else 30.0, cost = if (it % 5 == 0) null else it % 11 * 1.0) }
+        val drives = (1..14_600).map { Trip(it * day / 10 + 7, it * day / 10 + 600_007, 12.0, true, 3.0, .3) }
+        fun plain(at: Long): Double? {
+            val priced = charges.filter { it.cost != null && it.end <= at }.sortedByDescending { it.start }; val near = priced.filter { it.start >= at - 30 * day }
+            val used = if (near.sumOf { it.addedKwh } >= 5) near else priced.take(maxOf(near.size, 5))
+            return if (used.isEmpty()) null else used.sumOf { it.cost!! } / used.sumOf { it.addedKwh }
+        }
+        val t = System.nanoTime(); val all = drivingRates(drives, charges, null); val ms = (System.nanoTime() - t) / 1_000_000
+        assertTrue("$ms ms", ms < 1_500)
+        for (d in drives.filterIndexed { i, _ -> i % 97 == 0 }) assertEquals(plain(d.start) ?: -1.0, all[d.start] ?: -1.0, 1e-9)
+    }
 }

@@ -152,4 +152,35 @@ class ArchiveFormatTest {
         assertTrue("sessions[c.start] = c" in log.substringAfter("ChargeRates.read(app).said(old").substringBefore("said.addAll(later)"))
         src("EnergyBackup").let { assertTrue(it.indexOf("ChargeRates.reread()") in 1 until it.indexOf("TripLog.restored.set(true)")) }
     }
+
+    /** What the archive takes, a backup holds and a restore accepts is the same: one bad row would undo a whole restore. */
+    @Test fun oneRuleForARecord() {
+        fun row(t: Trip) = ArchiveFormat.Row("drive", t.start, TripStore.encode(TripStore.Data(listOf(t))))
+        val bad = trip.copy(end = trip.start - 1)
+        assertTrue(ArchiveFormat.sound(row(trip))); assertFalse(ArchiveFormat.sound(row(bad))); assertFalse("another start", ArchiveFormat.sound(row(trip).copy(stamp = 5)))
+        assertFalse(ArchiveFormat.sound(ArchiveFormat.Row("park", 5, "x"))); assertTrue(ArchiveFormat.sound(ArchiveFormat.Row("park", 5, "65000,60000,0.1,5000")))
+        val old = importOld(TripStore.encode(TripStore.Data(trips = listOf(trip, bad))))
+        assertTrue("the old file is kept", old.partial); assertEquals(listOf(trip), old.data.trips)
+    }
+
+    /** Costs are bare numbers: two currencies never become one history. */
+    @Test fun oneCurrency() {
+        assertNotNull(ArchiveFormat.otherCurrency("USD", "CAD", true))
+        for ((theirs, mine, priced) in listOf(Triple("USD", "USD", true), Triple("USD", null, true), Triple(null, "CAD", true), Triple("USD", "CAD", false)))
+            assertNull(ArchiveFormat.otherCurrency(theirs, mine, priced))
+    }
+
+    /** A park in the archive goes by its first start, whatever the clock does later; rows from before have none of their own. */
+    @Test fun aParkKeepsItsStart() {
+        val log = ParkLog(); log.update(100_000, 60_000, .1); log.update(165_000, 120_000, .2)
+        assertEquals(listOf(40_000L), log.observations().map { it.start })
+        val again = ParkLog().apply { restore(log.checkpoint()) }; assertEquals(log.observations(), again.observations())
+        assertEquals(40_000L, ParkLog().apply { restore("100000,60000,0.1") }.observations().single().start)
+    }
+
+    /** No route goes before the history was read, and only a charge that ended here is told of. */
+    @Test fun aHistoryThatIsntReadOrIsRestored() {
+        fun src(n: String) = java.io.File("src/main/java/org/oceanlive/nova/$n.kt").readText()
+        assertTrue("while (!TripLog.complete) delay" in src("car/TripRoutes")); assertFalse("TripLog.charges" in src("network/OceanNetwork"))
+    }
 }

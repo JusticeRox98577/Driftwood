@@ -24,7 +24,8 @@ internal fun capacityEstimate(charges: List<ChargeSession>, rated: Double): Capa
     return if (values.size < 2) null else CapacityEstimate(values[values.size / 2], rated, values.size)
 }
 
-internal data class ParkObservation(val end: Long, val ms: Long, val kwh: Double) {
+/** [start]: what it is known by in the archive, as it was first seen: [end] less [ms] moves with every correction of the clock. */
+internal data class ParkObservation(val end: Long, val ms: Long, val kwh: Double, val start: Long = end - ms) {
     val watts get() = kwh * 3_600_000_000.0 / ms
 }
 
@@ -41,7 +42,7 @@ internal class ParkLog {
             current?.let { past = (listOf(it) + past).take(30); dirty = true }
             current = null
             savedMs = 0L
-        } else if (ms >= 60_000) current = ParkObservation(end, ms, kwh)
+        } else if (ms >= 60_000) current = ParkObservation(end, ms, kwh, current?.start ?: (end - ms))
     }
 
     fun observations() = listOfNotNull(current) + past
@@ -51,17 +52,17 @@ internal class ParkLog {
         if (!dirty && (elapsed == 0L || savedMs > 0 && elapsed - savedMs < 300_000)) return null
         dirty = false
         savedMs = elapsed
-        return observations().take(30).joinToString(";") { "${it.end},${it.ms},${it.kwh}" }
+        return observations().take(30).joinToString(";") { "${it.end},${it.ms},${it.kwh},${it.start}" }
     }
 
     fun restore(text: String?) {
         past = text.orEmpty().split(';').take(30).mapNotNull { row ->
             val fields = row.split(',')
-            if (fields.size != 3) return@mapNotNull null
+            if (fields.size !in 3..4) return@mapNotNull null
             val end = fields[0].toLongOrNull() ?: return@mapNotNull null
             val ms = fields[1].toLongOrNull() ?: return@mapNotNull null
             val kwh = fields[2].toDoubleOrNull() ?: return@mapNotNull null
-            if (ms >= 60_000 && end > 0 && kwh.isFinite() && kwh >= 0) ParkObservation(end, ms, kwh) else null
+            if (ms >= 60_000 && end > 0 && kwh.isFinite() && kwh >= 0) ParkObservation(end, ms, kwh, fields.getOrNull(3)?.toLongOrNull() ?: (end - ms)) else null
         }
     }
 }

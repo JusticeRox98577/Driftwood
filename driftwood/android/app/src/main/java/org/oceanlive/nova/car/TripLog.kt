@@ -823,6 +823,12 @@ object TripLog {
     /** Recent records have been loaded. */
     @Volatile var loaded = false
         private set
+    /** The history was really read: until then a trip that isn't in [trips] may still be in the archive (TripRoutes deletes nothing before). */
+    @Volatile internal var complete = false
+        private set
+    /** The charge that ended last while this runs (or grew), as it was kept: never one that a restore brought in. */
+    @Volatile internal var finished: ChargeSession? = null
+        private set
     private lateinit var app: Context
     internal val archiveRevision = MutableStateFlow(0L)
     internal lateinit var archive: EnergyArchive
@@ -858,7 +864,7 @@ object TripLog {
                     if (archive.migrate(file, openFile)) {
                         EnergyBackup.status.value = "Some older records could not be imported. The original file was kept."
                     }
-                    archive.history()
+                    archive.history().also { complete = true }
                 } catch (failure: Exception) {
                     EnergyBackup.status.value = "Could not load energy history. Recording continues in memory."
                     TripStore.load(file)
@@ -898,6 +904,7 @@ object TripLog {
             var dirty = false
             fun charge(c: ChargeSession, previous: ChargeSession? = null) {
                 sessions[c.start] = c
+                finished = c
                 _charges.value = (listOf(c) + _charges.value.filter { it.start != previous?.start && it.start != c.start }).take(TripStore.MAX_CHARGES)
                 dirty = true
             }
@@ -923,21 +930,27 @@ object TripLog {
             var hadOpen = det.live() != null
             var legacyOpen = data.open != null   // an older history file kept the open state inside: rewrite it once
             var placeAt = 0L                     // when to look again where the open charge is
+            var readAt = SystemClock.elapsedRealtime() + CHECKPOINT_MS      // a history that couldn't be read: when to try again
             var retryAt = 0L                     // after a failed write (storage full): not before this
             while (true) {
-                if (restored.getAndSet(false) && !clearAsked && !clearing) {
-                    val merged = withContext(Dispatchers.IO) { runCatching { archive.history() }.getOrNull() }
-                    if (merged == null) {
-                        EnergyBackup.status.value = "Could not reload the restored records. Restart Driftwood."
-                        continue
+                val fromBackup = restored.getAndSet(false)
+                // the archive couldn't be read at the start: once more every minute, while the recording goes on
+                val again = !complete && SystemClock.elapsedRealtime() >= readAt
+                val merged = if (!fromBackup && !again || clearAsked || clearing) null else {
+                    readAt = SystemClock.elapsedRealtime() + CHECKPOINT_MS
+                    withContext(Dispatchers.IO) { runCatching { archive.migrate(file, openFile); archive.history() }.getOrNull() }.also {
+                        if (it == null && fromBackup) EnergyBackup.status.value = "Could not reload the restored records. Restart Driftwood."
                     }
+                }
+                if (merged != null) {
+                    if (!complete) { complete = true; EnergyBackup.status.value = "" }
                     _trips.value = (drives.toList() + merged.trips).distinct().sortedByDescending { it.start }
                     _charges.value = (sessions.values + merged.charges).distinctBy { it.start }.sortedByDescending { it.start }
                     det.lastCharge = _charges.value.firstOrNull()
                     adoptRate()
                     _currencyCode.value = sp.getString("energyCurrency", null)
-                    if (!demo) energyHistory = EnergyHistory().also(::restoreEnergy)
-                    auxHistory.restore(auxPrefs.getString("history", null))
+                    if (fromBackup && !demo) energyHistory = EnergyHistory().also(::restoreEnergy)
+                    if (fromBackup) auxHistory.restore(auxPrefs.getString("history", null))
                     archiveRevision.value++
                 }
                 if (clearAsked) {
@@ -1049,7 +1062,7 @@ object TripLog {
                     }
                     if (saved) {
                         if (history) archiveRevision.value++
-                        if (clearing) EnergyBackup.cleared(app)
+                        if (clearing) { complete = true; EnergyBackup.cleared(app) }
                         else if (history) EnergyBackup.changed()
                         drives.clear()
                         sessions.clear()

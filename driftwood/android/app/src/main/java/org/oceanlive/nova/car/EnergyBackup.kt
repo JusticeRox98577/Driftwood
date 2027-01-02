@@ -12,12 +12,18 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Runs independently of the two-second vehicle sampler. Never grants broad file access. */
 internal object EnergyBackup {
     private const val PERIOD = 30 * 60_000L
+    private const val CURRENCY = "energyCurrency"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val active = AtomicBoolean()
+    /** One at a time; what the driver asked for waits for the one before it, and isn't dropped. */
+    private val turn = Mutex()
+    private val jobs = AtomicInteger()
     private val changed = AtomicBoolean()
     private var next = 0L
     private var lastCapture = 0L
@@ -37,10 +43,10 @@ internal object EnergyBackup {
     }
 
     fun tick(c: Context, now: Long) {
-        if (active.get() || now < next && !changed.get()) return
+        if (jobs.get() > 0 || now < next && !changed.get()) return
         val save = changed.getAndSet(false)
         next = now + PERIOD
-        if (!job("Could not update archive or backup. Check the folder and free space.") {
+        if (!job("Could not update archive or backup. Check the folder and free space.", wait = false) {
             val folder = tree(c)
             automatic.value = folder != null
             capture(c)
@@ -53,13 +59,16 @@ internal object EnergyBackup {
         }
     }
 
-    private fun job(failed: String, block: () -> Unit): Boolean {
-        if (!active.compareAndSet(false, true)) return false
+    private class Refused(message: String) : Exception(message)
+    private fun job(failed: String, wait: Boolean = true, block: () -> Unit): Boolean {
+        if (!wait && jobs.get() > 0) return false
+        jobs.incrementAndGet()
         busy.value = true
         scope.launch {
-            try { block() }
+            try { turn.withLock { block() } }
+            catch (e: Refused) { status.value = e.message!! }
             catch (e: Exception) { status.value = failed }
-            finally { active.set(false); busy.value = false }
+            finally { if (jobs.decrementAndGet() == 0) busy.value = false }
         }
         return true
     }
@@ -113,12 +122,13 @@ internal object EnergyBackup {
             }
             for (entry in aux.split(';')) {
                 val at = entry.substringBefore(',').toLongOrNull() ?: continue
-                if (at >= since) point("voltage", at / AuxHistory.BUCKET * AuxHistory.BUCKET, entry)
+                // (the 12 V guard still has its last reading after a clear)
+                if (at >= since && at > cleared) point("voltage", at / AuxHistory.BUCKET * AuxHistory.BUCKET, entry)
             }
             for (entry in park.split(';')) {
                 val parts = entry.split(',')
                 val end = parts[0].toLongOrNull() ?: continue
-                if (end >= since) point("park", end - parts[1].toLong(), entry)
+                if (end >= since) point("park", parts.getOrNull(3)?.toLongOrNull() ?: (end - parts[1].toLong()), entry)
             }
             for (date in solar.keys()) {
                 val day = LocalDate.parse(date)
@@ -142,9 +152,18 @@ internal object EnergyBackup {
             val values = c.getSharedPreferences(file,0).all
             put(file, JSONObject().apply {
                 for (key in keys) putOpt(key,values[key])
+                // the one the costs are in, also where none was chosen
+                if (file == "nova_trips") put(CURRENCY, org.oceanlive.nova.ui.EnergyMoney(values[CURRENCY] as? String).code)
                 if (file == "solar-history") put("v1",SolarHistory.snapshotForBackup(c))
             })
         }
+    }
+
+    /** All a restore would take; returns how many it wouldn't. */
+    private fun soundRows(visit: (ArchiveFormat.Row) -> Unit): Int {
+        var left = 0
+        rows { if (ArchiveFormat.sound(it)) visit(it) else left++ }
+        return left
     }
 
     private fun rows(visit: (ArchiveFormat.Row) -> Unit) {
@@ -160,9 +179,10 @@ internal object EnergyBackup {
         val parent = DocumentsContract.buildDocumentUriUsingTree(folder,DocumentsContract.getTreeDocumentId(folder))
         val now = System.currentTimeMillis()
         val uri = requireNotNull(DocumentsContract.createDocument(resolver,parent,"application/gzip","Driftwood-Energy-$now.gz"))
+        var left = 0
         try {
-            requireNotNull(resolver.openOutputStream(uri,"wt")).use { ArchiveFormat.save(it,settings(c),::rows) }
-            requireNotNull(resolver.openInputStream(uri)).use { ArchiveFormat.read(it) {} }
+            requireNotNull(resolver.openOutputStream(uri,"wt")).use { ArchiveFormat.save(it,settings(c)) { visit -> left = soundRows(visit) } }
+            requireNotNull(resolver.openInputStream(uri)).use { ArchiveFormat.read(it) { row -> check(ArchiveFormat.sound(row)) } }
             check(tree(c) == folder)
         } catch (e: Exception) {
             runCatching { DocumentsContract.deleteDocument(resolver,uri) }
@@ -174,14 +194,15 @@ internal object EnergyBackup {
         check(p.edit().putString("previous",last).putString("latest",uri.toString()).putLong("saved",now).commit())
         if (discard != null && discard != last && discard != uri.toString())
             runCatching { DocumentsContract.deleteDocument(resolver,Uri.parse(discard)) }
-        status.value = "Backup verified · " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(now))
+        status.value = "Backup verified · " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(now)) +
+            if (left > 0) " · $left damaged records left out" else ""
     }
 
     fun csv(c: Context, uri: Uri) = job("CSV export failed. Check free space.") {
         capture(c)
         requireNotNull(c.contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use { out ->
             out.appendLine(ArchiveFormat.CSV)
-            rows { out.appendLine(ArchiveFormat.csv(it)) }
+            soundRows { out.appendLine(ArchiveFormat.csv(it)) }
         }
         status.value = "CSV exported. Distances in km, energy in kWh, times in epoch ms."
     }
@@ -204,7 +225,17 @@ internal object EnergyBackup {
                 }
             }
             val settings = TripLog.archive.write {
-                temp.inputStream().use { input -> ArchiveFormat.read(input) { row -> importRow(row) } }
+                // a cost is a bare number: never one history in two currencies
+                val here = rawQuery("SELECT 1 FROM records WHERE kind='charge' AND cost IS NOT NULL LIMIT 1", null).use { it.moveToFirst() }
+                val chosen = c.getSharedPreferences("nova_trips",0).getString(CURRENCY,null)
+                val mine = if (chosen != null || here) org.oceanlive.nova.ui.EnergyMoney(chosen).code else null
+                var priced = false
+                temp.inputStream().use { input -> ArchiveFormat.read(input) { row ->
+                    if (row.kind == "charge" && !priced) priced = ArchiveFormat.legacy(row.payload).charges.single().cost != null
+                    importRow(row)
+                } }.also { found ->
+                    ArchiveFormat.otherCurrency(found.optJSONObject("nova_trips")?.optString(CURRENCY)?.ifEmpty { null }, mine, priced)?.let { throw Refused(it) }
+                }
             }
             // Merge missing preferences only. Never import a permission or a sharing choice.
             for ((file,keys) in ArchiveFormat.settings) {
@@ -232,20 +263,10 @@ internal object EnergyBackup {
 }
 
 internal fun SQLiteDatabase.importRow(row: ArchiveFormat.Row) {
+    require(ArchiveFormat.sound(row))
     when (row.kind) {
-        "drive" -> {
-            val t = ArchiveFormat.legacy(row.payload).trips.single()
-            require(t.start == row.stamp && t.end >= t.start && t.distanceKm.isFinite() && t.distanceKm >= 0)
-            putDrive(t,false)
-        }
-        "charge" -> {
-            val c = ArchiveFormat.legacy(row.payload).charges.single()
-            require(c.start == row.stamp && c.end >= c.start && c.curveKw.size <= TripDetector.CURVE_POINTS)
-            putCharge(c,false)
-        }
-        else -> {
-            ArchiveFormat.csv(row) // require the archived measurements to parse before committing
-            point(row.kind,row.stamp,row.payload,false)
-        }
+        "drive" -> putDrive(ArchiveFormat.legacy(row.payload).trips.single(),false)
+        "charge" -> putCharge(ArchiveFormat.legacy(row.payload).charges.single(),false)
+        else -> point(row.kind,row.stamp,row.payload,false)
     }
 }

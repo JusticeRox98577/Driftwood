@@ -42,12 +42,8 @@ internal object ArchiveFormat {
         // Numeric strings such as "NaN" can decode but fail when rounded for storage.
         val data = decoded.copy(
             open = decoded.open?.takeIf(TripStore::readableOpen),
-            trips = decoded.trips.filter {
-                it.distanceKm.isFinite() && it.usedKwh.isFinite() && it.regenKwh.isFinite()
-            },
-            charges = decoded.charges.filter {
-                it.addedKwh.isFinite() && it.peakKw.isFinite() && it.curveKw.all { kw -> kw.isFinite() }
-            }.distinctBy { it.start }
+            trips = decoded.trips.filter(::sound),
+            charges = decoded.charges.filter(::sound).distinctBy { it.start }
         )
         val partial = data.trips.size != json.optJSONArray("trips")?.length() ||
             data.charges.size != json.optJSONArray("charges")?.length() ||
@@ -55,7 +51,28 @@ internal object ArchiveFormat {
         return Legacy(data, partial)
     }
 
+    /** The one rule for a record: what the archive takes from the old file, what a backup holds and what a restore accepts. */
+    fun sound(t: Trip) = t.start > 0 && t.end >= t.start && t.distanceKm.isFinite() && t.distanceKm >= 0 && t.usedKwh.isFinite() && t.regenKwh.isFinite()
+    fun sound(c: ChargeSession) = c.start > 0 && c.end >= c.start && c.addedKwh.isFinite() && c.peakKw.isFinite() &&
+        c.curveKw.size <= TripDetector.CURVE_POINTS && c.curveKw.all { it.isFinite() }
+
     data class Row(val kind: String, val stamp: Long, val payload: String)
+    private const val PAYLOAD_LIMIT = 65536
+
+    /** Whether a restore would take [row]. One that it wouldn't stays out of a backup: it would undo the whole restore. */
+    fun sound(row: Row): Boolean = runCatching {
+        require(row.kind in kinds && row.stamp > 0 && row.payload.length <= PAYLOAD_LIMIT)
+        when (row.kind) {
+            "drive" -> legacy(row.payload).trips.single().start == row.stamp
+            "charge" -> legacy(row.payload).charges.single().start == row.stamp
+            else -> { csv(row); true }
+        }
+    }.getOrDefault(false)
+
+    /** Pure: why a backup in [theirs] can't be merged into a history in [mine] (null: it has no prices yet, and takes theirs); null: it can. */
+    fun otherCurrency(theirs: String?, mine: String?, priced: Boolean): String? =
+        if (!priced || theirs == null || mine == null || theirs == mine) null
+        else "This backup's costs are in $theirs, and this car uses $mine. Choose $theirs in Electricity rates, then restore again."
     private const val HEADER = "Driftwood Energy 1"
     private const val LINE_LIMIT = 2 * 1024 * 1024
     private const val LIMIT = 128L * 1024 * 1024
@@ -105,7 +122,7 @@ internal object ArchiveFormat {
                 val a = JSONArray(text)
                 val row = Row(a.getString(0),a.getLong(1),a.getString(2))
                 require(row.kind in kinds)
-                require(row.stamp > 0 && row.payload.length <= 65536)
+                require(row.stamp > 0 && row.payload.length <= PAYLOAD_LIMIT)
                 visit(row)
                 count++
             }
