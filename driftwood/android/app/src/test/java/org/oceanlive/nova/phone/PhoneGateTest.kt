@@ -74,7 +74,8 @@ class PhoneGateTest {
         // nobody else reads the lists: only the page and what lies over it
         assertEquals(setOf("phone/Calls.kt", "phone/PhoneBook.kt", "ui/CallScreen.kt", "ui/PhoneScreen.kt"), all.filter { "PhoneBook." in it.value && it.key != "phone/PhoneBook.kt" || it.key == "phone/PhoneBook.kt" }.keys)
         for (f in listOf("ui/PhoneScreen.kt", "ui/CallScreen.kt", "ui/CallWindow.kt")) for (w in listOf("DriveLog", "Log.", "getSharedPreferences", "rememberDraft", "VoiceTts.say")) assertFalse("$f: $w", w in all[f]!!)
-        for (typed in listOf("var find by remember {", "var number by remember {")) assertTrue("not into Android's saved state", typed in all["ui/PhoneScreen.kt"]!!)
+        for (typed in listOf("find", "number", "which")) assertTrue("not into Android's saved state", Regex("var $typed by rememberKept(<Person\\?>)?\\(Tab.PHONE, \"PhoneScreen.$typed\", saved = false\\)").containsMatchIn(all["ui/PhoneScreen.kt"]!!))
+        assertFalse("only in memory", Regex("SharedPreferences|File\\(|DriveLog|Log\\.").containsMatchIn(java.io.File("src/main/java/org/oceanlive/nova/ui/PageKept.kt").readText()))
     }
 
     /** The settings search says nothing of a page the build doesn't have. */

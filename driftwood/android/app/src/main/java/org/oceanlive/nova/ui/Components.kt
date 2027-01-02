@@ -718,6 +718,9 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
     val page = LocalSettingsCategory.current
     if (page != null && LocalSettingsSection.current == null && SettingsCategory.of(title) != page) return
     var expanded by androidx.compose.runtime.saveable.rememberSaveable(title) { androidx.compose.runtime.mutableStateOf(open) }
+    val screen = rememberScreenId()
+    androidx.compose.runtime.remember(screen) { SettingsKept.section(screen, title)?.let { expanded = it } }
+    androidx.compose.runtime.LaunchedEffect(expanded) { SettingsKept.fold(title, expanded) }
     val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
     val focus by SettingsFocus.flow.collectAsState()
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }

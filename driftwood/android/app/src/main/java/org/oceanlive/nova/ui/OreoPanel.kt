@@ -42,8 +42,8 @@ internal object OreoPanel {
     fun parked() = usable() && org.oceanlive.nova.car.Driving.parked(Hub.state.value.vehicle) && !org.oceanlive.nova.icc.BackButtonService.lockJustCame()
 
     /** [usable], and the car's lock isn't up: no window is moved under it, one could end up over it. (In Park it is on its way out.) */
-    fun movable() = usable() && !org.oceanlive.nova.icc.BackButtonService.lockJustCame() &&
-        (parked() || !org.oceanlive.nova.icc.BackButtonService.lockShowing())
+    fun movable() = usable() && !carShowsCamera() && !org.oceanlive.nova.icc.BackButtonService.lockJustCame() &&
+        (parked() && !org.oceanlive.nova.car.Driving.knownDriving(Hub.state.value.vehicle) || !org.oceanlive.nova.icc.BackButtonService.lockShowing())
 
     /** Pure: whether Driftwood's page may come in front of CoastPlay, also with the gear unread: never in Reverse, over a camera or under the car's lock. */
     internal fun pageMayCome(entry: Entry, lock: Boolean) = entry != Entry.BLOCKED && !lock
@@ -65,6 +65,9 @@ internal object OreoPanel {
         android.util.Log.w("DWPanel", text)
         DriveLog.add("CoastPlay panel: $text")
     }
+
+    /** [movable], and nothing of the car's own is on the screen: its page may come in front of CoastPlay. Asked right before it does. */
+    fun mayFocus() = movable() && !carShowsCamera() && !org.oceanlive.nova.icc.BackButtonService.lockShowing()
 
     data class Task(val stack: Int, val id: Int, val area: String)
     private val stackPattern = Regex("""^Stack id=(\d+) bounds=\S+ displayId=(\d+) userId=(\d+)(?: |$)""")
@@ -203,6 +206,33 @@ internal object OreoPanel {
         } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     }
 
+    /** Pure: brings Driftwood, in front, over into the stack that CoastPlay's window stands in; null: it is there, or isn't found. */
+    internal fun besideCommand(list: String, homeId: Int): String? {
+        val home = task(list, HOME, taskId = homeId)?.takeIf { it.stack != 2 } ?: return null
+        // (as large as it is there: the screen can lie on its side)
+        val (x, y, w, h) = areaPattern.matchEntire(home.area)?.destructured ?: return null
+        if (x != "0" || y != "0") return null
+        return "am stack move-task ${home.id} 2 true && am task resize ${home.id} 0 0 $w $h"
+    }
+
+    /**
+     * Driftwood ready beside CoastPlay before that comes: moved over while it is in front it stays awake (tried on Android 8.1, 2027-01-01). Moved
+     * behind a CoastPlay that is there already it sleeps, and the floating Driftwood came up over the two. In Park. False: it wasn't moved.
+     */
+    suspend fun standBeside(homeId: Int): Boolean = withContext(Dispatchers.IO) {
+        fun may() = parked() && mayFocus()
+        if (homeId <= 0 || !may()) return@withContext false
+        try {
+            val command = besideCommand(LocalAdb.exec("am stack list", timeoutMs = 3500, limit = 32768, waitMs = 500, retry = false), homeId) ?: return@withContext false
+            ensureActive()
+            LocalAdb.exec(command, timeoutMs = 3500, waitMs = 500, retry = false, before = { ensureActive(); check(may()) })
+            true
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            android.util.Log.w("DWPanel", "Not ready beside CoastPlay: ${e.javaClass.simpleName}")
+            false
+        }
+    }
+
     suspend fun recoverDefault(homeId: Int) = withContext(Dispatchers.IO) {
         if (homeId <= 0 || !parked()) return@withContext
         try {
@@ -228,6 +258,83 @@ internal object OreoPanel {
     // avoids pairing one launch's cached task ID with the next launch's stack listing.
     private const val INSPECT = "am stack list | grep -E '^Stack id=|taskId=.*: (org.oceanlive.nova/|com.coastplay/)'; " +
         "dumpsys activity activities | grep 'Hist #.*com.coastplay/'"
+
+    /** A rotation can resize only our existing pair in freeform. Focus must belong to one of them. */
+    internal fun rotationPair(list: String, homeId: Int): Pair<Task, Task>? {
+        val focus = list.lineSequence().map { it.trim() }.singleOrNull { it.startsWith("mCurrentFocus=") } ?: return null
+        if (!focus.endsWith(" u0 $PLAYER}") && !focus.endsWith(" u0 $HOME}")) return null
+        val home = task(list, HOME, homeId, 2) ?: return null
+        val player = runningPlayer(list, list)?.takeIf { it.stack == 2 } ?: return null
+        if (list.lineSequence().any { it.trim().startsWith("taskId=${player.id}: ") && "visible=false" in it }) return null
+        return home to player
+    }
+
+    /** Full screen on a screen that lies on its side: both windows into the freeform stack, Driftwood's as large as the screen, CoastPlay's in its place. */
+    suspend fun wide(homeId: Int, bounds: () -> Rect): Result = withContext(Dispatchers.IO) {
+        var issue = "Window list unavailable"
+        fun run(command: String): String {
+            ensureActive()
+            check(movable() && !carShowsCamera())
+            return LocalAdb.exec(command, timeoutMs = 3500, limit = 32768, waitMs = 500, retry = false, before = { ensureActive(); check(movable() && !carShowsCamera()) })
+        }
+        for (pass in 0 until 16) {
+            delay(if (pass == 0) 200 else 350)
+            try {
+                val step = wideStep(run(INSPECT), homeId, withContext(Dispatchers.Main) { bounds() }.let { Area(it.left, it.top, it.right, it.bottom) })
+                if (step.done) return@withContext Result(withContext(Dispatchers.Main) { bounds() })
+                issue = step.issue
+                step.command?.let { run(it) }
+            } catch (e: CancellationException) { throw e } catch (_: IllegalStateException) { issue = "Close the camera and try again" } catch (e: Exception) { issue = e.javaClass.simpleName }
+        }
+        note("full screen, turned · $issue")
+        Result(reason = issue)
+    }
+    internal data class Area(val left: Int, val top: Int, val right: Int, val bottom: Int) { override fun toString() = "[$left,$top][$right,$bottom]" }
+    internal class WideStep(val command: String? = null, val issue: String = "", val done: Boolean = false)
+    /** Pure: the next thing [wide] does, from Android's [list] of windows. */
+    internal fun wideStep(list: String, homeId: Int, place: Area): WideStep {
+        val home = task(list, HOME, taskId = homeId) ?: return WideStep(issue = "Driftwood task not found")
+        val resize = "am task resize ${home.id} 0 0 1920 1080"
+        if (home.stack != 2) return WideStep("am stack move-task ${home.id} 2 false && $resize", "Android did not finish moving Driftwood")
+        if (home.area != "[0,0][1920,1080]") return WideStep(resize, "Android did not finish sizing Driftwood")
+        val player = runningPlayer(list, list) ?: return WideStep(issue = "No unique running CoastPlay window")
+        if (player.stack == 1) return WideStep("am stack move-task ${player.id} 2 true", "Android did not finish moving CoastPlay")
+        if (place.left < 0 || place.top < 0 || place.right > 1920 || place.bottom > 1080 || place.right - place.left < 1700 || place.bottom - place.top < 800) return WideStep(issue = "Panel outside display")
+        if (player.area == "$place") return WideStep(done = true)
+        return WideStep(sizeCommand(player, place.left, place.top, place.right, place.bottom), "Android did not finish sizing CoastPlay")
+    }
+
+    /** Size Home to the physical display first. In portrait the measured slot includes the climate clearance. */
+    suspend fun rotate(homeId: Int, wide: Boolean, top: Int, bounds: () -> Rect): Rect? = withContext(Dispatchers.IO) {
+        val w = if (wide) 1920 else 1080
+        val h = if (wide) 1080 else 1920
+        fun safe() = movable() && !carShowsCamera() && PanelShortcut.ours(true,
+            org.oceanlive.nova.icc.BackButtonService.frontPackage, "org.oceanlive.nova")
+        fun run(command: String): String {
+            ensureActive()
+            check(safe())
+            return LocalAdb.exec(command, timeoutMs = 2000, limit = 32768, waitMs = 200, retry = false,
+                before = { ensureActive(); check(safe()) })
+        }
+        try {
+            repeat(5) { pass ->
+                if (pass > 0) delay(100)
+                if (!safe()) return@withContext null
+                val list = run("$INSPECT; dumpsys window windows | grep mCurrentFocus")
+                val (home, player) = rotationPair(list, homeId) ?: return@withContext null
+                if (home.area != "[0,0][$w,$h]") {
+                    if (pass < 2) run("am task resize ${home.id} 0 0 $w $h")
+                    return@repeat
+                }
+                val r = withContext(Dispatchers.Main) { bounds() }
+                if (r.width() < w - 160 || r.height() < h / 2 || r.left < 0 || r.top < top ||
+                    r.bottom > h || r.right > w || (r.width() > r.height()) != wide) return@repeat
+                if (player.area == area(r)) return@withContext r
+                if (pass < 4) run(sizeCommand(player, r.left, r.top, r.right, r.bottom))
+            }
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { return@withContext null }
+        null
+    }
 
     // Allow one late layout pass after a fullscreen handoff. Never collect
     // text, poll the player, or assume the caption is a fixed number of pixels.
@@ -289,7 +396,7 @@ internal object OreoPanel {
     }
 
     suspend fun hasOverhang(homeId: Int, target: Rect): Boolean = withContext(Dispatchers.IO) {
-        if (!parked() || !valid(target)) return@withContext false
+        if (!movable() || !valid(target)) return@withContext false
         val area = "[${target.left},${target.top}][${target.right},${target.bottom}]"
         try {
             val info = LocalAdb.exec(OVERHANG_INSPECT, timeoutMs = 2500, limit = 32768, waitMs = 200, retry = false)
@@ -494,7 +601,8 @@ internal object OreoPanel {
     private const val FIT_MORE = 12
     private const val FIT_MS = 12_000L
 
-    suspend fun fit(homeId: Int, windowed: Boolean, quick: Boolean = false, attempted: FitAttempts = FitAttempts(),
+    /** [placed] (main thread): CoastPlay has its place, what is left is only looked at: the page may come in front of its overhang. */
+    suspend fun fit(homeId: Int, windowed: Boolean, quick: Boolean = false, attempted: FitAttempts = FitAttempts(), placed: (Rect) -> Unit = {},
                     bounds: () -> Rect): Result = withContext(Dispatchers.IO) {
         var stage = "checking the panel"
         fun failure(reason: String): Result {
@@ -567,6 +675,7 @@ internal object OreoPanel {
                     if (cp.area == slot) {
                         if (windowed && !quick && !captionChecked) {     // (a return: [tidy], once it is seen)
                             captionChecked = true
+                            withContext(Dispatchers.Main) { placed(rect) }
                             clearCaption(homeId, cp, bounds, rect)
                             issue = "CoastPlay bounds not confirmed after caption refresh"
                             continue

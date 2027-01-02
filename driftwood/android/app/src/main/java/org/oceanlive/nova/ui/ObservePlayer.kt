@@ -107,7 +107,7 @@ internal fun ObservePlayer(host: PanelWindow, region: FrameBox, shown: Tab, adop
                         OreoPanel.entry() != OreoPanel.Entry.BLOCKED &&
                         (frontPlayer(target) || (HomeProjection.localPanel() &&
                             OreoPanel.visiblePanel(host.homeId, target, true))) &&
-                        (!HomeProjection.localPanel() || OreoPanel.parked()) &&
+                        (!HomeProjection.localPanel() || OreoPanel.parked() && OreoPanel.mayFocus()) &&
                         OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
                         runCatching {
                             @Suppress("DEPRECATION")

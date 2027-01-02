@@ -162,7 +162,7 @@ internal fun SoundKey(u: CallsUi, c: PhoneCall, modifier: Modifier) {
 internal fun CallScreen(u: CallsUi, modifier: Modifier = Modifier) {
     val rings = u.calls.filter { it.rings }
     val main = CallRules.front(u.calls.filter { !it.rings })
-    var keypad by rememberSaveable { mutableStateOf(false) }
+    var keypad by rememberKept(Tab.PHONE, "CallScreen.keypad") { false }
     Steady(keysOf(u.calls)) { BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 700.dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = if (wide) 40.dp else 16.dp, vertical = if (wide) 30.dp else 12.dp),

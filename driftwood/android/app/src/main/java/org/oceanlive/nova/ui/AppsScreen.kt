@@ -81,13 +81,13 @@ fun AppsScreen() {
         if (!preview) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppsList.load(pm, context.packageName, context) }
     }
     val apps = loaded ?: emptyList()
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberKept(Tab.APPS, "AppsScreen.query") { "" }
     val arranged by AppsArranged.flow(context).collectAsState()
     // the search looks through all of them, the hidden ones too
-    var all by rememberSaveable { mutableStateOf(AppsList.showAllForPreview) }
+    var all by rememberKept(Tab.APPS, "AppsScreen.all") { AppsList.showAllForPreview }
     val openTab = LocalOpenTab.current
     val shown = remember(apps, query, arranged, all) { AppsList.shown(query, arranged, all) }
-    var arranging by rememberSaveable { mutableStateOf(false) }
+    var arranging by rememberKept(Tab.APPS, "AppsScreen.arranging") { false }
     // asked for from the settings search; OV Oops has a page of its own for it (ui/StockMore.kt)
     val asked by org.oceanlive.nova.voice.VoiceNav.pending.collectAsState()
     LaunchedEffect(asked) {

@@ -85,11 +85,11 @@ fun RouteScreen(modifier: Modifier = Modifier) {
     val units = ClusterConfig.settings.collectAsState().value.units
     val st by RoutePlanner.state.collectAsState()
     val copilotReady = org.oceanlive.nova.copilot.Copilot.status.collectAsState().value.ready
-    var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<Place>>(emptyList()) }
+    var query by rememberKept(Tab.ROUTE, "RouteScreen.query") { "" }
+    var results by rememberKept<List<Place>>(Tab.ROUTE, "RouteScreen.results", saved = false) { emptyList() }
     var searching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
-    var searchedFor by remember { mutableStateOf("") }
+    var searchedFor by rememberKept(Tab.ROUTE, "RouteScreen.searchedFor", saved = false) { "" }
     var searchMs by remember { mutableLongStateOf(0L) }
     // a business search asks the web through the map gateway and takes a few seconds: say so
     LaunchedEffect(searching) {

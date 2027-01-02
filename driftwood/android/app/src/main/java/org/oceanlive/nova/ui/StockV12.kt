@@ -77,7 +77,7 @@ private fun mode(kind: V12Kind?) = when (kind) {
     }
     val ink = energyInk
     val quiet = energyQuiet
-    var days by remember { mutableIntStateOf(initialDays) }
+    var days by rememberKept(Tab.BATTERY, "StockV12.days") { initialDays }
     var help by remember { mutableStateOf(false) }
     val fresh = s.lastAt?.let { now - it in -15_000L..60_000L } == true
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),

@@ -304,6 +304,10 @@ data class QsSnapshot(
     val brightness: Float? = null,
     val canBrightness: Boolean = false,
     val volume: Float? = null,
+    /** The volume's last step: it is shown as the climate bar shows it, 0 to 40. */
+    val volumeMax: Int = org.oceanlive.nova.icc.AmpVolume.MAX,
+    /** It is the phone call's. */
+    val volumeOfCall: Boolean = false,
     val notes: List<QsNote> = emptyList(),
     /** Known to be driving: notifications show app and title only. */
     val driving: Boolean = false,
@@ -408,7 +412,7 @@ fun QuickSheet(s: QsSnapshot, act: QsActions, modifier: Modifier = Modifier, det
                             extra = if (s.autoLight != null && s.canBrightness) ({ QsSmallButton("Auto", col, on = s.autoLight, spoken = "Automatic brightness") { act.autoLight(!s.autoLight) } })
                                 else if (s.canAutoBrightness && s.canBrightness) ({ QsSmallButton("Auto", col, onClick = act.brightnessAuto) }) else null)
                     }
-                    @Composable fun volume(m: Modifier) = s.volume?.let { v -> QsSlider(NovaIcon.VOLUME, "Media volume", v, true, act.volume, col, m) }
+                    @Composable fun volume(m: Modifier) = s.volume?.let { v -> QsSlider(NovaIcon.VOLUME, if (s.volumeOfCall) "Call volume" else "Media volume", v, true, act.volume, col, m, steps = s.volumeMax) }
                     if (side && sliders == 2) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         brightness(Modifier.weight(1f)); volume(Modifier.weight(1f))
                     } else { brightness(Modifier.fillMaxWidth()); volume(Modifier.fillMaxWidth()) }
@@ -514,7 +518,7 @@ private fun QsTileView(t: QsTile, look: QsLook, col: QsColours, modifier: Modifi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QsSlider(icon: NovaIcon, label: String, value: Float, enabled: Boolean, onChange: (Float) -> Unit, col: QsColours, modifier: Modifier,
-                     hint: String? = null, valueText: String? = null, extra: (@Composable () -> Unit)? = null) {
+                     hint: String? = null, valueText: String? = null, steps: Int? = null, extra: (@Composable () -> Unit)? = null) {
     // follows the finger: a reading that comes in during a drag doesn't move it, and once let go it stays where it was
     // left until the setting reads back the same (or it didn't take)
     var local by remember { mutableStateOf<Float?>(null) }
@@ -533,10 +537,15 @@ private fun QsSlider(icon: NovaIcon, label: String, value: Float, enabled: Boole
             Icon(icon, if (enabled) col.ink else col.muted, 26.dp)
             Text(label, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Body, color = if (enabled) col.ink else col.muted,
                 modifier = Modifier.widthIn(max = 150.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Slider(v, onValueChange = { held = true; local = it; onChange(it) }, onValueChangeFinished = { held = false }, enabled = enabled, modifier = Modifier.weight(1f).height(56.dp),
+            Slider(v, onValueChange = { f ->
+                held = true
+                // in steps: it stands where the level is, and only another level is sent
+                val at = if (steps == null) f else QsTiles.level(QsTiles.toStep(f, steps), steps)
+                if (at != local || steps == null) { local = at; onChange(at) }
+            }, onValueChangeFinished = { held = false }, enabled = enabled, modifier = Modifier.weight(1f).height(56.dp),
                 thumb = { Box(Modifier.size(30.dp).background(if (enabled) col.on else col.muted, CircleShape)) },
                 track = { st -> QsTrack(st.value.coerceIn(0f, 1f), enabled, col) })
-            Text(when { !enabled -> "Locked"; valueText != null && local == null -> valueText; else -> QsTiles.percent(v) },
+            Text(when { !enabled -> "Locked"; valueText != null && local == null -> valueText; steps != null -> "${QsTiles.toLevel(v, steps)}"; else -> QsTiles.percent(v) },
                 fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Secondary, color = col.muted,
                 modifier = Modifier.width(64.dp), maxLines = 1)
             extra?.invoke()
@@ -648,7 +657,7 @@ fun rememberQuickSnapshot(): QsSnapshot {
                     barChoice.takeIf { context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE).contains(org.oceanlive.nova.icc.ClimateBar.PREF) },
                     fiskerLauncher, org.oceanlive.nova.icc.VhalBridge.availableCached()), fiskerLauncher, sy.climateStrip, safeStart),
         ),
-        brightness = sy?.brightness, canBrightness = sy?.canBrightness == true, volume = sy?.volume,
+        brightness = sy?.brightness, canBrightness = sy?.canBrightness == true, volume = sy?.volume, volumeMax = sy?.volumeMax ?: org.oceanlive.nova.icc.AmpVolume.MAX, volumeOfCall = sy?.volumeOfCall == true,
         brightnessAuto = sy?.brightnessAuto == true, canAutoBrightness = sy?.canAutoBrightness == true,
         autoLight = autoLight.on.takeIf { autoLight.here && (autoLight.seen || !autoLight.allowed) },
         notes = notes.takeIf { QuickNotes.enabled }.orEmpty(),
@@ -661,7 +670,7 @@ private data class Sys(val wifiOn: Boolean?, val wifiNet: String?, val throughCa
                        val canBrightness: Boolean, val volume: Float?, val driverDisplay: Boolean?,
                        val brightnessAuto: Boolean = false, val canAutoBrightness: Boolean = false,
                        val climateDisplay: Boolean = false, val climateStrip: Boolean = false, val hotspot: Boolean = false,
-                       val restart: Boolean = false, val powerOff: Boolean = false) {
+                       val restart: Boolean = false, val powerOff: Boolean = false, val volumeMax: Int = org.oceanlive.nova.icc.AmpVolume.MAX, val volumeOfCall: Boolean = false) {
     companion object {
         fun read(c: android.content.Context): Sys {
             val icc = runCatching { org.oceanlive.nova.Platform.isIcc(c) }.getOrDefault(false)
@@ -674,6 +683,7 @@ private data class Sys(val wifiOn: Boolean?, val wifiNet: String?, val throughCa
                 hotspot = org.oceanlive.nova.icc.Wifi.hotspotOn(c),
                 restart = org.oceanlive.nova.icc.ScreenPower.offeredNow(org.oceanlive.nova.icc.ScreenPower.Action.RESTART, icc),
                 powerOff = org.oceanlive.nova.icc.ScreenPower.offeredNow(org.oceanlive.nova.icc.ScreenPower.Action.POWER_OFF, icc),
+                volumeMax = QuickControls.volumeMax(c), volumeOfCall = org.oceanlive.nova.icc.AmpVolume.inCall(c),
             )
         }
     }
@@ -912,10 +922,14 @@ object QsTileActions {
 @Composable
 fun QuickSettingsHost(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val on by QuickSettingsPrefs.swipe(context).collectAsState()
+    val swipe by QuickSettingsPrefs.swipe(context).collectAsState()
     val openTab = LocalOpenTab.current
     val c = remember { QsController() }
     LaunchedEffect(Unit) { QuickNotes.load(context) }
+    // CoastPlay fills the screen: it gets every touch, so a pull would do nothing, and its little tab would only promise one
+    val root = androidx.compose.ui.platform.LocalView.current.rootView
+    val full = LocalPanelWindow.current?.exposedSlot?.let { it.height() > root.height * .8f } == true
+    val on = swipe && !full
     Box(modifier.quickSwipe(c, on)) {
         CompositionLocalProvider(LocalQuickSheet provides c) { content() }
         // where to pull: a small faint pill at the top middle (in every screenshot of Driftwood too)
