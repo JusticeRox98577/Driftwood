@@ -283,10 +283,10 @@ class StockControlTest {
         assertTrue("StockClimate.rearLock(r.rearLocked?.not()," in java.io.File("src/main/java/org/oceanlive/nova/ui/StockClimateScreen.kt").readText())
     }
 
-    /** Only what the car's own two lamps say, and that nobody has compared it yet. */
-    @Test fun theAirbagMarkSaysThatItIsUnconfirmed() {
+    /** Only what the car's own two lamps say, as a sign without a word. */
+    @Test fun theAirbagMarkStandsAlone() {
         val bar = java.io.File("src/main/java/org/oceanlive/nova/ui/StockStatusBar.kt").readText()
-        assertTrue("if (org.oceanlive.nova.OwnerPreview.tellsGuess(org.oceanlive.nova.icc.ClimateControl.AIRBAG_CONFIRMED)) StockWord(\"unconfirmed\"" in bar)
+        assertTrue("StockPic.AIRBAG_ON else StockPic.AIRBAG_OFF" in bar); assertFalse("unconfirmed" in bar)
     }
 
     /** The defrost's press is a toggle and its reading lags: two quick taps on the air pill end it once, never on again. */

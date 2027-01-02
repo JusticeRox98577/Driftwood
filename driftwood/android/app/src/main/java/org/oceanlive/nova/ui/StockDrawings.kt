@@ -94,6 +94,7 @@ fun DrawScope.stockFallback(pic: StockPic, on: Boolean, c: StockColours, tint: C
         StockPic.NAV -> menuIcon(NovaIcon.NAVIGATE, 45f, 48f, ink)
         StockPic.MUSIC -> menuIcon(NovaIcon.MUSIC, 45f, 45f, ink)
         StockPic.PHONE -> dp(110f, 140f) { translate(32.5f, 47.5f) { drawPath(HANDSET.path, ink, style = line(LINE)) } }
+        StockPic.CAR_FRONT -> menuIcon(NovaIcon.CAR_FRONT, 48f, 38f, ink)
         // the key opens the battery first
         StockPic.CAR -> menuIcon(NovaIcon.BOLT, 45f, 50f, ink)
         StockPic.APPS -> menuIcon(NovaIcon.APPS, 45f, 45f, ink)

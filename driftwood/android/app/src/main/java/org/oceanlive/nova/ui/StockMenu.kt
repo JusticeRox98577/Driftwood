@@ -41,7 +41,9 @@ enum class StockKey(val label: String, val pic: StockPic, val tabs: List<Tab>) {
     MUSIC("Media", StockPic.MUSIC, listOf(Tab.MEDIA, Tab.WATCH)),
     /** Only in a build that has the Phone page (phone/Calls.kt); without it the keys close up. */
     PHONE("Phone", StockPic.PHONE, listOf(Tab.PHONE)),
-    CAR("Energy and car", StockPic.CAR, listOf(Tab.BATTERY, Tab.CAR, Tab.CHARGE, Tab.STATUS, Tab.ROAD)),
+    /** Doors, windows, tires, health, cameras and the car's data: what the other looks have on their Car page. */
+    CAR("Car", StockPic.CAR_FRONT, listOf(Tab.CAR, Tab.STATUS, Tab.ROAD)),
+    ENERGY("Energy", StockPic.CAR, listOf(Tab.BATTERY, Tab.CHARGE)),
     /** The divider is above this one. */
     APPS("Apps", StockPic.APPS, listOf(Tab.APPS, Tab.STORE)),
     /** No page of Driftwood's: it opens CoastPlay, where that is installed (ui/CoastPlayKey.kt). */
@@ -52,7 +54,7 @@ enum class StockKey(val label: String, val pic: StockPic, val tabs: List<Tab>) {
 
 /** Pure: which keys there are, what each opens, and that every page offered here can be reached. */
 object StockMenu {
-    private val ABOVE = setOf(StockKey.HOME, StockKey.NAV, StockKey.MUSIC, StockKey.PHONE, StockKey.CAR)
+    private val ABOVE = setOf(StockKey.HOME, StockKey.NAV, StockKey.MUSIC, StockKey.PHONE, StockKey.CAR, StockKey.ENERGY)
 
     /** The key a [tab] belongs to (every tab is in exactly one): the one that is lit. */
     fun of(tab: Tab): StockKey = StockKey.entries.first { tab in it.tabs }

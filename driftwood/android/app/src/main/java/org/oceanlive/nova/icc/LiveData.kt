@@ -90,6 +90,11 @@ object LiveCatalog {
     /** A window's position as % open: [full] raw = fully down; [reversed]: raw [full] = closed, 0 = fully down. */
     class Window(val full: Double, val reversed: Boolean = false, val maxRaw: Double = 100.0) : Kind
 
+    /** A small window's position as % open, on the scale this car has ([glassScale]), whose open end is [down] where 0 is closed; the car's own number while that isn't known. */
+    class Glass(val down: Double) : Kind
+    /** Which scale this car's small windows have: what it has shown so far (icc/OpenWatch.kt). */
+    @Volatile var glassScale: () -> OpenParts.Scale? = { OpenWatch.seenScale() }
+
     /** Minutes, shown "1 h 25 min"; [invalid] codes mean "not known". */
     class Minutes(val invalid: Set<Int>) : Kind
 
@@ -191,21 +196,20 @@ object LiveCatalog {
 
         // ---- windows and doors ----
         Reading("FISKER_BUS2_BCM_AP_FL_LEFRNTWINPOSNINFO", Group.BODY, "Front left window", "%", C, Window(96.5), NORMAL),
-        Reading("FISKER_BUS2_BCM_AP_FL_RIFRNTWINPOSNINFO", Group.BODY, "Front right window", "%", G, Window(96.5), NORMAL),
-        Reading("FISKER_BUS2_BCM_AP_FL_LEREWINPOSNINFO", Group.BODY, "Rear left window", "%", G, Window(96.5), NORMAL),
-        Reading("FISKER_BUS2_BCM_AP_FL_RIREWINPOSNINFO", Group.BODY, "Rear right window", "%", G, Window(96.5), NORMAL),
-        // the car's own number: cars have two scales (OpenParts.Scale)
-        Reading("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", Group.BODY, "Left doggy window, position", "", G, Num(1), NORMAL),
-        Reading("FISKER_BUS2_BCM_AP_TL_LEREWINSTS", Group.BODY, "Left doggy window, status", "", G, Num(0), NORMAL),
-        // the car's own number: cars have two scales (OpenParts.Scale)
-        Reading("FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", Group.BODY, "Right doggy window, position", "", G, Num(1), NORMAL),
-        Reading("FISKER_BUS2_BCM_AP_TL_RIREWINSTS", Group.BODY, "Right doggy window, status", "", G, Num(0), NORMAL),
-        Reading("FISKER_BUS2_BCM_AP_RW_WINPOSNINFO", Group.BODY, "Tailgate glass", "", G, Num(1), NORMAL),
-        Reading("FISKER_BUS1_BCM_DRFRNTDOORSTS", Group.BODY, "Driver door", "", G, Mapped(doorNames), NORMAL),
-        Reading("FISKER_BUS1_BCM_PASFRNTDOORSTS", Group.BODY, "Passenger door", "", G, Mapped(doorNames), NORMAL),
-        Reading("FISKER_BUS1_BCM_LEREDOORSTS", Group.BODY, "Rear left door", "", G, Mapped(doorNames), NORMAL),
-        Reading("FISKER_BUS1_BCM_RIREDOORSTS", Group.BODY, "Rear right door", "", G, Mapped(doorNames), NORMAL),
-        Reading("FISKER_BUS1_BCM_CENLOCKSWTSTS", Group.BODY, "Central locking", "", F, Mapped(emptyMap()), NORMAL),
+        Reading("FISKER_BUS2_BCM_AP_FL_RIFRNTWINPOSNINFO", Group.BODY, "Front right window", "%", C, Window(96.5), NORMAL),
+        Reading("FISKER_BUS2_BCM_AP_FL_LEREWINPOSNINFO", Group.BODY, "Rear left window", "%", C, Window(96.5), NORMAL),
+        Reading("FISKER_BUS2_BCM_AP_FL_RIREWINPOSNINFO", Group.BODY, "Rear right window", "%", C, Window(96.5), NORMAL),
+        // cars have two scales for these three: the one this car showed (OpenParts.Scale), the bare number until it did
+        Reading("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", Group.BODY, "Left doggy window", "%", C, Glass(OpenParts.ZERO_DOWN), NORMAL),
+        Reading("FISKER_BUS2_BCM_AP_TL_LEREWINSTS", Group.BODY, "Left doggy window, status", "", G, Num(0), NORMAL, listed = false),
+        Reading("FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", Group.BODY, "Right doggy window", "%", C, Glass(OpenParts.ZERO_DOWN), NORMAL),
+        Reading("FISKER_BUS2_BCM_AP_TL_RIREWINSTS", Group.BODY, "Right doggy window, status", "", G, Num(0), NORMAL, listed = false),
+        Reading("FISKER_BUS2_BCM_AP_RW_WINPOSNINFO", Group.BODY, "Tailgate glass", "%", C, Glass(OpenParts.TAILGATE_DOWN), NORMAL),
+        Reading("FISKER_BUS1_BCM_DRFRNTDOORSTS", Group.BODY, "Driver door", "", C, Mapped(doorNames), NORMAL),
+        Reading("FISKER_BUS1_BCM_PASFRNTDOORSTS", Group.BODY, "Passenger door", "", C, Mapped(doorNames), NORMAL),
+        Reading("FISKER_BUS1_BCM_LEREDOORSTS", Group.BODY, "Rear left door", "", C, Mapped(doorNames), NORMAL),
+        Reading("FISKER_BUS1_BCM_RIREDOORSTS", Group.BODY, "Rear right door", "", C, Mapped(doorNames), NORMAL),
+        Reading("FISKER_BUS1_BCM_CENLOCKSWTSTS", Group.BODY, "Central locking", "", C, Mapped(mapOf(0 to "Locked", 1 to "Unlocked")), NORMAL),
 
         // ---- connection and clock ----
         Reading("FISKER_BUS1_TBOX_4GSIGIND", Group.TELEMATICS, "Mobile signal", "", F, Mapped(mapOf(1 to "Weak", 2 to "Good", 3 to "Full"),
@@ -221,8 +225,8 @@ object LiveCatalog {
         Reading("FISKER_BUS1_TBOX_CRTTI_MTH", Group.TELEMATICS, "Car date month", "", G, Num(0, { it in 1.0..12.0 }), SLOW, listed = false),
         Reading("FISKER_BUS1_TBOX_CRTTI_YR", Group.TELEMATICS, "Car date year", "", G, Num(0, { it >= 0 }), SLOW, listed = false),
         // for what is open on the car (OpenParts)
-        Reading(OpenParts.Part.TRUNK.prop, Group.BODY, "Trunk", "", G, Mapped(doorNames), NORMAL),
-        Reading(OpenParts.Part.ROOF.prop, Group.BODY, "Roof", "", G, Num(0), NORMAL),
+        Reading(OpenParts.Part.TRUNK.prop, Group.BODY, "Trunk", "", C, Mapped(doorNames), NORMAL),
+        Reading(OpenParts.Part.ROOF.prop, Group.BODY, "Roof", "%", C, Window(100.0), NORMAL),
     )
 
     /** Whether [r] is shown as a guess: its meaning, or that of its codes, wasn't compared with a car yet. */
@@ -310,6 +314,12 @@ object LiveCatalog {
     /** "1 h 25 min", "40 min". */
     fun minutesText(m: Int): String = if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
 
+    private fun open(percent: Double): Converted {
+        val pc = percent.coerceIn(0.0, 100.0)
+        val whole = pc.roundToInt()
+        return Converted(pc, when { whole <= 0 -> "Closed"; whole >= 100 -> "Fully open"; else -> "$whole% open" })
+    }
+
     /** Pure: [raw] (the bridge's value text) for [r]. Invalid, unreadable or missing -> (null, [DASH]). */
     fun convert(r: Reading, raw: String?): Converted {
         val bad = Converted(null, DASH)
@@ -338,11 +348,12 @@ object LiveCatalog {
             }
             is Window -> {
                 if (v < 0 || v > k.maxRaw) bad else {
-                    val p = (if (k.reversed) (k.full - v) / k.full else v / k.full) * 100
-                    val pc = p.coerceIn(0.0, 100.0)
-                    val whole = pc.roundToInt()
-                    Converted(pc, when { whole <= 0 -> "Closed"; whole >= 100 -> "Fully open"; else -> "$whole% open" })
+                    open((if (k.reversed) (k.full - v) / k.full else v / k.full) * 100)
                 }
+            }
+            is Glass -> if (v < 0 || v > 130) bad else when (val scale = glassScale()) {
+                null -> Converted(v, fmt(v, 1))
+                else -> OpenParts.glass(v, scale, k.down)?.let(::open) ?: bad
             }
             is Minutes -> {
                 val m = v.toInt()

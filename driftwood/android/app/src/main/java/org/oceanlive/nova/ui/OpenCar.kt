@@ -36,7 +36,7 @@ import org.oceanlive.nova.icc.OpenWatch
 internal class OpenShown(val parts: OpenParts.Now, val wheels: List<Wheel>, val tires: String) {
     val words: String get() = OpenParts.words(parts) ?: "–"
     /** Whether the wheel that is meant is known by the car's lamps alone, which nobody has compared with a car yet. */
-    val wheelSettled: Boolean get() = OpenParts.CONFIRMED || wheels.isEmpty()
+    val wheelSettled: Boolean get() = OpenParts.WHEELS_CONFIRMED || wheels.isEmpty()
     /** Which tire, marked while that isn't settled; null: none is meant. */
     val wheelWords: String? get() = LowTire.words(wheels)?.let { OwnerPreview.guess(it, wheelSettled) }
     /** Said with the picture of the car. */

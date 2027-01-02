@@ -144,9 +144,11 @@ internal fun StockCarPage(modifier: Modifier = Modifier, extras: List<StockExtra
     StockSpread(modifier, options) { wide ->
         // where there is little room, only what the car has said, so that the options come into view
         val facts = if (wide) all else all.filter { it.second != NOT_SAID }
+        // the car stands over the page already (ui/StockFrame.kt); a second one only for the pressures at its tires
+        val round = wide && (LocalStockFrame.current?.carPicture != true || TireText.hasPressures(sig))
         Row(Modifier.fillMaxWidth().padding(bottom = 30.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (wide) TiresRound(sig, shown, if (shown != null && options.size > 4) 360.dp else 470.dp, Modifier.weight(1f))
-            Column(Modifier.weight(1f).padding(start = if (wide) 30.dp else 0.dp)) {
+            if (round) TiresRound(sig, shown, if (shown != null && options.size > 4) 360.dp else 470.dp, Modifier.weight(1f))
+            Column(Modifier.weight(1f).padding(start = if (round) 30.dp else 0.dp)) {
                 if (all.all { it.second == NOT_SAID }) StockHeading("The car hasn't said anything yet", Modifier.padding(bottom = 30.dp))
                 if (wide) for ((name, value) in facts) StockFact(name, value)
                 else for ((name, value) in facts) StockListRow(name) { StockLine(value) }

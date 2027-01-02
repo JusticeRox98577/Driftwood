@@ -63,10 +63,27 @@ internal fun CompactCarOverview(modifier: Modifier, paged: Boolean = false) {
     BoxWithConstraints(modifier) {
         val limit = (maxHeight - 160.dp).coerceAtLeast(0.dp)
         Column(Modifier.fillMaxSize()) {
-            StockCarArea(Modifier.weight(1f).fillMaxWidth())
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                StockCarArea(Modifier.fillMaxSize())
+                CarDoor(Modifier.align(Alignment.BottomEnd))
+            }
             // The pager dots occupy the lower left corner. Keep the pill centred.
             StockNotes(Modifier.fillMaxWidth().padding(horizontal = if (paged) 100.dp else 0.dp)
                 .heightIn(max = limit).verticalScroll(rememberScrollState()))
         }
+    }
+}
+
+/** Says that the car's picture opens its page, and does it too; across from the dots of the two pages. */
+@Composable
+private fun CarDoor(modifier: Modifier) {
+    val open = LocalOpenTab.current
+    if (Tab.CAR !in LocalTabs.current) return
+    val c = Stock.colours
+    Row(modifier.padding(16.dp).stockTap(label = "Opens doors, windows, tires and locks") { open(Tab.CAR) }
+        .background(c.card, CircleShape).heightIn(min = 56.dp).padding(start = 24.dp, end = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        StockWord("Car", c.ink)
+        Icon(NovaIcon.CHEVRON_RIGHT, c.quiet, 24.dp)
     }
 }

@@ -11,6 +11,16 @@ import org.oceanlive.nova.ui.StockSizes.Slot
 
 /** The Stock look's frame: its sizes on the car's screen, and nothing over anything else on any screen. */
 class StockSizesTest {
+    /** Car has the car itself over its page while CoastPlay isn't there; CoastPlay takes that place, and the page ends where it did. */
+    @Test fun theCarStandsOverItsPage() {
+        val base = StockSizes.of(1350f, 2400f, 8, StockSizes.slot(Tab.CAR)); val home = StockSizes.of(1350f, 2400f, 8, Slot.HOME)
+        val target = base.projectedPage(Tab.CAR, home.withProjection(8, true)!!)!!
+        val z = base.panelLayout(target, Tab.CAR, false, false, playing = false)
+        assertEquals("as on Home", home.car, z.car); assertNull(z.map); assertTrue(z.page.y >= z.car!!.bottom)
+        val beside = base.panelLayout(target, Tab.CAR, false, false, playing = true)
+        assertNull(beside.car); assertEquals(z.page.bottom, beside.page.bottom, .01f)
+    }
+
     @Test fun musicReclaimsOnlyItsOwnDuplicatePlayer() {
         for ((width, height) in listOf(1350f to 2400f, 2400f to 1350f, 780f to 960f)) {
             val base = StockSizes.of(width, height, 8, Slot.UNDER_MAP)
@@ -143,7 +153,7 @@ class StockSizesTest {
         for (t in Tab.entries) assertEquals("$t", when (t) {
             Tab.HOME -> Slot.HOME
             Tab.NAVIGATE, Tab.ROUTE, Tab.CHARGE, Tab.ROAD -> Slot.WIDE
-            Tab.SETTINGS -> Slot.TALL
+            Tab.SETTINGS, Tab.CAR -> Slot.TALL
             else -> Slot.UNDER_MAP
         }, StockSizes.slot(t))
     }
@@ -258,7 +268,7 @@ class StockSizesTest {
                 val target = requireNotNull(base.projectedPage(tab, home))
                 val hidden = base.panelLayout(target, tab, false, false, false)
                 val playing = base.panelLayout(target, tab, false, false, true)
-                assertNull(hidden.car)
+                assertEquals("the car itself over its own page alone", base.car.takeIf { tab == Tab.CAR }, hidden.car)
                 assertNull(playing.car)
                 assertEquals(base.media, hidden.media)
                 assertEquals(home.map, playing.map)

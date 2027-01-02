@@ -251,12 +251,8 @@ private fun Radios(k: Float, reversed: Boolean, bar: StockBar) {
     val airbag = rememberAirbag()
     val parts = listOf<@Composable () -> Unit>(
         {
-            // Keep the icon visible regardless of the comparison status.
-            if (airbag != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                StockPicture(if (airbag) StockPic.AIRBAG_ON else StockPic.AIRBAG_OFF, (126 * k).dp, (30 * k).dp,
-                    description = if (airbag) "Passenger airbag on" else "Passenger airbag off")
-                if (org.oceanlive.nova.OwnerPreview.tellsGuess(org.oceanlive.nova.icc.ClimateControl.AIRBAG_CONFIRMED)) StockWord("unconfirmed", NovaColors.Muted, NovaType.Label * k)
-            }
+            if (airbag != null) StockPicture(if (airbag) StockPic.AIRBAG_ON else StockPic.AIRBAG_OFF, (126 * k).dp, (30 * k).dp,
+                description = if (airbag) "Passenger airbag on" else "Passenger airbag off")
         },
         {
             // switched off, a sign stays there faint: its tap is the way to switch it on again

@@ -40,7 +40,7 @@ data class StockSizes(
         HOME,
         /** The car, the map, the page, the media bar. */
         UNDER_MAP,
-        /** The same without the map: the page has its room too (Settings, a long one). */
+        /** The same without the map: the page has its room too (Settings and Car, long ones). */
         TALL,
         /** Pages that are a map or a picture themselves: no map card beside them. */
         WIDE,
@@ -76,7 +76,7 @@ data class StockSizes(
         fun slot(tab: Tab): Slot = when (tab) {
             Tab.HOME -> Slot.HOME
             Tab.NAVIGATE, Tab.ROUTE, Tab.CHARGE, Tab.ROAD -> Slot.WIDE
-            Tab.SETTINGS -> Slot.TALL
+            Tab.SETTINGS, Tab.CAR -> Slot.TALL
             else -> Slot.UNDER_MAP
         }
 
@@ -270,9 +270,10 @@ internal fun StockSizes.panelLayout(target: StockSizes?, tab: Tab, more: Boolean
     if (docked) return withDockedOverview()
     if (target == null) return this
     if (playing || tab.panelMap(more)) return target
-    // Energy, Settings and Car have no map when the player is hidden. Let the
+    // Energy and Settings have no map when the player is hidden. Let the
     // page use the overview's space, keeping the bottom strip in its usual place.
-    if (tab == Tab.HOME || !tab.supportsPanel()) return this
+    // Car keeps the car itself over its page, with its sensors and cameras, as on Home (the owner, 2027-01-01)
+    if (tab == Tab.HOME || tab == Tab.CAR || !tab.supportsPanel()) return this
     val top = status.bottom + StockSizes.GAP
     return copy(car = null, map = null, road = null, page = page.copy(y = top, h = page.bottom - top),
         // the column is as high as the page now; its keys stay in the middle of it instead of going up with its top

@@ -65,7 +65,7 @@ private fun psi(kPa: Double?) = kPa?.let { it * 0.145038 }
 private data class Line(val label: String, val value: String, val color: Color, val viaObd: Boolean = false, val live: Boolean = false)
 
 private fun health(s: NovaState, sig: Map<String, Double>, appVersion: String, hardware: Boolean, source: Source, sourceLabel: String,
-                   from: Map<String, FieldSource> = emptyMap(), units: org.oceanlive.nova.cluster.Units, shown: OpenShown? = null): List<Line> {
+                   from: Map<String, FieldSource> = emptyMap(), units: org.oceanlive.nova.cluster.Units, shown: OpenShown? = null, doors: String? = null): List<Line> {
     val v12 = s.status?.v12mV?.takeIf { it > 0 }
     fun via(vararg keys: String) = keys.any { CarFeed.viaObd(from, it) }
     // In the "Both" mode the adapter's extra lines show while it reads them.
@@ -102,13 +102,30 @@ private fun health(s: NovaState, sig: Map<String, Double>, appVersion: String, h
         } else if (sig[org.oceanlive.nova.icc.HeadUnit.TIRE_WARNING] == 1.0) Line("Tires", TireText.CHECK, NovaColors.Warn)
         else Line("Tires", if (tires.size < 4) "–" else if (tires.any { it < TIRE_LOW_PSI }) "Check pressure" else "OK",
             if (tires.size < 4) NovaColors.Dim else if (tires.any { it < TIRE_LOW_PSI }) NovaColors.Warn else NovaColors.Good),
-        if (obd && sig[CarKeys.LOCKED] == null) null else Line("Doors", when (sig[CarKeys.LOCKED]) { 1.0 -> "Locked"; 0.0 -> "Unlocked"; else -> "–" },
+        if (doors != null && sig[CarKeys.LOCKED] == null) Line("Doors", doors, NovaColors.Good)
+        else if (obd && sig[CarKeys.LOCKED] == null) null else Line("Doors", when (sig[CarKeys.LOCKED]) { 1.0 -> "Locked"; 0.0 -> "Unlocked"; else -> "–" },
             if (sig[CarKeys.LOCKED] == null) NovaColors.Dim else NovaColors.Good, via(CarKeys.LOCKED)),
         if (hardware) Line("Driftwood link", if (s.linkUp) "Connected" else "Not connected", if (s.linkUp) NovaColors.Good else NovaColors.Warn)
         else Line("Car data", sourceLabel, if (source == Source.DEMO) NovaColors.Cyan else if (s.linkUp) NovaColors.Good else NovaColors.Warn),
         if (hardware) Line("Screen", when (s.status?.why) { null -> "–"; Why.NONE -> "Driftwood"; else -> "Factory" }, if (s.status == null) NovaColors.Dim else NovaColors.Good) else null,
         Line("Driftwood app", appVersion, NovaColors.Good),
     )
+}
+
+/** The doors in a few words, from the car's own readings. Pure, so tested. */
+internal object CarDoors {
+    private val DOORS = org.oceanlive.nova.icc.OpenParts.Part.entries.filter { it.kind == org.oceanlive.nova.icc.OpenParts.Kind.DOOR }
+    const val LOCK = "FISKER_BUS1_BCM_CENLOCKSWTSTS"
+
+    /** "Closed · Locked", "Driver's door open · Unlocked"; what isn't read is left out, null: nothing is. */
+    fun words(raw: (String) -> String?): String? {
+        fun code(prop: String) = raw(prop)?.trim()?.toDoubleOrNull()
+        val said = DOORS.associateWith { code(it.prop) }
+        val open = said.filterValues { it == 1.0 }.keys.toList()
+        val shut = when { open.isNotEmpty() -> org.oceanlive.nova.icc.OpenParts.opened(open, emptyMap()); said.values.all { it == 0.0 } -> Lang.t("Closed"); else -> null }
+        val lock = when (code(LOCK)) { 0.0 -> Lang.t("Locked"); 1.0 -> Lang.t("Unlocked"); else -> null }
+        return listOfNotNull(shut, lock).joinToString(" · ").ifEmpty { null }
+    }
 }
 
 /** What the car says about its tires, for the health list and the car drawing. Pure, so tested. */
@@ -186,7 +203,7 @@ fun CarScreen() {
     // what is open and which tire the car means, read more often while this page is in front (ui/OpenCar.kt)
     WatchOpen()
     val shown = rememberOpen()
-    val lines = health(s, sig, version, hardware, source, sourceLabel, from, units, shown)
+    val lines = health(s, sig, version, hardware, source, sourceLabel, from, units, shown, CarDoors.words { live[it]?.raw })
     val round by org.oceanlive.nova.car.HealthWatch.engine.last.collectAsState()
     val headline = headline(s, sig, shown, (healthPreview ?: round)?.result)
     // The tire row only when a source reports pressures (the demo car does; the Ocean's ABS-based TPMS has none).
@@ -215,7 +232,8 @@ fun CarScreen() {
             CarStage(s, sig, showTires, Modifier.weight(1f).fillMaxHeight(), headline, shown)
             cards(Modifier.width(side).fillMaxHeight())
         } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            CarStage(s, sig, showTires, Modifier.weight(1f).fillMaxWidth(), headline, shown)
+            // (on OV Oops the car stands over the page already: a smaller one here)
+            CarStage(s, sig, showTires, Modifier.weight(if (LocalStockFrame.current?.carPicture == true) .6f else 1f).fillMaxWidth(), headline, shown)
             cards(Modifier.weight(1f).fillMaxWidth())
         }
     }
