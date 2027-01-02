@@ -18,10 +18,13 @@ object MiniRadarPlace {
     const val PORTRAIT_W_DP = 300
     const val PORTRAIT_H_DP = 210
     /**
-     * Pure: whether it stays away. [coast]: CoastPlay is seen, on a page of Driftwood's or over the whole screen. It lay over the
+     * Pure: whether it stays away. [front]: the app that is in front, as far as it is known. [coast]: CoastPlay is seen, on a page of Driftwood's or over the whole screen. It lay over the
      * phone's own map and keys (the owner, 2027-01-01).
      */
-    fun away(resumed: Boolean, overlay: Boolean, reverse: Boolean, coast: Boolean): Boolean = resumed || overlay || reverse || coast
+    fun away(resumed: Boolean, overlay: Boolean, reverse: Boolean, coast: Boolean, front: String? = null): Boolean =
+        resumed || overlay || reverse || coast || front in NOT_APPS
+    /** Android's own screens, and Driftwood's while it isn't there for a moment: it stood over the install of an update (the owner, 2027-01-01). */
+    private val NOT_APPS = setOf(org.oceanlive.nova.BuildConfig.APPLICATION_ID, "android", "com.android.systemui", "com.android.settings", "com.android.packageinstaller", "com.google.android.packageinstaller", "com.android.permissioncontroller")
 
     /** Gap from the edges and the reserved bands (dp), and from the top band (dp: the quick settings pull-down). */
     const val MARGIN_DP = 12

@@ -219,7 +219,7 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
             org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle),
             BackButtonService.panelInView() || BackButtonService.frontApp.value in CoastPlaySwap.PACKAGES ||
                 // without the buttons service nobody says which app is in front: it might be CoastPlay
-                BackButtonService.overlayService() == null && coastPlay(now))
+                BackButtonService.overlayService() == null && coastPlay(now), BackButtonService.frontApp.value)
         if (away) awayAt = now
         val hide = away || now - awayAt < SHOW_AFTER_MS
         if (hide != hiddenNow) {
