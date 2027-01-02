@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -64,7 +65,7 @@ import org.oceanlive.nova.media.Media
 import org.oceanlive.nova.media.NowPlaying
 import kotlin.random.Random
 
-/** Album art, or (no art) a slowly turning colour swirl in the Ocean Live palette. */
+/** Album art, or (no art) a slowly turning colour swirl in the Ocean Live palette, with a radio on it for a station of the car's. */
 @Composable
 fun Artwork(n: NowPlaying?, size: Dp, corner: Dp, modifier: Modifier = Modifier) {
     val shape = rounded(corner)   // scaled with the look, like the card around it
@@ -89,6 +90,7 @@ fun Artwork(n: NowPlaying?, size: Dp, corner: Dp, modifier: Modifier = Modifier)
             )
         }
         drawRect(Brush.radialGradient(listOf(Color(0x73FFFFFF), Color.Transparent), center = Offset(this.size.width * .3f, this.size.height * .25f), radius = this.size.width * .55f))
+        if (n?.radio == true) radio(Color.White, .5f)
     }
 }
 
@@ -125,13 +127,13 @@ internal fun songTime(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
 @Composable
 fun ProgressLine(n: NowPlaying?) {
     val pos = rememberPosition(n)
-    val f = if (n != null && n.durationMs > 0) pos.toFloat() / n.durationMs else 0f
+    val f = songFraction(n)
     // square ends on the square fun looks (Terminal, Arcade, Carbon), round elsewhere
     val square = LocalNovaLook.current.squareControls
     val ends = if (square) androidx.compose.ui.graphics.RectangleShape else CircleShape
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().height(5.dp).background(NovaColors.haze(0x1A), ends)) {
-            Box(Modifier.fillMaxWidth(f).fillMaxHeight()
+            Box(Modifier.layout { m, c -> val p = m.measure(androidx.compose.ui.unit.Constraints.fixed((c.maxWidth * f()).toInt(), c.maxHeight)); layout(p.width, p.height) { p.place(0, 0) } }
                 .drawBehind { drawRoundRect(NovaColors.Cyan.copy(alpha = .35f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(if (square) 0f else size.height), topLeft = Offset(0f, -3f), size = size.copy(height = size.height + 6f)) }
                 .background(Brush.horizontalGradient(listOf(NovaColors.Cyan, Color.White)), ends))
         }
@@ -250,7 +252,7 @@ private fun FullMediaCard(n: NowPlaying?, allowed: Boolean, modifier: Modifier) 
 @Composable
 fun MediaScreen() {
     // the songs played last and the sleep timer (ui/PlayedPage.kt)
-    var more by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var more by rememberKept(Tab.MEDIA, "MediaScreen.more") { false }
     // asked for from elsewhere (the settings search); OV Oops has a "More" of its own for them (ui/StockMore.kt)
     val asked by org.oceanlive.nova.voice.VoiceNav.pending.collectAsState()
     androidx.compose.runtime.LaunchedEffect(asked) {
@@ -291,16 +293,16 @@ fun MediaScreen() {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 KaraokeButton(karaoke) { Karaoke.set(context, !karaoke) }
                 val sleep by org.oceanlive.nova.media.SleepTimer.flow.collectAsState()
-                ChoiceChip("Last played", on = false) { more = true }
+                if (!org.oceanlive.nova.media.Played.coast(n?.packageName)) ChoiceChip("Last played", on = false) { more = true }
                 ChoiceChip("Sleep timer", on = sleep.choice != org.oceanlive.nova.media.SleepTimer.Choice.OFF) { more = true }
             }
-            MusicApps(context)
+            MusicAppsRow()
         }
         val side: @Composable (Modifier) -> Unit = { m ->
             if (landscape) Column(m, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // the choices scroll (the Bluetooth list can be long); Watch stays at the foot
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) { choices() }
-                WatchCard()
+                // the choices scroll (the Bluetooth list can be long); Watch stays at the foot, where there is room
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) { choices(); if (short) WatchCard() }
+                if (!short) WatchCard()
             } else Column(m, verticalArrangement = Arrangement.spacedBy(16.dp)) { choices(); WatchCard() }
         }
         if (landscape) {
@@ -326,12 +328,12 @@ fun MediaScreen() {
 @Composable
 private fun SongWave(n: NowPlaying?, modifier: Modifier) {
     val pos = rememberPosition(n)
-    val f = if (n != null && n.durationMs > 0) (pos.toFloat() / n.durationMs).coerceIn(0f, 1f) else 0f
+    val f = songFraction(n)
     val look = LocalNovaLook.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         WaveProgress(f, if (look.scenery) (if (look.palette.light) LAGOON else SEA_FOAM) else NovaColors.Cyan, NovaColors.haze(0x26),
             Modifier.fillMaxWidth().height(26.dp), stroke = 6.dp, thumb = NovaColors.Ink,
-            label = if (n != null && n.durationMs > 0) "${songTime(pos)} of ${songTime(n.durationMs)}" else "No song")
+            label = { if (n != null && n.durationMs > 0) "${songTime(pos)} of ${songTime(n.durationMs)}" else "No song" })
         if (n != null && n.durationMs > 0) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(liveNumbers(songTime(pos)), fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Muted)
             Text(liveNumbers(songTime(n.durationMs)), fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Muted)
@@ -393,37 +395,6 @@ private fun SourcePicker() {
     }
 }
 
-/** The installed music apps as last found. */
-@Volatile private var musicApps: List<Pair<String, String>> = emptyList()
-
-/** The music apps installed here, asked off the main thread (the last answer meanwhile): package and name. */
-@Composable
-internal fun rememberMusicApps(): List<Pair<String, String>> {
-    val context = LocalContext.current
-    val apps by androidx.compose.runtime.produceState(musicApps) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { listOf("com.spotify.music" to "Spotify", "com.apple.android.music" to "Apple Music", "com.amazon.mp3" to "Amazon Music",
-            "com.google.android.apps.youtube.music" to "YouTube Music", "com.pandora.android" to "Pandora",
-            "au.com.shiftyjelly.pocketcasts" to "Pocket Casts", "tunein.player" to "TuneIn")
-            .filter { (pkg, _) -> runCatching { context.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull() != null } }
-        musicApps = value
-    }
-    return apps
-}
-
-/** Chips for the music apps that are installed. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun MusicApps(context: Context) {
-    val toast = LocalToast.current
-    val apps = rememberMusicApps()
-    if (apps.isEmpty()) return
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for ((pkg, name) in apps) ChoiceChip(name, on = false) {
-            OpenApp.launch(context, pkg, name)?.let { toast(it) }
-        }
-    }
-}
-
 /** Karaoke mode: the song's words in time with the music, in place of the cover. Remembered across restarts. */
 object Karaoke {
     private var flow: kotlinx.coroutines.flow.MutableStateFlow<Boolean>? = null
@@ -442,13 +413,16 @@ private fun KaraokeButton(on: Boolean, onClick: () -> Unit) {
 
 /** The words of the song: the line being sung big and bright, the ones around it dimmer, scrolling along. */
 @Composable
-internal fun LyricsPanel(n: NowPlaying?, modifier: Modifier) {
-    val artist = n?.artist.orEmpty(); val title = n?.title.orEmpty(); val length = n?.durationMs ?: 0
+internal fun LyricsPanel(n: NowPlaying?, modifier: Modifier, featured: Boolean = false) {
+    // (a station of the car's radio has a name, but that is no song)
+    val song = n?.takeIf { it.packageName != org.oceanlive.nova.media.CarRadio.PACKAGE }
+    val artist = song?.artist.orEmpty(); val title = song?.title.orEmpty(); val length = n?.durationMs ?: 0
     // (again when the length arrives after the title: it is what tells two versions of a song apart)
+    val preview = androidx.compose.ui.platform.LocalInspectionMode.current
     val lyrics by androidx.compose.runtime.produceState<org.oceanlive.nova.media.Lyrics.Result?>(null, artist, title, length / 1000) {
         value = null
         var tries = 0
-        while (title.isNotBlank()) {
+        while (!preview && title.isNotBlank()) {
             val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { org.oceanlive.nova.media.Lyrics.get(artist, title, "", length) }
             value = r
             // no answer (a dead spot, the hotspot just starting): asked again a few times, then every 30 s
@@ -460,10 +434,10 @@ internal fun LyricsPanel(n: NowPlaying?, modifier: Modifier) {
         when (val l = lyrics) {
             null -> Text(if (title.isBlank()) "Play a song to sing along" else "Finding the words…", fontSize = 22.sp, color = NovaColors.Muted)
             org.oceanlive.nova.media.Lyrics.Result.Failed -> Text("Couldn't get the words. Trying again…", fontSize = 22.sp, color = NovaColors.Muted)
-            is org.oceanlive.nova.media.Lyrics.Result.Timed -> TimedLyrics(n, l.lines)
+            is org.oceanlive.nova.media.Lyrics.Result.Timed -> TimedLyrics(n, l.lines, featured)
             is org.oceanlive.nova.media.Lyrics.Result.Plain -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 28.dp)) {
                 Text("These words aren't timed, so scroll along.", fontSize = NovaType.Secondary, color = NovaColors.Dim, modifier = Modifier.padding(bottom = 14.dp))
-                Text(l.text, fontSize = 24.sp, lineHeight = 34.sp, color = NovaColors.Ink)
+                Text(l.text, fontSize = if (featured) 36.sp else 24.sp, lineHeight = if (featured) 48.sp else 34.sp, color = NovaColors.Ink)
             }
             org.oceanlive.nova.media.Lyrics.Result.Instrumental -> Text("Instrumental: no words to sing.", fontSize = 22.sp, color = NovaColors.Muted)
             org.oceanlive.nova.media.Lyrics.Result.None -> Text("No words found for this song.", fontSize = 22.sp, color = NovaColors.Muted)
@@ -472,13 +446,13 @@ internal fun LyricsPanel(n: NowPlaying?, modifier: Modifier) {
 }
 
 @Composable
-private fun TimedLyrics(n: NowPlaying?, lines: List<org.oceanlive.nova.media.Lyrics.Line>) {
+private fun TimedLyrics(n: NowPlaying?, lines: List<org.oceanlive.nova.media.Lyrics.Line>, featured: Boolean) {
     // A quicker tick than the bar's, so each line lights up on the beat.
     val pos = rememberPosition(n, everyMs = 200)
     val current = org.oceanlive.nova.media.Lyrics.lineAt(lines, pos + 150)
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val lift = with(androidx.compose.ui.platform.LocalDensity.current) { 28.dp.roundToPx() }
+        val lift = with(androidx.compose.ui.platform.LocalDensity.current) { (if (featured) 42.dp else 28.dp).roundToPx() }
         LaunchedEffect(current) {
             // Keep the sung line in the middle (the top padding is half the panel, so item 0 offset 0 is the middle).
             list.animateScrollToItem(current.coerceAtLeast(0), lift)
@@ -488,9 +462,12 @@ private fun TimedLyrics(n: NowPlaying?, lines: List<org.oceanlive.nova.media.Lyr
             items(lines.size) { i ->
                 val now = i == current
                 val color by androidx.compose.animation.animateColorAsState(
-                    when { now -> NovaColors.Cyan; i < current -> NovaColors.Dim; else -> NovaColors.Muted }, tween(250), label = "lyric")
+                    when { now && featured -> NovaColors.Ink; now -> NovaColors.Cyan; i < current -> NovaColors.Dim; else -> NovaColors.Muted }, tween(250), label = "lyric")
                 Text(lines[i].text.ifEmpty { "♪" }, fontFamily = Display, fontWeight = if (now) FontWeight.SemiBold else FontWeight.Normal,
-                    fontSize = if (now) 34.sp else 26.sp, lineHeight = if (now) 40.sp else 32.sp, color = color,
+                    fontSize = if (featured) (if (now) 54.sp else 36.sp) else if (now) 34.sp else 26.sp,
+                    lineHeight = if (featured) (if (now) 66.sp else 48.sp) else if (now) 40.sp else 32.sp,
+                    textAlign = if (featured) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
+                    color = color,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
             }
         }

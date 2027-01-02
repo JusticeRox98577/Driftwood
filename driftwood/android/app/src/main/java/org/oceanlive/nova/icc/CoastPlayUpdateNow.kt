@@ -47,8 +47,8 @@ object CoastPlayUpdateNow {
     /** Android's install screen waits for the owner; CoastPlay gives up on it by itself before this. */
     const val STALLED_CONFIRM_MS = 15 * 60_000L
 
-    /** The card and the Updates line for a tap outside Park. */
-    const val IN_PARK = "Not now: CoastPlay updates in Park"
+    /** The card and the Updates line for a tap while the car drives. */
+    const val DRIVING = "Not while driving"
 
     private val running = AtomicBoolean(false)
 
@@ -106,7 +106,7 @@ object CoastPlayUpdateNow {
 
     /**
      * Starts the update of the installed CoastPlay [pkg] and follows it on CoastPlay's card; a second tap meanwhile does
-     * nothing. Outside Park only the card says so, with Retry. [status]: the Updates line. [tooOld]: this CoastPlay can't
+     * nothing. While the car drives only the card says so, with Retry. [status]: the Updates line. [tooOld]: this CoastPlay can't
      * update itself, Driftwood takes over (its card too). Never blocks.
      */
     fun start(context: Context, pkg: String, status: (String) -> Unit, tooOld: () -> Unit) {
@@ -116,8 +116,8 @@ object CoastPlayUpdateNow {
         val retry = { start(app, pkg, status, tooOld) }
         if (org.oceanlive.nova.update.outOfPark(org.oceanlive.nova.Hub.state.value.vehicle)) {
             running.set(false)
-            InstallCenter.start(ref.title, ref.kind, ref.id, retry = retry).fail(IN_PARK)
-            status(IN_PARK)
+            InstallCenter.start(ref.title, ref.kind, ref.id, retry = retry).fail(DRIVING)
+            status(DRIVING)
             return
         }
         val job = InstallCenter.start(ref.title, ref.kind, ref.id, phase = InstallPhase.Checking, retry = retry)

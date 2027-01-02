@@ -44,6 +44,8 @@ object QuickControls {
     fun wifiOn(c: Context): Boolean? = if (org.oceanlive.nova.icc.Wifi.available(c)) org.oceanlive.nova.icc.Wifi.isOn(c) else null
     fun wifiNetwork(c: Context): String? = org.oceanlive.nova.icc.Wifi.current(c)
     fun throughCar(c: Context): Boolean = org.oceanlive.nova.icc.WayOnline.throughCar(c)
+    /** The car's hotspot; null where there is none to switch (only the Ocean's own screen) or it can't be read. */
+    fun hotspot(c: Context): Boolean? = if (org.oceanlive.nova.Platform.isIcc(c)) org.oceanlive.nova.icc.Wifi.hotspot(c) else null
     /** Blocking. */
     fun setWifi(c: Context, on: Boolean) = org.oceanlive.nova.icc.Wifi.setOn(c, on)
 
@@ -62,6 +64,8 @@ object QuickControls {
     @Volatile private var lastAmp: Float? = null
     /** 0..1, or null without an audio service. Off the main thread. */
     fun volume(c: Context): Float? {
+        if (org.oceanlive.nova.icc.AmpVolume.inCall(c)) return org.oceanlive.nova.icc.AmpVolume.phoneLevel()
+            ?.let { QsTiles.level(it, org.oceanlive.nova.icc.AmpVolume.MAX) }
         if (org.oceanlive.nova.icc.VhalBridge.availableCached() == true) {
             // the level stays while the speakers are off: at its end, so that a drag doesn't turn them on at the old level
             if (org.oceanlive.nova.icc.CarButtonsRunner.speakersOff(c)) return 0f
@@ -73,6 +77,9 @@ object QuickControls {
             runCatching { QsTiles.level(a.getStreamVolume(AudioManager.STREAM_MUSIC), a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)) }.getOrNull()
         }
     }
+    /** How many steps [volume] has: the amplifier's, or Android's without the bridge. */
+    fun volumeMax(c: Context): Int = if (org.oceanlive.nova.icc.VhalBridge.availableCached() == true) org.oceanlive.nova.icc.AmpVolume.MAX
+        else runCatching { audio(c)?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrNull()?.takeIf { it > 0 } ?: org.oceanlive.nova.icc.AmpVolume.MAX
     /** Off the main thread. */
     private fun setVolume(c: Context, f: Float) {
         if (org.oceanlive.nova.icc.VhalBridge.available()) {
@@ -89,7 +96,7 @@ object QuickControls {
     private var brightnessWriter: LatestWriter<Float>? = null
     fun slideVolume(c: Context, f: Float) {
         val app = c.applicationContext
-        (volumeWriter ?: LatestWriter<Float>(sliders, { Thread.sleep(120) }) { setVolume(app, it) }.also { volumeWriter = it }).set(f)
+        (volumeWriter ?: LatestWriter<Float>(sliders, { Thread.sleep(60) }) { setVolume(app, it) }.also { volumeWriter = it }).set(f)
     }
     /** [failed] (any thread): the level couldn't be set. */
     fun slideBrightness(c: Context, f: Float, failed: () -> Unit) {

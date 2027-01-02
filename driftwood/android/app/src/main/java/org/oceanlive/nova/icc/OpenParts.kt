@@ -12,8 +12,10 @@ import org.oceanlive.nova.OwnerPreview
  * its scale is closed ([Part.guess]). Nothing here ever takes a part that wasn't read for closed.
  */
 object OpenParts {
-    /** Whether the parts were compared with the car (docs/vhal-confirmed.md); until then the pages say so (OwnerPreview.tellsGuess). */
-    const val CONFIRMED = false
+    /** Whether the doors and windows were compared with the car (docs/vhal-confirmed.md): by its owner, 2027-01-01. Until then the pages said so. */
+    const val CONFIRMED = true
+    /** The same for which tire the car means by its warning: not yet, so that still says so (OwnerPreview.tellsGuess). */
+    const val WHEELS_CONFIRMED = false
 
     enum class Kind { DOOR, TRUNK, WINDOW, REAR_WINDOW, ROOF }
 
@@ -31,14 +33,14 @@ object OpenParts {
         /** The two small ones behind the rear doors, which the Ocean's drivers call the doggy windows. Cars disagree on their scale ([Scale]). */
         SMALL_LEFT("left doggy window", "FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", Kind.WINDOW, settled = true, status = "FISKER_BUS2_BCM_AP_TL_LEREWINSTS"),
         SMALL_RIGHT("right doggy window", "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", Kind.WINDOW, settled = true, status = "FISKER_BUS2_BCM_AP_TL_RIREWINSTS"),
-        /** The glass of the tailgate; taken to have the small windows' scale. */
+        /** The glass of the tailgate: on a car whose doggy windows have [Scale.ZERO] it is 0 closed too (2027-01-01). On the others nobody has looked. */
         REAR_WINDOW("rear window", "FISKER_BUS2_BCM_AP_RW_WINPOSNINFO", Kind.REAR_WINDOW),
         /** In percent, 0 closed and 100 all the way back: seen on a car on its bus as the roof opened. */
         ROOF("roof", "FISKER_BUS1_BCM_SUNROOFPOSNINFO", Kind.ROOF);
 
         /**
          * Which end of its scale is closed is a guess: having seen both doesn't tell which is which, so it is never open and never
-         * closed here. Once it was seen on a car (docs/vhal-confirmed.md), it is no guess any more.
+         * closed here, but on a car whose other small windows say which scale it has ([Seen.both]).
          */
         val guess: Boolean get() = kind == Kind.REAR_WINDOW
     }
@@ -64,7 +66,9 @@ object OpenParts {
      * way down. Which one a car has, it says itself whenever the window is closed: the status is 0 then, and the position at that end.
      */
     enum class Scale { ZERO, HIGH }
-    private const val ZERO_DOWN = 92.5
+    internal const val ZERO_DOWN = 92.5
+    /** The tailgate's glass on a car with [Scale.ZERO]: 0 closed, 98 all the way open (2027-01-01). */
+    internal const val TAILGATE_DOWN = 98.0
     /** From here on it stands at the closed end of [Scale.HIGH]; [Scale.ZERO] never reads more than 100. */
     private const val HIGH_SHUT = SMALL_UP - SMALL_UP * SHUT / 100
 
@@ -95,6 +99,9 @@ object OpenParts {
         return pc.takeIf { (pc >= SHUT) == byStatus || (owners && scale == Scale.HIGH) }
     }
 
+    /** Pure: how far a small window is open in percent, its position alone on [scale]; null: not on that scale. */
+    fun glass(at: Double, scale: Scale, down: Double = ZERO_DOWN): Double? = if (scale == Scale.HIGH) (SMALL_UP - at) / SMALL_UP * 100 else if (at > 100) null else at / down * 100
+
     /** Pure: whether [raw] (the car's own value) says [p] is open; null: not read, or a value nobody knows. */
     fun isOpen(p: Part, raw: String?, scale: Scale? = scale(p, raw), owners: Boolean = OwnerPreview.untriedCommands): Boolean? {
         if (p in DOGGY) {
@@ -104,6 +111,7 @@ object OpenParts {
             return if (d.status == 1 && d.at / ZERO_DOWN * 100 >= SHUT && d.at < HIGH_SHUT) true else null
         }
         val v = raw?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
+        if (p == Part.REAR_WINDOW && scale == Scale.ZERO) return if (v < 0) null else glass(v, scale, TAILGATE_DOWN)?.let { it >= SHUT }
         return when (p.kind) {
             Kind.DOOR, Kind.TRUNK -> when (v) { 0.0 -> false; 1.0 -> true; else -> null }
             Kind.ROOF -> when { v == 0.0 -> false; v > 0 && v <= 100 -> true; else -> null }
@@ -137,13 +145,13 @@ object OpenParts {
          * The scale to read [raw] by; null: not known, or not to be trusted. 0 with a status of 0 is [Scale.ZERO] closed, but on a car
          * known as [Scale.HIGH] it may be a window that is all the way down beside a status nobody fills in: only one that works decides that.
          */
-        fun scaleFor(p: Part, raw: String?): Scale? = when (val now = scale(p, raw)) {
+        fun scaleFor(p: Part, raw: String?): Scale? = if (p == Part.REAR_WINDOW) Scale.ZERO.takeIf { scales.isNotEmpty() && scales.values.all { s -> s == it } } else when (val now = scale(p, raw)) {
             null -> scales[p]
             Scale.ZERO -> now.takeIf { scales[p] != Scale.HIGH || p in works }
             Scale.HIGH -> now
         }
         /** Both of its values are known, and which is which, so what it says now counts. */
-        fun both(p: Part): Boolean = if (p in DOGGY) p in scales else p.settled || !p.guess && p in closed && p in open
+        fun both(p: Part): Boolean = if (p in DOGGY) p in scales else if (p == Part.REAR_WINDOW && scaleFor(p, null) != null) true else p.settled || !p.guess && p in closed && p in open
 
         /** With what the car says now; this very object when that is nothing new. */
         fun with(raw: (Part) -> String?): Seen {
@@ -184,7 +192,7 @@ object OpenParts {
         val amount = HashMap<Part, Float>(); var unsure = false
         for (p in Part.entries) {
             val scale = seen.scaleFor(p, raw(p))
-            val is0 = isOpen(p, raw(p), scale).takeIf { !p.guess } ?: run { if (p in DOGGY && doggy(raw(p))?.status == 1) unsure = true; null } ?: continue
+            val is0 = isOpen(p, raw(p), scale).takeIf { !p.guess || scale != null } ?: run { if (p in DOGGY && doggy(raw(p))?.status == 1) unsure = true; null } ?: continue
             read = true
             if (is0) amount(p, raw(p), scale)?.let { amount[p] = it }
             when {

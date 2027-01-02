@@ -76,6 +76,7 @@ class StockPagesTest {
         Motion.setForPreview(false)
         (Tour.flow(paparazzi.context) as MutableStateFlow<Boolean?>).value = false
         coastPlaySeen = "com.coastplay"
+        MusicFound.setForPreview(emptySet())      // read, and none: not left to whichever test ran before
         // the Ocean reads its own data, and this Driftwood is the one of the build file, whose notes whats_new.txt has
         org.oceanlive.nova.CarSource.setForPreview(org.oceanlive.nova.Source.HEAD_UNIT)
         BuildConfigInfo.preview = VERSION to 20_000_055L
@@ -84,7 +85,7 @@ class StockPagesTest {
     @After fun back() {
         cached.set(null, was)
         org.oceanlive.nova.CarSource.setForPreview(source); BuildConfigInfo.preview = null
-        data(false); coastPlaySeen = null; OpenTab.flow.value = null
+        data(false); coastPlaySeen = null; MusicFound.setForPreview(null); OpenTab.flow.value = null
         Media.setForPreview(null, allowed = false); StockClimate.setForPreview(null); ParkSensors.setForPreview(null)
         Themes.setForPreview(NovaLooks.Ocean, night = false)
     }
@@ -154,7 +155,8 @@ class StockPagesTest {
         val box = if (tab == Tab.BATTERY && part == null)
             StockSizes.of(W / density, H / density, StockMenu.keys(icc, true).size, StockSizes.Slot.WIDE).page
         else card(tab)
-        look(name, box, night)
+        // the trip planner before a trip is a field and four settings, one line each
+        look(name, box, night, if (tab == Tab.ROUTE) .7f else .8f)
     }
 
     private val parts = listOf("trips" to StockMore.TRIPS, "12v" to StockMore.V12, "battery-dash" to StockMore.DASH)
@@ -205,6 +207,17 @@ class StockPagesTest {
     @Test fun everyPageWithTheCarAnswering() { data(true); all(""); full() }
     @Test fun everyPageWithNothingToShowYet() { data(false); all("-none"); full() }
     @Test fun everyPageByDay() { data(true); all("-day", night = false); full() }
+
+    /** OV Oops in the driver's own colours: the same pages, by day and at night. */
+    @Test fun inOnesOwnColours() {
+        data(true)
+        try {
+            for ((n, a, g) in listOf(Triple("sea", 0x5CE1E6, 0x050F22), Triple("red", 0xFF4343, null), Triple("cream", 0x7A3A14, 0xFBF4E6))) {
+                MyColors.setForPreview(a, g)
+                for (t in listOf(Tab.HOME, Tab.CLIMATE, Tab.MEDIA)) page("${t.name.lowercase()}-own-$n", t, night = n != "cream")
+            }
+        } finally { MyColors.setForPreview() }
+    }
 
     /** Home's climate card, on every screen of the Ocean, and in a car without climate power and SYNC: no hole over or under what isn't there. */
     @Test fun homesClimateCard() {

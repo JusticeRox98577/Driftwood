@@ -72,8 +72,46 @@ object CoastPlaySwap {
     fun canDrive(pm: PackageManager, pkg: String): Boolean =
         runCatching { pm.queryBroadcastReceivers(Intent(SHOW).setPackage(pkg), 0).isNotEmpty() }.getOrDefault(false)
 
-    /** Pure: what a tap on the swap button opens, from what is on screen now. */
-    fun target(front: Front): Front = if (front == Front.COASTPLAY) Front.NOVA else Front.COASTPLAY
+    /** Pure: what a tap on the swap button opens, from what is on screen now. [inPanel]: CoastPlay stands in Home's panel. */
+    fun target(front: Front, inPanel: Boolean = false): Front = if (front == Front.COASTPLAY && !inPanel) Front.NOVA else Front.COASTPLAY
+
+    /**
+     * What Android says is on the screen ([at]: when it was asked). [app]: the uppermost app; [coastWindow]: a big window of
+     * CoastPlay's over the apps; [whole]: CoastPlay has the whole height, so it isn't the one in Home's panel.
+     */
+    data class Look(val app: String?, val coastWindow: Boolean, val whole: Boolean, val at: Long)
+
+    /**
+     * Pure: the app the driver sees, for the swap button: what is on the screen counts, however it got there, and not what
+     * Driftwood last opened ([chosen]). That one counts only for a moment after a tap ([chosenAt]: the new screen is still on
+     * its way), and while Android doesn't answer. [novaWindow], [coastShowing]: Driftwood's and CoastPlay's windows for driving.
+     */
+    fun shown(look: Look?, chosen: Front, chosenAt: Long, now: Long, novaWindow: Boolean, coastShowing: Boolean, own: String): Front = when {
+        chosenAt != 0L && now - chosenAt < CHOICE_HOLDS_MS -> chosen
+        coastShowing -> Front.COASTPLAY
+        novaWindow -> Front.NOVA
+        look == null || now - look.at > LOOK_COUNTS_MS -> chosen
+        look.coastWindow || look.app in PACKAGES -> Front.COASTPLAY
+        look.app == own -> Front.NOVA
+        look.app == null -> chosen
+        else -> Front.FISKER                                            // his screen or some other app: a tap opens CoastPlay
+    }
+    const val CHOICE_HOLDS_MS = 2_500L
+    const val LOOK_COUNTS_MS = 3_000L
+
+    /**
+     * Pure: whether CoastPlay stands in Home's panel: Android's word on its height, else what Home thinks ([panel]). Never
+     * with its window for driving up ([coastShowing]), which lies over Home and its panel.
+     */
+    fun inPanel(look: Look?, now: Long, panel: Boolean, coastShowing: Boolean = false): Boolean =
+        panel && !coastShowing && !(look != null && now - look.at <= LOOK_COUNTS_MS && (look.coastWindow || look.app in PACKAGES && look.whole))
+
+    /** Pure: whether Driftwood's screen, up at [homeAt], ends a CoastPlay pressed at [pressedAt]: only one that came up after it. */
+    fun homeEndsCoast(homeAt: Long, pressedAt: Long): Boolean = homeAt >= pressedAt
+
+    /** Pure: whether CoastPlay ([front], [height] high) stands alone in a window lower than the [screen], where Home belongs under it. */
+    fun homeMissing(parked: Boolean, front: String?, height: Int?, screen: Int): Boolean =
+        parked && front in PACKAGES && height != null && height < screen * 9 / 10
 
     /** Pure: whether a window coming to the front belongs to CoastPlay (its activities, not its small notices). */
     fun isCoastPlay(pkg: String?, className: String?): Boolean =
@@ -220,6 +258,13 @@ object CoastPlaySwap {
      */
     fun coastReturns(wanted: Boolean, otherInFront: Boolean): Boolean = wanted || !otherInFront
 
+    /**
+     * Pure: whether CoastPlay is at home in Driftwood's own screen: its window there stands ([held]) or was only covered ([covered]),
+     * the car's lock is gone and one of the two is in front. Opened as an app or a window of its own it flashed up full screen as the
+     * car went from Reverse into Park, and came back small (the owner, 2027-01-01).
+     */
+    fun panelKeeps(held: Boolean, covered: Boolean, lockUp: Boolean, ownInFront: Boolean): Boolean = (held || covered) && !lockUp && ownInFront
+
     /** Pure: out of Reverse while driving, CoastPlay's drive window comes back if it stepped aside for the camera. */
     fun coastBackAfterReverse(reverse: Boolean, afterReverse: Boolean, parked: Boolean, fiskerChosen: Boolean): Boolean =
         !reverse && afterReverse && !parked && !fiskerChosen
@@ -320,6 +365,9 @@ object CoastPlaySwap {
     /** How long after the driving lock came up a gear that reads P may still be the old reading (see [parkHeld]). */
     const val LOCK_SETTLE_MS = 1_500L
 
+    /** Pure: whether the floating Nova ([overlay]: it is up) has to go for a CoastPlay that is [chosen], in Park, once that is in front. */
+    fun stepsAside(overlay: Boolean, chosen: Boolean, parked: Boolean): Boolean = overlay && chosen && parked
+
     /**
      * Pure: whether P means back in Park for CoastPlay's drive window. The gear reading lags the lock ([lockStep]), so P
      * just after the lock came up ([lockUp], [sinceLockMs]) is the car leaving Park, not back in it. With CoastPlay's
@@ -362,12 +410,17 @@ object CoastPlaySwap {
     fun openFromNova(context: Context, pkg: String, unreadAsPark: Boolean = false): Boolean {
         val pm = context.packageManager
         if (pkg !in PACKAGES || !genuine(pm, pkg)) return false
+        // nothing of Driftwood's brings it up over the car's own camera; answered, so that nobody starts it another way
+        fun camera() = org.oceanlive.nova.ui.OreoPanel.carShowsCamera() || org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)     // (the view isn't always read)
+        if (camera()) return true
         val v = org.oceanlive.nova.Hub.state.value.vehicle
         val r = route(pkg, BackButtonService.isRunning(), canDrive(pm, pkg),
             org.oceanlive.nova.car.Driving.parked(v), org.oceanlive.nova.car.Driving.reversing(v))
         if (r == Route.SWAP && BackButtonService.openCoastPlay(pkg, unreadAsPark)) return true
         // on the main screen (display 0), named: this also runs from the climate display strip's page 2
-        pm.getLaunchIntentForPackage(pkg)?.let { org.oceanlive.nova.ui.startOnMainDisplay(context, it) }
+        val launch = pm.getLaunchIntentForPackage(pkg)
+        if (camera()) return true          // (looking it up takes a moment)
+        launch?.let { org.oceanlive.nova.ui.startOnMainDisplay(context, it) }
         if (r == Route.PLAIN_UPDATE && !BackButtonService.coastUpdateNotice()) {
             org.oceanlive.nova.message.Messages.show(context, UPDATE_NOTICE, org.oceanlive.nova.message.MessageIcon.DOWNLOAD)
         }

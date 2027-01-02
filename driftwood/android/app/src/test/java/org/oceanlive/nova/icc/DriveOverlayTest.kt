@@ -7,6 +7,37 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DriveOverlayTest {
+    @Test fun aPauseForCoastPlaysWindowEndsWithTheWindowOrAfterAWait() {
+        // from Park: as before, over when the car leaves Park, never on an unread gear
+        assertFalse(DriveOverlay.pauseEnds(true, true, true, false, 60_000))
+        assertFalse(DriveOverlay.pauseEnds(true, false, false, false, 60_000))
+        assertTrue(DriveOverlay.pauseEnds(true, false, true, false, 0))
+        // while driving: until the window is there, and never for good if it doesn't come
+        assertFalse(DriveOverlay.pauseEnds(false, false, true, false, 3_000))
+        assertTrue(DriveOverlay.pauseEnds(false, false, true, true, 500))
+        assertTrue(DriveOverlay.pauseEnds(false, false, true, false, DriveOverlay.PANEL_WAIT_MS))
+    }
+
+    @Test fun coastPlaysWindowComesBackAfterTheLock() {
+        fun back(covered: Boolean = true, trying: Boolean = false, lock: Boolean = false, usable: Boolean = true, own: Boolean = true) =
+            DriveOverlay.panelReturns(covered, trying, lock, usable, own)
+        assertTrue(back())
+        assertFalse("there was none", back(covered = false)); assertFalse("asked for already", back(trying = true))
+        assertFalse(back(lock = true)); assertFalse("Reverse, a camera, no gear", back(usable = false))
+        assertFalse("a video stays covered", back(own = false))
+        // the screen under it may take its time: the floating one doesn't come back before that
+        assertTrue(org.oceanlive.nova.ui.OreoPanel.HANDOFF_MS + 2_000 <= DriveOverlay.PANEL_WAIT_MS)
+    }
+
+    @Test fun aLockThatKeepsComingEndsTheReturnsUntilPark() {
+        val returns = DriveOverlay.PanelReturns()
+        for (t in listOf(0L, 10_000L, 20_000L)) { assertTrue(returns.may(t)); returns.came(t) }
+        assertFalse("the fourth within a minute", returns.may(30_000)); assertFalse("also later in the same drive", returns.may(600_000))
+        returns.parked()
+        // locks far apart never add up
+        for (i in 1L..10L) { val t = 700_000 + i * 30_000; assertTrue(returns.may(t)); returns.came(t) }
+    }
+
     @org.junit.Test fun startupRecoveryOnlyForConfirmedOwnDriveHome() {
         fun recover(ms: Long = 3000L, gear: org.oceanlive.nova.link.Gear? = org.oceanlive.nova.link.Gear.D,
                     home: Boolean = true, front: Boolean = true, busy: Boolean = false) =
@@ -95,6 +126,17 @@ class DriveOverlayTest {
         assertNull(DriveOverlay.alwaysFront("com.google.android.inputmethod.latin", "android.inputmethodservice.SoftInputWindow", n))
         assertNull(DriveOverlay.alwaysFront("android", "android.app.Dialog", n))
         assertNull(DriveOverlay.alwaysFront(null, null, n))
+    }
+
+    /** "Call HD" and its like lie over what is there: the floating Driftwood stayed away for them, and what was under it came up. */
+    @Test fun aNoticeOfCoastPlaysIsNoScreenOfIt() {
+        val n = "org.oceanlive.nova"; val app = android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION; val system = android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM
+        for (c in CoastPlaySwap.PACKAGES) {
+            for (type in listOf(null, system)) for (cls in listOf("android.widget.TextView", "android.widget.LinearLayout", "android.view.View")) assertNull("$c $cls $type", DriveOverlay.alwaysFront(c, cls, n, windowType = type))
+            for (type in listOf(null, system, app)) assertEquals(false, DriveOverlay.alwaysFront(c, "com.shilapi.xcertplay.CarPlayHostActivity", n, windowType = type))
+            assertEquals("a view of its screen", false, DriveOverlay.alwaysFront(c, "android.view.SurfaceView", n, windowType = app))
+        }
+        assertEquals("other apps as before", false, DriveOverlay.alwaysFront("com.google.android.apps.maps", "android.widget.FrameLayout", n))
     }
 
     @Test fun onlyFiskersHomeKeepsTheFloatingNova() {

@@ -572,10 +572,11 @@ object GatedWrites {
      * does nothing as it already stands at 0: the cancel's 1, [CANCEL_MS] later its 0, then the view request 0. At any speed, but
      * the 1 only with a gear that is known and isn't reverse ([dismissReason]); once it may be out, its 0 follows whatever the gear
      * is by then, and at once when the 1 went unanswered. It opens nothing. The caller has seen that a view is sent. "refused: …" when the
-     * 1 wasn't sent; the view request's 0 is then sent all the same, unless it's reverse.
+     * 1 wasn't sent; the view request's 0 is then sent all the same, unless it's reverse. [only]: nothing at all goes out if the car
+     * shows another view than this one by now.
      */
-    fun cameraDismiss(reason: String): VhalBridge.Result = synchronized(lock) {
-        val r = read()
+    fun cameraDismiss(reason: String, only: Int? = null): VhalBridge.Result = synchronized(lock) {
+        val r = if (only == null) read() else readCamera().let { (now, sent) -> if (sent != only) return VhalBridge.Result.Err("refused: the car shows another view"); now }
         if (inReverse(r)) return VhalBridge.Result.Err("refused: $LIVE_REVERSE")
         if (cancelPending) camera(Target.CAM_CANCEL.short, 0, null, reason).let { if (!it.isOk) return it }
         val one = put(Target.CAM_CANCEL, 1, null, reason, r, keepsOffReverse = true, dismiss = true)

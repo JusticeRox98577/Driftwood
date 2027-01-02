@@ -71,7 +71,7 @@ fun ChargersScreen(modifier: Modifier = Modifier) {
     // the same answer for every charger: asked once for the page, not once a row
     val ways = rememberGoWays()
     val st by Chargers.state.collectAsState()
-    var dcOnly by rememberSaveable { mutableStateOf(false) }
+    var dcOnly by rememberKept(Tab.CHARGE, "ChargersScreen.dcOnly") { false }
     // "find a fast charger" by voice sets the filter (voice/VoiceNav.kt); null leaves it as it is
     val voice by org.oceanlive.nova.voice.VoiceNav.pending.collectAsState()
     var voiceHandled by remember { mutableStateOf(0L) }
@@ -81,8 +81,8 @@ fun ChargersScreen(modifier: Modifier = Modifier) {
             org.oceanlive.nova.voice.VoiceNav.pendingTaken(r.id)    // applied once: coming back to the tab keeps the owner's choice
         }
     }
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
-    var shown by rememberSaveable(dcOnly) { mutableIntStateOf(PAGE) }
+    var open by rememberKept<String?>(Tab.CHARGE, "ChargersScreen.open") { null }
+    var shown by rememberKept(Tab.CHARGE, "ChargersScreen.shown", dcOnly) { PAGE }
     val list = remember(st.items, dcOnly) { if (dcOnly) st.items.filter { it.charger.dcFast } else st.items }
 
     // the car's own charging state, power, limit and time left (VHAL bridge, LiveCar.kt); nothing on other cars
@@ -329,7 +329,7 @@ private fun OceanNetworkSetting() {
     SettingSwitch("Ocean network", "See how fast chargers worked for other Oceans, and share how they worked for yours: the public charger, " +
         "whether it charged, its highest speed, the energy, the minutes and the day. Never you, your car, the time, or a charge at home.",
         on, { org.oceanlive.nova.network.OceanNetwork.setOn(context, it) }, Modifier.padding(top = 16.dp).settingsRow("Ocean network"),
-        line = "How fast chargers worked for other Oceans; off until you switch it on")
+        line = "Shares how chargers worked for you, never you or your car", whole = true)
     Toggle("Delete what I shared", false) {
         scope.launch {
             val why = withContext(Dispatchers.IO) { org.oceanlive.nova.network.OceanNetwork.forget(context) }

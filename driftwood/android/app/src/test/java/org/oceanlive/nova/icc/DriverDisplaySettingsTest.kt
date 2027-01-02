@@ -27,8 +27,9 @@ class DriverDisplaySettingsTest {
     @After fun back() = DriverDisplaySettings.resetForTest()
 
     @Test fun nothingButTheseTwo() {
+        DriverDisplaySettings.follows = true
         for (round in 1..2) for (s in Setting.entries) for (v in -40_000..40_000) { DriverDisplaySettings.send(s, v) }
-        val allowed = (5..10).map { Triple(1, 33099, it) } + (0..1).map { Triple(1, 33102, it) }
+        val allowed = (1..10).map { Triple(1, 33099, it) } + (0..1).map { Triple(1, 33102, it) }
         assertEquals(allowed.toSet(), out.toSet())
         assertEquals(listOf(33099, 33102), Setting.entries.map { it.number })
     }
@@ -50,13 +51,44 @@ class DriverDisplaySettingsTest {
     @Test fun onlyWhereItMayBeTried() {
         fun all() = Setting.entries.map { DriverDisplaySettings.send(it, it.values.first) }
         owner = false; all().forEach { assertNotNull(it) }; assertFalse(DriverDisplaySettings.here())
-        owner = true; demo = true; all().forEach { assertNotNull(it) }
+        owner = true; assertNotNull("its switch counts on the owner's car too", DriverDisplaySettings.send(Setting.BRIGHTNESS, 5)); assertFalse(DriverDisplaySettings.here())
+        DriverDisplaySettings.follows = true
+        demo = true; all().forEach { assertNotNull(it) }
         demo = false; gone = false; all().forEach { assertNotNull(it) }
         assertEquals(emptyList<Any>(), out)
         gone = true; all().forEach { assertNull(it) }; assertEquals(2, out.size)
     }
 
+    /** The switch opens the brightness alone, with the same few steps and the same other rules. */
+    @Test fun theSwitchIsForTheBrightnessAlone() {
+        owner = false
+        assertFalse(DriverDisplaySettings.here())
+        DriverDisplaySettings.follows = true
+        assertTrue("a page that is open sees it at once", DriverDisplaySettings.followsFlow.value)
+        assertTrue(DriverDisplaySettings.here()); assertFalse(DriverDisplaySettings.here(Setting.LOOK))
+        for (s in Setting.entries) for (v in -20..40) DriverDisplaySettings.send(s, v)
+        assertEquals((1..10).map { Triple(1, 33099, it) }, out)
+        gone = false; assertNotNull(DriverDisplaySettings.send(Setting.BRIGHTNESS, 6)); assertFalse(DriverDisplaySettings.here())
+        gone = true; demo = true; assertNotNull(DriverDisplaySettings.send(Setting.BRIGHTNESS, 6)); assertEquals(10, out.size)
+    }
+
+    /** The car's service may take its time, or hang: the page and the switch, on the main thread, never wait for it. */
+    @Test(timeout = 10_000) fun aSlowServiceHoldsNobodyUp() {
+        DriverDisplaySettings.follows = true
+        val asked = java.util.concurrent.CountDownLatch(1); val go = java.util.concurrent.CountDownLatch(1)
+        assertNull(DriverDisplaySettings.send(Setting.BRIGHTNESS, 6))
+        DriverDisplaySettings.out = { _, _, _ -> asked.countDown(); go.await(); true }
+        val t = kotlin.concurrent.thread { DriverDisplaySettings.send(Setting.BRIGHTNESS, 8) }
+        asked.await()
+        assertEquals(6, DriverDisplaySettings.last(Setting.BRIGHTNESS))
+        DriverDisplaySettings.resetForTest()                          // forgets, as the switch does
+        assertNull(DriverDisplaySettings.last(Setting.BRIGHTNESS))
+        go.countDown(); t.join()
+        assertNull("what was on its way as it was forgotten is sent anew", DriverDisplaySettings.last(Setting.BRIGHTNESS))
+    }
+
     @Test fun oncePerChange() {
+        DriverDisplaySettings.follows = true
         assertNull(DriverDisplaySettings.send(Setting.BRIGHTNESS, 7)); assertNull(DriverDisplaySettings.send(Setting.BRIGHTNESS, 7))
         assertEquals(1, out.size); assertEquals(7, DriverDisplaySettings.last(Setting.BRIGHTNESS))
         // nobody there: tried again the next time

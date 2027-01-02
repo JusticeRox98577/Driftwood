@@ -91,7 +91,7 @@ internal fun soundColours(): SoundColours {
     if (!Stock.on) return SoundColours(NovaColors.haze(0x0E), NovaColors.haze(0x24), NovaColors.Cyan, if (Themes.current.palette.light) Color.White else NovaColors.Ink, NovaColors.Ink, NovaColors.Muted, NovaColors.haze(0x38),
         floor = NovaColors.haze(0x0C), seat = NovaColors.haze(0x26), seam = NovaColors.haze(0x40), glass = NovaColors.haze(0x18))
     val c = Stock.colours
-    val day = c === Stock.Day
+    val day = c.day
     return SoundColours(c.ground, c.track, c.on, Color.White, c.ink, c.quiet, c.faint.copy(alpha = .55f),
         floor = if (day) c.card else Color(0xFF151617), seat = if (day) c.body else c.control, seam = if (day) c.switchOff else c.switchOff.copy(alpha = .75f), glass = if (day) c.body.copy(alpha = .7f) else Color(0xFF232426))
 }

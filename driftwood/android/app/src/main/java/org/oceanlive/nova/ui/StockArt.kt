@@ -77,7 +77,7 @@ private fun l(vararg names: String): List<String> = names.asList()
  * for both), and when it is on (none: the same one, asked for its "selected" state). Of several names the first one that
  * works counts. Whatever can't be had is drawn by us instead, that one picture alone (ui/StockDrawings.kt,
  * stockFallback). Some are always ours and have no name here: [HOME], the menu's Home key, is Driftwood's own mark, [PHONE] a
- * handset, [CAR_TOP] a picture of our own (res/drawable-nodpi/car_top.webp) in the car's paint ([CarPaint]), and the four keys of a song: the ones the
+ * handset, [CAR_TOP] a picture of our own (res/drawable-nodpi/car_top.webp) in the car's paint ([CarPaint]), [WHEEL_HEAT] the Ocean's own wheel, and the four keys of a song: the ones the
  * launcher has by such names have sharp corners, those on its media bar round ones.
  *
  * Only names are here. The files stay on the car: nothing of the launcher's is in Driftwood, its tests or its logs.
@@ -87,7 +87,7 @@ enum class StockPic(
 ) {
     /** Only drawn for the open page's key. */
     MENU_KEY(l("menu_item_background"), l("menu_item_background_light")),
-    HOME(emptyList()), NAV("menu_item_nav"), MUSIC("menu_item_music"), PHONE(emptyList()), CAR("menu_item_car"), APPS("menu_item_apps"),
+    HOME(emptyList()), NAV("menu_item_nav"), MUSIC("menu_item_music"), PHONE(emptyList()), CAR_FRONT(emptyList()), CAR("menu_item_car"), APPS("menu_item_apps"),
     COASTPLAY(l("frs_car_play_dark"), l("frs_car_play_light"), dayOn = l("frs_car_play_dark")),
     CLIMATE("menu_item_climate"), SETTINGS("menu_item_settings"),
 
@@ -103,7 +103,7 @@ enum class StockPic(
 
     POWER(l("fisker_hvac_icon_power_off"), nightOn = l("fisker_hvac_icon_power_on")),
     RECIRC(l("fisker_hvac_icon_air_circulation")),
-    WHEEL_HEAT(l("fisker_hvac_icon_heated_steering_off"), nightOn = l("fisker_hvac_icon_heated_steering_on")),
+    WHEEL_HEAT(emptyList()),
     AIR_FLOOR(l("fisker_hvac_icon_fan_direction_floor_selector", "fisker_hvac_icon_fan_direction_floor")),
     AIR_FACE(l("fisker_hvac_icon_fan_direction_face_selector", "fisker_hvac_icon_fan_direction_face")),
     AIR_FACE_FLOOR(l("fisker_hvac_icon_fan_direction_face_floor_selector", "fisker_hvac_icon_fan_direction_face_floor")),
@@ -128,6 +128,9 @@ enum class StockPic(
     STRIP_SOUND(l("ic_volume_offmute"), nightOn = l("ic_volume_on")), STRIP_LINK(l("ic_sync")),
 
     CAR_TOP(emptyList()),
+    /** Home's climate card: the cabin from above. */
+    HOME_SEATS(l("seats_climate_dark"), l("seats_climate_light")),
+    /** Behind Home's temperatures once; no page asks for them now, a build's own drawings may still name them. */
     HOME_GLOW_LEFT(l("hvac_home_left_glow")), HOME_GLOW_RIGHT(l("hvac_home_right_glow")),
     PREV(emptyList()), PLAY(emptyList()), PAUSE(emptyList()), NEXT(emptyList()),
     ART_EMPTY(l("default_album_image"));
@@ -201,6 +204,7 @@ internal fun stockPlace(pic: StockPic): StockPlace {
         StockPic.NAV -> key(40f, 59f)
         StockPic.MUSIC -> key(45f, 42f)
         StockPic.PHONE -> key(45f, 45f)
+        StockPic.CAR_FRONT -> key(48f, 36f)
         StockPic.CAR -> key(55f, 30f)
         StockPic.APPS -> key(45f, 45f)
         StockPic.COASTPLAY -> key(65f, 45f)
@@ -231,6 +235,7 @@ internal fun stockPlace(pic: StockPic): StockPlace {
         StockPic.STRIP_FAN, StockPic.STRIP_FRONT, StockPic.STRIP_REAR, StockPic.STRIP_SOUND -> StockPlace(68f, 68f, StockFit.WHOLE, seen = true)
         StockPic.STRIP_LINK -> StockPlace(48f, 68f, StockFit.WHOLE, seen = true)
         StockPic.CAR_TOP -> StockPlace(137.5f, 307.5f, StockFit.WHOLE)
+        StockPic.HOME_SEATS -> StockPlace(StockHomeClimate.SEATS_W, StockHomeClimate.SEATS_H, StockFit.WHOLE, sharp = false)
         StockPic.HOME_GLOW_LEFT, StockPic.HOME_GLOW_RIGHT -> StockPlace(240f, 260f, StockFit.FILL)
         StockPic.PREV, StockPic.NEXT -> StockPlace(48f, 48f, inkW = 22.5f, inkH = 35f)
         StockPic.PLAY -> StockPlace(48f, 48f, inkW = 34f, inkH = 45f)
@@ -833,8 +838,10 @@ fun StockPicture(
         with(density) { StockArt.Key(pic, width.roundToPx().coerceAtLeast(1), height.roundToPx().coerceAtLeast(1), on, day, paint, glass) }
     }
     // a build's own drawing is as white as it has to be there
-    val art = if (white && light && BackupDrawings.own != null) StockArt.OURS else rememberArt(key)
-    val filter = remember(tint) { tint?.let { ColorFilter.tint(it, BlendMode.Modulate) } }
+    val lit = stockLit(pic, on, Stock.colours)
+    val art = if (white && light && BackupDrawings.own != null || lit == StockLit.OURS) StockArt.OURS else rememberArt(key)
+    val word = if (lit == StockLit.WORD) Stock.colours.onKey else null
+    val filter = remember(tint, word) { word?.let { ColorFilter.tint(it) } ?: tint?.let { ColorFilter.tint(it, BlendMode.Modulate) } }
     val says = if (description == null) Modifier else Modifier.semantics { contentDescription = description; role = Role.Image }
     Spacer(modifier.then(says).size(width, height).drawBehind {
         if (art == null) return@drawBehind
@@ -843,6 +850,17 @@ fun StockPicture(
         }
         if (mirror) scale(-1f, 1f, block = draw) else draw()
     })
+}
+
+/** What the driver's own accent (ui/MyColors.kt) asks of a lit picture; the car's own are made for its purple. */
+internal enum class StockLit { AS_IS, /** Its ground is that purple: drawn here, in the accent. */ OURS, /** It stands on the accent: in the color of its words. */ WORD }
+
+/** Pure. */
+internal fun stockLit(pic: StockPic, on: Boolean, c: StockColours): StockLit = if (!on || c.key == Stock.colours(c.day).key) StockLit.AS_IS else when (pic) {
+    StockPic.MENU_KEY, StockPic.POWER -> StockLit.OURS
+    StockPic.HOME, StockPic.NAV, StockPic.MUSIC, StockPic.PHONE, StockPic.CAR_FRONT, StockPic.CAR, StockPic.APPS, StockPic.COASTPLAY, StockPic.CLIMATE, StockPic.SETTINGS,
+    StockPic.AIR_FACE, StockPic.AIR_FACE_FLOOR, StockPic.AIR_FLOOR, StockPic.AIR_FLOOR_WINDOW, StockPic.AIR_WINDOW, StockPic.DEFROST, StockPic.REAR_LOCK -> StockLit.WORD
+    else -> StockLit.AS_IS
 }
 
 /** The [StockArt.Art] of [key], [StockArt.OURS], or null while nothing is to be shown yet. */

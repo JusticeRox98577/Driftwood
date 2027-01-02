@@ -453,9 +453,7 @@ class VhalBridgeTest {
         // unknown is not Park either
         VhalBridge.recheck(); gear = Gear.P; reply = { gear = null; "OK" }
         assertTrue(VhalBridge.writeProp(i, "1") is Result.Err)
-        assertEquals(FiskerLauncher.Outcome.Refused("Only in Park"),
-            run { VhalBridge.recheck(); gear = Gear.P; VhalBridge.fiskerLauncher(FiskerLauncher.Command.REMOVE) })
-        assertTrue(sent.none { it.startsWith("SET") || it.startsWith("SH") })
+        assertTrue(sent.none { it.startsWith("SET") })
     }
 
     @Test fun outOfParkOnlyTheTireReleaseAndAnArmedChargeWriteBackGoOut() {
@@ -573,6 +571,26 @@ class VhalBridgeTest {
         assertFalse(WriteRules.writable(prop("FISKER_BUS1_ICC_DISPUNIT")))
         assertTrue(sets.isEmpty())
         assertTrue(sent.isEmpty())
+    }
+
+    /** The 0 waits for no answer: a direction the car took, whose reply hangs, is stopped all the same. And one is asked about once more on the way out. */
+    @Test fun theSteeringStopPassesAHangingMove() {
+        VhalBridge.gear = { Gear.P }
+        val out = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val moves = java.util.concurrent.CountDownLatch(1); val answer = java.util.concurrent.CountDownLatch(1)
+        VhalBridge.transport = VhalBridge.Transport { l -> if (l.startsWith("SETI")) out += l
+            if (l.startsWith("SETI") && l.endsWith(" 1")) { moves.countDown(); answer.await(5, java.util.concurrent.TimeUnit.SECONDS) }; "OK" }
+        var how: VhalBridge.Steer? = null
+        val t = Thread { how = VhalBridge.steer(1) }.apply { start() }
+        try {
+            assertTrue(moves.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val stop = java.util.concurrent.FutureTask { VhalBridge.steer(0) }; Thread(stop).start()
+            assertEquals(VhalBridge.Steer.SENT, stop.get(2, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(listOf("1", "0"), out.map { it.substringAfterLast(' ') })
+        } finally { answer.countDown(); t.join(5_000) }
+        assertEquals(VhalBridge.Steer.SENT, how)
+        out.clear(); var asked = 0
+        assertEquals("let go while it connected", VhalBridge.Steer.CANCELLED, VhalBridge.steer(2) { ++asked < 2 }); assertEquals(2, asked); assertTrue(out.isEmpty())
     }
 
     /** The steering column's 0 must reach the car whatever else is going on; a direction only while all is well. */

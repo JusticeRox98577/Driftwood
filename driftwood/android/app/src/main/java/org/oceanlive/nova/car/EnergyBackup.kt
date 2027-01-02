@@ -224,6 +224,7 @@ internal object EnergyBackup {
                 }
                 editor.apply()
             }
+            ChargeRates.reread()
             TripLog.restored.set(true)
             status.value = "History merged. Existing records and settings take priority."
         } finally { temp.delete() }

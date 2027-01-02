@@ -24,6 +24,61 @@ private fun place(name: String, lat: Double, lon: Double) = JSONObject().put("na
 private fun places(vararg p: JSONObject) = JSONArray(p.toList()).toString()
 
 class ProfileCodecTest {
+    @Test fun closingBeforeDebounceAndEditingDuringUploadNeverCancelTheSave() = kotlinx.coroutines.runBlocking {
+        val waits = kotlinx.coroutines.channels.Channel<Long>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val first = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val finish = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val sent = mutableListOf<Int>()
+        val uploads = ProfileUploads(this, { ms ->
+            waits.send(ms)
+            kotlinx.coroutines.awaitCancellation()
+        }) {
+            if (!first.isCompleted) { first.complete(Unit); finish.await() }
+            sent.add(1)
+        }
+        kotlinx.coroutines.withTimeout(3000L) {
+            uploads.schedule()
+            assertEquals(15_000L, waits.receive())
+            uploads.now()
+            first.await()
+            uploads.retry()
+            assertEquals(60_000L, waits.receive())
+            uploads.schedule()
+            assertEquals(15_000L, waits.receive())
+            uploads.now()
+            finish.complete(Unit)
+            kotlinx.coroutines.yield()
+            assertEquals(2, sent.size)
+        }
+    }
+
+    /** "No connection" comes only where something waits for it, and goes with the next look once it is there. */
+    @Test fun aLookNobodyAskedForSaysNothingOffline() {
+        assertFalse(Profiles.tellsFailure("offline", asked = false, dirty = false, shown = null))
+        assertTrue(Profiles.tellsFailure("offline", asked = true, dirty = false, shown = null))
+        assertTrue(Profiles.tellsFailure("offline", asked = false, dirty = true, shown = null))
+        assertTrue("asked again until it is back", Profiles.tellsFailure("offline", asked = false, dirty = false, shown = "No connection"))
+        assertTrue(Profiles.tellsFailure("bad reply", asked = false, dirty = false, shown = null))
+    }
+
+    @Test fun anOlderAcknowledgementMustNotLoseANewerDeletion() {
+        fun profile(t: Long) = Profile("driver01", "Jane", 0, data = ProfileData(mapOf("car" to
+            JSONObject().put("_at", JSONObject().put("positions", t)))))
+        assertTrue(Profiles.sameUpload(profile(200), profile(200)))
+        assertFalse(Profiles.sameUpload(profile(200), profile(300)))
+        assertFalse(Profiles.sameUpload(profile(200), profile(200).copy(name = "Jill")))
+    }
+
+    /** A theme made in this car is the driver's own choice here, and never goes to the account: that has the look it was made from. */
+    @Test fun aThemeOfOnesOwnStaysInThisCar() {
+        val kv = carSettings().apply { set("nova", "themeMine", "k3x"); set("nova", "myLooks", "[]") }
+        assertEquals("k3x", ProfileCodec.mine(kv)); assertTrue(ProfileKeys.here("nova", "themeMine")); assertNull(ProfileKeys.of("nova", "themeMine"))
+        assertEquals("Aurora", ProfileCodec.read(kv).section("look").getString("theme")); assertFalse(ProfileCodec.read(kv).toJson().toString().contains("k3x"))
+        val p = Profile("a", "Ana", mine = "k3x")
+        assertEquals("k3x", Profile.fromJson(JSONObject(p.toJson().toString()))!!.mine); assertNull(Profile.fromJson(JSONObject(p.copy(mine = null).toJson().toString()))!!.mine)
+        ProfileCodec.applyMine(null, kv); assertNull(ProfileCodec.mine(kv)); ProfileCodec.applyMine("b7", kv); assertEquals("b7", ProfileCodec.mine(kv))
+    }
+
     private fun carSettings() = MapKv().apply {
         set("nova", "theme", "Aurora")
         set("nova", "dockHidden", setOf("WATCH", "STORE"))
@@ -248,7 +303,7 @@ class ProfileWireTest {
         ProfileCodec.applyStock(false, kv); assertFalse(ProfileCodec.stock(kv)); ProfileCodec.applyStock(true, kv); assertTrue(ProfileCodec.stock(kv))
         assertTrue(ProfileCodec.changesFor(data).none { it.first.key == "themeStock" }); assertNull(ProfileKeys.of("nova", "themeStock"))
         val code = java.io.File("src/main/java/org/oceanlive/nova/profile/Profiles.kt").readText()
-        assertTrue("choosing a driver", "if (was != id) applyToApp(c, p.data, p)" in code)
+        assertTrue("choosing a driver", "if (was != id) finishSwitch(c, p)" in code && "{ applyToApp(c, p.data, p); saveIndex() }" in code)
         assertTrue("the account's copy leaves it alone", "applyToApp(c, merged.data)" in code)
     }
 
@@ -305,6 +360,19 @@ class ProfileWireTest {
         assertEquals(AppOrder.Arranged(), Profile.fromJson(p.copy(apps = AppOrder.Arranged()).toJson())!!.apps)
         ProfileCodec.applyApps(AppOrder.Arranged(), kv); assertNull(kv.get("nova", "appsFirst", KvType.STRING)); assertNull(kv.get("nova", "appsHidden", KvType.STRING_SET))
         assertTrue(ProfileKeys.here("nova", "appsFirst") && ProfileKeys.here("nova", "appsHidden") && ProfileKeys.here("nova", "themeStock")); assertNull(ProfileKeys.of("nova", "appsFirst"))
+    }
+
+    /** And the row of music apps; one the driver emptied isn't one that fills itself. */
+    @Test fun theMusicAppsStayInTheCar() {
+        for (mine in listOf(null, emptyList(), listOf("com.waze", "com.spotify.music"))) {
+            val kv = MapKv().apply { set("nova", "theme", "Aurora") }
+            assertNull(ProfileCodec.music(kv)); ProfileCodec.applyMusic(mine, kv); assertEquals(mine, ProfileCodec.music(kv))
+            val p = Profile("abcdef12", "Jane", version = 2, data = ProfileCodec.read(kv), token = "tok", email = "j@x", music = mine)
+            for (s in listOf(p.data.toJson(), ProfileWire.putBody(p))) assertFalse(s.toString().contains("waze") || s.toString().contains("musicApps"))
+            assertEquals(mine, Profile.fromJson(p.toJson())!!.music); assertEquals(mine, ProfileWire.mergeRemote(p, RemoteProfile(3, 900, "Jane", 0, ProfileData())).music)
+            ProfileCodec.applyMusic(null, kv); assertNull(kv.get("nova", "musicApps", KvType.STRING))
+        }
+        assertTrue(ProfileKeys.here("nova", "musicApps")); assertNull(ProfileKeys.of("nova", "musicApps"))
     }
 
     @Test fun parseServerReply() {
@@ -446,5 +514,42 @@ class ProfileLinkTest {
         val q = ProfileWire.linked(p, "bo@x", "t2")
         assertEquals(0, q.version); assertTrue(q.dirty); assertEquals("bo@x", q.email)
         assertEquals(0, ProfileWire.linked(Profile("aaaaaa11", "Ann"), "ann@x", "t").version)
+    }
+
+    /** A guest has every setting at its default, and the driver before them gets all of theirs back. */
+    @Test fun aGuestLeavesNothingAndTakesNothing() {
+        val kv = MapKv()
+        kv.put(ProfileKeys.ALL.filter { it.key in setOf("theme", "units", "favourites", "reserve") }.map { t -> t to when (t.key) { "reserve" -> 25; "favourites" -> "[{\"name\":\"Home\",\"lat\":1.0,\"lon\":2.0}]"; else -> "X" } })
+        val theirs = ProfileCodec.read(kv); assertEquals(3, theirs.sections.size)
+        val guest = Profile.guest(stock = true); assertTrue(guest.isGuest); assertTrue(ProfileStore.validId(guest.id))
+        ProfileCodec.apply(guest.data, kv); assertTrue("no place, no theme, no unit of the driver's", ProfileCodec.read(kv).sections.isEmpty())
+        kv.put(listOf(ProfileKeys.ALL.first { it.key == "units" } to "KM"))
+        ProfileCodec.apply(theirs, kv); assertTrue(theirs.sameAs(ProfileCodec.read(kv)))
+    }
+
+    /** What is saved for a driver is never saved for a guest, and a guest carries on for nobody. */
+    @Test fun aGuestIsNoneOfTheDrivers() {
+        val a = Profile("aaaaaa", "A"); val b = Profile("bbbbbb", "B"); val g = Profile.guest(stock = true)
+        val s = Profiles.State(listOf(a, b), active = Profile.GUEST, last = "bbbbbb", guest = g)
+        assertEquals(g, s.current); assertEquals(null, s.driver); assertEquals("the last driver", "bbbbbb", s.carriesOn)
+        assertEquals("aaaaaa", s.copy(active = "aaaaaa", guest = null).carriesOn); assertEquals(a, s.copy(active = "aaaaaa", guest = null).driver)
+        assertEquals("aaaaaa", s.copy(last = null).carriesOn)
+        // the order in the app's own code: known as the guest's before a setting changes, and nothing of it is captured
+        val src = java.io.File("src/main/java/org/oceanlive/nova/profile/Profiles.kt").readText()
+        val drives = src.substringAfter("private suspend fun drives(").substringBefore("\n    }\n")
+        assertTrue(drives.indexOf("flushCapture()") in 0 until drives.indexOf("saveIndex(next(now)") && drives.indexOf("saveIndex(next(now)") < drives.indexOf("finishSwitch("))
+        assertTrue("val p = _state.value.driver ?: return" in src.substringAfter("private fun capture()"))
+        assertTrue("index.active == Profile.GUEST" in src.substringAfter("private fun load("))
+    }
+
+    /** Ended in the middle of a change of drivers, the next start finishes it before anything is captured; with a guest it doesn't begin unless that is kept. */
+    @Test fun aSwitchThatWasCutOffIsFinished() {
+        val i = ProfileStore.Index(listOf("aaaaaa"), Profile.GUEST, "aaaaaa", true, switching = true)
+        assertEquals(i, ProfileStore.Index.fromJson(JSONObject(i.toJson().toString()))); assertFalse(ProfileStore.Index.fromJson(i.copy(switching = false).toJson()).switching)
+        val src = java.io.File("src/main/java/org/oceanlive/nova/profile/Profiles.kt").readText()
+        assertTrue("if (load(c)) _state.value.current?.let { finishSwitch(c, it) }" in src)
+        val drives = src.substringAfter("private suspend fun drives(").substringBefore("\n    }\n")
+        assertTrue(drives.indexOf("switching = was != id") in 0 until drives.indexOf("finishSwitch(c, p)")); assertTrue("return false" in drives.substringAfter("switching = was != id"))
+        assertTrue("applyToApp(c, p.data, p); saveIndex()" in src)
     }
 }

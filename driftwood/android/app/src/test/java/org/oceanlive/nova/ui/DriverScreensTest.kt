@@ -25,6 +25,9 @@ import org.junit.Test
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.Platform
 import org.oceanlive.nova.icc.CarProfileModel
+import org.oceanlive.nova.icc.SteeringAdjust
+import org.oceanlive.nova.icc.SteeringAdjustRunner
+import org.oceanlive.nova.icc.wheelTarget
 import org.oceanlive.nova.icc.CarProfiles
 import org.oceanlive.nova.icc.StockClimate
 import org.oceanlive.nova.link.Gear
@@ -85,6 +88,47 @@ class DriverScreensTest {
     private fun settings(more: Boolean, down: Int = 0): @Composable () -> Unit = {
         OpenTab.flow.value = null
         CompositionLocalProvider(LocalStockSettings provides StockSettingsState(StockName.PROFILE, StockSettingsState.ALL, down, more)) { NovaApp(start = Tab.SETTINGS, hardware = false) }
+    }
+
+    @Test fun bothHostsUseTheSameStopGuestAndCameraLayouts() {
+        for (wide in listOf(false, true)) {
+            if (wide) paparazzi.unsafeUpdateConfig(screen(1920, 1080))
+            for (look in listOf(NovaLooks.Stock, NovaLooks.Driftwood)) {
+                val id = "recall-${look.name}-$wide"
+                shot("$id-guest", look) { GuestSetup(Tab.entries, {}, {}) }
+                shot("$id-controls", look) {
+                    Card {
+                        Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                            WheelButtons(SteeringAdjust.Move.DOWN, true) {}
+                            WheelProfileActions("Jane", true, true, true, {}, {}) {}
+                            WheelButtons(null, false) {}
+                            WheelProfileActions(null, false, null, false, {}, {}) {}
+                        }
+                    }
+                }
+                shot("$id-stop", look) {
+                    Box(Modifier.fillMaxSize().background(NovaColors.Deep)) {
+                        WheelMoving(Modifier) {}
+                    }
+                }
+                shot("$id-camera", look) {
+                    Box(Modifier.fillMaxSize().background(NovaColors.Deep)) {
+                        Backdrop()
+                        LiveCameraScreen(org.oceanlive.nova.icc.LiveCamera.State(org.oceanlive.nova.icc.LiveCamera.View.LEFT,
+                            org.oceanlive.nova.icc.LiveCamera.Phase.CLOSING, signal = true), false, onView = {}, onClose = {}, driving = true)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun aChargeBegins() {
+        for (look in listOf(NovaLooks.Stock, NovaLooks.Driftwood)) {
+            shot("charge-ask-home-${look.name}", look) { ChargeAskCard(org.oceanlive.nova.car.ChargeSource.Home, true, .312, true, at = {}, type = {}, close = {}) {} }
+            shot("charge-ask-public-${look.name}", look) { ChargeAskCard(org.oceanlive.nova.car.ChargeSource.Public, false, null, false, at = {}, type = {}, close = {}) {} }
+        }
+        paparazzi.unsafeUpdateConfig(screen(1920, 1080))
+        shot("charge-ask-fast-wide") { ChargeAskCard(org.oceanlive.nova.car.ChargeSource.Fast, false, .59, true, at = {}, type = {}, close = {}) {} }
     }
 
     @Test fun settingsProfile() {

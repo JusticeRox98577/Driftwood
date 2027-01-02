@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -89,7 +88,7 @@ internal object StockList {
     }
 
     /** Sections that begin with the option they are named after: that one's row has the section's name, and the control beside it. */
-    val ONE = setOf("Driving side", "Map", "Theme", "Appearance", "Roof", "Screen sleep time", "Motion effects", "12 V battery", "Car health", "Tell me what's open", "Car data", "Automatic heated seats", "Close apps in the background", "Demo", "Help")
+    val ONE = setOf("Driving side", "Theme", "Language", "Appearance", "Roof", "Screen sleep time", "Motion effects", "12 V battery", "Car health", "Tell me what's open", "Car data", "Automatic heated seats", "Close background apps", "Demo", "Help")
 
     fun at(rows: List<Row>, name: StockName): Int = rows.indexOfFirst { it is Name && it.name == name }.coerceAtLeast(0)
 
@@ -125,7 +124,11 @@ private fun ListPage(st: StockSettingsState, wide: Boolean, high: Float, look: (
     // what the list jumps to stops with little air over its heading
     val density = LocalDensity.current
     fun over(i: Int): Int = if (look == null || i <= 0) 0 else with(density) { (if (rows.getOrNull(i) is StockList.Name) 54.dp else 14.dp).roundToPx() }
-    val list = rememberLazyListState(start, over(start))
+    val list = remember { st.resumeRow.let { r -> androidx.compose.foundation.lazy.LazyListState(r ?: start, if (r != null) st.resume ?: 0 else over(start)) } }
+    val screen = rememberScreenId()
+    LaunchedEffect(list, screen) {
+        snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.collect { (i, into) -> SettingsKept.note(screen) { copy(row = i, down = into) } }
+    }
     val here = remember(rows) { derivedStateOf { rows.getOrNull(list.firstVisibleItemIndex)?.name ?: st.open } }
     val scope = rememberCoroutineScope()
     val focus by SettingsFocus.flow.collectAsState()
@@ -133,7 +136,8 @@ private fun ListPage(st: StockSettingsState, wide: Boolean, high: Float, look: (
         val f = focus ?: return@LaunchedEffect
         if (!SettingsFocus.isFor(f, f.group) || f.dev) return@LaunchedEffect
         val o = StockFirst.meant(f)?.takeIf { f.option != null }
-        val i = if (o != null) rows.indexOfFirst { it is StockList.Option && it.option == o } else StockList.at(rows, f.outer ?: f.group)
+        // an option that has no row of its own here stands in its section
+        val i = (if (o != null) rows.indexOfFirst { it is StockList.Option && it.option == o } else -1).takeIf { it >= 0 } ?: StockList.at(rows, f.outer ?: f.group)
         if (i < 0) return@LaunchedEffect
         list.scrollToItem(i, over(i))
         // a section inside another one goes on by itself (StockGroup)
@@ -146,9 +150,9 @@ private fun ListPage(st: StockSettingsState, wide: Boolean, high: Float, look: (
     Row(Modifier.fillMaxSize()) {
         Names(remember(rows) { StockName.entries.filter { n -> rows.any { it.name == n } } }, { here.value }, wide, high) { n -> search?.close(); scope.launch { StockList.at(rows, n).let { list.scrollToItem(it, over(it)) } } }
         Box(Modifier.weight(1f).fillMaxHeight().background(c.card, RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))) {
-            StockFindCard(look, wide) {
-                CompositionLocalProvider(LocalStockSettings provides st, LocalStockNarrow provides !wide, LocalStockCompact provides true) {
-                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = if (wide) 40.dp else 14.dp, end = if (wide) 31.dp else 14.dp, bottom = 40.dp)) {
+            AsRead { StockFindCard(look, wide) {
+                CompositionLocalProvider(LocalStockSettings provides st, LocalStockNarrow provides !wide, LocalStockCompact provides true, LocalSignRoom provides wide) {
+                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = if (wide) STOCK_START else 14.dp, end = if (wide) STOCK_END else 14.dp, bottom = 40.dp)) {
                     itemsIndexed(rows, key = { _, r -> r.key }, contentType = { _, r -> if (r is StockList.Section) r.title else r::class }) { i, r ->
                         // a layer of its own: a scrolled frame moves it and draws none of its words again
                         Column(Modifier.graphicsLayer().fillMaxWidth()) { ListRow(r, first = i == 0, st.sections) }
@@ -156,7 +160,7 @@ private fun ListPage(st: StockSettingsState, wide: Boolean, high: Float, look: (
                 }
                 }
                 ListMark(list, rows.size)
-            }
+            } }
             find?.invoke(true)
         }
     }
@@ -172,7 +176,7 @@ private fun ListRow(r: StockList.Row, first: Boolean, sections: Map<String, @Com
         is StockList.Name -> StockNameHeading(r.name, Modifier.padding(top = if (first) 24.dp else 64.dp, bottom = 8.dp))
         is StockList.Option -> StockFirstView(listOf(r.option), more = { SettingsFocus.request(it) })
         is StockList.Section -> Column(Modifier.fillMaxWidth().padding(top = if (r.title in StockList.ONE) 26.dp else 34.dp)) {
-            if (r.title !in StockList.ONE) StockHeading(r.title, Modifier.fillMaxWidth().padding(start = 10.dp, bottom = 2.dp).foundMark(r.title, null).semantics { heading() })
+            if (r.title !in StockList.ONE) StockHeading(r.title, Modifier.fillMaxWidth().padding(start = 10.dp, bottom = 2.dp).foundMark(r.title, null).settingSign(r.title).semantics { heading() })
             CompositionLocalProvider(LocalStockGroup provides r.title, LocalSettingsSection provides r.title) { sections[r.title]?.invoke(this) }
         }
     }

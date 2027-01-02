@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import org.oceanlive.nova.icc.DriveSide
 import org.oceanlive.nova.icc.ClimateStrip
 import org.oceanlive.nova.icc.ClimateStrip.Button
 
@@ -56,21 +58,25 @@ fun ClimateScreen() {
         // the car's own climate readings (outside, set temperatures, each control's state), read-only (LiveCar.kt)
         val car = rememberLiveCar()
         val f = cabinFahrenheit()
+        var note by remember { mutableStateOf("") }
+        LaunchedEffect(note) { if (note.isNotEmpty()) { delay(4_000); note = "" } }
+        Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Label("Climate")
-            LiveText.climateLine(car, f)?.let {
+            ClimateTitle()
+            // (the set temperatures stand in the panel, where a tap shows at once)
+            LiveText.climateLine(car.filterKeys { it == org.oceanlive.nova.icc.LiveCatalog.OUTSIDE }, f)?.let {
                 Text(it, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = NovaColors.Ink,
                     modifier = Modifier.padding(top = 10.dp))
             }
-            ClimateFullPanel(car, f, Modifier.fillMaxWidth().padding(top = 18.dp))
+            ClimateFullPanel(rememberStockClimate(), f, Modifier.fillMaxWidth().padding(top = 18.dp)) { note = it }
             // the four electric vents: open, closed, and where they point (ui/VentsCard.kt)
             VentsCard(Modifier.fillMaxWidth().padding(top = 22.dp))
             // each driver's climate and seat snapshot (icc/CarProfiles.kt); applying only presses climate controls
             CarProfilesSection(Modifier.fillMaxWidth().padding(top = 22.dp))
-            // a calm message on both screens while a pet waits in the car (Park only; ui/DogModeActivity.kt)
-            DogModeEntry(Modifier.fillMaxWidth().padding(top = 22.dp))
             LiveGroupCard(org.oceanlive.nova.icc.LiveCatalog.Group.CLIMATE, car, Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp),
                 title = "Climate · from the car")
+        }
+            if (note.isNotEmpty()) ClimateNote(note, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
         }
         return
     }
@@ -81,6 +87,20 @@ fun ClimateScreen() {
             Text(if (bridge == null) "Checking the vehicle-data bridge…"
                 else "Driftwood's climate controls need the vehicle-data bridge, which isn't answering yet.",
                 fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted, textAlign = TextAlign.Start)
+        }
+    }
+}
+
+/** The page's first line, and at the driver's end of it the key that makes this climate the driver's own. */
+@Composable
+internal fun ClimateTitle() {
+    val rhd by DriveSide.flow(androidx.compose.ui.platform.LocalContext.current).collectAsState()
+    val save = rememberSaveMyClimate()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Label("Climate", if (rhd == true) Modifier.weight(1f) else Modifier)
+        androidx.compose.material3.OutlinedButton(onClick = save, modifier = Modifier.height(56.dp)) {
+            Icon(NovaIcon.PERSON, NovaColors.Ink, 24.dp); Icon(NovaIcon.DOWNLOAD, NovaColors.Ink, 22.dp, Modifier.padding(start = 6.dp, end = 10.dp))
+            Text(SAVE_MY_CLIMATE, color = NovaColors.Ink, fontFamily = Body, fontSize = NovaType.Body, maxLines = 1)
         }
     }
 }

@@ -41,9 +41,7 @@ fun AutoSeatHeatSettings() {
     val drive = live ?: remember { AutoSeatHeatRunner.statusNow(context) }
     fun set(n: AutoSeatHeat.Settings) { s = AutoSeatHeat.sanitize(n); AutoSeatHeatRunner.save(context, s) }
 
-    SettingNote("Once per car start, when it's cold outside, Driftwood turns the seat heating on for you. If you change a seat's " +
-        "heating yourself (here, on the climate strip, or in the car), Driftwood leaves that seat alone for the rest of " +
-        "the drive. Nothing happens without the car's climate bridge.")
+    SettingNote("Once per start. A seat you change yourself is left alone")
     OnFirst(StockFirst.SEATS) { SettingSwitch("Automatic heated seats", null, s.on, { set(s.copy(on = it)) }, Modifier.padding(top = 8.dp), line = "Warms your seat when it is cold outside") }
     if (!s.on) SettingNote("A driver profile (Climate, Driver profiles) can switch it on for its driver.", Modifier.padding(top = 4.dp), size = NovaType.Label)
     SettingStepper("Turn on below", AutoSeatHeat.shownText(s.belowC, f), "The temperature outside",

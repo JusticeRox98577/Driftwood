@@ -28,6 +28,8 @@ data class StockSizes(
     val road: FrameBox?,
     val page: FrameBox,
     val media: FrameBox?,
+    /** The keys stand in the middle of a column that is much higher than they are ([panelLayout]). */
+    val menuCentered: Boolean = false,
 ) {
     /** UPRIGHT and TURNED: the Ocean's own screen; SMALL: every other one (an AI box, down to 800 x 480). */
     enum class Kind { UPRIGHT, TURNED, SMALL }
@@ -38,7 +40,7 @@ data class StockSizes(
         HOME,
         /** The car, the map, the page, the media bar. */
         UNDER_MAP,
-        /** The same without the map: the page has its room too (Settings, a long one). */
+        /** The same without the map: the page has its room too (Settings and Car, long ones). */
         TALL,
         /** Pages that are a map or a picture themselves: no map card beside them. */
         WIDE,
@@ -74,7 +76,7 @@ data class StockSizes(
         fun slot(tab: Tab): Slot = when (tab) {
             Tab.HOME -> Slot.HOME
             Tab.NAVIGATE, Tab.ROUTE, Tab.CHARGE, Tab.ROAD -> Slot.WIDE
-            Tab.SETTINGS -> Slot.TALL
+            Tab.SETTINGS, Tab.CAR -> Slot.TALL
             else -> Slot.UNDER_MAP
         }
 
@@ -211,6 +213,15 @@ internal fun StockSizes.withProjection(keys: Int, divider: Boolean): StockSizes?
         menu = rail, keyH = key, icon = minOf(icon, key / StockSizes.KEY_H))
 }
 
+/** Music already has transport controls. Give their duplicate strip's space back to its column. */
+internal fun StockSizes.forPage(tab: Tab): StockSizes {
+    val bar = media ?: return this
+    if (tab != Tab.MEDIA) return this
+    return if (kind == StockSizes.Kind.TURNED)
+        copy(media = null, map = map?.copy(h = bar.bottom - map.y))
+    else copy(media = null, page = page.copy(h = bar.bottom - page.y))
+}
+
 /** Keep the same player bounds and menu across pages. Only Home has the overview. */
 internal fun StockSizes.projectedPage(tab: Tab, home: StockSizes, more: Boolean = false): StockSizes? {
     if (kind != StockSizes.Kind.UPRIGHT || home.map == null || home.car == null) return null
@@ -237,7 +248,7 @@ internal fun StockSizes.withDockedOverview(): StockSizes {
 private fun panelHeight(width: Float) = width * 800f / 1080f
 
 internal fun Tab.supportsPanel() = when (this) {
-    Tab.HOME, Tab.MEDIA, Tab.BATTERY, Tab.CAR, Tab.APPS, Tab.CLIMATE, Tab.SETTINGS -> true
+    Tab.HOME, Tab.MEDIA, Tab.WATCH, Tab.PHONE, Tab.BATTERY, Tab.CAR, Tab.STATUS, Tab.APPS, Tab.STORE, Tab.CLIMATE, Tab.SETTINGS -> true
     else -> false
 }
 
@@ -246,4 +257,25 @@ internal fun portraitPanel(width: Float, height: Float): FrameBox? {
     val h = panelHeight(width)
     if (width >= height || width < 700f || height - top - h < 800f) return null
     return FrameBox(0f, top, width, h)
+}
+
+/** Pages that show Driftwood navigation while the player is hidden. */
+internal fun Tab.panelMap(more: Boolean) = when (this) {
+    Tab.HOME -> !more
+    Tab.MEDIA, Tab.WATCH, Tab.PHONE, Tab.STATUS, Tab.APPS, Tab.STORE, Tab.CLIMATE -> true
+    else -> false
+}
+
+internal fun StockSizes.panelLayout(target: StockSizes?, tab: Tab, more: Boolean, docked: Boolean, playing: Boolean): StockSizes {
+    if (docked) return withDockedOverview()
+    if (target == null) return this
+    if (playing || tab.panelMap(more)) return target
+    // Energy and Settings have no map when the player is hidden. Let the
+    // page use the overview's space, keeping the bottom strip in its usual place.
+    // Car keeps the car itself over its page, with its sensors and cameras, as on Home (the owner, 2027-01-01)
+    if (tab == Tab.HOME || tab == Tab.CAR || !tab.supportsPanel()) return this
+    val top = status.bottom + StockSizes.GAP
+    return copy(car = null, map = null, road = null, page = page.copy(y = top, h = page.bottom - top),
+        // the column is as high as the page now; its keys stay in the middle of it instead of going up with its top
+        menu = menu.copy(y = top, h = menu.bottom - top), menuCentered = true)
 }

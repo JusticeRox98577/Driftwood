@@ -257,6 +257,8 @@ requests (windows, mirrors, trunk, California mode) are accepted by the VHAL but
 
 ## Windows
 
+- 2027-01-01, one car: the car's owner compared what Driftwood shows for the doors and windows with the car, and it was right.
+  `OpenParts.CONFIRMED` is true since. Which tire the car means is a flag of its own, still false.
 - Setting `ICC_LEFRNTWINCTRL` to 0, 1, 2 or 99 is accepted (`OK`) but nothing moves, and Fisker's own window button logs
   no property write. Next step: the bridge's WATCH command, to see what Fisker sends.
 
@@ -279,7 +281,11 @@ Rear "dog" windows (the small rear quarter glass, California mode). Cars have **
 one counts, but 0 with status 0 only turns a 127.5 car round once its status was seen at 1. Afterwards position and status have to agree, else nothing is said. The first car goes by the 127.5 alone until its status was read.
 **To read there:** both statuses closed, half way and all the way down. If they say the same, take `owners` out of `OpenParts`.
 
-`FISKER_BUS2_BCM_AP_RW_WINPOSNINFO` (0x21600366) is then probably the rear (tailgate) glass; not yet checked.
+`FISKER_BUS2_BCM_AP_RW_WINPOSNINFO` (0x21600366) is the tailgate glass: 0 closed, 98 all the way open, followed the whole way both ways on a car
+whose doggy windows go from 0 to 92.5 (2027-01-01). On a car with the other scale it hasn't been looked at.
+
+On the same car the other windows, all doors, the trunk and the roof were compared with their rows, and `FISKER_BUS1_BCM_CENLOCKSWTSTS` (557842937)
+went from 1 to 0 as the car was locked and back to 1 as it was unlocked.
 
 ## Candidates, untested (charging and tires)
 
@@ -334,6 +340,11 @@ are not yet seen on a car.
 | `FISKER_BUS1_DSMC_STEERWHLYDIRPOSN` (557842972), `FISKER_BUS1_DSMC_STEERWHLZDIRPOSN` (557842973) | read every second while nothing moves | reach (Y, in/out) and tilt (Z, up/down) positions; logged when they change |
 | `FISKER_BUS1_DSMC_STEERWHLYSTS` (557842970), `FISKER_BUS1_DSMC_STEERWHLZSTS` (557842971) | the same | column statuses; codes not mapped yet |
 | `FISKER_BUS1_ICC_STEERWHLYDIRDATASYNCNCMD` (557843747), `..._ZDIR...` (557843748) | never sent | memory sync: moves the column to stored positions |
+
+Measured in a car on 2027-01-01, the positions read 13 times a second: tilt goes 17.4 and reach 14.4 counts a second, the same both ways. The
+column takes about 0.33 s to start and hardly runs on. 0.25 s does nothing, 0.35 s one count, 3.19 s 42 counts of reach. A new position is told
+every 0.2 to 0.5 s, the last one within 0.51 s after the 0. Full travel is 2 to 82 (tilt) and 2 to 97 (reach) in that car. A status other than 0
+shows while the command is on and nothing moves: just before the start, and at the end of the travel.
 
 The keys during a session, as in Fisker's own app: 291 / 292 (scroll) up / down, 285 in, 286 out, 289 (scroll wheel
 pressed) stop. Driftwood takes them, so they don't change the volume or the track. Only without Fisker's launcher: while
@@ -416,7 +427,8 @@ gear has not been reverse for a second and a half.
 A view the car opened by itself was never asked for: `ICC_VIEWREQ` stands at 0 already, and one more 0 changes nothing. That was
 the bug: nobody could close it. Now a tap sends the cancel, `ICC_SVS_CAMVWCNCLREQ` (557846673) = 1, 300 ms later 0, and then `ICC_VIEWREQ` = 0, at any
 speed. Selecting reverse in between doesn't leave the 1 standing. A tap on Close sends the same
-when the picture is still there. Without a tap Driftwood never sends the cancel.
+when the picture is still there. Without a tap Driftwood never sends the cancel. Since 2.23.0 a tap on Close or Back counts as that tap:
+seen on one Ocean in Park, the right view stayed up after its 0 had gone out twice. A second after such a close the cancel follows, up to three times, 2 s apart.
 
 **Test, in Park.** 1. Side camera from the Cameras page, then Home with it open: tap the X. 2. Walk up to a parking sensor until
 the car opens a view by itself: tap the X. Does the picture go? If not, a line says so after three seconds, and the Drive log has
@@ -634,6 +646,22 @@ Values, for a place from -100 % (the left or top end) to 100 %: 1 up to -91, 2 u
 alone; any direction opens the vent again. The readings use the same codes. The `*DAMPRMOTACT*` commands exist; Driftwood
 doesn't send them.
 
+#### The rear passengers' panel
+
+`icc/RearPanel.kt` and `icc/RearPanelRunner.kt`, only while Fisker's launcher is gone. The panel tells its presses and shows what the
+head unit sends. Without Fisker's launcher it stood at 00 °C and fan 00, and its buttons did nothing.
+
+Seen on one Ocean on December 30, 2026, parked: `ICC_REARTSETSYNC` (559940987) = 24.5 and `ICC_REARAIRVOLSETSYNC` (557843846) = 2
+were shown as 24 °C and fan 2, the climate stayed as it was, and both were still there after the panel had been switched off and on.
+Every button was read as 1 while pressed (0.2 to 0.5 s for a tap) and 2 from about half a second on: 557843030 / 031 temperature
+up / down, 032 / 033 fan up / down, 034 / 035 air left / right, 036 / 037 seat left / right, 027 / 028 volume up / down. The power
+button (023) switches the panel itself (024). Its volume is the amplifier's own reading.
+
+Also sent: the seats' picture (557843837, 557843841), °F (`ICC_TEMPUNIT` 557843854 = 1) and the rear air direction
+(`ICC_BACKROWAIROUTLMODREQ` 557843896: 1 face, 2 face and feet, 3 feet; read back in 557842702 as 0, 1, 2). The owner of that Ocean
+has since tested the panel in the car and reports that it works. A quick tap can still be missed: the car itself passed on only 9 of 20 very
+short ones.
+
 Passenger airbag mark, read only: `ACU_PASS_AIRBAG_LED` (557847233). 1 = "off" lit, 2 = "on" lit; everything else (0 neither,
 3 both: the start-up check, 4 to 6 not used, 7 invalid) shows nothing, and so does a reading older than 25 s. Until it is
 confirmed (`AIRBAG_CONFIRMED`) "unconfirmed" stands beside it in every build but the owner's, whose car it is being compared in.
@@ -787,13 +815,30 @@ Its page says that it is new. Don't send it by hand.**
 
 Battery and car, "Charge in the cheap hours", and Settings, Charging (`icc/OffPeak.kt`, `VhalBridge.writeOffPeak`): in Park, never in
 Demo. One send for a change (a few quick taps on the hours go out as
-one, 1.5 s after the last), never by itself, in this order:
+one, 1.5 s after the last), in this order:
 
 | Property | Value |
 |---|---|
 | `FISKER_BUS1_ICC_SCHEDULECHARG_START_HR` (557847188), `_START_MINS` (557847186) | 0 to 23, 0 to 59: the charge may start |
 | `FISKER_BUS1_ICC_SCHEDULECHARG_END_HR` (557847187), `_END_MINS` (557847185) | the same: it has to be over |
 | `FISKER_BUS2_ICC_RESVACCHRGSTRTSET` (557844327) | then 1 = keep to them; switched off only this one goes out: 2 |
+
+The car keeps one window, every day the same. The driver may want more: several a day, others at the weekend, or the cheapest hours of
+the plan (`car/Tariff.kt`). So the car gets the one that applies next (`OffPeak.next`: windows that touch, over midnight too, are
+one), and another when that changes. The driver's own change goes out at once; by itself (`OffPeakRunner.look`, from the trip recorder's
+loop, which runs anyway) only when all of this is true: the schedule is on, the next window is another than the car has, the gear is P, it isn't Demo, and the
+charging power is known and is none. Each window goes out once: one that fails is shown as not sent and waits for "Send again", and
+only the window after it is tried again. The same five properties and the same checks; nothing wakes the car or the screen or keeps them awake.
+
+Why not at the minute a window ends: a charge may still run then. The car is meant to stop it by the window it has. Were the next window sent
+in that moment, the car would be outside its hours and might cut the charge, or, with the two windows swapped under it, start
+anew. Waiting for no power costs nothing, as there is no charge in the gap, and it also spares a charge that was started by hand, one
+on a fast charger, and one that runs by an old window after the screen slept. If the car doesn't stop at the end of its window,
+nothing is sent and the page says so; the driver can still change the hours or tap Stop charging.
+
+What this can't do: while the screen sleeps nothing is sent, so the car keeps to the window it got last, also on a day it isn't meant for, and a
+second window of that day is missed. The page says it in one line. A window longer than 23 h 45 min (a whole weekend) can't be said
+with one start and one end: a quarter of an hour a day is left out, before it begins after its start, later after its end.
 
 No reading says what the car keeps. The page says "sent to the car" and goes by the charging power: plugged in on AC (cable 2)
 outside the hours and no power is "Starts at …", power there is "The car started anyway", unless Start charging was tapped;
@@ -811,6 +856,10 @@ To try, at home on AC:
 5. Lock the car, let it sleep, and look in the morning (or the app): did it charge in the hours? The next evening, without touching
    anything: does it wait again? If not, the car forgets them when it sleeps, and they have to be sent again after every wake.
 6. On a DC fast charger outside the hours: it has to start as always.
+7. Two windows a day, the second a quarter of an hour after the first, in Park with the screen on: does the next one go out after the first charge has
+   ended (Drive check log, "Cheap hours"), and does the car start again in it?
+8. The same with the screen asleep from the first window on: what does the car do in the second, and the next day?
+9. A charge through a night with the screen asleep: is its cost near the bill's, and does it say "Priced in your cheap hours"?
 
 ### Sound: equalizer, place, surround (to try in the car)
 
@@ -831,10 +880,10 @@ Deep bass and high treble are car signals, sent like the volume (any gear, `Vhal
 | Deep bass | `FISKER_BUS1_ICC_SUBBASSFRQAUDIOSET` (557847181) | `AMP_SUBBASSFRQAUDIOSETSTS` (557847228) |
 | High treble | `FISKER_BUS1_ICC_HITREBFRQAUDIOSET` (557847182) | `AMP_HITREBFRQAUDIOSETSTS` (557847229) |
 
-The amplifier's readings decide: the page has five sliders once both have read a number from 0 to 20, but not 0 for both (kept from then
-on). Everywhere else it has three. The car also says how big its sound system is, in `getprop ro.vehicle.config.Audio_System`; an app can't
-read that itself, so Driftwood asks once through the car's ADB. Fisker's own sound page has the two outer tones only at 2, so there
-other numbers and 0 for both count too:
+The car says how big its sound system is, in `getprop ro.vehicle.config.Audio_System`; an app can't read that itself, so Driftwood asks
+through the car's ADB. Fisker's own sound page has the two outer tones at 2, whatever the amplifier reads, and so has Driftwood's. In any
+other car the amplifier's readings decide: five sliders once both have read a number from 0 to 20, but not 0 for both (kept from then
+on), else three.
 
 | It says | Name on Fisker's sound page |
 |---|---|
@@ -964,7 +1013,7 @@ When these went well: set `ChargeCodes.CONFIRMED` to true.
 | Trunk | `FISKER_BUS1_PLGM_TRSTS` (557843022) | 0 closed, 1 open |
 | Door windows | `FISKER_BUS2_BCM_AP_FL_LEFRNT/RIFRNT/LERE/RIREWINPOSNINFO` | 0 up, 96.5 down (seen for the front left one) |
 | Small rear windows ("doggy windows"; at 95 % down they count as all the way down) | `FISKER_BUS2_BCM_AP_TL_LERE/RIREWINPOSNINFO` with `..._LERE/RIREWINSTS` | two scales, see "Windows" above (both seen) |
-| Rear window | `FISKER_BUS2_BCM_AP_RW_WINPOSNINFO` (559940454) | a guess: as the small windows |
+| Rear window | `FISKER_BUS2_BCM_AP_RW_WINPOSNINFO` (559940454) | 0 closed, 98 open, where the doggy windows have 0 closed too; else a guess |
 | Roof | `FISKER_BUS1_BCM_SUNROOFPOSNINFO` (557842952) | 0 closed, 100 all the way back, seen on a car's bus as its roof opened; by VHAL not compared yet |
 | Tire lamps | `FISKER_BUS1_ESP_TPMS_WARNLAMPFL/FR/RL/RR` (557843119 to 557843122) | 0 off, 1 lit, 2 blinking; all four alike: it doesn't say which |
 
@@ -1139,3 +1188,20 @@ level ground, wheels chocked on both sides, someone in the driver's seat with a 
 5. Switch it off. How long until the feedback leaves 9, and does the car power down by itself about 10 minutes later?
 
 Only when all of that is written down here: set the two constants, then try "Keep the car on" for a few minutes, awake.
+
+### Profile position guide and wheel recall preview
+
+Manual adjustments on one Ocean isolated steering Y as tilt (up decreases Y) and Z as reach
+(toward the driver increases Z). The profile reader preserves the previous serialized keys.
+Seat and mirror readings are for comparison only.
+
+Powered recall is disabled in all builds, with a separate owner-only check. Its tests use
+a fake clock, column feedback and transport. No key, phone, profile switch or wake event
+triggers motion. The preview uses the existing steering control and stop retries. The timer
+requests a stop on a separate thread but shares the same serialized bridge. It cannot
+interrupt a blocked write or run after process death. A persisted stop can only help on restart.
+
+Before enabling powered recall, validate reach direction, pulse calibration, run-on, switch
+override, fresh Park feedback and loss of the process or transport on a controlled test rig.
+Require an independent bound on travel after a lost stop. Do not infer a safe bound from
+simulator timing. Driver selection recall remains out of scope pending that validation.

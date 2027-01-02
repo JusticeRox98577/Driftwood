@@ -49,6 +49,19 @@ class AmpVolumeTest {
         assertEquals(0..40, AmpVolume.RANGE); assertEquals(40, AmpVolume.MAX)
     }
 
+    /** In a call its own level goes out, straight to where it is asked for; never outside the range, in Demo or once the call is over. */
+    @Test fun aCallHasALevelOfItsOwn() {
+        VhalBridge.ownerBuild = { true }
+        assertEquals(557842821, VhalProps.byName.getValue(WriteRules.CALL_STATUS).id)
+        assertTrue(VhalBridge.callLevel(12) { true }.isOk); assertTrue(VhalBridge.callLevel(40) { true }.isOk)
+        assertEquals(listOf("SETI 557843782 12", "SETI 557843782 40"), sets)
+        assertFalse(VhalBridge.callLevel(41) { true }.isOk); assertFalse(VhalBridge.callLevel(-1) { true }.isOk)
+        assertFalse(VhalBridge.callLevel(10) { false }.isOk)
+        VhalBridge.demo = { true }
+        assertFalse(VhalBridge.callLevel(10) { true }.isOk)
+        assertEquals(2, sets.size)
+    }
+
     // ---- the rules ----
 
     @Test fun volumeRuleIsAnyGearZeroToForty() {
@@ -125,7 +138,7 @@ class AmpVolumeTest {
         val strip = java.io.File("src/main/java/org/oceanlive/nova/icc/ClimateOverlay.kt").readText()
         val reread = Regex("if \\(refresh\\) \\{ main\\.removeCallbacks\\(poll\\); main\\.postDelayed\\(poll, (\\d+)\\)").find(strip)!!.groupValues[1].toLong()
         assertTrue("$reread", reread > t && reread < CarButtons.PENDING_MS)
-        assertTrue(strip.contains("if (notKept) heldUntil.remove(ClimatePages.Held.VOLUME)"))
+        assertTrue(strip.contains("if (notKept && !call) heldUntil.remove(ClimatePages.Held.VOLUME)"))
     }
 
     // ---- one press ----

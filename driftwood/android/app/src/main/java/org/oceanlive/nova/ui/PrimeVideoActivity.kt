@@ -63,6 +63,9 @@ import org.oceanlive.nova.message.Messages
  *   no zoom, no scrollbars or overscroll glow, no geolocation, file or content access, no pre-rendering off screen.
  */
 class PrimeVideoActivity : Activity() {
+    /** Back to Driftwood, not to what Android has under this page. */
+    override fun finish() { org.oceanlive.nova.ui.BackToDriftwood.from(this); super.finish() }
+
     override fun attachBaseContext(newBase: android.content.Context) {
         Lang.load(newBase)
         super.attachBaseContext(Lang.wrap(newBase))

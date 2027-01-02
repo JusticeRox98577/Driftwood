@@ -84,6 +84,17 @@ object CarButtonsRunner {
         e.apply()
     }
 
+    /** Whether a press on the car's Home button opens Driftwood now: the buttons are read and followed, and it has that job. */
+    fun opensHome(c: Context): Boolean = thread?.isAlive == true && enabled(c) && config.pushes[CarButtons.Button.HOME] == CarButtons.Action.HOME &&
+        FiskerLauncher.defaultMayAct(prefs(c).contains(CarButtons.ENABLED_KEY), ClimateOverlay.launcher.value) && VhalBridge.lately()
+
+    /** Stricter than [opensHome], for a view nothing else leads out of: Home's own value was read a moment ago too. */
+    fun homeWorks(c: Context): Boolean = statusState.value == LISTENING && enabled(c) && SystemClock.elapsedRealtime() - homeReadAt <= HOME_READ_MS &&
+        config.action(CarButtons.Button.HOME, CarButtons.UP) == CarButtons.Action.HOME
+    /** When the Home button's own value was last read: a bridge may answer everything else. */
+    @Volatile private var homeReadAt = Long.MIN_VALUE / 2
+    private const val HOME_READ_MS = 8_000L
+
     /** The owner's saved choices. */
     fun load(c: Context): CarButtons.Config {
         val all = prefs(c).all
@@ -326,6 +337,7 @@ object CarButtonsRunner {
                 }
                 if (failures != 0) { failures = 0 }
                 if (statusState.value != LISTENING) statusState.value = LISTENING
+                if (raw[CarButtons.Button.HOME.ordinal] != CarButtons.UNREAD) homeReadAt = t0
                 engine.tick(raw, t0, config, sink)
                 var bits = 0
                 for (i in 0 until n) {
@@ -368,7 +380,7 @@ object CarButtonsRunner {
     private fun publishHeld(bits: Int) { if (heldState.value != bits) heldState.value = bits }
 
     private fun fire(c: Context, b: CarButtons.Button, dir: Int, a: CarButtons.Action, repeat: Boolean) {
-        if (SteeringAdjust.holdsButton(b, SteeringAdjustRunner.adjusting)) return   // the left pad moves the column (its keys do)
+        if (SteeringAdjust.holdsButton(b, SteeringAdjustRunner.adjusting)) return
         fireAction(c, b.label, a, repeat)
     }
 
@@ -411,12 +423,48 @@ object CarButtonsRunner {
      * is being sent go out together after it ([roll]); true for those too.
      */
     fun volume(dir: Int, repeat: Boolean = false, done: (Int?, Int?) -> Unit = { _, _ -> }): Boolean {
+        val c = app
+        if (AmpVolume.inCall(c)) {
+            if (repeat) return task(loud, true) { phoneVolume(c, dir, 1, done) }
+            if (!phoneRoll.press(dir)) return true
+            val taken = task(loud) {
+                val steps = phoneRoll.take()
+                if (steps != 0) phoneVolume(c, Integer.signum(steps), kotlin.math.abs(steps), done)
+            }
+            if (!taken) phoneRoll.take()
+            return taken
+        }
         if (repeat) return task(loud, true) { volumeStep(dir, 1, true, done) }
         if (!roll.press(dir)) return true                          // the one that waits takes it along
         val taken = task(loud) { roll.take().let { n -> if (n != 0) volumeStep(Integer.signum(n), Math.abs(n), false, done) } }
         if (!taken) roll.take()
         return taken
     }
+    private val phoneRoll = AmpVolume.Roll()
+
+    /** The level last sent in a call, and when: the car tells it only half a second later, and the next click goes on from it. */
+    private var callSent: Int? = null
+    private var callSentAt = 0L
+
+    private fun phoneVolume(c: Context?, dir: Int, presses: Int, done: (Int?, Int?) -> Unit): Int? {
+        val now = SystemClock.elapsedRealtime()
+        val sent = callSent?.takeIf { now - callSentAt in 0..CarButtons.PENDING_MS }
+        val plan = AmpVolume.plan(if (sent == null) AmpVolume.phoneLevel() else null, sent, now - callSentAt, dir, presses)
+        if (!AmpVolume.inCall(c)) return null
+        if (plan is AmpVolume.Plan.Send && !phoneTo(c, plan.value)) { callSent = null; return null }
+        val level = when (plan) {
+            is AmpVolume.Plan.Send -> plan.value
+            is AmpVolume.Plan.AtEnd -> plan.level
+            else -> null
+        }
+        ClimateOverlay.flash(AmpVolume.note(plan), c, icon = VOLUME)
+        done(level, AmpVolume.MAX)
+        return level
+    }
+
+    private fun phoneTo(c: Context?, level: Int): Boolean =
+        VhalBridge.callLevel(level) { AmpVolume.inCall(c) }.isOk.also { if (it) { callSent = level; callSentAt = SystemClock.elapsedRealtime() } }
+
     private val roll = AmpVolume.Roll()
     /** A step that took this long from the key to the car's answer is worth a line. */
     private const val SLOW_MS = 700L
@@ -454,6 +502,7 @@ object CarButtonsRunner {
     private fun volumeStep(dir: Int, presses: Int, repeat: Boolean, done: (Int?, Int?) -> Unit) {
         val c = app
         val now = SystemClock.elapsedRealtime()
+        if (AmpVolume.inCall(c)) return
         val up = VhalBridge.atHand()
         // the first notch in a while: all it has to know in one go, or nothing at all when the strip has just read it
         val fresh = pendingVol != null && now - pendingVolAt in 0..CarButtons.PENDING_MS
@@ -465,7 +514,7 @@ object CarButtonsRunner {
             if (!up && muteState(c).muted) ClimateOverlay.flash(AmpMute.OFF_NO_BRIDGE, c, refresh = !repeat, icon = VOLUME)
         }
         val step = AmpVolume.step(dir, pendingVol, now - pendingVolAt, up, presses,
-            read = { levelAhead(now)?.let { VhalBridge.Result.Ok("$it") } ?: pressRead?.takeIf { r -> r != VhalBridge.Result.Err(VhalBridge.NO_REPLY) } ?: VhalBridge.read(AmpVolume.STATUS) }, write = { VhalBridge.writeVolume(it) })
+            read = { levelAhead(now)?.let { VhalBridge.Result.Ok("$it") } ?: pressRead?.takeIf { r -> r != VhalBridge.Result.Err(VhalBridge.NO_REPLY) } ?: VhalBridge.read(AmpVolume.STATUS) }, write = { if (AmpVolume.inCall(c)) VhalBridge.Result.Err("refused") else VhalBridge.writeVolume(it) })
         val took = SystemClock.elapsedRealtime() - loud.askedAt
         val line = "volume ${if (dir > 0) "+" else "-"}$presses${if (repeat) " (repeat)" else ""}: bridge ${if (up) "up" else "not answering"} -> $step, $took ms after the key"
         // a slow one is kept for the owner's report
@@ -672,10 +721,17 @@ object CarButtonsRunner {
      * a step during or right after it goes on from there (one after the other, with the steps). Above 0 it turns the speakers
      * on. Waits until it is sent; false when the car didn't take it. Off the main thread.
      */
-    fun slideTo(c: Context, level: Int): Boolean =
-        runCatching { loud.worker.submit(java.util.concurrent.Callable { slide(c, level) }).get() }.getOrDefault(false)
+    fun slideTo(c: Context, level: Int): Boolean {
+        val call = AmpVolume.inCall(c)
+        return runCatching { loud.worker.submit(java.util.concurrent.Callable {
+            call == AmpVolume.inCall(c) && slide(c, level)
+        }).get() }.getOrDefault(false)
+    }
 
     private fun slide(c: Context, level: Int): Boolean {
+        if (AmpVolume.inCall(c)) {
+            return phoneTo(c, level).also { if (it) ClimateOverlay.volumeShown(level, AmpVolume.MAX) }
+        }
         if (VhalBridge.writeVolume(level) is VhalBridge.Result.Err) { levelLost(); return false }
         val now = SystemClock.elapsedRealtime()
         pendingVol = level; pendingVolAt = now
@@ -806,11 +862,11 @@ object CarButtonsRunner {
      * press may wait behind one. A held rocker never piles up writes behind a slow bridge. True when the change was
      * taken (queued), false when it was dropped (temp / fan / volume / toggleMute return this).
      */
-    private fun task(lane: Lane, repeat: Boolean = false, job: () -> Unit): Boolean {
+    private fun task(lane: Lane, repeat: Boolean = false, waits: Boolean = false, job: () -> Unit): Boolean {
         val queued = lane.queued
         while (true) {
             val n = queued.get()
-            if (!CarButtons.admit(n, repeat)) { keyLog("dropped: ${if (repeat) "a repeat" else "a press"} while $n change(s) in flight"); return false }
+            if (!waits && !CarButtons.admit(n, repeat)) { keyLog("dropped: ${if (repeat) "a repeat" else "a press"} while $n change(s) in flight"); return false }
             if (queued.compareAndSet(n, n + 1)) break
         }
         val at = SystemClock.elapsedRealtime()
@@ -842,7 +898,23 @@ object CarButtonsRunner {
      * both sides when linked. Sent through ClimateControl.setTemp (VhalBridge.writeTemp, any gear, LO..HI).
      * [repeat]: a held rocker's repeat (the linked state isn't reread, the strip isn't reread).
      */
-    fun temp(driverSide: Boolean, dir: Int, repeat: Boolean = false) = task(air, repeat) {
+    fun temp(driverSide: Boolean, dir: Int, repeat: Boolean = false): Boolean =
+        gathered(if (driverSide) driverRoll else passengerRoll, dir, repeat) { d, n -> tempStep(driverSide, d, n, repeat) }
+
+    /** Quick taps while a change is being sent (it takes up to half a second) go out together after it: none is lost. As the volume's [roll]. */
+    private val driverRoll = AmpVolume.Roll(CLIMATE_ROLL)
+    private val passengerRoll = AmpVolume.Roll(CLIMATE_ROLL)
+    private val fanRoll = AmpVolume.Roll(CLIMATE_ROLL)
+    private const val CLIMATE_ROLL = 8
+    /** [step]: the direction, and how many. */
+    private fun gathered(roll: AmpVolume.Roll, dir: Int, repeat: Boolean, step: (Int, Int) -> Unit): Boolean {
+        if (repeat) return task(air, true) { step(dir, 1) }
+        if (!roll.press(dir)) return true                          // the one that waits takes it along
+        // each roll waits once at most, so nothing piles up: its turn always comes
+        return task(air, waits = true) { roll.take().let { n -> if (n != 0) step(Integer.signum(n), Math.abs(n)) } }.also { if (!it) roll.take() }
+    }
+
+    private fun tempStep(driverSide: Boolean, dir: Int, presses: Int, repeat: Boolean) {
         val now = SystemClock.elapsedRealtime()
         val synced = if (repeat && now - syncReadAt in 0..CarButtons.PENDING_MS) syncRead
             else readDouble(SYNC_STATUS)?.let { it == 1.0 }.also { syncRead = it; syncReadAt = now }
@@ -854,13 +926,13 @@ object CarButtonsRunner {
         val fresh = pending != null && now - pendingTempAt in 0..CarButtons.PENDING_MS
         val current = if (fresh) null else readDouble(first.status)?.takeIf { it in 15.0..35.0 }
         val base = CarButtons.base(current, pending, now - pendingTempAt)
-        if (base == null) { ClimateOverlay.flash("${first.label} temperature not read: nothing sent", app, refresh = !repeat); return@task }
+        if (base == null) { ClimateOverlay.flash("${first.label} temperature not read: nothing sent", app, refresh = !repeat); return }
         val fahrenheit = runCatching {
             org.oceanlive.nova.cluster.Units.fahrenheit(org.oceanlive.nova.cluster.ClusterConfig.settings.value.units)
         }.getOrDefault(false)
-        val target = ClimateControl.stepTempShown(base, dir, fahrenheit) ?: run {
+        val target = ClimateControl.stepsTempShown(base, dir, presses, fahrenheit) ?: run {
             ClimateOverlay.flash("${first.label} temperature: already the ${if (dir > 0) "warmest" else "coolest"}", app, refresh = !repeat)
-            return@task
+            return
         }
         var err: String? = null
         for (t in targets) {
@@ -877,13 +949,21 @@ object CarButtonsRunner {
         else ClimateOverlay.flash("${first.label} temperature: $err", app, refresh = !repeat)
     }
 
+    /** The temperature of [driverSide] and the fan as just sent, while the car's readings may still be the old ones; null: nothing lately. */
+    fun sentTemp(driverSide: Boolean): Double? = pendingTemp?.takeIf { (pendingTempSide ?: driverSide) == driverSide && SystemClock.elapsedRealtime() - pendingTempAt in 0..CarButtons.PENDING_MS }
+    fun sentFan(): Int? = pendingFan?.takeIf { SystemClock.elapsedRealtime() - pendingFanAt in 0..CarButtons.PENDING_MS }
+
     /** One fan step ([dir] +1 faster, -1 slower), shared by the fan rocker and the climate strip's Air page. */
-    fun fan(dir: Int, repeat: Boolean = false) = task(air, repeat) {
+    fun fan(dir: Int, repeat: Boolean = false): Boolean = gathered(fanRoll, dir, repeat) { d, n -> fanStep(d, n, repeat) }
+
+    private fun fanStep(dir: Int, presses: Int, repeat: Boolean) {
         val now = SystemClock.elapsedRealtime()
         val pending = pendingFan
         val fresh = pending != null && now - pendingFanAt in 0..CarButtons.PENDING_MS
         val current = if (fresh) null else readDouble(LiveCatalog.FAN)?.toInt()
-        val base = CarButtons.base(current, pending, now - pendingFanAt)
+        val from = CarButtons.base(current, pending, now - pendingFanAt)
+        // several at once: all but the last are only counted, the last is what is sent
+        val base = if (fanOffByStrip) from else ClimateControl.fanBase(from, dir, presses)
         // lowering past 1 turns the A/C off (ClimateControl.fanPlan): only on a first press, only when the A/C reads
         // on, and not again right after (its reading can lag, and a second press would turn it back on)
         val offByStrip = fanOffByStrip

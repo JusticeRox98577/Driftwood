@@ -17,9 +17,11 @@ class ProfileStore(private val dir: File) {
         val active: String? = null,
         val last: String? = null,
         val askAtStart: Boolean = true,
+        /** [active]'s settings are only on their way into the app's own: a start that finds this puts them in place first. */
+        val switching: Boolean = false,
     ) {
         fun toJson(): JSONObject = JSONObject().put("order", JSONArray(order)).put("askAtStart", askAtStart)
-            .apply { active?.let { put("active", it) }; last?.let { put("last", it) } }
+            .apply { if (switching) put("switching", true);  active?.let { put("active", it) }; last?.let { put("last", it) } }
 
         companion object {
             fun fromJson(o: JSONObject?): Index {
@@ -27,7 +29,7 @@ class ProfileStore(private val dir: File) {
                 val a = o.optJSONArray("order")
                 val order = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optString(it).takeIf(::validId) }
                 return Index(order.distinct(), o.optString("active").takeIf(::validId), o.optString("last").takeIf(::validId),
-                    o.optBoolean("askAtStart", true))
+                    o.optBoolean("askAtStart", true), o.optBoolean("switching", false))
             }
         }
     }

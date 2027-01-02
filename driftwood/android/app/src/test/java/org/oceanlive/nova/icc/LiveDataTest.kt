@@ -67,16 +67,13 @@ class LiveDataTest {
     @Test fun confidence() {
         assertEquals(LiveCatalog.Confidence.FISKER, r(LiveCatalog.SOC_USABLE).confidence)   // not in vhal-confirmed.md yet
         assertFalse(r(LiveCatalog.SOC_USABLE).unconfirmed)
-        // cars have two scales for the doggy windows, so theirs is the bare number
-        assertTrue(r("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO").unconfirmed)
         // only what docs/vhal-confirmed.md records is CONFIRMED
-        assertEquals(setOf(LiveCatalog.PACK_KW, "FISKER_BUS2_BCM_AP_FL_LEFRNTWINPOSNINFO"),
+        assertEquals(setOf(LiveCatalog.PACK_KW, "FISKER_BUS1_BCM_CENLOCKSWTSTS") + OpenParts.Part.entries.map { it.prop },
             LiveCatalog.ALL.filter { it.confidence == LiveCatalog.Confidence.CONFIRMED }.map { it.prop }.toSet())
         // conversions not yet observed on the car are unconfirmed
         for (p in listOf(LiveCatalog.DRIVER_SET, LiveCatalog.PASSENGER_SET, "FISKER_BUS1_DSMC_DRVRSEATHEATGSTS",
                 "FISKER_BUS1_PSM_PASSSEATHEATGSTS", "FISKER_BUS1_TBOX_CONN_TYP", LiveCatalog.TIME_TO_LIMIT)) assertTrue(p, r(p).unconfirmed)
         assertTrue(r(LiveCatalog.PACK_V).unconfirmed)
-        assertTrue(r("FISKER_BUS2_BCM_AP_FL_RIFRNTWINPOSNINFO").unconfirmed)
     }
 
     // ---- conversions ----
@@ -194,9 +191,28 @@ class LiveDataTest {
         assertEquals(LiveCatalog.DASH, fmt(p, "101"))
     }
 
-    @Test fun doggyWindowsAreTheCarsOwnNumber() {
-        assertEquals("92.5", fmt("FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", "92.5")); assertEquals("127.5", fmt("FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", "127.5"))
-        assertEquals("0", fmt("FISKER_BUS2_BCM_AP_TL_RIREWINSTS", "0")); assertEquals("1", fmt("FISKER_BUS2_BCM_AP_TL_RIREWINSTS", "1"))
+    /** As the big windows, on the scale the car has shown; its own number until then. */
+    @Test fun smallWindowsSayHowFarTheyAreOpen() {
+        val doggy = "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO"; val tailgate = "FISKER_BUS2_BCM_AP_RW_WINPOSNINFO"
+        val was = LiveCatalog.glassScale
+        try {
+            LiveCatalog.glassScale = { null }; assertEquals("92.5", fmt(doggy, "92.5"))
+            LiveCatalog.glassScale = { OpenParts.Scale.ZERO }
+            assertEquals("Closed", fmt(doggy, "0.0")); assertEquals("50% open", fmt(doggy, "46.5")); assertEquals("Fully open", fmt(doggy, "92.5"))
+            assertEquals("Closed", fmt(tailgate, "0.0")); assertEquals("48% open", fmt(tailgate, "47.0")); assertEquals("Fully open", fmt(tailgate, "98.0"))
+            LiveCatalog.glassScale = { OpenParts.Scale.HIGH }
+            assertEquals("Closed", fmt(doggy, "127.5")); assertEquals("Fully open", fmt(doggy, "0"))
+        } finally { LiveCatalog.glassScale = was }
+        // the lock as it was seen to say it; and the statuses are only for the scale, no rows of their own
+        assertEquals("Locked", fmt("FISKER_BUS1_BCM_CENLOCKSWTSTS", "0")); assertEquals("Unlocked", fmt("FISKER_BUS1_BCM_CENLOCKSWTSTS", "1"))
+        assertFalse(LiveCatalog.inGroup(Group.BODY).any { "status" in it.label })
+    }
+
+    @Test fun theDoorsInAFewWords() {
+        fun words(vararg v: Pair<String, String>) = org.oceanlive.nova.ui.CarDoors.words(mapOf(*v)::get)
+        val doors = OpenParts.Part.entries.filter { it.kind == OpenParts.Kind.DOOR }.map { it.prop }; val lock = org.oceanlive.nova.ui.CarDoors.LOCK
+        assertEquals("Closed · Locked", words(*doors.map { it to "0" }.toTypedArray(), lock to "0")); assertEquals("Driver door open · Unlocked", words(OpenParts.Part.DRIVER_DOOR.prop to "1", lock to "1"))
+        assertEquals("Locked", words(lock to "0", doors[0] to "0")); assertNull(words())
     }
 
     @Test fun minutes() {

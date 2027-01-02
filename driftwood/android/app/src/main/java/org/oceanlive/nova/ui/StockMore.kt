@@ -74,7 +74,7 @@ object StockMore {
     /** The "More" of Home and of Media, asked for from elsewhere (Home and Work, the sleep timer: ui/SettingsIndex.kt). */
     const val MORE = "more"
 
-    /** Apps' "Arrange": in Park only, a page of its own (ui/AppsArrange.kt). */
+    /** Apps' "Arrange": a page of its own (ui/AppsArrange.kt). */
     val ARRANGE = StockExtra("Your apps first", "Star the ones you use, hide the rest", Tab.APPS, "arrange", "Arrange")
 
     /** Battery's cheap hours (ui/OffPeakPage.kt). */
@@ -210,7 +210,7 @@ fun StockPage(tab: Tab, tabs: List<Tab>, modifier: Modifier = Modifier, inset: D
     val extras = StockMore.of(tab, tabs)
     // null: the first view; MORE: the extras; else the part of this page that is open
     val given = LocalStockFrame.current?.part
-    var view by rememberSaveable(tab.name) { mutableStateOf(given) }
+    var view by rememberKept(tab, "part", tab.name) { given }
     // "show my trips", or an extra on another page: straight to that part (the page takes the request itself)
     val asked by VoiceNav.pending.collectAsState()
     LaunchedEffect(asked) { asked?.takeIf { it.tab == tab && it.page != null && VoiceNav.fresh(it) }?.let { view = it.page; if (it.page == StockMore.HEALTH || it.page == StockMore.MORE || it.page == StockMore.ARRANGE.page) VoiceNav.pendingTaken(it.id) } }
@@ -225,7 +225,7 @@ fun StockPage(tab: Tab, tabs: List<Tab>, modifier: Modifier = Modifier, inset: D
             val room = Modifier.weight(1f).fillMaxWidth()
             when (tab) {
                 Tab.CAR -> StockCarPage(room, extras, open)
-                Tab.MEDIA -> StockMediaPage(room, extras, open) { view = StockMore.MORE }
+                Tab.MEDIA -> MusicAppsPage(room) { StockMediaPage(it, extras, open) { view = StockMore.MORE } }
                 Tab.APPS -> StockAppsPage(room, extras, open)
                 else -> page(room.padding(start = inset, top = inset, end = inset, bottom = if (StockMore.runsOn(tab, null)) 0.dp else inset))
             }
@@ -295,7 +295,7 @@ internal fun StockCameraKeys() {
 internal fun StockFact(name: String, value: String, modifier: Modifier = Modifier) {
     val c = Stock.colours
     Column(modifier.padding(bottom = 34.dp)) {
-        StockLine(name, color = if (c === Stock.Night) NovaColors.Muted else c.quiet)
+        StockLine(name, color = if (!c.day) NovaColors.Muted else c.quiet)
         StockHeading(value, Modifier.padding(top = 4.dp))
     }
 }

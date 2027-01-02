@@ -156,7 +156,7 @@ class CarSoundTest {
     }
 
     /**
-     * What the amplifier reads decides, whatever size the car says it has, and it stays that way. The size is asked for until there
+     * The biggest sound system has them whatever the amplifier reads; else the amplifier decides. It stays that way. The size is asked for until there
      * is a clear answer, and both are in the Drive log after every start.
      */
     @Test fun whichCarHasFive() {
@@ -171,11 +171,20 @@ class CarSoundTest {
             assertTrue(CarSound.flow.value.here!!); return CarSound.flow.value.five
         }
         for (size in listOf("2", "1", "0", "", "error: closed", null)) {
-            outer = null; assertFalse("no such readings: $size", start(size)); assertEquals(1, asked.get())
+            outer = null; assertEquals("no such readings: $size", size == "2", start(size)); assertEquals(1, asked.get())
             outer = "10"; assertTrue("whatever it says: $size", start(size)); assertEquals(size.takeIf { it in listOf("0", "1", "2") }, prefs.getString("soundSystemSize", null))
             assertTrue("it stays, also while the amplifier hasn't said anything yet", start(size, new = false)); assertEquals("asked again only without a clear answer", if (size in listOf("0", "1", "2")) 0 else 1, asked.get())
             outer = "0"; assertEquals("0 for both: only the biggest is believed", size == "2", start(size))
         }
+        // the size was kept by a Driftwood that still waited for the readings
+        outer = null; prefs.edit().putString("soundSystemSize", "2").remove("soundOuterTones").apply(); assertTrue(start("2", new = false)); assertTrue(CarSound.flow.value.els)
+        // the car's ADB comes up later than Driftwood
+        CarSound.sizeAgainMs = 20L
+        try {
+            prefs.edit().remove("soundSystemSize").remove("soundOuterTones").apply(); fresh(); CarSound.there = { true }; val tries = java.util.concurrent.atomic.AtomicInteger()
+            CarSound.sizeOf = { if (tries.incrementAndGet() < 4) error("no ADB yet") else "2" }
+            CarSound.look(context); soon("asked again") { CarSound.flow.value.five && CarSound.flow.value.els }; CarSound.settleForTest(); assertEquals(4, tries.get())
+        } finally { CarSound.sizeAgainMs = 15_000L }
         fresh(); CarSound.look(context); CarSound.settleForTest(); assertFalse("no such library", CarSound.flow.value.here!!)
         assertTrue(sets.isEmpty())
     }
@@ -343,7 +352,7 @@ class CarSoundTest {
         fun start(gear: Gear? = null, up: Boolean = true, drives: Boolean = false) {
             VhalBridge.gear = { Gear.P }; assertNull(set(Settings(Tones(sub = 2, bass = 4), surround = true)))
             fresh(here = true); if (!up) five(); CarSound.carStarted = { true }; CarSound.drives = { this.drives }; this.up = up; this.drives = drives; VhalBridge.gear = { gear }
-            VhalBridge.recheck(); clear(); CarSound.atServiceStart(context); Thread.sleep(80); CarSound.settleForTest()
+            VhalBridge.recheck(); clear(); CarSound.atServiceStart(context); soon { calls.size >= 5 }; Thread.sleep(60); CarSound.settleForTest()
             assertEquals("the tones don't wait", 5, calls.size); assertEquals(emptyList<String>(), sets)
         }
         fun soonAll(n: Int) { soon { sets.size >= n }; Thread.sleep(60); CarSound.settleForTest() }

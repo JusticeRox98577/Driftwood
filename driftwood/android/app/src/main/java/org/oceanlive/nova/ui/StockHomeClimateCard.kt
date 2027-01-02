@@ -1,18 +1,17 @@
 package org.oceanlive.nova.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -25,8 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -34,165 +33,139 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.oceanlive.nova.icc.ClimateActions
 import org.oceanlive.nova.icc.ClimateControl
+import org.oceanlive.nova.icc.ClimatePages
 import org.oceanlive.nova.icc.DriveSide
 import org.oceanlive.nova.icc.StockClimate
 import org.oceanlive.nova.icc.VhalBridge
-import org.oceanlive.nova.ui.StockClimateLogic.Head
 
 /**
- * How Home's climate card shares out its height (pure, for the tests), in dp at the card's own size on the car, 485 x 717:
- * the power key, the temperatures, the two rows of keys and the room between them. A card up to that size is the stock
- * one, a lower one all of it smaller; in a taller one the room between stops at [MOST] and the keys take what is left, as
- * they do where this build has no power key, whose place closes.
+ * How Home's climate card lies in its height (pure, for the tests), in dp at the card's own size on the car, 485 x 717:
+ * the temperatures over the front seats, the seats under them, a key in each. A smaller card shows all of it smaller, and
+ * one too small for that the front seats alone; a higher one has the rest of its height over, between and under them.
  */
 internal object StockHomeClimate {
     private const val W = 485f
-    private const val H = 560f
-    private const val KEY = 125f
-    private const val POWER = 110f
-    private const val TEMPS = 130f
-    /** Under the keys, and between their two rows. */
-    const val FOOT = 25f
-    const val BETWEEN = 20f
-    /** The most room over, under and between the power key and the temperatures. */
-    const val MOST = 88f
-    /** A key this high still looks like a key. */
-    private const val KEY_MOST = 260f
+    /** The picture's own size, with the seats' middles left and right of its middle, and how far down they are. */
+    const val SEATS_W = 532f
+    const val SEATS_H = 577f
+    private const val FRONT_X = 124.5f
+    private const val FRONT_Y = 85f
+    private const val REAR_X = 119f
+    private const val REAR_Y = 393f
+    /** The front seats alone end here. */
+    private const val FRONT_END = 285f
+    /** The picture on the card. */
+    private const val PICTURE = .88f
+    const val TEMPS = 80f
+    const val KEY = 92f
+    /** The least room over, between and under the two. */
+    private const val AIR = 24f
+    /** Below this all four keys get too small for a finger. */
+    private const val SMALL = .72f
     /** A wider and higher card (the turned screen's) shows all of it a little larger. */
     private const val SCALE_MOST = 1.3f
 
-    /** [scale] of everything; then in the scaled dp: [top] over the first thing, [mid] under the power key, [low] under the temperatures, [key] each row's height. */
-    data class Lay(val scale: Float, val top: Float, val mid: Float, val low: Float, val key: Float)
+    /** [scale] of everything; then in the scaled dp: [gap] over the temperatures, between and under, [seats] the height of what is seen of the picture. */
+    data class Lay(val scale: Float, val gap: Float, val rear: Boolean, val seats: Float) {
+        val pictureW: Float get() = SEATS_W * PICTURE
+        val pictureH: Float get() = SEATS_H * PICTURE
+        /** The middle of a seat's key from the picture's middle and top. */
+        fun x(rear: Boolean): Float = (if (rear) REAR_X else FRONT_X) * PICTURE
+        fun y(rear: Boolean): Float = (if (rear) REAR_Y else FRONT_Y) * PICTURE
+    }
 
-    fun of(w: Float, h: Float, power: Boolean): Lay {
-        val scale = minOf(SCALE_MOST, w / W, h / H).coerceAtLeast(.3f)
-        val rest = h / scale - TEMPS - FOOT - BETWEEN - 2 * KEY - if (power) POWER else 0f
-        // the stock card's own shares: .9 over the power key, .84 under it, .3 under the numbers
-        val shares = if (power) floatArrayOf(.9f, .84f, .3f) else floatArrayOf(.55f, 0f, .45f)
-        val all = shares.sum()
-        val gaps = shares.map { (rest * it / all).coerceIn(0f, MOST) }
-        val key = (KEY + (rest - gaps.sum()) / 2).coerceIn(KEY, KEY_MOST)
-        // what even the largest keys leave goes over and under everything
-        val over = ((h / scale - TEMPS - FOOT - BETWEEN - 2 * key - (if (power) POWER else 0f) - gaps.sum()) / 2).coerceAtLeast(0f)
-        return Lay(scale, gaps[0] + over, gaps[1], gaps[2] + over, key)
+    fun of(w: Float, h: Float): Lay {
+        fun high(rear: Boolean) = (if (rear) SEATS_H else FRONT_END) * PICTURE
+        fun fits(rear: Boolean) = minOf(SCALE_MOST, w / W, h / (TEMPS + high(rear) + 3 * AIR)).coerceAtLeast(.3f)
+        val all = fits(true); val front = fits(false)
+        val rear = all >= SMALL || front <= all
+        val scale = if (rear) all else front
+        return Lay(scale, ((h / scale - TEMPS - high(rear)) / 3).coerceAtLeast(0f), rear, high(rear))
     }
 }
 
 /**
- * Home's climate card of the Stock look, after the stock home page: the power key, both set temperatures over their glow
- * (one in the middle while SYNC is on), and AUTO, SYNC, recirculation and A/C at the foot. A tap beside the keys opens
- * the climate page ([onOpen]). Every state is the car's reading; a key this car hasn't got leaves no gap.
+ * Home's climate card of the Stock look, after the stock home page: both set temperatures, and under them the cabin from
+ * above with each seat's heat in it. Lit while the climate runs. A tap beside the seats opens the climate page ([onOpen]).
+ * Every state is the car's reading; a rear seat without heat has no key.
  */
 @Composable
 fun StockHomeClimateCard(modifier: Modifier = Modifier, bridge: Boolean? = rememberClimateBridge(), onOpen: () -> Unit) {
     val c = Stock.colours
     val r = rememberStockClimate()
-    val rhd by DriveSide.flow(LocalContext.current).collectAsState()
+    val rhd = DriveSide.flow(LocalContext.current).collectAsState().value == true
     // a press that didn't go through: said at the top of the screen, the card has no room for words
     val toast = LocalToast.current
     var msg by remember { mutableStateOf("") }
     LaunchedEffect(msg) { if (msg.isNotEmpty()) { toast(msg); msg = "" } }
     val note: (String) -> Unit = remember { { msg = it } }
     val context = LocalContext.current
-    fun tap(k: Head) {
-        if (stockHeadPress(k, r, note) && (k == Head.POWER || k == Head.SYNC)) StockClimateNews.take(context, StockClimateNews.keys(StockClimate.offers.value))?.let(toast)
-    }
+    val runs = StockClimate.runs(r.power, r.fan, r.ac)
+    val lit = runs == true && bridge != false
 
-    BoxWithConstraints(modifier.background(c.card, RoundedCornerShape(20.dp)).stockTap(label = "Open climate", onClick = onOpen)
-        .semantics { contentDescription = "Climate" }) {
+    BoxWithConstraints(modifier.background(if (lit) c.on else c.card, RoundedCornerShape(20.dp)).stockTap(label = "Open climate", onClick = onOpen)
+        .semantics { contentDescription = "Climate, ${stockState(runs)}" }) {
         val offers by StockClimate.offers.collectAsState()
-        val power = offers.power
-        val runs = stockHeadOn(Head.POWER, r)
-        val lay = StockHomeClimate.of(maxWidth.value, maxHeight.value, power)
-        val scale = lay.scale
+        val lay = StockHomeClimate.of(maxWidth.value, maxHeight.value)
         val outer = LocalDensity.current
-        CompositionLocalProvider(LocalDensity provides remember(outer, scale) { Density(outer.density * scale, outer.fontScale) }) {
+        CompositionLocalProvider(LocalDensity provides remember(outer, lay.scale) { Density(outer.density * lay.scale, outer.fontScale) }) {
             // nothing to show and nothing to press: what is missing, and the page that says what it needs
             if (bridge == false) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 StockBlank(StockPic.CLIMATE, "Climate", "The car's climate isn't answering yet", button = "Why", onClick = onOpen)
             }
             else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(lay.top.dp))
-                if (power) Box(Modifier.press { tap(Head.POWER) }
-                    .semantics { contentDescription = "Climate, ${stockState(runs)}" }) {
-                    StockPicture(StockPic.POWER, 110.dp, 110.dp, if (runs == null) Modifier.alpha(.5f) else Modifier, on = runs == true)
-                }
-                Spacer(Modifier.height(lay.mid.dp))
-                Temperatures(r, rhd == true)
-                Spacer(Modifier.height(lay.low.dp))
-                Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = StockHomeClimate.FOOT.dp), verticalArrangement = Arrangement.spacedBy(StockHomeClimate.BETWEEN.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(19.dp)) {
-                        for (k in listOf(Head.AUTO, Head.SYNC, Head.RECIRC)) if (k != Head.SYNC || offers.sync)
-                            HomeKey(k, stockHeadOn(k, r), Modifier.weight(1f).height(lay.key.dp)) { tap(k) }
+                Spacer(Modifier.height(lay.gap.dp))
+                Temperatures(r, rhd, lay.x(rear = false), if (lit) c.onKey else c.ink)
+                Spacer(Modifier.height(lay.gap.dp))
+                Box(Modifier.requiredSize(lay.pictureW.dp, lay.seats.dp)) {
+                    Box(Modifier.fillMaxSize().clipToBounds()) {
+                        StockPicture(StockPic.HOME_SEATS, lay.pictureW.dp, lay.pictureH.dp, Modifier.wrapContentHeight(Alignment.Top, unbounded = true))
                     }
-                    HomeKey(Head.AC, r.ac, Modifier.fillMaxWidth().height(lay.key.dp)) { tap(Head.AC) }
+                    fun at(left: Boolean, rear: Boolean) = Modifier.absoluteOffset(((lay.pictureW - StockHomeClimate.KEY) / 2 + (if (left) -1 else 1) * lay.x(rear)).dp,
+                        (lay.y(rear) - StockHomeClimate.KEY / 2).dp).size(StockHomeClimate.KEY.dp)
+                    val front by ClimateActions.seats.collectAsState()
+                    val back by StockClimate.rearSeats.collectAsState()
+                    for (left in listOf(true, false)) {
+                        val driver = left != rhd
+                        SeatHeat(left, if (driver) "Driver" else "Passenger", StockClimateLogic.seat(r, driver, front), at(left, rear = false), note,
+                            next = ClimatePages::seatNext) { l, done -> StockClimate.frontSeat(driver, l, done) }
+                        if (lay.rear && (if (left) offers.rearLeft else offers.rearRight))
+                            SeatHeat(left, if (left) "Rear left" else "Rear right", StockClimateLogic.rearSeat(r, left, back), at(left, rear = true), note,
+                                StockClimateLogic::seatNext) { l, done ->
+                                StockClimate.rearSeat(left, l, done)
+                                StockClimateNews.take(context, StockClimateNews.seats(StockClimate.offers.value))?.let(toast)
+                            }
+                    }
                 }
             }
         }
     }
 }
 
-/** One of the card's keys: periwinkle while it is on, grey while off, half faded while not known. */
+/** Both sides' set temperatures, each over its front seat, [x] from the middle. */
 @Composable
-private fun HomeKey(key: Head, on: Boolean?, modifier: Modifier, onClick: () -> Unit) {
-    val c = Stock.colours
-    // by day the card and the usual key are the same grey: a step darker, as the page's body
-    val off = if (c === Stock.Night) c.control else c.body
-    Box(modifier.press(onClick = onClick).background(if (on == true) c.homeOn else off, RoundedCornerShape(20.dp))
-        .semantics { contentDescription = "${key.label}, ${stockState(on)}" }, contentAlignment = Alignment.Center) {
-        val faded = if (on == null) Modifier.alpha(.5f) else Modifier
-        // by day the picture is black; on a lit key everything is white
-        if (key == Head.RECIRC) StockPicture(StockPic.RECIRC, 44.dp, 30.dp, faded, on = on == true, white = on == true)
-        else Text(key.label, faded, color = if (on == true) c.onKey else c.ink, fontFamily = Display, fontWeight = FontWeight.Bold,
-            fontSize = stockHeading(StockType.Title), maxLines = 1, softWrap = false)
-    }
-}
-
-/** Both sides' set temperatures, each over a glow in its colour; one for both while the car reads them as linked. */
-@Composable
-private fun Temperatures(r: StockClimate.Readings, rhd: Boolean) {
+private fun Temperatures(r: StockClimate.Readings, rhd: Boolean, x: Float, ink: Color) {
     val f = cabinFahrenheit()
-    val lit = !StockClimate.off(r.power, r.fan, r.ac) && r.fan != 0
-    val leftC = if (rhd) r.passengerC else r.driverC
-    val rightC = if (rhd) r.driverC else r.passengerC
-    // the glows reach over the numbers' line, but not over the card's sides
-    Box(Modifier.fillMaxWidth().height(130.dp).drawWithContent { clipRect(top = -size.height, bottom = 2 * size.height) { this@drawWithContent.drawContent() } }) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val half = maxWidth / 2
-            if (lit) {
-                if (leftC != null) Glow(StockPic.HOME_GLOW_LEFT, leftC, half, Modifier.align(Alignment.CenterStart))
-                if (rightC != null) Glow(StockPic.HOME_GLOW_RIGHT, rightC, half, Modifier.align(Alignment.CenterEnd))
-            }
-        }
-        if (r.sync == true) Temperature("Both sides", r.driverC ?: r.passengerC, f, Modifier.fillMaxWidth().align(Alignment.Center))
-        else Row(Modifier.fillMaxWidth().align(Alignment.Center)) {
-            Temperature(if (rhd) "Passenger" else "Driver", leftC, f, Modifier.weight(1f))
-            Temperature(if (rhd) "Driver" else "Passenger", rightC, f, Modifier.weight(1f))
+    Row(Modifier.requiredSize((4 * x).dp, StockHomeClimate.TEMPS.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (left in listOf(true, false)) {
+            val driver = left != rhd
+            Temperature(if (driver) "Driver" else "Passenger", if (driver) r.driverC else r.passengerC, f, ink, Modifier.weight(1f))
         }
     }
 }
 
-/** Twice as high as the line of numbers it glows behind. */
 @Composable
-private fun Glow(pic: StockPic, celsius: Double, width: Dp, modifier: Modifier) =
-    Box(modifier.size(width, 130.dp), contentAlignment = Alignment.Center) {
-        StockPicture(pic, width, 260.dp, Modifier.requiredSize(width, 260.dp), tint = Stock.glow(celsius, Themes.current.palette.light))
-    }
-
-@Composable
-private fun Temperature(who: String, celsius: Double?, fahrenheit: Boolean, modifier: Modifier) {
+private fun Temperature(who: String, celsius: Double?, fahrenheit: Boolean, ink: Color, modifier: Modifier) {
     val text = ClimateControl.tempDisplay(celsius, fahrenheit)
     Text(text, modifier.then(if (celsius == null) Modifier.alpha(.5f) else Modifier).semantics { contentDescription = if (celsius == null) "$who temperature not known" else "$who $text" },
-        color = Stock.colours.ink, fontFamily = Body, fontWeight = FontWeight.Normal,
-        // "21.5°" is a third longer than the "70°" the stock size is made for
-        fontSize = if (text.length > 4) 70.sp else StockType.Temp, textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
+        color = ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 64.sp, textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
 }
 
 /** Whether the car's climate can be reached: asked off the main thread until it answers, as the climate page does. */

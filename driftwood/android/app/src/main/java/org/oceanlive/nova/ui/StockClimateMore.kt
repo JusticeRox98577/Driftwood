@@ -52,6 +52,9 @@ import org.oceanlive.nova.icc.DriveSide
 import org.oceanlive.nova.icc.StockClimate
 import org.oceanlive.nova.message.MessageIcon
 import org.oceanlive.nova.message.Messages
+import org.oceanlive.nova.profile.ProfileIcon
+import org.oceanlive.nova.ui.StockClimateLogic.Foot
+import org.oceanlive.nova.ui.StockClimateLogic.Head
 import org.oceanlive.nova.ui.StockClimateLogic.More
 import org.oceanlive.nova.ui.kit.Button
 import org.oceanlive.nova.ui.kit.TextButton
@@ -78,10 +81,10 @@ private fun MoreOption(m: More, r: StockClimate.Readings, note: (String) -> Unit
             Switched("MAX A/C", "Coldest air, full fan", max.engaged) { ClimateActions.pressMaxAc(note); StockClimate.soon() }
         }
         More.FRONT_DEFROST -> Switched("Windshield defrost", "All air to the windshield", r.frontDefrost) {
-            ClimateActions.frontDefrost(r.frontDefrost) { stockFailed("Windshield defrost", note)(it); StockClimate.soon() }
+            stockHeadPress(Head.FRONT, r, note)
         }
         More.REAR_DEFROST -> Switched("Rear defrost", "Clears the back window", r.rearDefrost) {
-            stockPress(Control.REAR_DEFROST, 1, "Rear defrost", note)
+            stockHeadPress(Head.REAR, r, note)
         }
         More.AUTO_SEATS -> AutoSeats()
         More.VENTS -> StockOption("Vents", "Move all four at once") {
@@ -90,7 +93,11 @@ private fun MoreOption(m: More, r: StockClimate.Readings, note: (String) -> Unit
                 StockButton("Close all") { stockVents(StockClimateLogic.Knob.Closed, note) }
             }
         }
-        More.DOG -> Dog(note)
+        More.DOG -> Dog(note) { active, open ->
+            StockOption("Dog mode", if (active) "Running now" else "A calm message on both screens. Park only.") {
+                StockButton(if (active) "Show it" else "Set up", onClick = open)
+            }
+        }
         More.CAMPING -> {
             val st by CampingMode.state.collectAsState()
             val openTab = LocalOpenTab.current
@@ -113,6 +120,40 @@ private fun MoreOption(m: More, r: StockClimate.Readings, note: (String) -> Unit
             val on = StockClimateLogic.windshieldOnly(r.airflow, r.frontDefrost)
             Switched("Windshield air", "Only to the glass, not to the feet", on) { stockPress(Control.AIRFLOW, StockClimateLogic.windshieldPress(on), "Airflow", note) }
         }
+    }
+}
+
+/** Main page shortcuts use the same actions and confirmation flow as More. */
+@Composable
+internal fun StockClimateShortcut(key: Foot, modifier: Modifier, note: (String) -> Unit) {
+    @Composable fun button(label: String, on: Boolean, press: () -> Unit) {
+        val c = Stock.colours
+        val ink = if (on) c.onKey else c.ink
+        Column(modifier.stockTap(onClick = press).background(if (on) c.on else c.control, RoundedCornerShape(25.dp))
+            .semantics { contentDescription = "$label, ${stockState(on)}" },
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
+            when (key) {
+                Foot.MAX_AC -> MaxAcSymbol(Modifier.size(39.dp), ink)
+                Foot.DOG -> ProfileIconLines(ProfileIcon.PAW, 43.dp, ink)
+                Foot.WARM -> ProfileIconLines(ProfileIcon.FLAME, 43.dp, ink)
+                else -> Unit
+            }
+            StockWord(label, ink, StockType.Small)
+        }
+    }
+    when (key) {
+        Foot.DOG -> Dog(note) { active, open -> button("Dog mode", active, open) }
+        Foot.WARM -> {
+            val kind = ClimateProgram.Kind.WARM
+            val state by ClimatePrograms.state.collectAsState()
+            val busy by ClimatePrograms.busy.collectAsState()
+            button(kind.title, ClimatePrograms.shows(kind, state, busy)) { ClimatePrograms.press(kind) { _, words -> note(words) } }
+        }
+        Foot.MAX_AC -> {
+            val max by ClimateActions.maxAc.collectAsState()
+            button("MAX A/C", max.engaged) { ClimateActions.pressMaxAc(note); StockClimate.soon() }
+        }
+        else -> Unit
     }
 }
 
@@ -225,18 +266,18 @@ internal fun StockClimateDrivers(onBack: () -> Unit) {
 
 /**
  * Dog mode (icc/DogMode.kt): the same question before it starts, the same start and the same page as the other looks'
- * card (DogModeEntry), as one stock option.
+ * (DogModeStart), as one stock option.
  */
 @Composable
-private fun Dog(note: (String) -> Unit) {
+private fun Dog(note: (String) -> Unit, trigger: @Composable (Boolean, () -> Unit) -> Unit) {
     val context = LocalContext.current
     val left = remember { java.util.concurrent.atomic.AtomicBoolean() }
     DisposableEffect(Unit) { onDispose { left.set(true) } }
     var confirm by remember { mutableStateOf(false) }
     val running by DogMode.state.collectAsState()
-    StockOption("Dog mode", if (running.active) "Running now" else "A calm message on both screens. Park only.") {
-        StockButton(if (running.active) "Show it" else "Set up") {
-            if (running.active) { DogModeActivity.open(context); return@StockButton }
+    trigger(running.active) {
+        if (running.active) DogModeActivity.open(context)
+        else {
             val why = DogMode.mayStart()
             if (why != null) note(why) else confirm = true
         }

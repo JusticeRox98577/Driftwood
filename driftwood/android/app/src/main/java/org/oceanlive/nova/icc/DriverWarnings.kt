@@ -55,7 +55,7 @@ object DriverWarnings {
         TLR("tlr", 557844382, "Traffic-light warning", "The traffic-light alert.", "FISKER_BUS2_ADAS_STS_TLR"),
         BSD("bsd", 557844369, "Blind-spot warning", "The light and chime for a car in the blind spot.", "FISKER_BUS2_ADAS_BSDSTS"),
         DOW("dow", 557844389, "Door-exit warning", "The alert when you open a door into passing traffic.", "FISKER_BUS2_ADAS_DOW_STS"),
-        DCAA("dcaa", 557846674, "Driver attention warning", "The drowsiness and take-a-break alert. The most useful one to keep.", "FISKER_BUS2_ADAS_DCAASTS");
+        DCAA("dcaa", 557846674, "Driver attention warning", "The most useful one to keep.", "FISKER_BUS2_ADAS_DCAASTS");
     }
 
     const val OFF = 0

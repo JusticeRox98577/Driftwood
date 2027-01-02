@@ -24,8 +24,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   gear leaving Park or not read, the screen left, an error. The 0 is tried up to [OFF_TRIES] times; when none got
  *   through, or Driftwood was stopped during a move, only the 0 is tried again until the car took it (also after a
  *   restart: [OwedStop]).
- * - Read only, to log: the column's reach (Y, in/out) and tilt (Z, up/down) statuses ([Y_STS], [Z_STS]) and positions
- *   ([Y_POS], [Z_POS]), while nothing moves, so a read never delays the 0.
+ * - Read only, to log: the column's tilt (Y, up/down) and reach (Z, in/out) statuses ([Y_STS], [Z_STS]) and positions
+ *   ([Y_POS], [Z_POS]). During recall a separate reader checks progress without delaying the 0.
  * - The memory-sync commands ICC_STEERWHLYDIRDATASYNCNCMD / ZDIR (557843747 / 557843748) move the column to stored
  *   positions: never used here.
  *
@@ -112,6 +112,14 @@ object SteeringAdjust {
             move = m; held = false; used = now
             until = now + (NOTCH_MS * notches.coerceAtLeast(1)).coerceAtMost(NOTCH_MAX_MS)
         }
+        @Synchronized internal fun pulse(m: Move, ms: Long, now: Long) {
+            require(ms in WheelSeek.LEAST_MS..WheelSeek.MOST_MS)
+            move = m
+            held = false
+            used = now
+            until = now + ms
+        }
+        @Synchronized internal fun ticksLeft(now: Long) = (until - now).coerceIn(0L, TICK_MS)
         @Synchronized fun stop(now: Long) { used = now; clear() }
         /** Forgets everything (a session's start and end). */
         @Synchronized fun reset() { clear(); used = null }
@@ -160,6 +168,7 @@ object SteeringAdjust {
 
     enum class End(val log: String) {
         DONE("Done pressed"),
+        CANCELLED("wheel recall cancelled"),
         TIMEOUT("60 s without use"),
         LEFT_PARK("the gear left Park"),
         GEAR_UNKNOWN("the gear can't be read"),
@@ -204,7 +213,7 @@ object SteeringAdjust {
 
     /** Pure: one line for the log. */
     fun describe(c: Column): String =
-        "reach ${c.yPos ?: "not read"} (status ${c.ySts ?: "not read"}), tilt ${c.zPos ?: "not read"} (status ${c.zSts ?: "not read"})"
+        "reach ${c.zPos ?: "not read"} (status ${c.zSts ?: "not read"}), tilt ${c.yPos ?: "not read"} (status ${c.ySts ?: "not read"})"
 
     sealed class Outcome {
         data class Refused(val why: String) : Outcome()
@@ -234,6 +243,7 @@ object SteeringAdjust {
         is Outcome.Refused -> o.why
         is Outcome.Ended -> when (o.end) {
             End.DONE -> "Done"
+            End.CANCELLED -> "Wheel adjustment cancelled."
             End.TIMEOUT -> "Adjust ended: not used for a minute"
             End.LEFT_PARK, End.GEAR_UNKNOWN -> "Adjust ended: the car isn't in Park"
             End.DEMO -> "Adjust ended: Demo is on"
@@ -272,7 +282,16 @@ class SteeringAdjustEngine(
     private val busy = AtomicBoolean(false)
 
     /** [stopSignal]: the session's end asked for from outside (Done, the screen left). [onMove]: what moves now. */
-    fun run(stopSignal: () -> SteeringAdjust.End? = { null }, onMove: (SteeringAdjust.Move?) -> Unit = {}): SteeringAdjust.Outcome {
+    fun run(stopSignal: () -> SteeringAdjust.End? = { null }, onMove: (SteeringAdjust.Move?) -> Unit = {}, ready: () -> Unit = {}): SteeringAdjust.Outcome =
+        execute(stopSignal, onMove, null, ready = ready)
+
+    internal fun recall(seek: WheelSeek, stopSignal: () -> SteeringAdjust.End?,
+                        onMove: (SteeringAdjust.Move?) -> Unit = {},
+                        onRead: (SteeringAdjust.Column) -> Unit = {}): SteeringAdjust.Outcome =
+        execute(stopSignal, onMove, seek, onRead)
+
+    private fun execute(stopSignal: () -> SteeringAdjust.End?, onMove: (SteeringAdjust.Move?) -> Unit,
+                        seek: WheelSeek?, onRead: (SteeringAdjust.Column) -> Unit = {}, ready: () -> Unit = {}): SteeringAdjust.Outcome {
         val gate = when {
             mainThread() -> "Not on the main thread"
             else -> SteeringAdjust.disabledWhy(runCatching(gear).getOrNull(), runCatching(demo).getOrDefault(true))
@@ -280,11 +299,16 @@ class SteeringAdjustEngine(
         if (gate != null) { log("Adjust refused: $gate"); return SteeringAdjust.Outcome.Refused(gate) }
         if (!busy.compareAndSet(false, true)) return SteeringAdjust.Outcome.Refused("Already adjusting")
         wish.reset()
+        ready()
         var sent: SteeringAdjust.Move? = null       // the direction the car has now (or may have)
         var late = false                            // that direction got no clear answer: it may still reach the car
         var moves = 0
         var offSent = true
         var end = SteeringAdjust.End.ERROR
+        var guard: PulseGuard? = null
+        var plannedUntil = 0L
+        // One bounded reader, never awaited by the motor thread. Discard its future at every OFF.
+        var feedback: java.util.concurrent.Future<Pair<Long, SteeringAdjust.Column>>? = null
         try {
             if (isOwed()) {
                 log("the last move's 0 is still owed: sent first")
@@ -300,14 +324,38 @@ class SteeringAdjustEngine(
             while (true) {
                 val t = now()
                 val e = SteeringAdjust.endReason(t, wish.lastUse() ?: started, runCatching(gear).getOrNull(),
-                    runCatching(demo).getOrDefault(true), runCatching(stopSignal).getOrNull())
+                    runCatching(demo).getOrDefault(true), runCatching(stopSignal).getOrDefault(SteeringAdjust.End.ERROR))
                 if (e != null) { end = e; break }
+                if (guard?.expired == true) { end = SteeringAdjust.End.ERROR; break }
+                if (seek != null && t >= seek.deadline) {
+                    end = SteeringAdjust.End.DONE
+                    seek.expire()
+                    break
+                }
+                if (seek != null && sent != null) {
+                    if (t < plannedUntil && feedback?.isDone == true) {
+                        val (at, sample) = feedback.get()
+                        feedback = null
+                        seek.observe(sample, at)
+                        onRead(sample)
+                    }
+                    if (seek.mustStop(t)) wish.stop(t)
+                }
                 val want = wish.at(t)
                 if (sent != null && want != sent) {
                     // let go, or the other way: always the 0 first, so nothing a new direction waits for holds it back
+                    val stoppedAt = now()
+                    offSent = off()
                     sent = null
-                    offSent = off(); onMove(null)
+                    feedback?.cancel(false)
+                    feedback = null
+                    val expired = guard?.disarm() == true
+                    guard = null
+                    onMove(null)
+                    if (expired) { end = SteeringAdjust.End.ERROR; break }
+                    seek?.stopped(stoppedAt, now())
                     if (!offSent) { end = SteeringAdjust.End.REFUSED; break }       // the owed 0 is tried on outside
+                    if (seek?.result != null) { end = SteeringAdjust.End.DONE; break }
                     readAt = now()
                     continue                                                        // what is wanted by now, from rest
                 }
@@ -316,7 +364,16 @@ class SteeringAdjustEngine(
                     owed(true)
                     // from here on the car may be moving, whatever the answer
                     sent = want; offSent = false; late = true
-                    val how = write(want.code) { wish.at(now()) == want && stopSignal() == null }
+                    if (seek != null) {
+                        guard = PulseGuard((plannedUntil + 300 - now()).coerceAtLeast(0)) {
+                            write(SteeringAdjust.OFF) { true }
+                        }
+                    }
+                    val how = write(want.code) {
+                        seek?.started(now())
+                        wish.at(now()) == want && stopSignal() == null &&
+                            (seek == null || (guard?.expired == false && gear() == Gear.P && !demo()))
+                    }
                     late = how == VhalBridge.Steer.UNANSWERED
                     if (late) markLate()
                     when (how) {
@@ -324,6 +381,7 @@ class SteeringAdjustEngine(
                         VhalBridge.Steer.CANCELLED -> {
                             log("${want.label.lowercase()} not sent: let go meanwhile")
                             sent = null; offSent = true; owed(false)
+                            if (seek != null) { end = stopSignal() ?: SteeringAdjust.End.CANCELLED; break }
                         }
                         VhalBridge.Steer.FAILED, VhalBridge.Steer.UNANSWERED -> {
                             log("write ${want.code} ${if (late) "got no answer" else "failed"}"); end = SteeringAdjust.End.REFUSED; break
@@ -332,7 +390,36 @@ class SteeringAdjustEngine(
                     readAt = now()
                     continue
                 }
-                if (sent == null && t - readAt >= SteeringAdjust.POLL_MS) {
+                if (seek != null) {
+                    if (sent != null) {
+                        if (feedback == null && plannedUntil - now() > 100) {
+                            feedback = sensor.submit(java.util.concurrent.Callable {
+                                val at = now()
+                                at to runCatching(read).getOrDefault(SteeringAdjust.Column.UNREAD)
+                            })
+                        }
+                        val sleep = wish.ticksLeft(now())
+                        if (sleep > 0) pause(sleep)
+                        continue
+                    }
+                    if (seek.ready(t)) {
+                        // (the second axis goes by what was read at rest: a slow reading would only hold it up)
+                        val sample = if (seek.looks) runCatching(read).getOrDefault(SteeringAdjust.Column.UNREAD).also(onRead) else SteeringAdjust.Column.UNREAD
+                        // Recheck after the potentially slow read, then again before the actual write.
+                        val after = now()
+                        val stop = SteeringAdjust.endReason(after, started, gear(), demo(), stopSignal())
+                        if (stop != null) { end = stop; break }
+                        when (val step = seek.step(sample, after)) {
+                            is WheelSeek.Finished -> { end = SteeringAdjust.End.DONE; break }
+                            is WheelSeek.Pulse -> {
+                                wish.pulse(step.move, step.ms, after)
+                                plannedUntil = after + step.ms
+                                continue
+                            }
+                            WheelSeek.Wait -> Unit
+                        }
+                    }
+                } else if (sent == null && t - readAt >= SteeringAdjust.POLL_MS) {
                     // only while nothing moves: a slow read must not hold back the 0
                     readAt = t
                     val c = runCatching(read).getOrDefault(SteeringAdjust.Column.UNREAD)
@@ -345,6 +432,8 @@ class SteeringAdjustEngine(
             log("error while adjusting: ${t.javaClass.simpleName}: ${t.message}")
         } finally {
             if (sent != null) offSent = off(settles = !late)
+            guard?.disarm()
+            feedback?.cancel(false)
             wish.reset()
             runCatching { onMove(null) }
             if (late && offSent) {
@@ -356,6 +445,14 @@ class SteeringAdjustEngine(
             busy.set(false)
         }
         return SteeringAdjust.Outcome.Ended(end, moves, offSent)
+    }
+
+    companion object {
+        private val sensor by lazy {
+            java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+                Thread(r, "wheel-feedback").apply { isDaemon = true }
+            }
+        }
     }
 
     /** The whole wait, although a press or a release may end one pause early; interrupted: on without waiting. */
@@ -434,8 +531,17 @@ class OwedStop(
             val busy = inSession()
             if (!busy && runCatching(send).getOrDefault(false)) {
                 if (synchronized(lock) { lateFlag && move == m }) {   // the move may arrive out of order: one more 0 after lateMs
-                    synchronized(lock) { runCatching { lock.wait(lateMs) } }
-                    if (!inSession()) runCatching(send)
+                    // A wake-up must not shorten the window for a delayed direction command.
+                    val until = System.nanoTime() + lateMs * 1_000_000
+                    synchronized(lock) {
+                        while (move == m && owed) {
+                            val left = until - System.nanoTime()
+                            if (left <= 0) break
+                            try { lock.wait((left / 1_000_000).coerceAtLeast(1)) }
+                            catch (_: InterruptedException) { break }
+                        }
+                    }
+                    if (inSession() || !runCatching(send).getOrDefault(false)) continue
                 }
                 synchronized(lock) { if (move == m) note(false) }
                 runCatching(stopped)
@@ -444,6 +550,51 @@ class OwedStop(
             synchronized(lock) { if (owed) runCatching { lock.wait(retryMs(if (busy) tries else tries++)) } }
         }
     }
+}
+
+/**
+ * A move got no answer: its 0 went out on a connection of its own and may have passed it. Should the bridge come to the move only much
+ * later, more 0s end it, at [AT_MS] after it. Each is tried until the car took it, no new session starts before the last one has
+ * gone ([pending]), and what is left to do is kept over a restart ([save]).
+ */
+class LateStops(
+    private val send: () -> Boolean,
+    private val save: (Boolean) -> Unit,
+    private val now: () -> Long,
+    private val pause: (Long) -> Unit = Thread::sleep,
+    private val spawn: (Runnable) -> Unit = { Thread(it, "wheel-stop-later").apply { isDaemon = true; start() } },
+) {
+    @Volatile var pending = false
+        private set
+    private var since = 0L
+    private var round = 0
+    private var running = false
+
+    /** A move just went without an answer (or that is all that is known after a restart). */
+    fun begin() {
+        synchronized(this) {
+            // (kept by its own thread: the move's immediate 0 waits for no disk. Until then the owed 0's own note stands, see atServiceStart)
+            pending = true; since = now(); round++
+            if (running) return
+            running = true
+        }
+        try { spawn(Runnable(::work)) } catch (t: Throwable) { synchronized(this) { running = false }; throw t }
+    }
+
+    private fun work() {
+        while (true) {
+            runCatching { save(true) }
+            val (mine, from) = synchronized(this) { round to since }
+            for (at in AT_MS) {
+                // by the clock: a slow answer to one moves none of the others
+                while (now() < from + at && synchronized(this) { round == mine }) pause((from + at - now()).coerceIn(1, 1_000))
+                while (synchronized(this) { round == mine } && !runCatching(send).getOrDefault(false)) pause(AGAIN_MS)
+            }
+            synchronized(this) { if (round == mine) { pending = false; running = false; runCatching { save(false) }; return } }
+        }
+    }
+
+    companion object { val AT_MS = listOf(5_000L, 10_000L, 20_000L); const val AGAIN_MS = 500L }
 }
 
 /** The real car for [SteeringAdjustEngine]: VhalBridge (VhalProps entries only), the head unit's gear, DriveLog. */
@@ -471,6 +622,14 @@ object SteeringAdjustRunner {
     fun demo(): Boolean = runCatching { org.oceanlive.nova.Demo.on.value }.getOrDefault(false)
 
     private val wish = SteeringAdjust.Wish()
+    internal data class Progress(val target: WheelTarget, val column: SteeringAdjust.Column = SteeringAdjust.Column.UNREAD)
+    private val currentRecall = MutableStateFlow<Progress?>(null)
+    internal val recallProgress: StateFlow<Progress?> get() = currentRecall
+    internal fun cancelRecall(): Boolean {
+        if (currentRecall.value == null) return false
+        stop(SteeringAdjust.End.CANCELLED)
+        return true
+    }
     /** Wakes the session's thread: a press, a release or Done acts at once, not at the next look. */
     private val bell = Object()
     private var rung = false
@@ -479,12 +638,25 @@ object SteeringAdjustRunner {
     private fun clock() = android.os.SystemClock.elapsedRealtime()
 
     /** A button on the card went down / was let go, or was tapped by an accessibility service (one notch). */
-    fun hold(m: SteeringAdjust.Move) { if (adjusting) { wish.hold(m, clock()); ring() } }
-    fun release(m: SteeringAdjust.Move) { wish.release(m, clock()); ring() }
-    fun notch(m: SteeringAdjust.Move, notches: Int = 1) { if (adjusting) { wish.notch(m, notches, clock()); ring() } }
+    fun hold(m: SteeringAdjust.Move) { if (adjusting && currentRecall.value == null) { wish.hold(m, clock()); ring() } }
+    fun release(m: SteeringAdjust.Move) { synchronized(early) { if (heldEarly == m) heldEarly = null; wish.release(m, clock()) }; ring() }
+
+    /** A button held before its session runs: the press starts it, and moves as soon as it does, unless it was let go meanwhile. */
+    private val early = Any()
+    private var heldEarly: SteeringAdjust.Move? = null
+    private var takes = false
+    /** A button that is there without "Adjust" (Settings): it starts a session where none runs. */
+    fun press(m: SteeringAdjust.Move) {
+        if (currentRecall.value != null) return
+        if (synchronized(early) { if (takes && adjusting) { wish.hold(m, clock()); true } else { heldEarly = m; false } }) ring() else start()
+    }
+    private fun takesPresses() = synchronized(early) { takes = true; heldEarly?.let { wish.hold(it, clock()) }; heldEarly = null }
+    fun notch(m: SteeringAdjust.Move, notches: Int = 1) { if (adjusting && currentRecall.value == null) { wish.notch(m, notches, clock()); ring() } }
 
     /** The wheel's left-side keys while a session runs (CarKeys.Path); true: taken. */
     val keys = SteeringAdjust.Keys({ adjusting }, ::clock) { use, down, repeatCount ->
+        // the wheel's own key says Stop too; the others do nothing meanwhile
+        if (currentRecall.value != null) { if (down && use == SteeringAdjust.KeyUse.Stop) cancelRecall(); return@Keys }
         when (use) {
             is SteeringAdjust.KeyUse.Notch -> if (down) notch(use.move, repeatCount + 1)
             is SteeringAdjust.KeyUse.Hold -> if (!down) release(use.move) else if (repeatCount == 0) hold(use.move)
@@ -506,7 +678,7 @@ object SteeringAdjustRunner {
             log = ::log,
             owed = owedStop::note,
             isOwed = { owedStop.owed },
-            markLate = owedStop::markLate,
+            markLate = { owedStop.markLate(); lateStops.begin() },
         )
     }
 
@@ -514,11 +686,22 @@ object SteeringAdjustRunner {
     @Volatile private var app: Context? = null
     private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
 
+    private const val K_LATE = "steerAdjustLateStops"
+    private val lateStops = LateStops(
+        send = { VhalBridge.steer(SteeringAdjust.OFF) == VhalBridge.Steer.SENT },
+        save = { on -> app?.let { c -> prefs(c).edit().apply { if (on) putBoolean(K_LATE, true) else remove(K_LATE) }.commit() } },
+        now = ::clock,
+    )
+
     private val owedStop = OwedStop(
         send = { VhalBridge.steer(SteeringAdjust.OFF) == VhalBridge.Steer.SENT },
         inSession = { sessionState.value.active },
         // on disk before a move goes out, so Driftwood ending in between still knows ([atServiceStart])
-        save = { owed -> app?.let { c -> runCatching { prefs(c).edit().apply { if (owed) putBoolean(K_OWED, true) else remove(K_OWED) }.commit() } } },
+        save = { owed ->
+            // (the later 0s' note goes in with the same write that takes this one out: at no moment is there neither)
+            val saved = app?.let { c -> prefs(c).edit().apply { if (owed) putBoolean(K_OWED, true) else { if (lateStops.pending) putBoolean(K_LATE, true); remove(K_OWED) } }.commit() }
+            if (owed) check(saved == true) { "Unable to remember steering stop" }
+        },
         stopped = {
             log("the column was stopped")
             sessionState.update { if (!it.active && it.message?.endsWith(SteeringAdjust.OFF_FAILED) == true) it.copy(message = SteeringAdjust.STOPPED) else it }
@@ -529,10 +712,12 @@ object SteeringAdjustRunner {
     fun atServiceStart(context: Context) {
         val c = context.applicationContext
         app = c
+        if (!lateStops.pending && prefs(c).getBoolean(K_LATE, false)) lateStops.begin()
         if (!owedStop.owed && !prefs(c).getBoolean(K_OWED, false)) return
         owedStop.restore()
         owedStop.markLate()        // lateness from before the restart is unknown: play safe and send the 0 twice
         log("a move was left on (Driftwood stopped before the 0 went out): stopping it")
+        lateStops.begin()          // ... and it may come later than both
         owedStop.sendNow()
     }
 
@@ -540,27 +725,58 @@ object SteeringAdjustRunner {
     @Volatile private var pendingStop: SteeringAdjust.End? = null
 
     /** Starts one session on its own thread (nothing when one runs). Nothing moves yet. The card follows [session]. */
-    @Synchronized fun start() {
-        if (sessionState.value.active) return
+    @Synchronized fun start() { begin(null) }
+
+    internal val previewAllowed: Boolean get() = org.oceanlive.nova.BuildConfig.WHEEL_RECALL && WheelValidation.complete
+
+    /** [still]: asked all the while; false (another driver, another screen): it stops. */
+    @Synchronized internal fun recall(target: WheelTarget, still: () -> Boolean = { true }): Boolean {
+        if (LiveCamera.open.value || !previewAllowed || !still() || app?.let { org.oceanlive.nova.Platform.isIcc(it) } != true ||
+            !DriverPositions.parked() || demo() || owedStop.owed) return false
+        return begin(target, still)
+    }
+
+    private fun begin(target: WheelTarget?, still: () -> Boolean = { true }): Boolean {
+        if (sessionState.value.active) return false
+        // a move that was never answered may still come: nothing new before its last 0
+        if (lateStops.pending) { sessionState.value = Session(false, null, SteeringAdjust.outcomeText(SteeringAdjust.Outcome.Refused("Couldn't adjust"))); return false }
         pendingStop = null
+        synchronized(early) { takes = false }
         sessionState.value = Session(true, null, null)
+        currentRecall.value = target?.let { Progress(it) }
+        adjusting = true
         Thread({
+            val seek = target?.let {
+                val local = runCatching { app?.getSharedPreferences("wheelRates", Context.MODE_PRIVATE) }.getOrNull()
+                WheelSeek(it, clock(), WheelRates(local), ::log)
+            }
+            val status: (SteeringAdjust.Move?) -> Unit = { m -> sessionState.value = Session(true, m, null) }
             val o = try {
-                adjusting = true
-                engine.run({ pendingStop }) { m -> sessionState.value = Session(true, m, null) }
+                if (seek == null) engine.run({ pendingStop }, status, ::takesPresses)
+                else if (!VhalBridge.available()) SteeringAdjust.Outcome.Refused("Vehicle data unavailable.")
+                else engine.recall(seek, { pendingStop ?: if (still() && !LiveCamera.open.value) null else SteeringAdjust.End.CANCELLED }, status) { c -> currentRecall.value = Progress(seek.target, c) }
             } catch (t: Throwable) {
                 log("couldn't run: $t"); SteeringAdjust.Outcome.Refused("Couldn't adjust")
             } finally {
                 adjusting = false
+                synchronized(early) { takes = false }
             }
-            sessionState.value = Session(false, null, SteeringAdjust.outcomeText(o))
+            val result = if (o is SteeringAdjust.Outcome.Ended && o.offSent && o.end == SteeringAdjust.End.DONE)
+                seek?.result?.result?.line else null
+            currentRecall.value = null
+            sessionState.value = Session(false, null, result ?: SteeringAdjust.outcomeText(o))
             if (owedStop.owed) owedStop.sendNow()
         }, "steering-adjust").apply { isDaemon = true; start() }
+        return true
     }
 
     /** Ends the running session (Done, the screen left); nothing when none runs. */
     fun stop(why: SteeringAdjust.End) {
-        if (sessionState.value.active && pendingStop == null) { pendingStop = why; ring() }
+        if (sessionState.value.active && pendingStop == null) {
+            pendingStop = why; ring()
+            // the session's own thread may be waiting for the car's answer to the move: the 0 doesn't wait with it (it sends its own too)
+            if (currentRecall.value != null) Thread({ VhalBridge.steer(SteeringAdjust.OFF) }, "wheel-stop-now").apply { isDaemon = true; start() }
+        }
     }
 
     /** What the row needs when idle, read once (off the main thread). No bridge read beyond the cached availability. */

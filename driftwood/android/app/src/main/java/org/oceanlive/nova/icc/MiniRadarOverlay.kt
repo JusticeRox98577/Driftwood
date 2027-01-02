@@ -35,7 +35,7 @@ import org.oceanlive.nova.ui.radar.RadarRenderer
  *
  * - Where: near the top of the edge opposite the floating buttons, clear of the status bar and the bottom band
  *   ([MiniRadarPlace]); the climate bar has its own display. Moved again when the screen turns.
- * - When: hidden while Driftwood itself is in front (it has the full view), while Driftwood's own drive overlay is up
+ * - When: hidden while Driftwood itself is in front (it has the full view), over CoastPlay, on a page or the whole screen, while Driftwood's own drive overlay is up
  *   (it covers this window: no drawing or polling for nothing all drive long) and in Reverse (the camera shows; checked
  *   every frame, so it never sits over the camera).
  * - Cost: a hardware-accelerated window like the other overlays; drawn at most ~30 times a second and only when
@@ -136,10 +136,35 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
     private var handle: AutoCloseable? = null
     private var running = false
     private var lastCheck = 0L
+    /** CoastPlay is on this car; looked at again now and then, as it may come or go. */
+    private var coastPlay = false
+    private var coastAt: Long? = null
+    private fun coastPlay(now: Long): Boolean {
+        if (coastAt.let { it == null || now - it >= COAST_MS }) { coastAt = now; coastPlay = runCatching { CoastPlaySwap.installed(context.packageManager) }.getOrNull() != null }
+        return coastPlay
+    }
+    /** The app in front; Android's chooser and its like are left out of [BackButtonService.frontApp], so the window in use is asked as well, now and then. */
+    @Volatile private var used: String? = null
+    private var usedAt: Long? = null
+    /** When that was last answered. */
+    @Volatile private var answeredAt: Long? = null
+    private val asking = java.util.concurrent.atomic.AtomicBoolean(false)
+    private fun front(now: Long): String? {
+        if (usedAt.let { it == null || now - it >= FRONT_MS } && asking.compareAndSet(false, true)) {
+            usedAt = now
+            runCatching { LOOKS.execute { try {
+                val said = BackButtonService.usedPackage(); used = said
+                if (MiniRadarPlace.answers(said, BackButtonService.overlayService() != null)) answeredAt = RoadData.now()
+            } finally { asking.set(false) } } }.onFailure { asking.set(false) }
+        }
+        return used?.takeIf { MiniRadarPlace.ofAndroid(it) } ?: BackButtonService.frontApp.value
+    }
     /** What the last picture was drawn with, beside the road users. */
     private var drawnLanes: org.oceanlive.nova.road.Lanes? = null
     private var drawnNote: String? = null
     private var hiddenNow = false
+    /** When it last had to be away: it comes back only once that is over for good, not between two screens. */
+    private var awayAt = RoadData.now()
     private var paletteKey = 0L
     private val density = resources.displayMetrics.density
     private val note = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f * density; isFakeBoldText = true }
@@ -206,14 +231,20 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
         // hidden (every frame: cheap) while Driftwood itself is in front (it has the full view), under Driftwood's own
         // drive overlay (an accessibility window above this one: it would draw and poll unseen all drive long) or in
         // Reverse (the camera shows)
-        val hide = org.oceanlive.nova.update.NovaFront.activityResumed || DriveOverlay.showing ||
-            org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)
+        val away = MiniRadarPlace.away(org.oceanlive.nova.update.NovaFront.activityResumed, DriveOverlay.showing,
+            org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle),
+            BackButtonService.panelInView() || BackButtonService.frontApp.value in CoastPlaySwap.PACKAGES ||
+                // without the buttons service nobody says which app is in front: it might be CoastPlay
+                BackButtonService.overlayService() == null && coastPlay(now), front(now))
+        if (away) awayAt = now
+        val hide = away || now - awayAt < SHOW_AFTER_MS
         if (hide != hiddenNow) {
             hiddenNow = hide
             visibility = if (hide) INVISIBLE else VISIBLE
-            MiniRadarOverlay.setTouchable(!hide)
             if (hide) { handle?.close(); handle = null; healthNote = null } else if (handle == null) handle = RoadData.subscribe()
         }
+        // (no tap while nobody answers what is in front: it may be meant for Android's chooser)
+        MiniRadarOverlay.setTouchable(MiniRadarPlace.takesTaps(hide, answeredAt, now))
         if (!hide && now - lastCheck >= CHECK_MS) {
             lastCheck = now
             val s = RoadData.scene.value
@@ -267,7 +298,12 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
     companion object {
         const val IDLE_MS = 100L
         const val HIDDEN_MS = 500L
+        const val SHOW_AFTER_MS = 1_000L
         /** The sensor note's assessment. */
         const val CHECK_MS = 500L
+        const val COAST_MS = 15_000L
+        const val FRONT_MS = 500L
+        /** One at a time, and never the thread that draws. */
+        val LOOKS: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "mini-radar-front").apply { isDaemon = true } }
     }
 }

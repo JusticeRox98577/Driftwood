@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
  * Only through VhalBridge.writeStock, writeVent and writeClimate, with their rules: any gear, never in Demo, never on the
  * main thread, only their lists' values.
  *
- * None of the new ones has been seen to work in a car yet, so none is taken for done: after each press the car's own reading
+ * After each power or SYNC press the car's own reading
  * is looked at, and a press that changed nothing says so ([follow]). A car that doesn't report one of them hasn't got it, and
  * its key isn't drawn ([offers]).
  *
@@ -94,6 +94,7 @@ object StockClimate {
 
     /** Where a vent points, in percent (-100 left / top, 100 right / bottom); null: not read, or closed. */
     data class VentAt(val x: Int?, val y: Int?, val closed: Boolean?)
+    internal val ventMemory = VentMemory()
 
     /**
      * The car's own readings, so that they are right after a press on the car's own buttons too; null: not read lately.
@@ -116,7 +117,16 @@ object StockClimate {
         now = { clock() },
         launch = { r -> Thread(r, "stock-climate").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start() },
         sleep = { ms -> synchronized(wake) { if (!woken) wake.wait(ms); woken = false } },
-        heard = ::heard,
+        heard = { raw ->
+            heard(raw)
+            if (!previewing && !VhalBridge.demo()) for (v in Vent.entries) {
+                val c = v.control
+                if (c.leftRightStatus !in raw) continue
+                StockClimateReader.ventOf(raw[c.upDownStatus], raw[c.leftRightStatus])?.let {
+                    ventMemory.update(v, it, clock())
+                }
+            }
+        },
     )
 
     private var previewReadings: StateFlow<Readings>? = null
@@ -195,6 +205,8 @@ object StockClimate {
      * doesn't say; with it [done] hears how that went ([follow]), without it only whether the car took the command.
      */
     private fun press(key: Any, writes: Int, done: (VhalBridge.Result) -> Unit, follows: (() -> Boolean?)? = null, send: () -> VhalBridge.Result) {
+        if (key == ClimateControl.Control.AIRFLOW || key == ClimateControl.StockControl.POWER || key == ClimateControl.Control.AUTO)
+            ClimateActions.supersedeDirection()
         val mine = presses.merge(key, 1, Int::plus)
         line.add(Line.Press(key, writes) {
             val r = runCatching(send).getOrElse { VhalBridge.Result.Err(it.message ?: "failed") }
@@ -240,11 +252,12 @@ object StockClimate {
     /** Climate power and SYNC as the car reads them right now. */
     private fun reads(c: ClimateControl.StockControl): Boolean? = StockClimateReader.oneIsOn(read(c.status))
 
-    /** How long the front defrost and SYNC may still read as before after their press. */
+    /** How long AUTO, the front defrost and SYNC may still read as before after their press. */
     private const val TOGGLE_LAG_MS = 3_000L
     @Volatile private var defrostAt = Long.MIN_VALUE / 2
     /** What that press was for: true on, false off; null: nobody knew. The car's reading says so only later. */
     @Volatile private var defrostTo: Boolean? = null
+    @Volatile private var autoAt = Long.MIN_VALUE / 2
     @Volatile private var syncAt = Long.MIN_VALUE / 2
 
     /**
@@ -307,6 +320,23 @@ object StockClimate {
         if (r.isOk) write(ClimateControl.StockControl.SYNC, 1).also { if (it.isOk) syncAt = clock() } else r
     }
 
+    /** A fan hold requests AUTO on, never AUTO off. A normal AUTO press already includes the power-on marker. */
+    fun autoOn(fanStopped: Boolean, done: (VhalBridge.Result) -> Unit) {
+        val auto = ClimateControl.Control.AUTO
+        fun active() = ClimatePages.onOff(read(LiveCatalog.CLIMATE_STATUS.getValue(auto)))
+        fun running() = reads(ClimateControl.StockControl.POWER)
+            ?: ClimatePages.intOf(read(LiveCatalog.FAN), 0..7)?.let { it > 0 }
+        press(auto, 2, done, { active()?.let { if (it) running() else false } }) {
+            when (active()) {
+                null -> VhalBridge.Result.Err(NOT_READ)
+                true -> if (running() == true && !fanStopped) VhalBridge.Result.Ok(null)
+                    else write(ClimateControl.StockControl.POWER, 1)
+                false -> if (clock() - autoAt < TOGGLE_LAG_MS) VhalBridge.Result.Err(STILL_FOLLOWING)
+                    else VhalBridge.writeClimate(auto, 1).also { if (it.isOk) autoAt = clock() }
+            }
+        }
+    }
+
     /** The car's battery-low level: at [BATTERY_LOW] nothing goes out for a seat. */
     private const val BATTERY_LEVEL = "FISKER_BUS1_BCM_APPLIANCECLSLVL"
     private const val BATTERY_LOW = 3
@@ -348,15 +378,23 @@ object StockClimate {
      * dragging. [done] isn't called for a place that a newer one replaced before it was sent.
      */
     fun vent(v: Vent, x: Int, y: Int, done: (VhalBridge.Result) -> Unit = {}) =
-        press(v, 2, done) { VhalBridge.writeVent(v.control, ClimateControl.ventCode(y), ClimateControl.ventCode(x)) }
+        press(v, 2, done) {
+            VhalBridge.writeVent(v.control, ClimateControl.ventCode(y), ClimateControl.ventCode(x)).also {
+                if (it.isOk && !previewing) ventMemory.update(v, VentAt(x, y, false), clock(), sent = true)
+            }
+        }
 
     /** Closes [v]; [vent] opens it again. */
     fun closeVent(v: Vent, done: (VhalBridge.Result) -> Unit = {}) =
-        press(v, 1, done) { VhalBridge.writeVent(v.control, null, ClimateControl.VENT_CLOSED) }
+        press(v, 1, done) {
+            VhalBridge.writeVent(v.control, null, ClimateControl.VENT_CLOSED).also {
+                if (it.isOk && !previewing) ventMemory.update(v, VentAt(null, null, true), clock(), sent = true)
+            }
+        }
 
     /** Tests and previews: shows [r] and [airbag] whatever the car says, as a car that has [offers] (null: what [r] says); [r] null: the car again. */
     internal fun setForPreview(r: Readings?, airbag: Boolean? = null, offers: Offers? = null) {
-        defrostAt = Long.MIN_VALUE / 2; defrostTo = null; syncAt = Long.MIN_VALUE / 2; line.clear(); presses.clear(); rearSent.value = emptyMap()
+        defrostAt = Long.MIN_VALUE / 2; defrostTo = null; syncAt = Long.MIN_VALUE / 2; autoAt = Long.MIN_VALUE / 2; line.clear(); presses.clear(); rearSent.value = emptyMap()
         previewReadings = r?.let { MutableStateFlow(it) }
         previewAirbag = r?.let { MutableStateFlow(airbag) }
         previewOffers = (offers ?: r?.let { Offers.FIRST.copy(rearLeft = it.rearLeftSeat != null, rearRight = it.rearRightSeat != null, rearLock = it.rearLocked != null) })?.let { MutableStateFlow(it) }

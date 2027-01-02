@@ -114,6 +114,15 @@ class AppFontsTest {
         assertTrue(NovaLooks.all.any { it.heading == FontFamily.Monospace })
     }
 
+    /** A theme of the driver's own has its font on its own page. */
+    @Test fun aThemeOfOnesOwnKeepsItsFont() {
+        val mine = MyLook("a", "A", "Driftwood", heading = MyFont.SERIF, body = MyFont.SERIF).look()
+        use(AppFont.NUNITO)
+        assertSame(FontFamily.Serif, AppFonts.body(mine)); assertSame(FontFamily.Serif, AppFonts.heading(mine))
+        Themes.setForPreview(mine); assertNull(AppFonts.face(paparazzi.context, 500))
+        Themes.setForPreview(NovaLooks.Driftwood); assertNotNull(AppFonts.face(paparazzi.context, 500))
+    }
+
     // ---- digits of equal width ----
 
     private fun widths(face: Typeface): Float = Paint().apply { typeface = face; textSize = 200f; fontFeatureSettings = "tnum" }

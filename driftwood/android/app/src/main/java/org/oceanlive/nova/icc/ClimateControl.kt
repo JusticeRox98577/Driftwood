@@ -101,18 +101,18 @@ object ClimateControl {
     // ---- the stock climate page's other controls (ui/StockClimateScreen.kt, icc/StockClimate.kt) ----
 
     /*
-     * Whether each of them was seen to work in a car. Every build has them all; as long as one is false the climate page
-     * says that it is new (StockClimateLogic.news), and a press looks whether the car followed (StockClimate). docs/vhal-confirmed.md,
+     * Whether each of them was seen to work in a car. StockClimate checks whether the car followed a press.
+     * See docs/vhal-confirmed.md,
      * "Stock climate page", has each one's test: set a constant to true only after its test went well.
      */
-    const val POWER_CONFIRMED = false
-    const val SYNC_CONFIRMED = false
+    const val POWER_CONFIRMED = true
+    const val SYNC_CONFIRMED = true
     /** The front seats were tried (levels 1 to 3) and go out as [Control.DRIVER_SEAT_HEAT]; the rear ones not. */
     const val REAR_SEATS_CONFIRMED = false
     const val REAR_LOCK_CONFIRMED = false
     /** Only read: whether the front seats' level was seen to follow a press (docs/vhal-confirmed.md, test 3). Until then the level last sent counts first. */
-    const val FRONT_SEAT_READING_CONFIRMED = false
-    /** Only read: whether the passenger airbag mark was compared with the car's own; until then it says that it is unconfirmed. */
+    const val FRONT_SEAT_READING_CONFIRMED = true
+    /** Only read: whether the passenger airbag mark was compared with the car's own. It stands in the status bar without a word about that. */
     const val AIRBAG_CONFIRMED = false
 
     /**
@@ -270,8 +270,11 @@ object ClimateControl {
         else -> null
     }
 
-    /** Pure: the value text sent ("21.5", "22.0"). */
-    fun tempText(celsius: Double): String = String.format(java.util.Locale.ROOT, "%.1f", celsius)
+    /**
+     * Pure: the value text sent ("21.5", "22.0"), put together from whole numbers. Not by String.format, whatever the locale:
+     * on a car set to English (Denmark) Android 8.1 wrote "21,5" for Locale.ROOT, which the bridge can't read (2027-01-01).
+     */
+    fun tempText(celsius: Double): String = Math.round(celsius * 10).let { n -> (if (n < 0) "-" else "") + Math.abs(n) / 10 + "." + Math.abs(n) % 10 }
 
     /**
      * Pure: a set temperature as the strip and the climate screen show it: "HI" / "LO" at the car's ends, else in the
@@ -310,6 +313,22 @@ object ClimateControl {
         data object AcOn : FanPlan
         /** Nothing sent; [note] says why. */
         data class Shown(val note: String) : FanPlan
+    }
+
+    /** Pure: [n] quick taps as one change: that many steps of [stepTempShown], as far as the range goes; null: none. */
+    fun stepsTempShown(base: Double, dir: Int, n: Int, fahrenheit: Boolean): Double? {
+        var at: Double? = null
+        repeat(n) { at = stepTempShown(at ?: base, dir, fahrenheit) ?: return at }
+        return at
+    }
+
+    /**
+     * Pure: where the last of [presses] quick steps from [level] starts. They stop at the end of the range, so that the end itself is
+     * sent; the A/C is only turned off by a press at a fan that stands at 1 already.
+     */
+    fun fanBase(level: Int?, dir: Int, presses: Int): Int? {
+        val end = (1..presses).fold(level ?: return null) { l, _ -> stepFan(l, dir) ?: l }
+        return if (end == level) level else end - Integer.signum(dir)
     }
 
     /** Pure: the plan for a fan step from [level] (0..7, null not read) for [dir]; [acOn] the A/C reading (null unknown). */

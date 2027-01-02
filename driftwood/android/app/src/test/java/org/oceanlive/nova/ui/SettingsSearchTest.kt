@@ -55,7 +55,7 @@ class SettingsSearchTest {
             // nor do those longer words come after it ("access", "account"); with the third letter they are there
             assertTrue("$q: $hits", "Accessibility key service" !in hits && "Copilot" !in hits)
         }
-        assertTrue("Charge rate" in titles("ac charging")); assertEquals("ac", SettingsSearch.fold("A/C").lowercase())
+        assertTrue("Charging current" in titles("ac charging")); assertTrue("Charging current" in titles("charge rate")); assertEquals("ac", SettingsSearch.fold("A/C").lowercase())
     }
 
     @Test fun aWholeWordComesBeforeTheBeginningOfALongerOne() {
@@ -192,7 +192,7 @@ class SettingsSearchTest {
             // the one list's two "Units" are one setting in two places, and the grey line says which
             for (l in all.groupBy { it.title.lowercase() }.values) if (l.size > 1 && l[0].title != "Units") assertEquals(l[0].title, l.size, l.map { it.about }.filter { it.isNotEmpty() }.distinct().size)
         }
-        for (t in listOf("Automatic heated seats", "Copilot", "Quick settings", "Close apps in the background", "Driving side")) {
+        for (t in listOf("Automatic heated seats", "Copilot", "Quick settings", "Driving side")) {
             val two = SettingsSearch.find(t, oops()).filter { it.title == t }
             assertEquals(t, listOf(true, false), two.map { it.first != null })
         }
@@ -214,11 +214,11 @@ class SettingsSearchTest {
     }
 
     /**
-     * Four names stand on a first view and behind "More" of the same section. The first view stays under the open search, so
+     * Two names stand on a first view and behind "More" of the same section. The first view stays under the open search, so
      * its option must not take what was meant for the other one, nor the other way round.
      */
     @Test fun theSameNameBehindMoreIsNotTheFirstViews() {
-        for (o in listOf(StockFirst.NATURAL, StockFirst.AUTO_CLIMATE, StockFirst.LIGHTS, StockFirst.AMBIENT)) {
+        for (o in listOf(StockFirst.AUTO_CLIMATE, StockFirst.AMBIENT)) {
             val (first, more) = SettingsIndex.of(oops()).filter { it.title == o.title && it.section == o.group }.also { assertEquals(o.name, 2, it.size) }.partition { it.first != null }.let { it.first.single() to it.second.single() }
             SettingsFound.open(more, now = 5_000)
             assertFalse("${o.name}: the first view's option is lit", SettingsFound.isFor(SettingsFound.target, o.group, o.title, 5_100, o))
@@ -243,7 +243,7 @@ class SettingsSearchTest {
         assertEquals("Clear history", SettingsFound.target?.row); assertFalse(SettingsFound.waits("Trips"))
         // on a first view of OV Oops the option it is in lights up
         SettingsFound.open(SettingsIndex.of(oops()).first { it.title == "Galaxy theme" })
-        assertTrue("the picker opens its More for it", SettingsFound.waits("Theme", "Galaxy theme"))
+        assertTrue(SettingsFound.waits("Theme", "Galaxy theme"))
         SettingsFound.rowMissing("Theme", "Theme")
         assertTrue(SettingsFound.isFor(SettingsFound.target, "Theme", "Theme", option = StockFirst.THEME))
         SettingsFound.done(SettingsFound.target!!)
@@ -303,6 +303,9 @@ class SettingsSearchTest {
         assertEquals(StockFirst.TURN, meant("side camera", StockFirst.TURN.title))
         assertNull("behind More", meant("clear history", "Clear history")); assertNull(meant("miles", "Units", oops(list = true)))
         assertEquals(StockFirst.LAYOUT, meant("one list", "Settings layout", oops(list = true)))
+        for (list in listOf(false, true)) {
+            assertEquals(StockFirst.ADJUST_PAGE, meant("climate bar", StockFirst.ADJUST_PAGE.title, oops(list = list)))
+        }
         // a plain link means the option only when that is all there is in the section
         assertEquals(StockFirst.THEME, StockFirst.meant(SettingsFocus.Request("Theme", 1, 0))); assertNull(StockFirst.meant(SettingsFocus.Request("Voice", 1, 0)))
         // every option can be asked for by its name, and none of them by another one's
@@ -467,7 +470,7 @@ class SettingsSearchTest {
 
     /** Everything any car, box or build can have, as far as this build goes. */
     private fun everywhere(oops: Boolean): List<SettingsHere> = listOf(here(dev = true, obd = true, coastPlay = true), here(icc = false, box = true, obd = true).copy(display = true, displays = true),
-        here(hardware = true, icc = false).copy(displays = true, product = "supernova")).flatMap { h -> listOf(false, true).map { l -> h.copy(oops = oops, list = l && oops, beta = true, sound = h.icc, cameras = h.icc, fisker = h.icc) } }
+        here(hardware = true, icc = false).copy(displays = true, product = "supernova")).flatMap { h -> listOf(false, true).map { l -> h.copy(oops = oops, list = l && oops, mine = true, holiday = true, beta = true, sound = h.icc, cameras = h.icc, fisker = h.icc) } }
 
     @Test fun everySectionAndRowIsInTheSearch() {
         for ((look, drawn) in listOf("" to drawn, "OV Oops: " to oopsDrawn)) {
@@ -503,7 +506,7 @@ class SettingsSearchTest {
         // (what the other looks save on Navigate has no line there: the search's own says what for)
         assertEquals(emptyList<String>(), SettingsIndex.entries.filter { it.about !in said && it.page?.tab != Tab.NAVIGATE }.map { it.title })
         assertEquals(emptyList<String>(), SettingsIndex.entries.filter { (it.oops?.line ?: "") !in said || (it.oops?.rest ?: "") !in said }.map { it.title })
-        val first = File(main, "ui/StockFirst.kt").readText() + sources.getValue("TurnCameraSettings.kt") + sources.getValue("ScreenSleepSettings.kt") + sources.getValue("StockSettings.kt") + sources.getValue("StockPages.kt")
+        val first = File(main, "ui/StockFirst.kt").readText() + sources.getValue("TurnCameraSettings.kt") + sources.getValue("ScreenSleepSettings.kt") + sources.getValue("VoiceSettings.kt") + sources.getValue("TripsScreen.kt") + sources.getValue("StockSettings.kt") + sources.getValue("StockPages.kt")
         assertEquals(emptyList<String>(), StockFound.OPTIONS.filter { (_, o) -> o.line !in first && !o.own }.map { it.key.name })
         // one whose line changes with the car, or that has none, has the search's own: none of them says nothing
         assertEquals(emptyList<String>(), StockFound.OPTIONS.filter { (_, o) -> o.line.isBlank() }.map { it.key.name })
@@ -587,7 +590,7 @@ class SettingsSearchTest {
         val FUN = Regex("(?:^|\n)(?:private |internal )?fun (?:<[^>]+> )?(\\w+)\\(")
         val GROUP = Regex("(?<!\\w)Group\\(\"([^\"]+)\"")
         val ON_FIRST = Regex("(?<!\\w)OnFirst\\(StockFirst\\.(\\w+)(?=[,)])")
-        val ROW = Regex("(?<!\\w)(?<!fun )(RowTitle|settingsRow|row|SwitchRow|SubTitle|Choice|NavAccessRow|SettingSwitch|SettingTitle|SettingPick|SettingStepper|StepRow|SoundTitle|StockSetting|StockSettingAs|StockListRow|StockOptionOr)\\(")
+        val ROW = Regex("(?<!\\w)(?<!fun )(RowTitle|settingsRow|row|SwitchRow|SubTitle|Choice|NavAccessRow|SettingSwitch|SettingTitle|SettingPick|SettingDrop|OneLine|ColorLine|SlideLine|SettingStepper|StepRow|SoundTitle|StockSetting|StockSettingAs|StockListRow|StockOptionOr)\\(")
         val CALL = Regex("(?:(?<![\\w.])|org\\.oceanlive\\.nova\\.icc\\.)([A-Z]\\w+)\\(")
         /** Titles that have a name of their own in the code. */
         val NAMED = mapOf("DrivingCameras.TITLE" to DrivingCameras.TITLE, "TurnCamera.TITLE" to TurnCamera.TITLE, "StockMore.OFF_PEAK.title" to StockMore.OFF_PEAK.title)
@@ -596,6 +599,6 @@ class SettingsSearchTest {
         val STEPPERS = setOf("Turn off at battery", "Turn off after")
         /** Pages of their own, and building blocks. */
         val NOT_SETTINGS = setOf("HelpScreen", "DriveCheckPage", "Group", "RowTitle", "SettingsPage", "StockToolsPage", "SettingsFrame", "StockGroup", "HealthContent", "ProfilePictureDialog", "KnownChoice", "NovaDialog", "PairDialog", "CampingAgreement",
-            "Text", "NovaSwitch", "SettingSwitch", "SettingTitle", "SettingPick", "SettingStepper", "StepRow", "SoundTitle", "StockSetting", "StockSettingAs", "StockListRow", "StockOptionOr", "StockOption", "StockButton", "StockPill", "OnFirst")
+            "Text", "NovaSwitch", "SettingSwitch", "SettingTitle", "SettingPick", "SettingDrop", "OneLine", "ColorLine", "SlideLine", "DropButton", "SettingStepper", "StepRow", "SoundTitle", "StockSetting", "StockSettingAs", "StockListRow", "StockOptionOr", "StockOption", "StockButton", "StockPill", "OnFirst")
     }
 }

@@ -92,12 +92,34 @@ class QuickSettingsScreensTest {
         shot("quick-settings-four-notes", fourNotes.copy(armed = QsTileId.WIFI), hint = QsConfirm.hint(QsTileId.WIFI))
     }
 
-    /** A long press on Bluetooth: the car's phones in place of the tiles, "Forget" waiting for Park while driving. */
+    /** "Restart screen" on the Ocean's upright screen, and waiting for its second tap. */
+    @Test fun restartScreen() {
+        paparazzi.unsafeUpdateConfig(size(1080, 1920, Density.HIGH))
+        val s = sheet.copy(inputs = sheet.inputs.copy(sendToCar = true, restartScreen = org.oceanlive.nova.icc.ScreenPower.Action.RESTART.idle))
+        for (night in listOf(false, true)) {
+            val end = if (night) "-night" else ""
+            shot("quick-settings-restart$end", s, night)
+            shot("quick-settings-restart-armed$end", s.copy(armed = QsTileId.RESTART_SCREEN), night, hint = QsConfirm.hint(QsTileId.RESTART_SCREEN))
+        }
+    }
+
+    /** The Wi-Fi tile while the screen is the car's hotspot, its question, and with both off. */
+    @Test fun hotspotOnTheTile() {
+        val hot = sheet.copy(inputs = sheet.inputs.copy(wifiOn = false, wifiNetwork = null, hotspot = true))
+        for (look in listOf(NovaLooks.Driftwood, NovaLooks.Stock)) {
+            shot("quick-settings-hotspot-${look.name.lowercase()}", hot, look = look)
+            shot("quick-settings-hotspot-armed-${look.name.lowercase()}", hot.copy(armed = QsTileId.WIFI), hint = QsConfirm.hint(QsTileId.WIFI, on = false), look = look)
+            shot("quick-settings-both-off-${look.name.lowercase()}", hot.copy(inputs = hot.inputs.copy(hotspot = false)), look = look)
+            shot("quick-settings-wifi-on-${look.name.lowercase()}", sheet, look = look)
+        }
+    }
+
+    /** A long press on Bluetooth: the car's phones in place of the tiles. */
     @Test fun bluetoothDetail() {
         shot("quick-settings-bluetooth", sheet.copy(driving = true), night = true, detail = {
             androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
                 ChoiceChip("‹  Back to quick settings", on = false) {}
-                BluetoothPanel(androidx.compose.ui.Modifier.fillMaxWidth(), forgetInPark = true)
+                BluetoothPanel(androidx.compose.ui.Modifier.fillMaxWidth())
             }
         })
     }

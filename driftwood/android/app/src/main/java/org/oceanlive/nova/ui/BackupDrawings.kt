@@ -15,7 +15,7 @@ internal interface BackupDrawings {
     /** Draws [pic] to fill the scope, [on]: its lit state, [tint]: a glow's colour. False: there is none of it here. */
     fun DrawScope.picture(pic: StockPic, on: Boolean, c: StockColours, tint: Color?): Boolean
 
-    /** The same for one of the lower screen's own ([StripPic.own]), in white. */
+    /** The same for one of the lower screen's strip, in white; none is asked for now: those without a picture of the car's are Driftwood's own icons. */
     fun DrawScope.strip(pic: StripPic): Boolean
 
     /** The sign on a side camera's key in the middle of the scope, turned by [turn] degrees to where that camera looks. */

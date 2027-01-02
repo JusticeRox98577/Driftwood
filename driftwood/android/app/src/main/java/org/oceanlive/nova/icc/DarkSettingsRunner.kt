@@ -11,9 +11,9 @@ import org.oceanlive.nova.ui.GalaxyTheme
 import org.oceanlive.nova.ui.Themes
 
 /**
- * "Android Settings match the theme" at run time ([DarkSettings] decides): puts the two add-ons in place through the car's own
- * ADB, in Park and quietly, and switches them when the look turns dark or light. It never restarts the car's screen and
- * writes to no system partition. A car without one of the two apps, or without ADB, goes on as before.
+ * "Theme Android Settings" at run time ([DarkSettings] decides): puts the add-ons in place through the car's own
+ * ADB, quietly and not while driving, and switches them when the look turns dark or light. It never restarts the car's screen and
+ * writes to no system partition. A car without one of the apps, or without ADB, goes on as before.
  */
 object DarkSettingsRunner {
     private const val K_ON = "darkSettings"
@@ -43,11 +43,11 @@ object DarkSettingsRunner {
     /** One attempt to install per start of Driftwood. */
     private var tried = false
     /** What the add-ons were last seen or set to; null: not known, Android is asked. */
-    private var settled: Boolean? = null
+    private var settled: Set<DarkSettings.Part>? = null
     /** Installed by this process, not switched since ([DarkSettings.changes]); a restart of the screen does the same. */
     private val renewed = HashSet<DarkSettings.Part>()
     private var failures = 0
-    private var failedFor: Boolean? = null
+    private var failedFor: Set<DarkSettings.Part>? = null
     private var sunAt = Long.MIN_VALUE / 2
 
     @Synchronized fun start(context: Context) {
@@ -76,8 +76,9 @@ object DarkSettingsRunner {
     private fun step(c: Context): Long {
         val on = state.value.on
         if (on && !followLook(c)) return LOOK_MS
-        val parked = org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
-        if (DarkSettings.mayInstall(on, tried, parked)) { tried = true; install(c) }
+        // an unread gear doesn't hold it back: a car whose bridge doesn't run would keep Android's white pages for good
+        val drives = org.oceanlive.nova.car.Driving.knownDriving(org.oceanlive.nova.Hub.state.value.vehicle)
+        if (DarkSettings.mayInstall(on, tried, drives)) { tried = true; install(c) }
         val want = DarkSettings.wanted(on, Themes.current.palette.light)
         if (want == settled) return LOOK_MS
         if (failedFor != want) failures = 0
@@ -94,15 +95,17 @@ object DarkSettingsRunner {
             DarkSettings.Step.WAIT -> return LOOK_MS
             DarkSettings.Step.SWITCH -> Unit
         }
-        val said = changes.flatMap { DarkSettings.commands(it, listed[it.pkg] == true, want) }.map { LocalAdb.exec(it, 20_000).trim() }.filter { it.isNotEmpty() }
+        val said = changes.flatMap { DarkSettings.commands(it, listed[it.pkg] == true, it in want) }.map { LocalAdb.exec(it, 20_000).trim() }.filter { it.isNotEmpty() }
         if (DarkSettings.changes(DarkSettings.listed(LocalAdb.exec(DarkSettings.list(), 20_000)), want).isNotEmpty())
-            return failed("not switched ${if (want) "on" else "off"}: ${said.joinToString("; ").ifEmpty { "Android didn't say why" }}")
+            return failed("not switched to ${want.names()}: ${said.joinToString("; ").ifEmpty { "Android didn't say why" }}")
         renewed.clear()
-        log(if (want) "on" else "off")
+        log("on: ${want.names()}")
         return done(want)
     }
 
-    private fun done(want: Boolean): Long { settled = want; failures = 0; return LOOK_MS }
+    private fun Set<DarkSettings.Part>.names() = if (isEmpty()) "none" else joinToString { it.name }
+
+    private fun done(want: Set<DarkSettings.Part>): Long { settled = want; failures = 0; return LOOK_MS }
 
     private fun failed(why: String): Long { failures++; log(why.replace('\n', ' ').take(200)); return FAR_MS }
 
@@ -133,6 +136,8 @@ object DarkSettingsRunner {
             try {
                 val target = version(c, p.target) != null
                 if (!target) { log("${p.target} isn't on this car"); continue }
+                val app = c.packageManager.getResourcesForApplication(p.target)
+                if (!DarkSettings.fits(p) { app.getIdentifier(it, "style", p.target) }) { log("${p.target} is another one than ${p.pkg} is made for"); continue }
                 c.assets.open(p.asset).use { i -> file.outputStream().use { i.copyTo(it) } }
                 @Suppress("DEPRECATION") val carried = c.packageManager.getPackageArchiveInfo(file.path, 0)?.versionCode?.toLong()
                 if (carried == null) { log("${p.asset} can't be read"); continue }

@@ -81,7 +81,7 @@ private fun dockColours(): DockColours {
 fun SpaceRail(space: Space, spaces: List<Space>, modifier: Modifier = Modifier, onPick: (Space) -> Unit) {
     val c = dockColours()
     val look = LocalNovaLook.current
-    BoxWithConstraints(modifier.background(c.ground, if (look.scenery) androidx.compose.ui.graphics.RectangleShape else rounded(30.dp))) {
+    BoxWithConstraints(modifier.dockGround(c, if (look.scenery) androidx.compose.ui.graphics.RectangleShape else rounded(30.dp))) {
         val stripOn = rememberDockStripOn()
         val z = RailSizes.of(maxHeight.value, spaces.size, strip = stripOn)
         Column(Modifier.fillMaxHeight().fillMaxWidth().padding(vertical = if (z.logo) 18.dp else 8.dp, horizontal = 8.dp),
@@ -107,7 +107,7 @@ fun SpaceRail(space: Space, spaces: List<Space>, modifier: Modifier = Modifier, 
 fun SpaceBar(space: Space, spaces: List<Space>, rhd: Boolean, modifier: Modifier = Modifier, onPick: (Space) -> Unit) {
     val c = dockColours()
     val keys = if (rhd) spaces.reversed() else spaces
-    BoxWithConstraints(modifier.background(c.ground, rounded(30.dp)).padding(10.dp)) {
+    BoxWithConstraints(modifier.dockGround(c, rounded(30.dp)).padding(10.dp)) {
         val stripOn = rememberDockStripOn()
         val z = BarSizes.of(maxWidth.value, spaces.size, strip = stripOn)
         Row(Modifier.fillMaxWidth().height(72.dp), horizontalArrangement = Arrangement.spacedBy(BarSizes.KEY_GAP.dp),
@@ -120,11 +120,34 @@ fun SpaceBar(space: Space, spaces: List<Space>, rhd: Boolean, modifier: Modifier
     }
 }
 
+/**
+ * What the keys stand on: [usual] in every look, or the style a theme of the driver's own has ([NovaLook.ownDock]): a pill made
+ * like the cards, a solid bar with a line round it, or a pill that floats on a glow of the accent.
+ */
+@Composable
+private fun Modifier.dockGround(c: DockColours, usual: androidx.compose.ui.graphics.Shape): Modifier {
+    val look = LocalNovaLook.current
+    return when (look.ownDock) {
+        null -> background(c.ground, usual)
+        DockStyle.GLASS_PILL -> glass(look, CircleShape, c.ground)
+        DockStyle.SOLID_BAR -> rounded(12.dp).let { background(c.ground.copy(alpha = 1f), it).edge(2.dp, NovaColors.EdgeHi, it) }
+        DockStyle.FLOATING -> look.palette.accent.let { a -> edge(10.dp, a.copy(alpha = .22f), CircleShape).padding(5.dp).background(c.ground.copy(alpha = 1f), CircleShape).edge(2.dp, a.copy(alpha = .75f), CircleShape) }
+    }
+}
+
+/** The lit key's shape in that style. */
+@Composable
+private fun dockKeyShape(): androidx.compose.ui.graphics.Shape = when (LocalNovaLook.current.ownDock) {
+    null -> rounded(24.dp)
+    DockStyle.SOLID_BAR -> rounded(8.dp)
+    else -> CircleShape
+}
+
 @Composable
 private fun SpaceKey(s: Space, on: Boolean, c: DockColours, modifier: Modifier, icon: Dp, labels: Boolean, onClick: () -> Unit) {
     Box(
         modifier.press(role = Role.Tab, onClick = onClick)
-            .background(if (on) c.key else Color.Transparent, rounded(24.dp))
+            .background(if (on) c.key else Color.Transparent, dockKeyShape())
             .semantics { contentDescription = s.label; selected = on },
         contentAlignment = Alignment.Center,
     ) {
@@ -224,25 +247,53 @@ internal fun CabinTempControl(c: DockColours, tall: Boolean, modifier: Modifier,
 
 /**
  * The top of every page: the space's segments as chips (when it has more than one), then the car's state on the right
- * (link, voice, who's driving, 12 V, the car-data source). [brand]: the Driftwood mark first (portrait, no side dock).
+ * (link, voice, who's driving, 12 V, the car-data source), and before it the radios' signs that fit beside all that
+ * (ui/HeaderRadios.kt). [brand]: the Driftwood mark first (portrait, no side dock). [onHideCoastPlay]: the header stands over
+ * CoastPlay's panel: that button first, as on OV Oops, and the space's name in place of the chips, which stay with the page.
  */
 @Composable
-fun SpaceHeader(space: Space, segments: List<Tab>, open: Tab, brand: Boolean, modifier: Modifier = Modifier, onPick: (Tab) -> Unit) {
+fun SpaceHeader(space: Space, segments: List<Tab>, open: Tab, brand: Boolean, modifier: Modifier = Modifier, onHideCoastPlay: (() -> Unit)? = null, onPick: (Tab) -> Unit) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // narrow pages (800 x 480, under ~760 dp): slimmer chips and the status down to dots and the 12 V, so every
         // segment chip fits whole instead of hiding behind the status
         val narrow = maxWidth < 760.dp
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (narrow) 8.dp else 12.dp)) {
+        val radios = rememberRadios()
+        val all = HeaderSigns.of(radios)
+        val word = all.word?.let { androidx.compose.ui.text.rememberTextMeasurer().measure(it, HeaderWord, maxLines = 1, softWrap = false).size.width } ?: 0
+        HeaderRow(if (narrow) 8.dp else 12.dp, all, word, {
+            if (onHideCoastPlay != null) PanelReturnButton("Hide CoastPlay", onClick = onHideCoastPlay)
             if (brand) DriftwoodMark(36.dp)
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(if (narrow) 8.dp else 10.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (segments.size > 1) for (t in segments) SegmentChip(Spaces.segmentLabel(t), t == open, slim = narrow) { onPick(t) }
-                else Text(if (space == Space.HOME) brandName() else space.label, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 26.sp,
+        }, {
+            if (segments.size > 1 && onHideCoastPlay == null) SegmentChips(segments, open, slim = narrow, onPick = onPick)
+            else Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (space == Space.HOME) brandName() else space.label, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 26.sp,
                     color = NovaColors.Ink, maxLines = 1, modifier = Modifier.semantics { heading() })
             }
-            HeaderStatus(compact = narrow)
-        }
+        }, { HeaderStatus(compact = narrow) }) { HeaderRadios(it, radios) }
+    }
+}
+
+/**
+ * The header's line: [brand], the [tabs] with all the room that is left, the [status], and before that the [signs]: as many of
+ * [all] as stand there with every tab still whole ([word]: the width of the network's word).
+ */
+@Composable
+private fun HeaderRow(gap: Dp, all: HeaderSigns, word: Int, brand: @Composable () -> Unit, tabs: @Composable () -> Unit, status: @Composable () -> Unit, signs: @Composable (HeaderSigns) -> Unit) {
+    androidx.compose.ui.layout.SubcomposeLayout(Modifier.fillMaxWidth()) { k ->
+        val loose = k.copy(minWidth = 0, minHeight = 0)
+        val air = gap.roundToPx()
+        val mark = subcompose("brand", brand).map { it.measure(loose) }
+        var left = k.maxWidth - mark.sumOf { it.width + air }
+        val state = subcompose("status", status).single().measure(loose.copy(maxWidth = (left - air).coerceAtLeast(0)))
+        left -= state.width + air
+        val t = subcompose("tabs", tabs).single()
+        val shown = HeaderSigns.fit(all, left - t.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) - air, HEADER_SIGN.roundToPx(), word + 2.dp.roundToPx())
+        val radios = shown?.let { s -> subcompose("signs") { signs(s) }.single().measure(loose) }
+        if (radios != null) left -= radios.width + air
+        val chips = t.measure(androidx.compose.ui.unit.Constraints(left.coerceAtLeast(0), left.coerceAtLeast(0), 0, k.maxHeight))
+        val row = mark + chips + listOfNotNull(radios) + state
+        val h = maxOf(56.dp.roundToPx(), row.maxOf { it.height })
+        layout(k.maxWidth, h) { var x = 0; for (p in row) { p.placeRelative(x, (h - p.height) / 2); x += p.width + air } }
     }
 }
 
@@ -251,6 +302,15 @@ private fun brandName(): String {
     val context = LocalContext.current
     return remember {
         when (runCatching { Prefs(context).product }.getOrNull()) { "supernova" -> "Driftwood Harbor"; "quasar" -> "Driftwood Quasar"; "flare" -> "Driftwood Flare"; else -> "Driftwood" }
+    }
+}
+
+/** A space's segments in a row, which scrolls where they don't all fit. */
+@Composable
+internal fun SegmentChips(segments: List<Tab>, open: Tab, slim: Boolean = false, onPick: (Tab) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(if (slim) 8.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        for (t in segments) SegmentChip(Spaces.segmentLabel(t), t == open, slim = slim) { onPick(t) }
     }
 }
 
@@ -304,13 +364,13 @@ private fun HeaderStatus(compact: Boolean = false) {
  * the rest a straight line in [rest], with a dot at the playhead when [thumb]. [f] is 0..1.
  */
 @Composable
-fun WaveProgress(f: Float, played: Color, rest: Color, modifier: Modifier = Modifier, stroke: Dp = 5.dp, thumb: Color? = null, label: String? = null) {
-    Canvas(modifier.then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)) {
+fun WaveProgress(f: () -> Float, played: Color, rest: Color, modifier: Modifier = Modifier, stroke: Dp = 5.dp, thumb: Color? = null, label: (() -> String)? = null) {
+    Canvas(modifier.then(if (label != null) Modifier.semantics { contentDescription = label() } else Modifier)) {
         val w = stroke.toPx()
         val r = if (thumb != null) w * 1.6f else 0f
         val x0 = r.coerceAtLeast(w / 2); val x1 = size.width - x0
         val y = size.height / 2
-        val at = x0 + (x1 - x0) * f.coerceIn(0f, 1f)
+        val at = x0 + (x1 - x0) * f().coerceIn(0f, 1f)
         drawLine(rest, Offset(at, y), Offset(x1, y), w, StrokeCap.Round)
         if (at > x0 + 1f) {
             val crest = 22.dp.toPx()

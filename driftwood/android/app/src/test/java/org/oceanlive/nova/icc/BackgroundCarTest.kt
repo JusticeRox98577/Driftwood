@@ -61,7 +61,9 @@ class BackgroundCarTest {
 
     @Test fun everyHalfMinuteInParkAndEveryFiveSecondsDriving() {
         run(5 * 60_000L)
-        assertEquals(10, batches.size); assertTrue(gaps().all { it == BackgroundCar.PARKED_MS })
+        assertEquals(10, batches.count { LiveCatalog.SOC_SHOWN in it })
+        // only whether it is plugged in is asked more often
+        assertTrue(batches.count { LiveCatalog.CABLE in it } >= 60); assertTrue(batches.filter { LiveCatalog.SOC_SHOWN !in it }.all { it.size == 4 && LiveCatalog.CABLE in it })
         batches.clear(); at.clear(); drive()
         run(60_000L)
         assertTrue("at once, not at the next half minute", at.first() - now + 60_000 <= BackgroundCar.TICK_MS)
@@ -90,7 +92,8 @@ class BackgroundCarTest {
     @Test fun aDarkScreenIsAsleepOnlyAfterAWhile() {
         run(60_000L); screen = false; batches.clear()
         run(BackgroundCar.DARK_MS)
-        assertEquals(10, batches.size)
+        // (the plug is asked for no more often than the rest then: nobody is there to be told)
+        assertEquals(10, batches.count { LiveCatalog.SOC_SHOWN in it }); assertTrue(batches.count { LiveCatalog.CABLE in it } <= 11)
         batches.clear(); asked = 0
         run(3_600_000L)
         assertTrue("nothing read, not even whether the bridge is there", batches.isEmpty() && asked == 0)
@@ -120,7 +123,7 @@ class BackgroundCarTest {
         run(60_000L)
         assertTrue(batches.isEmpty()); assertEquals(12, asked); assertTrue(reader.signals().isEmpty())
         bridge = true; run(BackgroundCar.ABSENT_MS)
-        assertEquals(1, batches.size)
+        assertEquals(1, batches.count { LiveCatalog.SOC_SHOWN in it })
     }
 
     /** An open page polls the battery and the charging already: only what it doesn't have is asked for. */

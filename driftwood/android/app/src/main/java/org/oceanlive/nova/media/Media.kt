@@ -11,6 +11,7 @@ import android.media.session.PlaybackState
 import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import android.view.KeyEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,6 +31,9 @@ data class NowPlaying(
     val durationMs: Long,
     val art: Bitmap?,
 ) {
+    /** A station of the car's radio nobody has a logo of: it is shown with the sign of a radio. */
+    val radio: Boolean get() = art == null && packageName == CarRadio.PACKAGE
+
     fun positionNow(now: Long = SystemClock.elapsedRealtime()): Long {
         val p = if (playing) positionMs + ((now - at) * speed).toLong() else positionMs
         return if (durationMs > 0) p.coerceIn(0, durationMs) else p.coerceAtLeast(0)
@@ -181,6 +185,7 @@ object Media {
         appContext = c
         val m = c.getSystemService(MediaSessionManager::class.java) ?: return
         manager = m
+        CarRadio.changed = ::repick
         _allowed.value = true
         ArtLookup.load(c)
         runCatching {
@@ -244,7 +249,14 @@ object Media {
         publish()
     }
 
-    private fun candidate(c: MediaController) = Candidate(c.playbackState?.state == PlaybackState.STATE_PLAYING, titled(c), idle(c.playbackState?.state))
+    private fun candidate(c: MediaController): Candidate {
+        val state = c.playbackState?.state
+        val playing = state == PlaybackState.STATE_PLAYING
+        // the car's radio has no title of its own: while it plays, its station counts as one
+        return Candidate(playing, titled(c) || radio(c, playing, CarRadio::named) == true, idle(state))
+    }
+    private fun <T> radio(c: MediaController, playing: Boolean, ask: (Context, String?, MediaMetadata?, Boolean) -> T): T? =
+        if (c.packageName == CarRadio.PACKAGE) appContext?.let { ask(it, c.packageName, c.metadata, playing) } else null
 
     /**
      * Pure: which of [others] is shown instead of the [pinned] session (the driver's own choice, Bluetooth); null: the
@@ -302,17 +314,21 @@ object Media {
         val st = c.playbackState
         val pm = appContext?.packageManager
         val app = pinnedLabel?.takeIf { isPinned(c) } ?: runCatching { pm!!.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0)).toString() }.getOrDefault(c.packageName)
+        val playing = st?.state == PlaybackState.STATE_PLAYING
+        val station = radio(c, playing, CarRadio::of)
+        val plain = if (station == null) CarRadio.plain(c.packageName, md) else null
         val next = NowPlaying(
-            title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf(::realTitle).orEmpty(),
-            artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty(),
+            title = station?.name ?: md?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf(::realTitle) ?: plain?.first.orEmpty(),
+            artist = if (station != null) station.line else plain?.second ?: md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty(),
             app = app,
             packageName = c.packageName,
-            playing = st?.state == PlaybackState.STATE_PLAYING,
+            playing = playing,
             positionMs = st?.position ?: 0,
             at = st?.lastPositionUpdateTime?.takeIf { it > 0 } ?: SystemClock.elapsedRealtime(),
             speed = st?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
             durationMs = md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0,
-            art = (md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART))?.let { same(prev?.art, it) }
+            // a station's logo; there is no cover to look for by its name
+            art = if (station != null) station.logo else (md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART))?.let { same(prev?.art, it) }
                 ?: ArtLookup.get(md?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),
                     md?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
                     // found on the lookup's own thread: publish only ever runs on the main one, so songs stay in order
@@ -320,7 +336,9 @@ object Media {
         )
         // Bluetooth phones send the play position every second; the screen moves the bar by itself, so only real
         // changes (song, play/pause, cover, a seek) are passed on. Redrawing every second slowed the head unit.
-        if (!changed(prev, next)) return
+        // (right after the driver moved it, a small step counts too)
+        if (!changed(prev, next) && (SystemClock.elapsedRealtime() > seekUntil || next.positionMs == prev?.positionMs)) return
+        seekUntil = 0L
         _now.value = next
         // what was played last (media/Played.kt), and a sleep timer that waits for the end of the song
         appContext?.let { PlayedStore.heard(it, next, md?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)?.takeIf { id -> id.isNotBlank() }) }
@@ -334,7 +352,42 @@ object Media {
 
     /** Play on [c], from the car's own play button: the chosen Bluetooth source starts as with the button on the screen ([playPause]). Main thread. */
     fun playOn(c: MediaController) {
-        if (isPinned(c)) BluetoothAudio.play() else c.transportControls.play()
+        if (isPinned(c)) return BluetoothAudio.play()
+        playRequest(c.packageName, c.playbackState?.state, titled(c), key = {
+            // Address the displayed session only. A global media key can start the car's Bluetooth player.
+            val at = SystemClock.uptimeMillis()
+            val down = KeyEvent(at, at, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0)
+            val accepted = c.dispatchMediaButtonEvent(down)
+            if (accepted) runCatching { c.dispatchMediaButtonEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP)) }
+            accepted
+        }, transport = { c.transportControls.play() })
+    }
+
+    /** Ask an idle projection session to start the phone's queue, never to toggle or choose a track. */
+    internal fun playRequest(pkg: String, state: Int?, hasTitle: Boolean, key: () -> Boolean, transport: () -> Unit) {
+        val idle = state == null || state == PlaybackState.STATE_NONE || state == PlaybackState.STATE_STOPPED ||
+            (state == PlaybackState.STATE_PAUSED && !hasTitle)
+        if (idle && pkg in org.oceanlive.nova.icc.CoastPlaySwap.PACKAGES && runCatching(key).getOrDefault(false)) return
+        transport()
+    }
+
+    /** A source tap selects its existing session without toggling playback or pinning it over other apps. */
+    internal fun selectSession(pkg: String) {
+        if (pinned != null) return
+        val next = watches.firstOrNull { it.c.packageName == pkg }?.c ?: return
+        controller = next
+        publish()
+    }
+
+    /** Until when a position counts as the answer to the driver's own seek. Main thread. */
+    private var seekUntil = 0L
+
+    internal fun seekFraction(track: NowPlaying, fraction: Float) {
+        val c = controller ?: return
+        if (_now.value !== track || track.durationMs <= 0L || track.packageName != c.packageName) return
+        if (((c.playbackState?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO) == 0L) return
+        seekUntil = SystemClock.elapsedRealtime() + 2_000
+        c.transportControls.seekTo((track.durationMs * fraction.coerceIn(0f, 1f).toDouble()).toLong())
     }
 
     fun playPause() {

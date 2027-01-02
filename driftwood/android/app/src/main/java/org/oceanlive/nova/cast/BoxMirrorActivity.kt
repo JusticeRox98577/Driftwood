@@ -32,6 +32,9 @@ import java.util.concurrent.Executors
  * The car's driving lock covers it while driving, as it does every app but Nova's home screen.
  */
 class BoxMirrorActivity : Activity() {
+    /** Back to Driftwood, not to what Android has under this page. */
+    override fun finish() { org.oceanlive.nova.ui.BackToDriftwood.from(this); super.finish() }
+
     override fun attachBaseContext(newBase: Context) {
         org.oceanlive.nova.ui.Lang.load(newBase)
         super.attachBaseContext(org.oceanlive.nova.ui.Lang.wrap(newBase))

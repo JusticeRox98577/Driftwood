@@ -2,7 +2,6 @@ package org.oceanlive.nova.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -46,7 +45,7 @@ internal fun solarClock(hour: Int, minute: Int = 0) =
                         drawRect(sun.copy(alpha=if (selected == null || selected == i) 1f else .52f),
                             Offset(x(i)-slot*.32f,size.height-h),Size(slot*.64f,h))
                     }
-                    if (avg != null) drawLine(quiet,Offset(0f,y(avg)),Offset(size.width,y(avg)),2.dp.toPx(),pathEffect=dash)
+                    if (avg != null) dashedLine(quiet,Offset(0f,y(avg)),Offset(size.width,y(avg)),2.dp.toPx(),dash)
                 } else {
                     // Draw contiguous runs only. A missing hour is neither zero nor an interpolation.
                     fun line(series: List<Double?>, reference: Boolean) {

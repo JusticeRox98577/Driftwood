@@ -80,7 +80,7 @@ private fun DrivingCamerasSettings() {
     val answer by DrivingCameras.answer.collectAsState()
     val waits by DrivingCameras.waits.collectAsState()
     val gap = Modifier.padding(top = 8.dp)
-    SettingSwitch(DrivingCameras.TITLE, TurnCameraText.DRIVING_WHAT, on, { DrivingCameras.set(context, it) }, Modifier.padding(top = 24.dp), line = TurnCameraText.DRIVING_LINE)
+    SettingSwitch(DrivingCameras.TITLE, TurnCameraText.DRIVING_WHAT, on, { DrivingCameras.set(context, it) }, Modifier.padding(top = 24.dp), line = TurnCameraText.DRIVING_LINE, whole = true)
     SettingStatus(TurnCameraText.DRIVING_RISK, gap, NovaColors.Ink)
     for (t in listOfNotNull(shut, answer, waits)) SettingStatus(t, gap, NovaColors.Warn)
     for (t in listOf(TurnCameraText.DRIVING_UNTRIED, TurnCameraText.DRIVING_MIRRORS, TurnCameraText.DRIVING_GUARD)) SettingStatus(t, gap)

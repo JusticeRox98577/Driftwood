@@ -46,7 +46,8 @@ sealed interface HelpTarget {
 
 object HelpContent {
     const val ASSET = "help/nova_help.json"
-    const val ASSET_UK = "help/nova_help.uk.json"
+    /** The guide in [lang]; [ASSET] where there is none. */
+    fun asset(lang: String) = "help/nova_help.$lang.json"
 
     /** What a "do:" button may ask for; anything else (a newer asset in an older app) shows no button. */
     val DO = setOf("check_updates", "test_mic", "tour", "drive_check", "whos_driving", "try_voice", "buttons")
@@ -185,11 +186,11 @@ object HelpContent {
 
     fun forget() { cached = null; cachedLang = null }
 
-    /** The bundled guide (read once, then kept). Call off the main thread. Ukrainian has its own file. */
+    /** The bundled guide (read once, then kept). Call off the main thread. Another language has its own file. */
     fun load(context: Context): HelpDoc {
         val lang = Lang.code()
         cached?.takeIf { cachedLang == lang }?.let { return it }
-        val asset = if (lang == Lang.UK) ASSET_UK else ASSET
+        val asset = if (lang == Lang.EN) ASSET else asset(lang)
         val doc = runCatching {
             context.assets.open(asset).use { it.readBytes().toString(Charsets.UTF_8) }
         }.recoverCatching {
@@ -257,7 +258,7 @@ object SettingsSections {
     /** Only on the Ocean's own head unit. */
     val ICC_ONLY = setOf("Wi-Fi", "Car's internet", "Dock position", "ABRP live data", "Driftwood while driving", "Start with the car",
         "Car buttons", "Fisker's launcher", "Automatic heated seats", "Charging", "Tires",
-        "Close apps in the background", "Camping mode", "Sound", "Tell me what's open", "Car health", "Screen sleep time",
+        "Close background apps", "Camping mode", "Sound", "Steering wheel", "Tell me what's open", "Car health", "Screen sleep time",
         "Driver warnings", "Regenerative braking", org.oceanlive.nova.icc.TurnCamera.TITLE)
     const val DRIVER_DISPLAY = "Driver display"
     /** Only without Nova hardware (an AI box or the head unit). */

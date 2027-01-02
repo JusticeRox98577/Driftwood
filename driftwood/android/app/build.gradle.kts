@@ -47,6 +47,10 @@ val ownSwitches: Boolean = (findProperty("driftwoodOwnSwitches") as String?)?.tr
 // the dex is never committed. Without it those builds fall back to the separate bridge app.
 val bridgeAssets: File? = (findProperty("driftwoodBridgeAssets") as String?)?.trim()?.takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }
 
+// iccPublic only: the note of a beta (tools/icc-release/publish.sh). Names a folder holding help/beta_note.txt, which "What's
+// new" then shows first (ui/WhatsNew.kt). Not given: a public build, without one.
+val betaNote: File? = (findProperty("driftwoodBetaNote") as String?)?.trim()?.takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }
+
 android {
     namespace = "org.oceanlive.nova"
     compileSdk = 35
@@ -73,6 +77,8 @@ android {
         // The test builds, the owner's and the testers' (OwnerPreview.kt): what is only shown and hasn't come to every build yet.
         buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "false")
         buildConfigField("boolean", "OWN_SWITCHES", "false")
+        // The steering wheel moves back to where a driver saved it, after a tap (icc/WheelRecall.kt): only in a build for one's own car (iccLocal) so far.
+        buildConfigField("boolean", "WHEEL_RECALL", "false")
         buildConfigField("String", "NOVA_DEV_PASSWORD_SHA256", "\"$devPasswordSha256\"")
         // Only the ABIs Nova runs on: the ICC (x86_64 Atom) and the SMARC / AI boxes (arm64). Vosk's libvosk.so is ~10 MB
         // per ABI (stored uncompressed), so the other ABIs would add ~20 MB more to every APK update for nothing.
@@ -139,6 +145,7 @@ android {
                 signingConfig = null
                 matchingFallbacks += listOf("release")
                 resValue("string", "update_app_target", "local-icc-no-ota")
+                buildConfigField("boolean", "WHEEL_RECALL", "true")
             }
         }
         // The testers' build: the public build (same key, same target, so it installs over it and back) as a test build, for
@@ -157,6 +164,7 @@ android {
         if (type.name == "iccFast" && ownTrial != null) sourceSets.getByName(type.name).apply { java.srcDir(File(ownTrial, "java")); assets.srcDir(File(ownTrial, "assets")) }
         // public and tester get only the bridge payload (iccFast already has it from the owner overlay above).
         if (bridgeAssets != null && (type.name == "iccPublic" || type.name == "iccTester")) sourceSets.getByName(type.name).assets.srcDir(bridgeAssets)
+        if (betaNote != null && type.name == "iccPublic") sourceSets.getByName(type.name).assets.srcDir(betaNote)
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -241,11 +249,11 @@ fun iccOnly(buildType: String?): Boolean = buildType == "iccFast" || buildType =
 // 2.1.1 for a round of fixes, 2.2.0 for new features or screens, 3.0.0 for a redesign or a big rework. The build
 // counts go on; they don't start again. Its notes go into src/main/assets/help/whats_new.txt ("What's new" in Settings;
 // StockFirstTest fails while they are missing).
-val driftwoodVersion = "2.21.1"
+val driftwoodVersion = "2.24.0"
 
 // The owner's car is one version ahead while something is tried there first (now the Phone page, which has no notes yet).
 // When it goes to everybody, raise driftwoodVersion to this, with its notes.
-val ownerVersion = "2.21.1"
+val ownerVersion = "2.24.0"
 
 // The owner's test build shows its own; its versionCode keeps the 0.1.1 count above, so the owner's car (and the
 // app-icc channel's ordering) carries on unchanged.
@@ -311,17 +319,18 @@ if (switchCerts.isNotEmpty()) {
     }
 }
 
-// The two add-ons that make Android's own Settings dark (android/darksettings) go into every build as assets
+// The add-ons that make Android's own Settings dark and its installer a popup (android/darksettings) go into every build as assets
 // (icc/DarkSettings.kt installs them, on the Ocean's own screen only).
 abstract class BundleDarkSettings : DefaultTask() {
     @get:InputFiles abstract val apks: ConfigurableFileCollection
+    @get:Input abstract val flavors: ListProperty<String>
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @TaskAction fun copy() {
         val out = outputDir.get().asFile
         out.deleteRecursively()
-        for (flavor in listOf("settings", "carsettings")) {
-            val found = apks.files.filter { it.name == flavor }.flatMap { File(it, "release").listFiles()?.filter { f -> f.name.endsWith(".apk") }.orEmpty() }
+        for (flavor in flavors.get()) {
+            val found = apks.files.filter { it.parentFile.name == flavor }.flatMap { it.listFiles()?.filter { f -> f.name.endsWith(".apk") }.orEmpty() }
             if (found.size != 1) throw GradleException("Dark Settings: expected one $flavor APK from :darksettings, found ${found.map { it.name }}")
             found[0].copyTo(File(out, "darksettings/$flavor.apk"))
         }
@@ -332,7 +341,9 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         val bundle = tasks.register<BundleDarkSettings>("bundleDarkSettings" + variant.name.replaceFirstChar { it.uppercase() }) {
             dependsOn(":darksettings:assembleRelease")
-            apks.from(listOf("settings", "carsettings").map { project(":darksettings").layout.buildDirectory.dir("outputs/apk/$it") })
+            flavors.set(listOf("settings", "carsettings", "files", "fileslight", "installerdark", "installerlight"))
+            // (only the release ones: beside them :darksettings puts its debug builds, which this must not wait for)
+            apks.from(flavors.get().map { project(":darksettings").layout.buildDirectory.dir("outputs/apk/$it/release") })
         }
         variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleDarkSettings::outputDir)
     }

@@ -18,8 +18,8 @@ import java.util.concurrent.TimeUnit
  * whenever the gear or the speed isn't known.
  *
  * What the values mean is known from cars with a Pulse (bb/PulseCan.kt: 0 off, 1..8 the zone with 1 the nearest, 9
- * clear, 15 fault), not yet seen on this car through the head unit: anything that isn't a zone draws nothing, and until
- * they were compared with the car's own chimes ([CONFIRMED]) a line over them says so.
+ * clear, 15 fault), not yet seen on this car through the head unit: anything that isn't a zone draws nothing. They were not
+ * compared with the car's own chimes yet ([CONFIRMED]); the line over them that said so is gone (the owner, 2027-01-01).
  */
 object ParkSensors {
     /** Whether the arcs were seen to agree with the car's own chimes at walking pace (docs/vhal-confirmed.md): a near one drawn far is worse than none. */

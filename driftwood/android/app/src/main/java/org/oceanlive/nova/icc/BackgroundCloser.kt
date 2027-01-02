@@ -17,7 +17,7 @@ import android.provider.Settings
 import java.util.concurrent.Executors
 
 /**
- * The Android side of Settings, "Close apps in the background" ([BackgroundClose] has the rules and the timers).
+ * The Android side of Settings, "Close background apps" ([BackgroundClose] has the rules and the timers).
  * BackButtonService tells it each app that comes to the front ([onFront]); the app that left gets a timer, cancelled
  * if it comes back in time. When a timer runs out, every exclusion is checked again (on Driftwood's closer thread),
  * then the app is closed: ActivityManager.killBackgroundProcesses first, and only if it is still running,

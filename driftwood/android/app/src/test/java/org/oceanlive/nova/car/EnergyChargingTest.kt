@@ -6,6 +6,28 @@ import org.oceanlive.nova.icc.VhalProps
 import java.time.*
 
 class EnergyChargingTest {
+    @Test fun chargingCodesOverridePowerAndPersistWithoutChangingManualPrices() {
+        assertEquals(ChargeInput.AC, ChargeInput.reported(2,4))
+        assertEquals(ChargeInput.DC, ChargeInput.reported(3,1))
+        assertEquals(ChargeInput.AC, ChargeInput.reported(null,4))
+        assertNull(ChargeInput.reported(2,1))
+        assertNull(ChargeInput.reported(null,2))
+        val recorder = ChargeRecorder()
+        recorder.add(TripSample(0,chargeStatus=3))
+        recorder.add(TripSample(1000))
+        val restored = ChargeRecorder().apply { restore(recorder.checkpoint()) }
+        val dc = ChargeSession(0,3600000,5.0,peakKw=6.0,detail=restored.snapshot())
+        val saved = TripStore.decode(TripStore.encode(TripStore.Data(charges=listOf(dc)))).charges.single()
+        assertTrue(saved.dc)
+        val ac = saved.copy(peakKw=14.0,detail=ChargeDetail(input=ChargeInput.AC))
+        assertFalse(ac.dc)
+        val rates=ChargeRates(publicAc=.2,fast=.5,ac=ChargeSource.Public)
+        assertEquals(2.5,rates.recorded(saved).cost)
+        assertEquals(1.0,rates.recorded(ac).cost)
+        val paid=dc.copy(cost=7.0,detail=dc.detail.copy(paid=true))
+        assertEquals(paid,rates.recorded(paid))
+        assertTrue(ac.copy(detail=ChargeDetail()).dc)
+    }
     @Test fun savedPricingAndCorrectionsSurviveReload() {
         val charge=ChargeSession(0L,3600000L,9.0,takenKwh=10.0,peakKw=7.5)
         val rates=ChargeRates(.3,.15,.4,.5,ac=ChargeSource.Public)
@@ -129,5 +151,49 @@ class EnergyChargingTest {
         assertEquals(80.0,stats.efficiency)
         assertEquals(1,stats.matched.size)
         assertNull(stats.cost)
+    }
+    /** The mode comes with some samples only: a status that contradicts it doesn't win on the next one, which has none. */
+    @Test fun anOlderStatusDoesNotOutweighTheModeReadAfterIt() {
+        val r = ChargeRecorder()
+        r.add(TripSample(at=0, chargeStatus=3, chargeReadings=mapOf("mode" to 4.0)))
+        r.add(TripSample(at=1000, chargeStatus=3))
+        assertNull(r.snapshot().input)
+        r.add(TripSample(at=2000, chargeStatus=2))
+        assertEquals(ChargeInput.AC, r.snapshot().input)
+    }
+    /** What the car said about a session without a peak power: in one column of the chart, not in two. */
+    @Test fun everySessionIsInOneColumn() {
+        val day=java.time.LocalDate.of(2027,1,1); val at=day.atTime(12,0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        fun one(input: ChargeInput?, kw: Double = 0.0)=org.oceanlive.nova.ui.chargingBins(day,day,ZoneOffset.UTC,
+            listOf(ChargeSession(at,at+3600000,5.0,peakKw=kw,cost=3.0,detail=ChargeDetail(input=input))),false,"Energy").single()
+        one(ChargeInput.DC).let { assertEquals(listOf(0.0,5.0,0.0),listOf(it.ac,it.dc,it.unknown)); assertEquals(5.0,it.value!!,.0) }
+        one(ChargeInput.AC).let { assertEquals(listOf(5.0,0.0,0.0),listOf(it.ac,it.dc,it.unknown)) }
+        one(null).let { assertEquals(listOf(0.0,0.0,5.0),listOf(it.ac,it.dc,it.unknown)) }
+        one(null,50.0).let { assertEquals(listOf(0.0,5.0,0.0),listOf(it.ac,it.dc,it.unknown)) }
+    }
+
+    /** What is still to come, also where the car's own count of the energy left isn't to be trusted. */
+    @Test fun theRestToTheLimit() {
+        assertEquals(15.0, org.oceanlive.nova.ui.toLimitKwh(65.0, 80.0, null, 100.0)!!, 1e-9); assertEquals(15.0, org.oceanlive.nova.ui.toLimitKwh(60.0, 75.0, 60.0, 100.0)!!, 1e-9)
+        assertEquals(0.0, org.oceanlive.nova.ui.toLimitKwh(80.0, 80.0, null, 100.0)!!, 1e-9); assertEquals("empty", 80.0, org.oceanlive.nova.ui.toLimitKwh(0.0, 80.0, 0.0, 100.0)!!, 1e-9)
+        for ((level, limit) in listOf(null to 80.0, 65.0 to null, 85.0 to 80.0, -1.0 to 80.0)) assertNull(org.oceanlive.nova.ui.toLimitKwh(level, limit, null, 100.0))
+    }
+
+    /** What a charge still costs has the part that gets lost on the way in it: this charge's own, the earlier ones', or the usual one. */
+    @Test fun whatIsPaidForAndDoesntArrive() {
+        fun share(added: Double, taken: Double?, percent: Double? = null, fast: Boolean = false) = org.oceanlive.nova.ui.chargeShare(ChargeSession(0, 1, added, takenKwh = taken), percent, fast)
+        assertEquals(.9, share(9.0, 10.0, 80.0), 1e-9); assertEquals("too little to tell yet", .8, share(.5, 1.0, 80.0), 1e-9)
+        assertEquals(.9, share(5.0, null), 1e-9); assertEquals(.95, share(5.0, null, fast = true), 1e-9); assertEquals("no such reading", .9, share(10.0, 30.0), 1e-9)
+        assertEquals(.9, org.oceanlive.nova.ui.chargeShare(null, null, false), 1e-9)
+        assertEquals("no such reading, but earlier ones", .88, share(10.0, 30.0, 88.0), 1e-9)
+        assertEquals("a part wasn't read", .88, org.oceanlive.nova.ui.chargeShare(ChargeSession(0, 1_000, 7.5, takenKwh = 10.0, gapMs = 200), 88.0, false), 1e-9)
+    }
+
+    /** The average goes on ahead of a charge that runs, to its limit at most; one that ended has nothing ahead. */
+    @Test fun theCurveLooksAhead() {
+        val now = listOf(65.0 to 4.6, 66.0 to 4.8, 67.0 to 5.3); val before = mapOf(64.0 to 5.0, 65.0 to 5.4, 66.0 to 5.3, 70.0 to 5.2, 80.0 to 5.0, 81.0 to 4.0)
+        val all = org.oceanlive.nova.ui.curvePoints(now, before, 80.0)
+        assertEquals(listOf(65.0, 66.0, 67.0, 70.0, 80.0), all.map { it.at }); assertEquals(listOf(4.6, 4.8, 5.3, null, null), all.map { it.now }); assertEquals(listOf(5.4, 5.3, null, 5.2, 5.0), all.map { it.usual })
+        assertEquals(3, org.oceanlive.nova.ui.curvePoints(now, before, null).size); assertEquals("one alone, at the limit", 3, org.oceanlive.nova.ui.curvePoints(now, mapOf(80.0 to 5.0), 80.0).size); assertEquals("none before", 3, org.oceanlive.nova.ui.curvePoints(now, emptyMap(), 80.0).size)
     }
 }

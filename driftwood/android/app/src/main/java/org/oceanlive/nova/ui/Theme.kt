@@ -88,6 +88,8 @@ enum class BackgroundStyle {
     SHORE,
     /** Stock: the ground's own colour and nothing else (black at night, white by day). */
     PLAIN,
+    /** A theme of the driver's own (ui/MyLook.kt): their picture ([Wallpaper]) under a veil of the ground's colour. */
+    PICTURE,
     // the fun looks
     NEON_GRID, SCANLINES, PIXEL_STARS, STARFIELD, BLOSSOM, CARBON, DEEP_SEA,
     /** Galaxy (ui/Galaxy.kt): a nebula and a ringed planet drawn once, a few drifting star layers over it. */
@@ -143,6 +145,8 @@ data class TypeScale(
         val Car = TypeScale(lead = 20.sp, body = 18.sp, secondary = 16.sp, label = 14.sp, caption = 13.sp)
         /** Stock: larger than the other looks ([StockType]), nothing under 18 sp. */
         val Stock = TypeScale(lead = 22.5.sp, body = 22.5.sp, secondary = 18.sp, label = 18.sp, caption = 18.sp)
+        /** A step over [Car], for a theme of the driver's own (ui/MyLook.kt). */
+        val Larger = TypeScale(lead = 22.sp, body = 20.sp, secondary = 18.sp, label = 16.sp, caption = 15.sp)
     }
 }
 
@@ -154,6 +158,21 @@ object NovaType {
     val Secondary: TextUnit get() = t.secondary
     val Label: TextUnit get() = t.label
     val Caption: TextUnit get() = t.caption
+}
+
+/** How the climate bar is filled: brighter in the middle, one colour, or black with only its lit places coloured. */
+enum class StripFill { FADE, SOLID, BLACK }
+
+/**
+ * The climate bar under the screen in a theme of the driver's own (icc/ClimateColours.kt makes it readable). A colour that is
+ * null follows the look, or the [design] if that has one. [corners]: 0 square, 1 round as ever; [rim]: a line of light round it in the
+ * highlight's colour. [ink] is the icons' and [text] the words'; [font] null: the design's, or Android's own; [size]: 1 as ever.
+ */
+data class StripStyle(val bar: Color? = null, val lit: Color? = null, val ink: Color? = null, val fill: StripFill = StripFill.FADE, val corners: Float = 1f, val rim: Boolean = false,
+    val design: org.oceanlive.nova.icc.StripDesign = org.oceanlive.nova.icc.StripDesign.STANDARD,
+    val text: Color? = null, val font: MyFont? = null, val size: Float = 1f) {
+    /** Whether icc/StripDesigns.kt draws it: the usual bar has one colour, Android's font and one size. */
+    val drawn: Boolean get() = design != org.oceanlive.nova.icc.StripDesign.STANDARD || font != null || size != 1f || text != ink
 }
 
 /** A whole look: what Settings, Theme switches between. */
@@ -203,6 +222,16 @@ data class NovaLook(
      * stand in for Driftwood's own, and nothing of them runs while another look is chosen.
      */
     val stock: Boolean = false,
+    /** A theme of the driver's own: its id ([MyLook.id]). */
+    val mine: String? = null,
+    /** Stock in the driver's own accent and background (ui/MyColors.kt); null: in the car's greys. */
+    val stockColours: StockColours? = null,
+    /** BackgroundStyle.PICTURE: the picture's file, and how much of the ground lies over it (0..1). */
+    val picture: String? = null,
+    val dim: Float = 0f,
+    val strip: StripStyle? = null,
+    /** How the menu bar is drawn in a theme of the driver's own (ui/Rail.kt); null: as in every other look. */
+    val ownDock: DockStyle? = null,
 ) {
     fun corner(dp: Dp): Dp = dp * cornerScale
 
@@ -849,6 +878,11 @@ object Themes {
      * one with an older Driftwood, which doesn't know the name, keeps its look.
      */
     const val STOCK_KEY = "themeStock"
+    /**
+     * The id of the driver's own theme that is on (ui/MyLooks.kt), or not there. [KEY] has the look it was made from: that one goes
+     * to the account, so another car, which doesn't have the theme, shows something that comes close.
+     */
+    const val MINE_KEY = "themeMine"
     /** Every car was put on Stock once ([everyoneOnce]); whoever picks another look after that keeps it. */
     const val EVERYONE_KEY = "themeStockForAll"
     /** Whether this is the Ocean's own screen, which Stock is drawn for (replaceable in tests). */
@@ -867,6 +901,8 @@ object Themes {
     val chosenName: String get() = chosen.name
     /** The same as it is shown. */
     val chosenTitle: String get() = chosen.title
+    /** The driver's own theme that is chosen ([MyLook.id]), or null. */
+    val chosenMine: String? get() = chosen.mine
 
     /** Whether it is night for the looks that follow day and night (the sun, as the Navigate map decides: [followSun]). */
     var night: Boolean by mutableStateOf(false)
@@ -915,7 +951,10 @@ object Themes {
     /** Set by the previews: the date no longer decides (the screenshot tests run on any day). */
     private var galaxyPinned = false
 
-    private fun resolved(): NovaLook = if (galaxy) NovaLooks.Galaxy else chosen.at(hour).after(night)
+    private fun resolved(): NovaLook = if (galaxy) NovaLooks.Galaxy else chosen.at(hour).after(night).let { if (it.stock) MyColors.on(it) else it }
+
+    /** The chosen look was changed (a theme of the driver's own, or Stock's colours): drawn again, with no new choice made. Galaxy stays over it. */
+    internal fun changed(look: NovaLook = chosen) { chosen = look; show(resolved()) }
 
     /** Galaxy started or ended (GalaxyTheme decides: the date and the owner's setting). */
     fun galaxyChanged(on: Boolean) {
@@ -958,7 +997,12 @@ object Themes {
         if (!pinned) hour = clockHour()
         val p = prefs(context)
         everyoneOnce(context, p)
+        MyLooks.load(context)
+        MyColors.load(context)
+        // a theme of the driver's own; one that can't be drawn is left for the look it came from. After crashes it does without its picture.
+        val mine = MyLooks.find(p.getString(MINE_KEY, null))?.let { runCatching { it.look(pictures = !org.oceanlive.nova.SafeStart.paused) }.getOrNull() }
         chosen = if (p.getBoolean(STOCK_KEY, false)) NovaLooks.Stock
+            else if (mine != null) mine
             // the name alone (from an account) isn't a choice made in this car
             else NovaLooks.byName(p.getString(KEY, null)).let { if (it.stock) NovaLooks.Driftwood else it }
         // it couldn't start, again and again: back to the Driftwood look, saved, so that nothing brings it back by itself
@@ -979,7 +1023,10 @@ object Themes {
     }
 
     fun set(context: android.content.Context, look: NovaLook) {
-        prefs(context).edit().putBoolean(STOCK_KEY, look.stock).putBoolean(EVERYONE_KEY, true).also { if (!look.stock) it.putString(KEY, look.name) }.apply()
+        prefs(context).edit().putBoolean(STOCK_KEY, look.stock).putBoolean(EVERYONE_KEY, true).also {
+            if (!look.stock) it.putString(KEY, if (look.mine == null) look.name else MyLooks.find(look.mine)?.start()?.name ?: NovaLooks.Driftwood.name)
+            if (look.mine == null) it.remove(MINE_KEY) else it.putString(MINE_KEY, look.mine)
+        }.apply()
         org.oceanlive.nova.StockTrial.seen(context, stock = look.stock)
         // picking a look while Galaxy shows means "my look now": Galaxy steps aside (for today, or for good if it was On)
         if (galaxy) { GalaxyTheme.ownerPickedLook(context); galaxy = false }
@@ -1042,6 +1089,9 @@ object NovaColors {
     val Cyan get() = p.accent
     val CyanSoft get() = p.accentSoft
     val OnCyan get() = p.onAccent
+    /** What is filled in the accent, and words on it: in a theme of the driver's own the very color that was picked. */
+    val Fill get() = if (Themes.current.mine != null) p.primary else p.accent
+    val OnFill get() = if (Themes.current.mine != null) p.onPrimary else p.onAccent
     val Ink get() = p.ink
     val Muted get() = p.muted
     val Dim get() = p.dim
@@ -1141,6 +1191,11 @@ fun NovaTheme(ownFonts: Boolean = false, content: @Composable () -> Unit) {
             while (true) { Themes.galaxyChanged(GalaxyTheme.activeNow(context)); kotlinx.coroutines.delay(60_000) }
         }
     }
+    if (!androidx.compose.ui.platform.LocalInspectionMode.current) {
+        // the picture of a theme of the driver's own, read off the main thread; another look lets go of it
+        val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+        androidx.compose.runtime.LaunchedEffect(look.picture) { Wallpaper.follow(context, look.picture) }
+    }
     if (look.nightPalette != null && !androidx.compose.ui.platform.LocalInspectionMode.current) {
         // Driftwood by day or at night: the sun at the car, checked once a minute and at once when Settings, Map changes
         val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -1157,10 +1212,11 @@ fun NovaTheme(ownFonts: Boolean = false, content: @Composable () -> Unit) {
     val base = Typography()
     val bodyFont = if (ownFonts) LookBody else Body
     // Driftwood and Stock: the car's body text at 18 sp and nothing under 13 sp (docs/brand-driftwood.md)
-    val big = look.scenery || look.stock
+    val big = look.scenery || look.stock || (look.mine != null && look.type != TypeScale.Classic)
     fun TextStyle.body(size: Int) = copy(fontFamily = bodyFont).let { if (big) it.copy(fontSize = size.sp, lineHeight = (size * 1.35f).sp) else it }
     val display = if (ownFonts) look.ownHeading else AppFonts.heading(look)
-    CompositionLocalProvider(LocalNovaLook provides look) {
+    // laid out from the left in every language and car; the pages to read turn by themselves (ui/Reading.kt)
+    CompositionLocalProvider(LocalNovaLook provides look, androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
         MaterialTheme(
             colorScheme = materialColors(c),
             typography = Typography(

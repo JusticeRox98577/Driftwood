@@ -90,7 +90,7 @@ internal fun StockBlank(pic: StockPic, says: String, line: String? = null, modif
 @Composable
 internal fun StockToCome(says: String, line: String, rows: List<Pair<String, String>>, pic: StockPic = StockPic.CAR, button: String? = null, onClick: () -> Unit = {}) {
     StockBlank(pic, says, line, Modifier.padding(top = 26.dp, bottom = 30.dp), button, onClick)
-    for ((name, what) in rows) StockListRow(name) { StockLine(what, color = if (Stock.colours === Stock.Night) NovaColors.Muted else Stock.colours.quiet) }
+    AsRead { Column { for ((name, what) in rows) StockListRow(name) { StockLine(what, color = if (!Stock.colours.day) NovaColors.Muted else Stock.colours.quiet) } } }
 }
 
 /** A page's extras as options with an "Open" each ([StockMore]); [line]: a reading in place of an extra's own words. */
@@ -140,13 +140,18 @@ internal fun StockCarPage(modifier: Modifier = Modifier, extras: List<StockExtra
     } + listOfNotNull<@Composable () -> Unit>(
         if (LocalPlatform.current != org.oceanlive.nova.Platform.ICC) null
         else { { StockOption("Tire pressures", "Use this after filling your tires. In Park only") { StockButton("Reset") { SettingsFocus.request("Tires"); openTab(Tab.SETTINGS) } } } },
-        { StockOption("Car data source", StockCarSource.line(rememberCarSources(), CarSource.current.collectAsState().value)) { StockButton("Choose", onClick = link) } })
+        { StockOption("Car data source", StockCarSource.line(rememberCarSources(), CarSource.current.collectAsState().value)) { StockButton("Choose", onClick = link) } },
+        // the same keys as in Settings, here on the page
+        if (LocalPlatform.current != org.oceanlive.nova.Platform.ICC || LocalHardware.current || androidx.compose.ui.platform.LocalInspectionMode.current) null
+        else { { SteeringWheelCard() } })
     StockSpread(modifier, options) { wide ->
         // where there is little room, only what the car has said, so that the options come into view
         val facts = if (wide) all else all.filter { it.second != NOT_SAID }
+        // the car stands over the page already (ui/StockFrame.kt); a second one only for the pressures at its tires
+        val round = wide && (LocalStockFrame.current?.carPicture != true || TireText.hasPressures(sig))
         Row(Modifier.fillMaxWidth().padding(bottom = 30.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (wide) TiresRound(sig, shown, if (shown != null && options.size > 4) 360.dp else 470.dp, Modifier.weight(1f))
-            Column(Modifier.weight(1f).padding(start = if (wide) 30.dp else 0.dp)) {
+            if (round) TiresRound(sig, shown, if (shown != null && options.size > 4) 360.dp else 470.dp, Modifier.weight(1f))
+            Column(Modifier.weight(1f).padding(start = if (round) 30.dp else 0.dp)) {
                 if (all.all { it.second == NOT_SAID }) StockHeading("The car hasn't said anything yet", Modifier.padding(bottom = 30.dp))
                 if (wide) for ((name, value) in facts) StockFact(name, value)
                 else for ((name, value) in facts) StockListRow(name) { StockLine(value) }

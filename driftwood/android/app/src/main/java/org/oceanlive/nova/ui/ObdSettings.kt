@@ -235,7 +235,7 @@ private fun AdapterPicker() {
             "background, so the adapter doesn't keep the car awake. It connects to the adapter again by itself when the car wakes, " +
             "Driftwood comes back on screen or Bluetooth is turned on, and keeps trying while the car is awake. " +
             "An adapter left plugged in still draws a little from the 12 V battery.", Modifier.padding(top = 8.dp),
-            line = "For the range estimate, shown with ≈")
+            line = "For the range estimate, shown with ≈", whole = true)
     }
 }
 

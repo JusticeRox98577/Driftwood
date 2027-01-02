@@ -408,16 +408,19 @@ object Obd {
     private suspend fun runSession(address: String, firstAttempt: Boolean, savedAdapter: Boolean, auto: Boolean = false) {
         var first = firstAttempt
         var lookedForMoved = false
+        var unreached = false
         while (wantConnected) {
             var linkUp = false
             try {
                 if (!transport.connected) {
                     if (!transport.bluetoothOn) error(ReconnectPolicy.WAITING_FOR_BLUETOOTH)
+                    if (ReconnectPolicy.listensFirst(unreached, canScan(), org.oceanlive.nova.voice.MicMute.inCallNow(app)))
+                        transport.scanOnce(ReconnectPolicy.LISTEN_MS, setOfNotNull(_state.value.adapterName), gentle = true) { it.address.equals(address, ignoreCase = true) }
                     // The driver's own Connect gets Android's usual three GATT tries; an automatic try pages the adapter
                     // once (up to 15 s), so an adapter that isn't there doesn't keep the radio busy (calls, CarPlay).
                     transport.connect(address, tries = if (first && !auto) 3 else 1)
                 }
-                linkUp = true
+                linkUp = true; unreached = false
                 transport.initialize()
                 selectedEcu = null
                 first = false
@@ -448,6 +451,7 @@ object Obd {
                 }
                 val bluetoothOn = transport.bluetoothOn
                 val failure = AdapterHelp.failure(linkUp, notObd = e is NotObdAdapter, bluetoothOn = bluetoothOn)
+                unreached = failure == ConnectFailure.Unreachable
                 val text = failure?.let { AdapterHelp.message(it, _state.value.adapterName) } ?: e.message ?: "Could not connect."
                 // The saved adapter may be at a new Bluetooth address (a vLinker MC+ after a replug): look once per session,
                 // only listening, and only offer it. Not on an automatic try in the ICC's "Both" mode (a search can break

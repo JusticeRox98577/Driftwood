@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -63,8 +64,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.oceanlive.nova.Hub
-import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.nav.LiveMap
 import org.oceanlive.nova.nav.NavApi
 import org.oceanlive.nova.nav.NavHandoff
@@ -94,7 +93,7 @@ import org.oceanlive.nova.ui.glass
 import org.oceanlive.nova.ui.press
 
 /**
- * The Navigate tab: Nova's own turn-by-turn. Search (typed only in Park, sent only on the Search press), favourites and
+ * The Navigate tab: Nova's own turn-by-turn. Search (in any gear, sent only on the Search press), favourites and
  * recents, a route preview with Start, then the map with the next-turn banner, lanes, speed limit and arrival strip.
  * The map (MapLibre) is made when this screen opens and freed when it closes; if it can't start, the same guidance
  * shows as a list of upcoming turns. All trip state is in [NavSession], so guidance and voice go on when the tab closes.
@@ -106,8 +105,6 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
     // re-checked whenever the copilot's status changes (a sign-out shows the sign-in card again)
     val copilot = org.oceanlive.nova.copilot.Copilot.status.collectAsState().value
     val signedIn = copilot.signedIn || remember(copilot) { NavApi.signedIn(context) }
-    val vehicle = Hub.state.collectAsState().value.vehicle
-    val parked = Driving.parked(vehicle)
     val inspect = LocalInspectionMode.current
 
     // GPS once a second while this screen is open and showing, not behind another app (the trip keeps its own hold)
@@ -120,7 +117,7 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
 
     // map or list: the list when the map can't run here (or the driver picked it)
     var mapProblem by remember { mutableStateOf(if (inspect) "preview" else NavMapGate.blocked(context)) }
-    var listView by rememberSaveable { mutableStateOf(false) }
+    var listView by org.oceanlive.nova.ui.rememberKept(org.oceanlive.nova.ui.Tab.NAVIGATE, "NavigateScreen.listView") { false }
     var follow by remember { mutableStateOf(true) }
     var lastGesture by remember { mutableLongStateOf(0L) }
     // after a pan, follow again by itself 10 s later (nothing to fiddle with while driving)
@@ -180,13 +177,13 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
                 }
                 if (guiding) {
                     Banner(ui, panel = true)
-                    NextSteps(ui, parked, Modifier.weight(1f).fillMaxWidth())
+                    NextSteps(ui, Modifier.weight(1f).fillMaxWidth())
                     ui.chargeCard?.let { (stop, here) -> ChargeCard(stop, here, ui) }
                     ArrivalBar(ui, mapOk = mapProblem == null || noStyle, listView = listShown, onToggleList = toggleList)
                 } else {
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Planner(ui, parked, Modifier.fillMaxWidth())
-                        if (ui.phase == NavPhase.PREVIEW || ui.phase == NavPhase.PLANNING) Preview(ui, parked)
+                        Planner(ui, Modifier.fillMaxWidth())
+                        if (ui.phase == NavPhase.PREVIEW || ui.phase == NavPhase.PLANNING) Preview(ui)
                         else ChargersCard()
                         if (mapProblem != null && !inspect) MapProblem(mapProblem!!) { retryMap() }
                     }
@@ -207,16 +204,16 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
             }
             if (guiding) {
                 Banner(ui)
-                if (!showMap) TurnList(ui, parked, Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp))
+                if (!showMap) TurnList(ui, Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp))
                 else Spacer(Modifier.weight(1f))
                 if (showMap) MapButtons(follow, onRecenter = { follow = true }, onList = { listView = true })
                 ui.chargeCard?.let { (stop, here) -> ChargeCard(stop, here, ui) }
                 EtaStrip(ui, mapOk = mapProblem == null || noStyle, listView = listShown, onToggleList = toggleList)
             } else {
-                Planner(ui, parked, Modifier.fillMaxWidth())
+                Planner(ui, Modifier.fillMaxWidth())
                 Spacer(Modifier.weight(1f))
                 if (mapProblem != null && !inspect) MapProblem(mapProblem!!) { retryMap() }
-                if (ui.phase == NavPhase.PREVIEW || ui.phase == NavPhase.PLANNING) Preview(ui, parked)
+                if (ui.phase == NavPhase.PREVIEW || ui.phase == NavPhase.PLANNING) Preview(ui)
             }
         }
         LimitBadge(if (guiding) ui.guidance?.speedLimit?.kmh?.let { NavFormat.speedLimit(it, NavSession.imperial()) } else null)
@@ -282,11 +279,11 @@ private fun ChargersCard() {
 
 /** While guiding, in the wide panel: the next turns ("Then") and the battery at arrival with the stop, if any. */
 @Composable
-private fun NextSteps(ui: NavUi, parked: Boolean, modifier: Modifier) {
+private fun NextSteps(ui: NavUi, modifier: Modifier) {
     Column(modifier.glass().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Then", color = NovaColors.Muted, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Secondary)
         // the turn card above already shows the next maneuver: the list starts at the one after it
-        Box(Modifier.weight(1f).fillMaxWidth()) { TurnRows(ui, parked, skipNext = true) }
+        Box(Modifier.weight(1f).fillMaxWidth()) { TurnRows(ui, skipNext = true) }
         ui.energy?.let { e ->
             Column(Modifier.fillMaxWidth().background(NovaColors.CyanSoft, org.oceanlive.nova.ui.rounded(20.dp)).padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Text("Arrive with ${Math.round(e.arrivalPct).coerceAtLeast(0)}%" + (e.stopName?.let { " at $it" } ?: ""), color = NovaColors.Ink,
@@ -374,20 +371,20 @@ private fun SignInCard() {
     }
 }
 
-/** Search (Park only), results, favourites and recents. While moving: no text field at all, three places at most. */
+/** Search (in any gear: a passenger types too, and a car whose gear can't be read is never "in Park"), results, favourites and recents. */
 @Composable
-private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
+private fun Planner(ui: NavUi, modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<NavPlace>>(emptyList()) }
+    var query by org.oceanlive.nova.ui.rememberKept(org.oceanlive.nova.ui.Tab.NAVIGATE, "NavigateScreen.query") { "" }
+    var results by org.oceanlive.nova.ui.rememberKept<List<NavPlace>>(org.oceanlive.nova.ui.Tab.NAVIGATE, "NavigateScreen.results", saved = false) { emptyList() }
     var searching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
     var searchNote by remember { mutableStateOf<String?>(null) }
     // one address at more than one map point: the gateway's note over the list (the driver picks; nothing is chosen)
     var conflictNote by remember { mutableStateOf<String?>(null) }
-    var searchedFor by remember { mutableStateOf("") }
+    var searchedFor by org.oceanlive.nova.ui.rememberKept(org.oceanlive.nova.ui.Tab.NAVIGATE, "NavigateScreen.searchedFor", saved = false) { "" }
     var searchMs by remember { mutableLongStateOf(0L) }
     // a business search asks the web through the gateway and takes a few seconds: say so on the button
     LaunchedEffect(searching) {
@@ -400,24 +397,16 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
     LaunchedEffect(ui.phase, saved) {
         places = withContext(Dispatchers.IO) { runCatching { NavPlaces.favourites(context) to NavPlaces.recents(context) }.getOrDefault(emptyList<NavPlace>() to emptyList()) }
     }
-    // leaving Park: the keyboard goes, and so do the results (no lists to read while driving); a search still
-    // running is cancelled, and one that lands after the car left Park is dropped (below)
-    var searchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val parkedNow by rememberUpdatedState(parked)
-    LaunchedEffect(parked) {
-        if (!parked) { focus.clearFocus(force = true); searchJob?.cancel(); results = emptyList(); searchNote = null; conflictNote = null }
-    }
 
     fun submit() {
         val q = query.trim()
         if (q.length < 2 || searching) return
         searching = true; searchError = null; searchNote = null; conflictNote = null; searchedFor = q; results = emptyList()
-        searchJob = scope.launch {
+        scope.launch {
             try {
                 val here = org.oceanlive.nova.nav.GpsStatus.freshest(NavLocation.last, LiveMap.location.value)
                 // the list only: the driver taps one (Nova never routes to the first result by itself)
                 val found = NavApi.search(context, q, here?.latitude, here?.longitude)
-                if (!parkedNow) return@launch                    // the car moved off while it searched: no list
                 results = found.places
                 searchNote = org.oceanlive.nova.nav.PlaceList.note(found.smartUnavailable)
                 conflictNote = found.conflictNote
@@ -431,21 +420,17 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
     fun go(p: NavPlace) { results = emptyList(); searchNote = null; conflictNote = null; focus.clearFocus(); NavSession.plan(context, p) }
 
     Column(modifier.glass().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (parked) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (org.oceanlive.nova.ui.Stock.on) org.oceanlive.nova.ui.StockSearch(query, { query = it.take(200) }, "Where to?", Modifier.weight(1f)) { submit() }
-                else OutlinedTextField(query, { query = it.take(200) }, Modifier.weight(1f), singleLine = true,
-                    label = { Text("Where to?") },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { submit() }))
-                NavButton(if (searching) org.oceanlive.nova.nav.PlaceList.searchingLabel(searchedFor, searchMs) else "Search", true) { submit() }
-            }
-            if (searching && org.oceanlive.nova.nav.PlaceList.likelyWeb(searchedFor) && searchMs >= org.oceanlive.nova.nav.PlaceList.WEB_AFTER_MS)
-                Text("Looking up \"${searchedFor.take(40)}\" on the web near you. This takes a few seconds.", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
-            searchError?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Body) }
-        } else {
-            Text("Search in Park, or ask Driftwood to navigate.", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Lead)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (org.oceanlive.nova.ui.Stock.on) org.oceanlive.nova.ui.StockSearch(query, { query = it.take(200) }, "Where to?", Modifier.weight(1f)) { submit() }
+            else OutlinedTextField(query, { query = it.take(200) }, Modifier.weight(1f), singleLine = true,
+                label = { Text("Where to?") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { submit() }))
+            NavButton(if (searching) org.oceanlive.nova.nav.PlaceList.searchingLabel(searchedFor, searchMs) else "Search", true) { submit() }
         }
+        if (searching && org.oceanlive.nova.nav.PlaceList.likelyWeb(searchedFor) && searchMs >= org.oceanlive.nova.nav.PlaceList.WEB_AFTER_MS)
+            Text("Looking up \"${searchedFor.take(40)}\" on the web near you. This takes a few seconds.", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
+        searchError?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Body) }
         // no position for planning: why, and the button that fixes it (also before a plan, when it's already clear)
         val inspect = LocalInspectionMode.current
         var liveGps by remember { mutableStateOf(org.oceanlive.nova.nav.GpsState.OK) }
@@ -477,8 +462,7 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
         if (ui.gps == null) ui.error?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Lead) }
         val list: List<Pair<String, NavPlace>> = if (results.isNotEmpty()) results.map { "" to it }
             else places.first.map { "★" to it } + places.second.map { "" to it }
-        // three at most while moving, no scrolling (driver distraction rules)
-        val shown = if (parked) list.take(8) else list.take(3)
+        val shown = list.take(8)
         if (results.isEmpty() && shown.isNotEmpty()) Label(if (places.first.isNotEmpty()) "Favourites and recent" else "Recent")
         if (results.isNotEmpty()) {
             conflictNote?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold) }
@@ -487,7 +471,7 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
         }
         for ((mark, p) in shown) PlaceRow(mark, p, if (results.isNotEmpty()) org.oceanlive.nova.nav.PlaceList.conflictLabel(p, results) else null) { go(p) }
         // on Stock this is in Home's "More", with the way there (ui/HomeWork.kt)
-        if (parked && results.isEmpty() && ui.phase == NavPhase.IDLE && !org.oceanlive.nova.ui.Stock.on)
+        if (results.isEmpty() && ui.phase == NavPhase.IDLE && !org.oceanlive.nova.ui.Stock.on)
             org.oceanlive.nova.ui.SaveHomeWork(onSaved = { saved++ }) { text, onClick -> NavButton(text, false, onClick = onClick) }
     }
 }
@@ -594,7 +578,7 @@ private fun ConflictBadge(text: String) {
 
 /** The route preview: destination, distance, time, arrival time; Start, Cancel, and the copilot's external-app offer. */
 @Composable
-private fun Preview(ui: NavUi, parked: Boolean) {
+private fun Preview(ui: NavUi) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val imperial = NavSession.imperial()
@@ -609,7 +593,7 @@ private fun Preview(ui: NavUi, parked: Boolean) {
             val waited = ui.gpsWaitMs
             Text(org.oceanlive.nova.nav.GpsStatus.waitingLine(waited), color = NovaColors.Muted, fontFamily = Body, fontSize = 18.sp)
             androidx.compose.material3.LinearProgressIndicator(
-                progress = { (waited.toFloat() / org.oceanlive.nova.nav.GpsStatus.FIX_WAIT_MS).coerceIn(0f, 1f) },
+                gapSize = 0.dp, drawStopIndicator = {}, progress = { (waited.toFloat() / org.oceanlive.nova.nav.GpsStatus.FIX_WAIT_MS).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth(), color = NovaColors.Cyan, trackColor = NovaColors.Glass)
         }
         else if (r == null) Text("Planning the route…", color = NovaColors.Muted, fontFamily = Body, fontSize = 18.sp)
@@ -662,6 +646,25 @@ private fun Preview(ui: NavUi, parked: Boolean) {
             ui.external?.let { (app, uri) ->
                 NavButton("Open in $app", false) { NavHandoff.openExternal(context, uri)?.let(toast) }
             }
+        }
+        ui.destination?.let { SaveDestination(it) }
+    }
+}
+
+/** "Save as Home", "Save as Work" for what was looked up, each as long as none is saved: an address can be Home without the car standing there. */
+@Composable
+private fun SaveDestination(place: NavPlace) {
+    val context = LocalContext.current
+    val toast = LocalToast.current
+    val scope = rememberCoroutineScope()
+    var rev by remember { mutableIntStateOf(0) }
+    val inspect = LocalInspectionMode.current
+    val open by produceState(emptyList<String>(), rev, place) {
+        if (!inspect) value = withContext(Dispatchers.IO) { runCatching { NavPlaces.favourites(context).let { saved -> listOf(NavPlaces.HOME, NavPlaces.WORK).filter { NavPlaces.named(saved, it, null) == null } } }.getOrDefault(emptyList()) }
+    }
+    if (open.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (name in open) NavButton(org.oceanlive.nova.ui.Lang.t("Save as ${org.oceanlive.nova.ui.Lang.t(name)}"), false) {
+            scope.launch { withContext(Dispatchers.IO) { NavPlaces.saveFree(context, name, place) }?.let { toast(it.words) }; rev++ }
         }
     }
 }
@@ -893,27 +896,25 @@ private fun EtaStrip(ui: NavUi, mapOk: Boolean, listView: Boolean, onToggleList:
 }
 
 /**
- * The no-map guidance view: upcoming turns with the distance to each. In Park it scrolls; while moving it shows the
- * next three, one line each, with no scrolling (driver distraction rules). After the last turn, only the arrival row.
+ * The no-map guidance view: upcoming turns with the distance to each, a list that scrolls. After the last turn, only
+ * the arrival row.
  */
 @Composable
-private fun TurnList(ui: NavUi, parked: Boolean, modifier: Modifier) {
+private fun TurnList(ui: NavUi, modifier: Modifier) {
     if (ui.route == null) return
-    Box(modifier.glass().padding(12.dp)) { TurnRows(ui, parked) }
+    Box(modifier.glass().padding(12.dp)) { TurnRows(ui) }
 }
 
 /**
- * The rows of [TurnList] (in Park a scrolling list, while moving three fixed rows). [skipNext]: leave out the next
- * maneuver, for the wide panel where the turn card already shows it.
+ * The rows of [TurnList]. [skipNext]: leave out the next maneuver, for the wide panel where the turn card already shows it.
  */
 @Composable
-private fun TurnRows(ui: NavUi, parked: Boolean, skipNext: Boolean = false) {
+private fun TurnRows(ui: NavUi, skipNext: Boolean = false) {
     val r = ui.route ?: return
     val g = ui.guidance
     val imperial = NavSession.imperial()
     val along = g?.alongM ?: 0.0
-    // while moving: three rows of one line each (arrow, distance, street), nothing to read twice
-    val rows = turnRows(r.steps.size, g?.nextIdx, if (parked) 40 else 3, skipNext)
+    val rows = turnRows(r.steps.size, g?.nextIdx, 40, skipNext)
     @Composable fun row(k: Int) {
         val s = r.steps[k]
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
@@ -921,18 +922,12 @@ private fun TurnRows(ui: NavUi, parked: Boolean, skipNext: Boolean = false) {
             TurnArrow(s.turn, NovaColors.Cyan, 44.dp)
             Text(NavFormat.distance(r.stepM[k] - along, imperial), color = NovaColors.Ink, fontFamily = Display,
                 fontSize = 22.sp, modifier = Modifier.width(110.dp))
-            androidx.compose.material3.Text(if (parked) s.instruction else s.street.ifBlank { s.instruction }, color = NovaColors.Ink, fontFamily = Body,
-                fontSize = 18.sp, maxLines = if (parked) 2 else 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.material3.Text(s.instruction, color = NovaColors.Ink, fontFamily = Body,
+                fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
-    if (parked) {
-        LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(rows) { k -> row(k) }
-        }
-    } else {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (k in rows) row(k)
-        }
+    LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(rows) { k -> row(k) }
     }
 }
 

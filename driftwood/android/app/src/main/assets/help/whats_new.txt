@@ -1,3 +1,46 @@
+2.24.0
+• Charge in the cheap hours: several windows a day, other hours at weekends, or the cheapest hours of your electricity plan.
+• When one window is over, Driftwood sends the next one to the car by itself: in Park, and only while the car isn't charging. While the screen sleeps, the car keeps to the hours it got last. This is new and not tried in every car yet, so look in the morning whether the car is charged.
+• Electricity rates: pick your US utility and plan, or enter your own prices and hours, with seasons and holidays. Old plans are marked. Your saved prices are kept.
+• A charge at home is priced by the hours it ran in, by your plan. A price you typed for a charge stays.
+
+2.23.0
+• CoastPlay's panel stays while you drive, in every gear but Reverse, and comes back after the car's driving lock. Full screen ends above the climate bar, and the floating buttons or the car's Home button lead back.
+• The title bar stays at the top over CoastPlay's panel in every look, with Hide CoastPlay at the left.
+• Climate bar in Driftwood's looks: two clearer pages. Tap a temperature to link both sides, the fan to switch the climate on or off, the volume to mute. Hold the fan for AUTO. Minus and plus are on a third page: turn on Show Adjust on the climate bar in Settings, Driftwood while driving.
+• Climate page: a tap shows at once. Dog mode is beside Warm me up, and Recirculate is lit when the cabin's air goes round.
+• OV Oops: a climate button on both pages of the climate bar, and defrost, Dog mode, MAX A/C and Warm me up on the climate page. The vents remember where they stood.
+• OV Oops music: one Source menu, a larger player with a timeline, and karaoke across the page.
+• Charging: the AC limit as the car has it, simpler rates, and your currency.
+• The driver display follows the center screen's brightness. Turn it off under Automatic brightness.
+• Floating buttons hide 3 seconds after the last touch and come back with the next one. Change it in Settings, Driving side.
+• 21 languages, now with Finnish, Czech, Polish, Russian, Turkish, Arabic and Traditional Chinese.
+• Wi-Fi and the car's hotspot each have a switch of their own, and every look shows Wi-Fi, mobile signal and Bluetooth in its header.
+
+2.22.2
+• Climate: the temperature can be changed in every region. Where numbers are written with a comma, such as 21,5, the car didn't take it, and Driftwood wrongly said that an older car data bridge was running.
+• Sound: cars with ELS STUDIO 3D have all five tones, with deep bass and high treble.
+• The rear passengers' climate screen works again: it shows the temperature and the fan, and its buttons do what they say.
+• Quick taps on temperature and fan all count.
+• Driftwood's cards and menus can be tapped where they lie over CoastPlay's panel.
+• Dog mode: Hold to exit stands above the climate bar, and leads back to Driftwood.
+
+2.22.1
+• The car data bridge starts by itself again after a restart of the screen. It no longer gives up while the car hasn't told its speed yet.
+• Start with the car: the car data bridge has its own switch there, also without the old bridge app. If the switch was gone, the bridge is on again.
+• CoastPlay in Home's panel: the swap button makes it full screen, and Home comes back under it.
+• Radio: station names and logos.
+
+2.22.0
+• Settings: one line for each setting, with drop-downs and a color picker, and every theme in one list with its picture.
+• Make your own theme, for the launcher and the climate bar.
+• New icons for climate, seats and the car, and larger numbers in the climate bar.
+• Media: put the music apps in your own order.
+• More languages.
+• CoastPlay: its buttons are easier to hit, and the panel stays while you search in Settings.
+• Trips: a late odometer reading at the start no longer makes a drive look longer than it was.
+• Allow Pulse Companion: Driftwood now really comes back by itself after the restarts, and the car data bridge stops at once while the mode is on.
+
 2.21.1
 • The car data bridge is now built into Driftwood — the separate bridge app isn't needed anymore.
 • Allow Pulse Companion: hands the screen to Fisker's launcher so you can try a companion app. Driftwood comes back on its own after a few restarts, or bring it back from Settings.

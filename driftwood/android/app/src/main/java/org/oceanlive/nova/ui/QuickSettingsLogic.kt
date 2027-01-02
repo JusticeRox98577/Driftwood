@@ -103,7 +103,7 @@ enum class QsLook(val label: String) { AUTO("Auto"), DAY("Day"), NIGHT("Night");
 }
 
 /** The tiles a sheet can show (the sliders, clock and notifications aside). */
-enum class QsTileId { WIFI, BLUETOOTH, DND, LOOK, CAR_DATA, DRIVER_DISPLAY, CLIMATE_BAR, SETTINGS, HOME, SEND_TO_CAR, STOP_CHARGING }
+enum class QsTileId { WIFI, BLUETOOTH, DND, LOOK, CAR_DATA, DRIVER_DISPLAY, CLIMATE_BAR, SETTINGS, HOME, SEND_TO_CAR, STOP_CHARGING, RESTART_SCREEN, POWER_OFF_SCREEN }
 
 /**
  * What the tiles are made from. A null means the thing isn't there on this screen (no Wi-Fi, no Bluetooth, no
@@ -111,6 +111,8 @@ enum class QsTileId { WIFI, BLUETOOTH, DND, LOOK, CAR_DATA, DRIVER_DISPLAY, CLIM
  */
 data class QsInputs(
     val wifiOn: Boolean? = null,
+    /** The screen is the car's hotspot now: Wi-Fi is off meanwhile, and turning it on ends the hotspot. */
+    val hotspot: Boolean = false,
     val wifiNetwork: String? = null,
     /** Online over the car's modem, not over this Wi-Fi (icc/WayOnline.kt). */
     val throughCar: Boolean = false,
@@ -134,6 +136,9 @@ data class QsInputs(
      * charges in Park and not in Demo (ChargeStartStop.showStopTile); null leaves the tile out.
      */
     val stopCharging: String? = null,
+    /** "Restart screen" and "Power off screen" (icc/ScreenPower.kt): what the tile says, or null to leave it out (ScreenPower.offered). */
+    val restartScreen: String? = null,
+    val powerOffScreen: String? = null,
 )
 
 /**
@@ -154,7 +159,8 @@ object QsTiles {
         // first while it shows: it is there to be found quickly, and only while the car charges
         i.stopCharging?.let { add(QsTile(QsTileId.STOP_CHARGING, "Stop charging", it, null)) }
         i.wifiOn?.let { on ->
-            add(QsTile(QsTileId.WIFI, "Wi-Fi", when { !on -> "Off"; armed == QsTileId.WIFI -> QsConfirm.AGAIN
+            add(QsTile(QsTileId.WIFI, "Wi-Fi", when { armed == QsTileId.WIFI && (on || i.hotspot) -> if (on) QsConfirm.AGAIN else QsConfirm.AGAIN_ON
+                !on -> org.oceanlive.nova.icc.Wifi.offWords(i.hotspot)
                 else -> org.oceanlive.nova.icc.WayOnline.words(i.wifiNetwork, i.throughCar, "On, not connected") }, on, more = true))
         }
         i.bluetoothOn?.let { on ->
@@ -170,6 +176,9 @@ object QsTiles {
         if (i.sendToCar) add(QsTile(QsTileId.SEND_TO_CAR, "Send to car", "From your phone", null))
         add(QsTile(QsTileId.SETTINGS, "Settings", "All settings", null))
         add(QsTile(QsTileId.HOME, "Driftwood", "Home", null))
+        // last, so no other tile moves under a finger when the car goes into or out of Park
+        i.restartScreen?.let { add(QsTile(QsTileId.RESTART_SCREEN, "Restart screen", if (armed == QsTileId.RESTART_SCREEN) QsConfirm.AGAIN_RESTART else it, null)) }
+        i.powerOffScreen?.let { add(QsTile(QsTileId.POWER_OFF_SCREEN, "Power off screen", if (armed == QsTileId.POWER_OFF_SCREEN) QsConfirm.AGAIN_POWER_OFF else it, null)) }
     }
 
     /**
@@ -197,6 +206,9 @@ object QsTiles {
     /** Pure: back from a slider's 0..1 to a level out of [max], rounded. */
     fun toLevel(f: Float, max: Int): Int = Math.round(f.coerceIn(0f, 1f) * max)
 
+    /** Pure: the step of 0 to [max] a slider at [f] stands for: as much room for the first and the last as for any other. */
+    fun toStep(f: Float, max: Int): Int = (f.coerceIn(0f, 1f) * (max + 1)).toInt().coerceAtMost(max)
+
     /** Pure: "45 %" for a slider. */
     fun percent(f: Float): String = "${Math.round(f.coerceIn(0f, 1f) * 100)} %"
 }
@@ -204,7 +216,8 @@ object QsTiles {
 /**
  * Turning Wi-Fi or Bluetooth off from the sheet takes a second tap: on the ICC Bluetooth carries calls, phone audio and
  * the phone's internet, and Wi-Fi the phone hotspot that maps, CoastPlay and wireless CarPlay use, so one stray touch
- * from a moving car must not cut them. Turning on stays one tap. Pure; times in ms.
+ * from a moving car must not cut them. Turning on stays one tap, unless that ends the car's hotspot. Restarting the screen
+ * or powering it off ([ALWAYS]) takes the second tap every time. Pure; times in ms.
  */
 class QsConfirm(val windowMs: Long = WINDOW_MS) {
     enum class Do { SWITCH, ASK }
@@ -214,9 +227,9 @@ class QsConfirm(val windowMs: Long = WINDOW_MS) {
         private set
     private var armedAt = 0L
 
-    /** A tap on [id], which is [on] now. [SWITCH]: switch it; [ASK]: say "tap again" and wait. */
-    fun tap(id: QsTileId, on: Boolean, atMs: Long): Do {
-        if (!on || id !in GUARDED) { armed = null; return Do.SWITCH }
+    /** A tap on [id], which is [on] now. [SWITCH]: switch it; [ASK]: say "tap again" and wait. [cuts]: turning it on ends something too. */
+    fun tap(id: QsTileId, on: Boolean, atMs: Long, cuts: Boolean = false): Do {
+        if (!(on || cuts || id in ALWAYS) || id !in GUARDED) { armed = null; return Do.SWITCH }
         if (armed == id && atMs - armedAt in 0..windowMs) { armed = null; return Do.SWITCH }
         armed = id; armedAt = atMs
         return Do.ASK
@@ -233,14 +246,21 @@ class QsConfirm(val windowMs: Long = WINDOW_MS) {
 
     companion object {
         const val WINDOW_MS = 4_000L
-        val GUARDED = setOf(QsTileId.WIFI, QsTileId.BLUETOOTH)
+        /** These have no "on": every first tap asks. */
+        val ALWAYS = setOf(QsTileId.RESTART_SCREEN, QsTileId.POWER_OFF_SCREEN)
+        val GUARDED = setOf(QsTileId.WIFI, QsTileId.BLUETOOTH) + ALWAYS
         /** What the armed tile says. */
         const val AGAIN = "Tap again to turn off"
+        const val AGAIN_ON = "Tap again to turn on"
+        const val AGAIN_RESTART = "Tap again to restart"
+        const val AGAIN_POWER_OFF = "Tap again to power off"
 
         /** Pure: the line under the sheet while [id] waits for its second tap. */
-        fun hint(id: QsTileId): String = when (id) {
+        fun hint(id: QsTileId, on: Boolean = true): String = when (id) {
+            QsTileId.RESTART_SCREEN -> "The screen goes dark for about a minute; music and calls stop."
+            QsTileId.POWER_OFF_SCREEN -> "The screen stays dark until the car wakes again; music and calls stop."
             QsTileId.BLUETOOTH -> "Tap Bluetooth again to turn it off. Calls and phone audio in the car stop."
-            QsTileId.WIFI -> "Tap Wi-Fi again to turn it off. Internet over Wi-Fi or the phone hotspot stops."
+            QsTileId.WIFI -> if (!on) "Tap Wi-Fi again to turn it on. This stops the car's hotspot." else "Tap Wi-Fi again to turn it off. Internet over Wi-Fi or the phone hotspot stops."
             else -> ""
         }
     }

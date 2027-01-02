@@ -46,7 +46,6 @@ object NavPlaces {
         data class Not(override val words: String) : Saved
     }
 
-    const val PARK_FIRST = "Save it in Park"
     const val FULL = "${RoutePrefs.MAX_FAVOURITES} places are saved already. Remove one in the trip planner first"
     /** A position further off than this isn't the front door. */
     const val CLOSE_ENOUGH_M = 150f
@@ -71,17 +70,50 @@ object NavPlaces {
         return listOf(Place(name, here.lat, here.lon, kind = PlaceKind.FAVOURITE, here = spot.all { it.here })) + rest
     }
 
-    /** The car's place now, saved as [name]. [parked]: only then. */
-    fun saveHere(c: Context, name: String, parked: Boolean): Saved {
-        if (!parked) return Saved.Not(PARK_FIRST)
-        val at: Location = GpsStatus.freshest(NavLocation.last, LiveMap.location.value)
-            ?: return Saved.Not((GpsStatus.message(GpsStatus.state(c)) ?: "Waiting for GPS. Try again in a moment.").trimEnd('.'))
-        tooVague(GpsStatus.ageMs(at), if (at.hasAccuracy()) at.accuracy else null)?.let { return Saved.Not(it) }
+    /** [p], picked from a search, saved as [name]: in this car only, as one saved where the car stands. */
+    fun saveAs(c: Context, name: String, p: NavPlace): Saved = synchronized(RoutePrefs.LOCK) {
+        val prefs = RoutePrefs(c)
+        already(prefs.favourites, name, LatLon(p.lat, p.lon))?.let { return@synchronized Saved.Not("This place is saved as $it already") }
+        val list = with(prefs.favourites, name, LatLon(p.lat, p.lon)) ?: return@synchronized Saved.Not(FULL)
+        prefs.saveFavourites(list.mapIndexed { i, it -> if (i == 0) it.copy(detail = address(p.name, p.label)) else it })
+        Saved.Done(name)
+    }
+
+    /** As [saveAs], unless something is saved as [name] by now: null then. */
+    fun saveFree(c: Context, name: String, p: NavPlace): Saved? = synchronized(RoutePrefs.LOCK) { if (RoutePrefs(c).favourites.any { same(it.name, name) }) null else saveAs(c, name, p) }
+
+    /** The car's place now, saved as [name]. */
+    fun saveHere(c: Context, name: String): Saved = synchronized(RoutePrefs.LOCK) {
+        // (Driftwood's own are only as new as its map was open: the car's last one is from just now)
+        val at: Location = GpsStatus.freshest(NavLocation.last, LiveMap.location.value, *GpsStatus.allLastKnown(c).toTypedArray())
+            ?: return@synchronized Saved.Not((GpsStatus.message(GpsStatus.state(c)) ?: "Waiting for GPS. Try again in a moment.").trimEnd('.'))
+        tooVague(GpsStatus.ageMs(at), if (at.hasAccuracy()) at.accuracy else null)?.let { return@synchronized Saved.Not(it) }
         val prefs = RoutePrefs(c)
         val here = LatLon(at.latitude, at.longitude)
-        already(prefs.favourites, name, here)?.let { return Saved.Not("This place is saved as $it already") }
-        val list = with(prefs.favourites, name, here) ?: return Saved.Not(FULL)
+        already(prefs.favourites, name, here)?.let { return@synchronized Saved.Not("This place is saved as $it already") }
+        val list = with(prefs.favourites, name, here) ?: return@synchronized Saved.Not(FULL)
         prefs.saveFavourites(list)
-        return Saved.Done(name)
+        Saved.Done(name)
+    }
+
+    /** Pure: [name] and what [detail] adds to it, without saying anything twice. */
+    fun address(name: String, detail: String?): String = when {
+        detail.isNullOrBlank() -> name
+        name.isBlank() || detail.contains(name, ignoreCase = true) -> detail
+        else -> "$name, $detail"
+    }
+
+    /** The address of the saved Home, where it has none yet: looked up once, on the press that saved it. False: nothing came of it. */
+    suspend fun nameHome(c: Context): Boolean {
+        val home = RoutePrefs(c).favourites.firstOrNull { same(it.name, HOME) }?.takeIf { it.detail.isNullOrBlank() } ?: return false
+        val found = try { org.oceanlive.nova.route.ReverseGeocoder.lookup(c, LatLon(home.lat, home.lon), org.oceanlive.nova.route.RoutePlanner.cache(c)) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } ?: return false
+        val words = address(found.name, found.detail)
+        return synchronized(RoutePrefs.LOCK) {
+            val prefs = RoutePrefs(c)
+            // (moved meanwhile: that address isn't its own)
+            val list = prefs.favourites; if (home !in list) return@synchronized false
+            prefs.saveFavourites(list.map { if (it == home) it.copy(detail = words) else it }); true
+        }
     }
 }

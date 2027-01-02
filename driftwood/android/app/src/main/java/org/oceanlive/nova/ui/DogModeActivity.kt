@@ -74,6 +74,9 @@ import org.oceanlive.nova.message.Messages
  * slowly so nothing burns in.
  */
 class DogModeActivity : ComponentActivity() {
+    /** Back to Driftwood, not to what Android has under this page. */
+    override fun finish() { org.oceanlive.nova.ui.BackToDriftwood.from(this); super.finish() }
+
     override fun attachBaseContext(newBase: android.content.Context) {
         Lang.load(newBase)
         super.attachBaseContext(Lang.wrap(newBase))
@@ -176,13 +179,18 @@ private fun tempText(c: Double, f: Boolean, decimals: Int = 0) = LiveText.temp(c
 /** The main display's page. */
 @Composable
 fun DogModeScreen(st: DogMode.State, onExit: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // the Ocean's climate bar covers the foot of the upright screen: the button stands above it, where the owner's Dock position is
+    val lift by DockLift.flow(context).collectAsState()
+    val icc = remember(context) { runCatching { org.oceanlive.nova.Platform.isIcc(context) }.getOrDefault(false) }
     val f = cabinFahrenheit()
     val now = rememberNow(10_000)
     val since = now - st.startedAt
     val (dx, dy) = DogModeLogic.drift(since)
     val msg = DogModeLogic.message(st.warnings, st.readings)
     val r = st.readings
-    Box(Modifier.fillMaxSize().background(DogColors.Back)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(DogColors.Back)) {
+        val foot = dogExitFoot(lift, icc, upright = maxHeight > maxWidth)
         Column(
             Modifier.fillMaxSize().offset(dx.dp, dy.dp).padding(horizontal = 64.dp, vertical = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -207,9 +215,12 @@ fun DogModeScreen(st: DogMode.State, onExit: () -> Unit) {
                 Text(it, fontFamily = Body, fontSize = 20.sp, color = DogColors.Warn, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
             }
         }
-        HoldToExit(onExit, Modifier.align(Alignment.BottomEnd).padding(28.dp))
+        HoldToExit(onExit, Modifier.align(Alignment.BottomEnd).padding(start = 28.dp, top = 28.dp, end = 28.dp, bottom = foot.dp))
     }
 }
+
+/** Pure: the gap under the button, dp: over the climate bar with a little air, where there is one. */
+internal fun dogExitFoot(lift: Int, icc: Boolean, upright: Boolean): Int = 28 + if (icc && upright) lift.coerceAtLeast(0) else 0
 
 @Composable
 private fun DogTile(label: String, value: String, warn: Boolean = false) {
@@ -281,32 +292,24 @@ fun DogClusterCard(st: DogMode.State) {
 }
 
 /**
- * The Climate screen's "Dog mode" button: Park only; then the confirm sheet (the warning, the battery threshold,
- * Start / Cancel); Start turns AUTO on when it reads off and opens [DogModeActivity].
+ * Dog mode from the climate page of the looks that don't follow the car's own (ui/ClimatePanel.kt): [trigger] is its key, lit
+ * while it runs. Park only; then the confirm sheet (the warning, the battery threshold, Start / Cancel); Start turns AUTO on
+ * when it reads off and opens [DogModeActivity]. [note]: why it doesn't start.
  */
 @Composable
-fun DogModeEntry(modifier: Modifier = Modifier) {
+internal fun DogModeStart(note: (String) -> Unit, trigger: @Composable (Boolean, () -> Unit) -> Unit) {
     val context = LocalContext.current
     val left = remember { java.util.concurrent.atomic.AtomicBoolean() }
     DisposableEffect(Unit) { onDispose { left.set(true) } }
     var confirm by remember { mutableStateOf(false) }
-    var msg by remember { mutableStateOf("") }
     var starting by remember { mutableStateOf(false) }
     val running by DogMode.state.collectAsState()
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth().glass(rounded(24.dp), CardFill).press {
-            msg = ""
-            if (running.active) { DogModeActivity.open(context); return@press }
+    trigger(running.active) {
+        if (running.active) DogModeActivity.open(context)
+        else {
             val why = DogMode.mayStart()
-            if (why != null) msg = why else confirm = true
-        }.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Dog mode", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = NovaColors.Ink)
-                Text(if (running.active) "Running · tap to show it" else "Keeps a calm message on the screens while a pet waits in the car. Park only.",
-                    fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
-            }
+            if (why != null) note(why) else confirm = true
         }
-        if (msg.isNotEmpty()) Text(msg, fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Warn, modifier = Modifier.padding(top = 8.dp))
     }
     if (confirm) {
         var min by remember { mutableIntStateOf(DogMode.batteryMin(context)) }
@@ -331,14 +334,14 @@ fun DogModeEntry(modifier: Modifier = Modifier) {
                     DogMode.setBatteryMin(context, min)
                     val app = context.applicationContext
                     val main = android.os.Handler(android.os.Looper.getMainLooper())
-                    // not in this card's scope: dog mode starts even if the screen is left meanwhile, and then its page
+                    // not in this page's scope: dog mode starts even if the screen is left meanwhile, and then its page
                     // (or the reason it didn't start) still has to show
                     kotlin.concurrent.thread(isDaemon = true, name = "dog-mode-start") {
                         val why = runCatching { DogMode.start(app) }.getOrElse { "Dog mode didn't start: ${it.message}" }
                         main.post {
                             starting = false; confirm = false
                             if (why == null) runCatching { DogModeActivity.open(app) }
-                            else { msg = why; if (left.get()) Messages.show(app, why, MessageIcon.WARNING) }
+                            else { note(why); if (left.get()) Messages.show(app, why, MessageIcon.WARNING) }
                         }
                     }
                 }) { Text("Start") }

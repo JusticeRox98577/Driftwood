@@ -91,7 +91,7 @@ class StockSearchScreensTest {
         shot("list-small", false, null, StockSettingsState(StockName.GENERAL, list = true))
     }
 
-    /** Typing is for Park. */
+    /** The search works in any gear. */
     @Test fun onTheMove() { gear(Gear.D); shot("driving", true, "camera") }
 
     /** What was found, lit up: an option of a first view, a row behind "More", and one in the one list. */
@@ -117,7 +117,7 @@ class StockSearchScreensTest {
     /** The first view stays under the open search: what it has too, but was asked for behind "More", isn't taken by it. */
     @Test fun theFirstViewLeavesWhatIsBehindMore() {
         paparazzi.unsafeUpdateConfig(screen(800, 480, 160))
-        for (o in listOf(StockFirst.NATURAL, StockFirst.AUTO_CLIMATE, StockFirst.LIGHTS, StockFirst.AMBIENT)) for (more in listOf(false, true)) {
+        for (o in listOf(StockFirst.AUTO_CLIMATE, StockFirst.AMBIENT)) for (more in listOf(false, true)) {
             SettingsFound.open(SettingsIndex.of(here(false)).single { it.title == o.title && it.section == o.group && (it.first == null) == more })
             val t = SettingsFound.target!!
             shot("same-name-${o.name.lowercase()}${if (more) "-more" else ""}", true, null, StockSettingsState(o.under, StockSettingsState.ALL))
@@ -125,12 +125,21 @@ class StockSearchScreensTest {
         }
     }
 
-    /** Galaxy stands behind the theme's own "More": it opens for it, on the first view and in the one list. */
+    /** Galaxy is found where it stands: on the first view and in the one list. */
     @Test fun galaxy() {
         for (list in listOf(false, true)) {
             SettingsFound.open(entry("Galaxy theme", list))
             shot("found-galaxy${if (list) "-list" else ""}", true, null, StockSettingsState(StockName.DISPLAY, StockSettingsState.ALL, list = list))
         }
+    }
+
+    /** The driver's own colours in OV Oops: the switch, and with it the two colours. */
+    @Test fun ownColours() {
+        try { for (list in listOf(false, true)) for (used in listOf(false, true)) {
+            MyColors.setForPreview(0x5CE1E6.takeIf { used }, 0x050F22.takeIf { used })
+            SettingsFound.open(entry("Accent color", list))
+            shot("own-colors${if (used) "-on" else ""}${if (list) "-list" else ""}", true, null, StockSettingsState(StockName.DISPLAY, StockSettingsState.ALL, list = list))
+        } } finally { MyColors.setForPreview() }
     }
 
     /** Developer tools has the same search, under the car's own header. */

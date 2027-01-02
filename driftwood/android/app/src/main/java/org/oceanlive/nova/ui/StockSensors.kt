@@ -29,6 +29,10 @@ internal object StockSensors {
     /** The corners' arcs turn about a point this far off the car's axis, and this far behind its front (and ahead of its back). */
     private const val OFF_AXIS = 7.3f
     private const val IN = 43f
+
+    /** Leave room for the full camera target above the separate status row. */
+    fun cameraCenterY(height: Float, scale: Float, y: Float) =
+        minOf((height - CAR_H * scale) / 2 + y * scale, height - 38f)
     /** A corner zone's arc goes from straight beside the car up to this angle, the middle zone's from there over the nose. */
     private const val CORNER = 62f
     /** Between two of a side's four zones. */

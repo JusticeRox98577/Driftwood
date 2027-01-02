@@ -15,12 +15,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.nav.map.MapTheme
 
-/** Pure: the text of Settings, Map. */
-object NavMapSettingsText {
-    const val ABOUT = "Auto shows the light map by day and the dark map at night, from sunrise and sunset where the " +
-        "car is (or the clock, 7 am to 7 pm, before there's a position). The open map switches by itself."
-}
-
 /** Settings, Map: the Navigate map's Day / Night choice ([MapTheme]); the open map follows a change at once. */
 @Composable
 fun NavMapSettings() {
@@ -28,10 +22,9 @@ fun NavMapSettings() {
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { MapTheme.load(context) } }
     val mode by MapTheme.mode.collectAsState()
     Column(Modifier.fillMaxWidth()) {
-        if (Stock.on) SettingPick("Map", MapTheme.Mode.entries.map { it.label }, mode.ordinal, line = "Light by day, dark at night, or always the same") { MapTheme.set(context, MapTheme.Mode.entries[it]) }
-        else {
-            SettingNote(NavMapSettingsText.ABOUT)
-            SettingPick("Map colours", MapTheme.Mode.entries.map { it.label }, mode.ordinal, Modifier.padding(top = 14.dp), 18.sp) { MapTheme.set(context, MapTheme.Mode.entries[it]) }
+        // on OV Oops "Appearance" sets it, the screen and the map together
+        if (!Stock.on) {
+            SettingPick("Map colours", MapTheme.Mode.entries.map { it.label }, mode.ordinal, Modifier.padding(top = 14.dp), 18.sp, icons = DAY_SIGNS) { MapTheme.set(context, MapTheme.Mode.entries[it]) }
         }
         HomeMapSetting(Modifier.padding(top = 14.dp))
     }

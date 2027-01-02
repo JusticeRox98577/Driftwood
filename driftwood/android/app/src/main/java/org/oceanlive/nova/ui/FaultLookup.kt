@@ -40,7 +40,7 @@ fun FaultLookupSettings() {
     Group("Fault code descriptions") {
         SettingNote("Type a fault code you saw (in Ocean Live, on the car's screen or on a service report) to see what it means, " +
             "likely causes and what to do. The descriptions are an optional download, kept on this box. Driftwood does " +
-            "not read codes from the car.", line = "Type a code you saw to read what it means")
+            "not read codes from the car.", line = "Type a code you saw; nothing is read from the car")
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(enabled = !loading, onClick = {
                 loading = true

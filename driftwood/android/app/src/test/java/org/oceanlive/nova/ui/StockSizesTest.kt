@@ -11,6 +11,32 @@ import org.oceanlive.nova.ui.StockSizes.Slot
 
 /** The Stock look's frame: its sizes on the car's screen, and nothing over anything else on any screen. */
 class StockSizesTest {
+    /** Car has the car itself over its page while CoastPlay isn't there; CoastPlay takes that place, and the page ends where it did. */
+    @Test fun theCarStandsOverItsPage() {
+        val base = StockSizes.of(1350f, 2400f, 8, StockSizes.slot(Tab.CAR)); val home = StockSizes.of(1350f, 2400f, 8, Slot.HOME)
+        val target = base.projectedPage(Tab.CAR, home.withProjection(8, true)!!)!!
+        val z = base.panelLayout(target, Tab.CAR, false, false, playing = false)
+        assertEquals("as on Home", home.car, z.car); assertNull(z.map); assertTrue(z.page.y >= z.car!!.bottom)
+        val beside = base.panelLayout(target, Tab.CAR, false, false, playing = true)
+        assertNull(beside.car); assertEquals(z.page.bottom, beside.page.bottom, .01f)
+    }
+
+    @Test fun musicReclaimsOnlyItsOwnDuplicatePlayer() {
+        for ((width, height) in listOf(1350f to 2400f, 2400f to 1350f, 780f to 960f)) {
+            val base = StockSizes.of(width, height, 8, Slot.UNDER_MAP)
+            val music = base.forPage(Tab.MEDIA)
+            assertNull(music.media)
+            assertEquals(base, base.forPage(Tab.CLIMATE))
+            assertEquals(base.media!!.bottom, if (music.kind == Kind.TURNED) music.map!!.bottom else music.page.bottom, .01f)
+            if (music.kind == Kind.UPRIGHT) {
+                val home = StockSizes.of(width, height, 8, Slot.HOME).withProjection(8, true)!!
+                val panel = music.projectedPage(Tab.MEDIA, home)!!
+                assertEquals(home.map, panel.map)
+                assertNull(panel.media)
+                assertEquals(base.media.bottom, panel.page.bottom, .01f)
+            }
+        }
+    }
     @Test fun portraitThemesKeepTheSameVideoRectangle() {
         val panel = portraitPanel(1350f, 2400f)!!
         assertEquals(64f, panel.y * .8f, .5f)
@@ -30,7 +56,7 @@ class StockSizesTest {
                 assertFalse(stock.car.overlaps(stock.page))
             }
         }
-        assertEquals(setOf(Tab.HOME, Tab.SETTINGS, Tab.APPS, Tab.BATTERY, Tab.MEDIA, Tab.CLIMATE, Tab.CAR),
+        assertEquals(setOf(Tab.HOME, Tab.SETTINGS, Tab.APPS, Tab.BATTERY, Tab.MEDIA, Tab.WATCH, Tab.CLIMATE, Tab.CAR, Tab.STORE, Tab.PHONE, Tab.STATUS),
             Tab.entries.filter { it.supportsPanel() }.toSet())
         assertNull(portraitPanel(2400f, 1350f))
         assertNull(portraitPanel(800f, 900f))
@@ -40,7 +66,7 @@ class StockSizesTest {
         for (rhd in listOf(false, true)) for (keys in 7..9) for (lift in listOf(2f, 120f)) {
             fun layout(slot: Slot) = StockSizes.of(1350f, 2400f, keys, slot, lift, rhd)
             val home = layout(Slot.HOME).withProjection(keys, true)!!
-            for (tab in listOf(Tab.SETTINGS, Tab.MEDIA, Tab.APPS, Tab.CLIMATE, Tab.BATTERY, Tab.CAR)) {
+            for (tab in listOf(Tab.SETTINGS, Tab.MEDIA, Tab.WATCH, Tab.APPS, Tab.CLIMATE, Tab.BATTERY, Tab.CAR, Tab.STORE, Tab.PHONE, Tab.STATUS)) {
                 val base = layout(if (tab == Tab.BATTERY) Slot.WIDE else Slot.UNDER_MAP)
                 val z = base.projectedPage(tab, home)!!
                 assertEquals(home.map, z.map)
@@ -127,7 +153,7 @@ class StockSizesTest {
         for (t in Tab.entries) assertEquals("$t", when (t) {
             Tab.HOME -> Slot.HOME
             Tab.NAVIGATE, Tab.ROUTE, Tab.CHARGE, Tab.ROAD -> Slot.WIDE
-            Tab.SETTINGS -> Slot.TALL
+            Tab.SETTINGS, Tab.CAR -> Slot.TALL
             else -> Slot.UNDER_MAP
         }, StockSizes.slot(t))
     }
@@ -215,5 +241,60 @@ class StockSizesTest {
             assertEquals(1350f, r.menu.right, .01f)
             for ((name, p) in l.parts()) assertEquals(name, p.copy(x = 1350f - p.right), r.parts()[name])
         }
+    }
+
+    @Test fun mapAndPlayerHaveIdenticalHomeLayoutAndLeaveDedicatedMapAlone() {
+        for (rhd in listOf(false, true)) for (lift in listOf(0f, 98f, 160f)) {
+            val base = StockSizes.of(1350f, 2400f, 8, Slot.HOME, lift, rhd)
+            val target = requireNotNull(base.withProjection(8, true))
+            val home = base.panelLayout(target, Tab.HOME, false, false, false)
+            assertEquals(target, home)
+            assertEquals(home, base.panelLayout(target, Tab.HOME, false, false, true))
+            assertEquals(portraitPanel(1350f, 2400f), home.map)
+            assertEquals(base, base.panelLayout(null, Tab.HOME, false, false, false))
+            assertEquals(base, base.panelLayout(target, Tab.HOME, true, false, false))
+            val map = StockSizes.of(1350f, 2400f, 8, Slot.WIDE, lift, rhd)
+            assertEquals(map, map.panelLayout(target, Tab.NAVIGATE, false, false, false))
+            assertNull(map.projectedPage(Tab.NAVIGATE, target))
+        }
+    }
+
+    @Test fun mapReplacesThePlayerWithoutMovingTheControls() {
+        for (rhd in listOf(false, true)) for (lift in listOf(0f, 98f, 200f)) for (height in listOf(2255f, 2400f)) {
+            fun layout(slot: Slot) = StockSizes.of(1350f, height, 9, slot, lift, rhd)
+            val home = requireNotNull(layout(Slot.HOME).withProjection(9, true))
+            for (tab in listOf(Tab.MEDIA, Tab.APPS, Tab.CLIMATE, Tab.BATTERY, Tab.CAR, Tab.SETTINGS)) {
+                val base = layout(if (tab == Tab.BATTERY) Slot.WIDE else StockSizes.slot(tab))
+                val target = requireNotNull(base.projectedPage(tab, home))
+                val hidden = base.panelLayout(target, tab, false, false, false)
+                val playing = base.panelLayout(target, tab, false, false, true)
+                assertEquals("the car itself over its own page alone", base.car.takeIf { tab == Tab.CAR }, hidden.car)
+                assertNull(playing.car)
+                assertEquals(base.media, hidden.media)
+                assertEquals(home.map, playing.map)
+                assertEquals(base, base.panelLayout(null, tab, false, false, false))
+                if (tab in listOf(Tab.MEDIA, Tab.APPS, Tab.CLIMATE)) {
+                    assertEquals(playing, hidden)
+                    assertEquals(home.menu, hidden.menu)
+                    assertTrue(hidden.page.y >= requireNotNull(hidden.map).bottom)
+                } else {
+                    assertNull(hidden.map)
+                    assertTrue(hidden.page.h > playing.page.h)
+                }
+                assertFalse(hidden.menu.overlaps(hidden.page))
+                assertFalse(hidden.media?.overlaps(hidden.page) == true)
+            }
+        }
+    }
+
+    /** Settings without CoastPlay's window: the page and the menu's column go up to the status bar, the keys stay in the middle of it. */
+    @org.junit.Test fun theMenuStaysInTheMiddleOfAFullPage() {
+        val keys = StockMenu.keys(Tab.entries, true); val divider = keys.any { StockMenu.dividerOver(it, keys) }
+        val base = StockSizes.of(1350f, 2400f, keys.size, StockSizes.slot(Tab.SETTINGS), 44f, divider = divider)
+        val target = StockSizes.of(1350f, 2400f, keys.size, StockSizes.Slot.HOME, 44f, divider = divider).withProjection(keys.size, divider)!!
+            .let { base.projectedPage(Tab.SETTINGS, it)!! }
+        val z = base.panelLayout(target, Tab.SETTINGS, false, false, false)
+        org.junit.Assert.assertTrue(z.menuCentered); org.junit.Assert.assertFalse(z.scrolls(keys.size, divider))
+        org.junit.Assert.assertFalse(base.panelLayout(target, Tab.SETTINGS, false, false, true).menuCentered)
     }
 }

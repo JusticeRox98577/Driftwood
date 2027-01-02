@@ -8,11 +8,7 @@ import org.oceanlive.nova.icc.VhalBridge.WriteRules
  * (docs/vhal-confirmed.md).
  *
  * - The charge rate ([Rate]): ICC_SetACChrgLmtCrt is a 2-bit code, not amps (another owner's CAN captures): 1 = 8 A,
- *   2 = 16 A, 3 = 32 A (0 = no request, never sent); the car keeps it. Its status isn't used, as its unit isn't known, so
- *   a choice is sent once and isn't checked against a status: when the car is
- *   charging, the charging power before and after goes in the Drive log as a hint (ChargeTireEngine.setRate);
- *   otherwise the screen just says it's set ("not confirmed on this car yet"). The last choice sent is remembered
- *   ([migrateRatePref] turns an old saved amps value into a code).
+ *   2 = 16 A, 3 = 32 A (0 = no request, never sent). The status reports amps directly.
  * - The charge limit ([Target.LIMIT]): a change moves ONE step from the value the car reports, writes the ICC request,
  *   then watches the car's status for [WATCH_MS]. If the status follows, the new value stays; if not, the previous
  *   value is written back and the screen says "<what> not confirmed on this car yet". A status that was never read
@@ -39,7 +35,7 @@ object ChargeTire {
     /** How long the tire reset request is held at 1 before it goes back to 0 (a momentary request). */
     const val TPMS_PULSE_MS = 1_000L
 
-    /** AC charge current upper limit status (557843206): read only, unit not known, not used yet. May be INT or FLOAT. */
+    /** Read-only AC current limit in amps. */
     const val RATE_STATUS = "FISKER_BUS2_VCU_ACCHRGCRTUPPRLMT"
     /** The charge limit the car uses now, % (557847180). Readable. */
     const val LIMIT_STATUS = "FISKER_BUS2_VCU_VEHCRTCHRGENDSOC"
@@ -70,10 +66,8 @@ object ChargeTire {
 
     // ---- the AC charge rate ----
 
-    /** How long the charging power is watched after a rate change while charging (the car answers in a few seconds). */
+    /** Maximum wait for the vehicle's AC limit after a single request. */
     const val RATE_WATCH_MS = 8_000L
-    /** A power change this big (kW) ends the watch early. */
-    const val RATE_CHANGE_KW = 1.0
     /** The pref holding the last rate code sent (1..3). */
     const val RATE_PREF = "rateCode"
     /** An old pref from the amps stepper, removed on migration. */
@@ -87,6 +81,7 @@ object ChargeTire {
 
         companion object {
             fun ofCode(code: Int?): Rate? = entries.firstOrNull { it.code == code }
+            fun ofAmps(amps: Int?): Rate? = entries.firstOrNull { it.amps == amps }
         }
     }
 
@@ -112,7 +107,7 @@ object ChargeTire {
         data class Refused(val why: String) : RateOutcome()
         data class WriteFailed(val why: String) : RateOutcome()
         /** Sent. [beforeKw] / [afterKw]: the charging power before and after, when the car was charging (else [afterKw] null). */
-        data class Set(val rate: Rate, val beforeKw: Double?, val afterKw: Double?) : RateOutcome()
+        data class Set(val rate: Rate, val beforeKw: Double?, val afterKw: Double?, val verified: Boolean = false) : RateOutcome()
     }
 
     private fun kw(v: Double): String = "%.1f kW".format(java.util.Locale.US, v)
@@ -121,15 +116,14 @@ object ChargeTire {
     fun rateOutcomeText(o: RateOutcome): String = when (o) {
         is RateOutcome.Refused -> o.why
         is RateOutcome.WriteFailed -> "Couldn't send: ${o.why}"
-        is RateOutcome.Set -> "Charge rate set to ${o.rate.label} (not confirmed on this car yet)" +
-            (if (o.beforeKw != null && o.afterKw != null) ". Charging power ${kw(o.beforeKw)} → ${kw(o.afterKw)}" else "")
+        is RateOutcome.Set -> if (o.verified) "" else "Couldn’t verify the ${o.rate.label} AC limit."
     }
 
     /** Pure: the Drive log hint after a rate change while charging (null: the car wasn't charging). */
     fun rateHint(r: Rate, beforeKw: Double?, afterKw: Double?): String? {
         if (beforeKw == null || beforeKw < ChargeStartStop.CHARGING_KW) return null
         return "Charge rate ${r.label}: charging power ${kw(beforeKw)} before, " +
-            (afterKw?.let { kw(it) } ?: "not read") + " after (a hint; the rate status isn't read)"
+            (afterKw?.let { kw(it) } ?: "not read") + " after (AC limit unverified)"
     }
 
     /**

@@ -11,7 +11,7 @@ import org.json.JSONObject
 /** No paths, database files, vehicle identifiers or route samples cross the backup boundary. */
 internal object ArchiveFormat {
     val settings = mapOf(
-        "nova_trips" to setOf("price","cruise","recentEnergy","energyParking"),
+        "nova_trips" to setOf("price","energyCurrency","cruise","recentEnergy","energyParking"),
         "energyTrips" to setOf("meters","Trip A","Trip B","mpg","gal"),
         "energyAux" to setOf("history"),
         "solar-history" to setOf("v1"),

@@ -83,7 +83,7 @@ class LiveCameraScreensTest {
             val name = if (rhd) "panel-right" else "panel-left"
             shot(name, NovaLooks.Stock) {
                 LiveCameraScreen(State(View.LEFT, Phase.SHOWN), rhd, corner = IntOffset.Zero,
-                    onView = {}, onClose = {}, compact = true)
+                    onView = {}, onClose = {}, driving = true)
             }
             val spot = CameraPlace.onScreen(rhd)
             val p = looked.last!!
@@ -187,4 +187,6 @@ class LiveCameraScreensTest {
             }
         } finally { on.value = false; last.value = null; DrivingCameras.resetForTest() }
     }
+
+    @Test fun thePageHasOneLayout() = assertFalse("compact" in java.io.File("src/main/java/org/oceanlive/nova/ui/LiveCameraPage.kt").readText())
 }

@@ -81,9 +81,11 @@ class StockArtTest {
         val names = StockPic.entries.flatMap { p -> (p.night + p.day + p.nightOn + p.dayOn).distinct() }
         assertEquals(emptyList<String>(), names.groupBy { it }.filter { it.value.size > 1 }.keys.toList())
         assertTrue(names.all { Regex("[a-z0-9_]+").matches(it) })
-        for (p in StockPic.entries) assertEquals(p.name, p in setOf(StockPic.CAR_TOP, StockPic.HOME, StockPic.PHONE, StockPic.PREV, StockPic.PLAY, StockPic.PAUSE, StockPic.NEXT), p.night.isEmpty())
-        // the strip asks the car for the windshield alone only where no build's own drawing comes first
-        assertEquals(listOf(StripPic.WHEEL, StripPic.AIR_WINDOW, StripPic.AIR_NONE), StripPic.entries.filter { it.own }); assertTrue(StripPic.entries.all { it.own || it.car != null })
+        for (p in StockPic.entries) assertEquals(p.name, p in setOf(StockPic.CAR_TOP, StockPic.HOME, StockPic.PHONE, StockPic.CAR_FRONT, StockPic.PREV, StockPic.PLAY, StockPic.PAUSE, StockPic.NEXT, StockPic.WHEEL_HEAT), p.night.isEmpty())
+        // the strip's wheel, recirculation and air are Driftwood's own icons, as large as the seats, in every build
+        val ours = StripPic.entries.filter { it.car == null }
+        assertEquals(listOf("WHEEL", "RECIRC", "AIR_FACE", "AIR_FACE_FLOOR", "AIR_FLOOR", "AIR_FLOOR_WINDOW", "AIR_WINDOW", "AIR_NONE"), ours.map { it.name })
+        assertTrue(ours.all { it.w == 68 && it.h == 68 })
     }
 
     @Test fun theNamesForEachState() {
@@ -303,7 +305,7 @@ class StockArtTest {
 
     /** Pictures that stand side by side, or take each other's place, are all the car's or all ours: two kinds of lines never mix. */
     @Test fun aSetIsNeverHalfAndHalf() {
-        val menu = StockKey.entries.map { it.pic }.filter { it != StockPic.HOME && it != StockPic.PHONE }
+        val menu = StockKey.entries.map { it.pic }.filter { it != StockPic.HOME && it != StockPic.PHONE && it != StockPic.CAR_FRONT }
         assertEquals("every key of the menu but our own two", menu.toSet(), stockSet(StockPic.NAV).toSet())
         for (p in StockPic.entries) { assertTrue(p.name, p in stockSet(p)); for (o in stockSet(p)) { assertEquals(p.name, stockSet(p), stockSet(o)); assertTrue("${o.name}: a set is looked at whole", stockPlace(o).sharp || stockSet(o).size == 1) } }
         // each of them the only small one, lit or not: then none is the car's, whichever is asked for first
@@ -465,7 +467,7 @@ class StockArtTest {
 
     /** The soft glows, and the grounds that are stretched or that something stands on, may be small. */
     @Test fun glowsAndGroundsMayBeSmall() {
-        val soft = setOf(StockPic.MENU_KEY, StockPic.SEATS, StockPic.DASH, StockPic.GLOW_WINDOW, StockPic.GLOW_LEFT, StockPic.GLOW_RIGHT, StockPic.HOME_GLOW_LEFT, StockPic.HOME_GLOW_RIGHT)
+        val soft = setOf(StockPic.HOME_SEATS, StockPic.MENU_KEY, StockPic.SEATS, StockPic.DASH, StockPic.GLOW_WINDOW, StockPic.GLOW_LEFT, StockPic.GLOW_RIGHT, StockPic.HOME_GLOW_LEFT, StockPic.HOME_GLOW_RIGHT)
         assertEquals(soft, StockPic.entries.filterNot { stockPlace(it).sharp }.toSet())
         launcher { bitmap(40) }
         for (p in StockPic.entries) if (p.night.isNotEmpty()) assertEquals(p.name, p !in soft, ours(p, 300))

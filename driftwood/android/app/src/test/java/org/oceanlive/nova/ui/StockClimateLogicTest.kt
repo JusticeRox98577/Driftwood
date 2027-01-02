@@ -53,41 +53,45 @@ class StockClimateLogicTest {
 
     // ---- Home's card ----
 
-    /** Its height is shared out without a hole in it, with the power key or without, on every screen: never 200 dp of nothing. */
-    @Test fun homesCardHasNoHole() {
-        // the car's own: the stock card as it was
-        val own = StockHomeClimate.of(485f, 717f, power = true)
-        assertEquals(1f, own.scale, 0f); assertEquals(125f, own.key, 0f)
-        assertEquals(80f, own.top, 1f); assertEquals(75f, own.mid, 1f); assertEquals(27f, own.low, 1f)
-        for ((w, h) in listOf(485f to 717f, 485f to 560f, 547f to 1106f, 300f to 330f, 262f to 540f, 262f to 700f)) for (power in listOf(true, false)) {
-            val l = StockHomeClimate.of(w, h, power)
-            val what = "$w x $h power=$power $l"
-            // the numbers themselves are 90 high in their line of 130: 20 dp of it over and under them is air too
-            assertTrue(what, listOf(l.top, l.mid, l.low).all { (it + 20f) * l.scale <= 200f })
-            if (!power) assertEquals("the key's place closes", 0f, l.mid, 0f)
-            val all = (l.top + l.mid + l.low + 130f + (if (power) 110f else 0f) + 2 * l.key + StockHomeClimate.BETWEEN + StockHomeClimate.FOOT) * l.scale
-            assertEquals(what, h, all, 1f)
+    /** Its height is shared out evenly on every screen, and the seats' keys stay large enough for a finger. */
+    @Test fun homesCardFillsItsHeight() {
+        val own = StockHomeClimate.of(485f, 717f)
+        assertEquals("the car's own", 1f, own.scale, 0f); assertTrue(own.rear)
+        for ((w, h) in listOf(485f to 717f, 485f to 560f, 547f to 1106f, 300f to 330f, 262f to 540f, 262f to 700f)) {
+            val l = StockHomeClimate.of(w, h); val what = "$w x $h $l"
+            assertTrue(what, l.gap * l.scale <= 180f)
+            assertEquals(what, h, (3 * l.gap + StockHomeClimate.TEMPS + l.seats) * l.scale, 1f)
+            assertTrue("$what: a key is ${StockHomeClimate.KEY * l.scale}", StockHomeClimate.KEY * l.scale >= 48f)
+            for (rear in listOf(false, true)) {
+                assertTrue(what, (l.x(rear) + StockHomeClimate.KEY / 2) * l.scale < w / 2)
+                if (!rear || l.rear) assertTrue(what, l.y(rear) - StockHomeClimate.KEY / 2 >= 0f && l.y(rear) + StockHomeClimate.KEY / 2 <= l.seats)
+            }
         }
+        // too low for all four: the front seats, larger
+        assertFalse(StockHomeClimate.of(300f, 330f).rear); assertTrue(StockHomeClimate.of(262f, 540f).rear)
     }
 
     // ---- header and footer ----
 
     @Test fun headerPlaces() {
-        assertEquals(listOf(Head.POWER to 159f, Head.SYNC to 365f, Head.AC to 579f, Head.AUTO to 786f, Head.RECIRC to 998f), StockClimateLogic.header(all))
+        assertEquals(listOf(Head.POWER, Head.SYNC, Head.AC, Head.AUTO, Head.RECIRC, Head.FRONT, Head.REAR), StockClimateLogic.header(all).map { it.first })
         // no power, no SYNC, and no gap where they were
-        assertEquals(listOf(Head.AC, Head.AUTO, Head.RECIRC), StockClimateLogic.header(neither).map { it.first })
+        assertEquals(listOf(Head.AC, Head.AUTO, Head.RECIRC, Head.FRONT, Head.REAR), StockClimateLogic.header(neither).map { it.first })
         for (o in listOf(all, neither, all.copy(power = false), all.copy(sync = false))) {
             val x = StockClimateLogic.header(o).map { it.second }
-            assertEquals(159f, x.first(), .01f); assertEquals(998f, x.last(), .01f)
+            assertEquals(StockClimateLogic.W, x.first() + x.last(), .01f)
             val gaps = x.zipWithNext { a, b -> b - a }
-            assertTrue("$x", gaps.min() >= 181f && gaps.max() - gaps.min() < 10f)
+            assertTrue("$x", gaps.min() >= StockClimateLogic.HEADER_KEY && gaps.max() - gaps.min() < .01f)
         }
     }
 
     @Test fun footerPlaces() {
-        assertEquals(listOf(Foot.REAR_LEFT to 149f, Foot.LOCK to 492f, Foot.MORE to 659f, Foot.REAR_RIGHT to 1001f), StockClimateLogic.footer(true, true, true))
-        assertEquals("More is always there", listOf(Foot.MORE to 575.5f), StockClimateLogic.footer(false, false, false))
-        assertEquals(listOf(Foot.REAR_LEFT, Foot.MORE), StockClimateLogic.footer(true, false, false).map { it.first })
+        for (bits in 0..7) {
+            val keys = StockClimateLogic.footer(bits and 1 != 0, bits and 2 != 0, bits and 4 != 0)
+            assertEquals(listOfNotNull(Foot.REAR_LEFT.takeIf { bits and 1 != 0 }, Foot.MAX_AC, Foot.WARM, Foot.DOG,
+                Foot.LOCK.takeIf { bits and 2 != 0 }, Foot.MORE, Foot.REAR_RIGHT.takeIf { bits and 4 != 0 }), keys.map { it.first })
+            assertTrue(keys.zipWithNext().all { (a,b) -> b.second - a.second >= 148f })
+        }
     }
 
     // ---- air and glow ----
@@ -161,20 +165,20 @@ class StockClimateLogicTest {
     }
 
     /**
-     * The seats' reading was never seen to follow in a car. If it stays at "off", the key still goes 3, 2, 1, off, however long
+     * Test the fallback for an unverified reading. If it stays at "off", the key still goes 3, 2, 1, off, however long
      * between the taps ([StockSeatHold] forgets after 3 s): the heat can always be switched off from the page.
      */
     @Test fun aSeatGoesOffAlsoWhenItsReadingStaysAtOff() {
-        assertFalse(org.oceanlive.nova.icc.ClimateControl.FRONT_SEAT_READING_CONFIRMED)
+        assertTrue(org.oceanlive.nova.icc.ClimateControl.FRONT_SEAT_READING_CONFIRMED)
         val stuck = StockClimate.Readings(driverSeat = 0, passengerSeat = 0)
         for (driver in listOf(true, false)) {
             var sent = emptyMap<Boolean, Int>()
-            val went = List(5) { org.oceanlive.nova.icc.ClimatePages.seatNext(StockClimateLogic.seat(stuck, driver, sent)).also { sent = sent + (driver to it) } }
+            val went = List(5) { org.oceanlive.nova.icc.ClimatePages.seatNext(StockClimateLogic.seat(stuck, driver, sent, readingFirst = false)).also { sent = sent + (driver to it) } }
             assertEquals(listOf(3, 2, 1, 0, 3), went)
         }
         // before anything was sent from here the reading counts; once it is confirmed it counts first
         assertEquals(2, StockClimateLogic.seat(StockClimate.Readings(driverSeat = 2), true, mapOf(false to 1)))
-        assertEquals(0, StockClimateLogic.seat(stuck, true, mapOf(true to 3), readingFirst = true)); assertEquals(3, StockClimateLogic.seat(StockClimate.Readings(), true, mapOf(true to 3), readingFirst = true))
+        assertEquals(0, StockClimateLogic.seat(stuck, true, mapOf(true to 3))); assertEquals(3, StockClimateLogic.seat(StockClimate.Readings(), true, mapOf(true to 3), readingFirst = true))
     }
 
     /** Off, tap, tap, tap while the car still says off: 3, 2, 1. */
@@ -207,7 +211,7 @@ class StockClimateLogicTest {
         val r = StockClimate.Readings(ac = true, driverSeat = 3, passengerSeat = 1)
         fun seats(l: List<Pair<String, String>>) = l.filter { "seat" in it.first }.map { it.second }
         assertEquals(listOf("Level 3", "Level 1"), seats(StockClimateLogic.kept(r)))
-        assertEquals("what was last sent comes first, as on the keys", listOf("Level 1", "Level 1"), seats(StockClimateLogic.kept(r, mapOf(true to 1))))
+        assertEquals("confirmed levels take priority over old commands", listOf("Level 3", "Level 1"), seats(StockClimateLogic.kept(r, mapOf(true to 1))))
         assertEquals("not read: what was last sent", listOf("Level 1", "–"), seats(StockClimateLogic.kept(StockClimate.Readings(), mapOf(true to 1))))
     }
 

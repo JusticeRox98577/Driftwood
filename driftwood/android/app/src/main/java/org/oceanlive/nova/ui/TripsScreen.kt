@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -66,10 +67,10 @@ fun TripsPanel(modifier: Modifier = Modifier, charges: Boolean = false) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { ClusterConfig.load(context) } }
     val units = ClusterConfig.settings.collectAsState().value.units
-    var charging by rememberSaveable { mutableStateOf(charges) }
+    var charging by rememberKept(Tab.BATTERY, "TripsScreen.charging") { charges }
     val (trips, charges) = energyRecords(true)
     val price by TripLog.pricePerKwh.collectAsState()
-    var shown by rememberSaveable(charging) { mutableIntStateOf(PAGE) }
+    var shown by rememberKept(Tab.BATTERY, "TripsScreen.shown", charging) { PAGE }
     // with a few of them the newest is open: its details are what there is to see (Stock; the other looks stay closed)
     var open by rememberSaveable(charging) { mutableLongStateOf(if (!Stock.on) -1L else if (charging) charges.takeIf { it.size < 4 }?.firstOrNull()?.start ?: -1L
         else trips.takeIf { it.size < 4 }?.firstOrNull()?.start ?: -1L) }
@@ -145,7 +146,7 @@ private fun Charged(title: String, charges: List<ChargeSession>, price: Double?)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Big("Sessions", "${charges.size}")
             Big("kWh added", "%.1f".format(added))
-            Big("Cost", TripText.money(cost))
+            Big("Cost", energyMoney.money(cost))
         }
     }
 }
@@ -278,7 +279,7 @@ private fun ChargeRow(c: ChargeSession, price: Double?, expanded: Boolean, onCli
             // when it really ended isn't known then
             if (!c.unseen) Fact("Average", if (c.durationMs > 0) "%.1f kW".format(c.addedKwh / (c.durationMs / 3_600_000.0)) else "–")
             c.takenKwh?.let { Fact("Taken from the charger", "%.1f kWh".format(it)) }
-            TripText.cost(c, price)?.let { Fact(if (c.cost != null) "Cost" else "Cost (current price)", TripText.money(it)) }
+            TripText.cost(c, price)?.let { Fact(if (c.cost != null) "Cost" else "Cost (current price)", energyMoney.money(it)) }
         }
     }
 }
@@ -337,13 +338,25 @@ private fun ShareHistoryRow() {
         "shows them on phones allowed there. While this is on, new trips are recorded with their route. Turning it off deletes the saved routes at once."
     SettingSwitch("Share trips, routes, charges and 12V history with CoastPlay/CoastPilot", what, on,
         { org.oceanlive.nova.icc.HistoryProvider.setShared(context, it); on = org.oceanlive.nova.icc.HistoryProvider.shared(context) }, Modifier.padding(top = 12.dp),
-        line = "Trips with their routes, charges and 12 V readings; off until you switch it on", stockTitle = "Share trips with CoastPlay", size = NovaType.Body)
+        line = "Trips with their routes, charges and 12 V readings; off until you switch it on", stockTitle = "Share trips with CoastPlay", size = NovaType.Body, whole = true)
     // who sees what must be readable before it is switched on
     if (Stock.on) StockReadAll("What is shared", what)
 }
 
 @Composable
-private fun PriceRow(price: Double?) {
+private fun PriceRow(price: Double?) = OneLine("Electricity price", Modifier.padding(top = 12.dp), line = PRICE_LINE) { PriceField(price) }
+
+internal const val PRICE_LINE = "For one kWh"
+
+/** The price of one kWh, typed; empty: not set. */
+@Composable
+internal fun PriceField(price: Double?) {
+    if (rememberPlanHours()) {
+        val openTab = LocalOpenTab.current
+        val open = { org.oceanlive.nova.voice.VoiceNav.open(Tab.BATTERY, "rates"); openTab(Tab.BATTERY) }
+        if (Stock.on) StockButton("Open") { open() } else Toggle("Open", false) { open() }
+        return
+    }
     // The text is the field's own while it's being edited; the price is saved on Done or when the field loses focus
     // (saving on every key turned "0." into "0" under the cursor). It follows the saved price only while not focused.
     var text by rememberSaveable { mutableStateOf(price?.let { TripText.plain(it) } ?: "") }
@@ -354,18 +367,14 @@ private fun PriceRow(price: Double?) {
         val p = TripText.parsePrice(text)
         if (text.isBlank()) TripLog.setPricePerKwh(null) else if (p != null) TripLog.setPricePerKwh(p)
     }
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (Stock.on) StockLine("Price per kWh", Modifier.weight(1f).padding(start = 10.dp).settingsRow("Price per kWh"))
-        else RowTitle("Price per kWh", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary, modifier = Modifier.weight(1f))
-        OutlinedTextField(
-            value = text, singleLine = true, placeholder = { Text("not set") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { commit(); focus.clearFocus() }),
-            onValueChange = { text = it },
-            modifier = Modifier.padding(start = 12.dp).fillMaxWidth(.4f)
-                .onFocusChanged { f -> if (focused && !f.isFocused) commit(); focused = f.isFocused },
-        )
-    }
+    OutlinedTextField(
+        value = text, singleLine = true, placeholder = { Text("not set") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { commit(); focus.clearFocus() }),
+        onValueChange = { text = it },
+        modifier = Modifier.width(200.dp)
+            .onFocusChanged { f -> if (focused && !f.isFocused) commit(); focused = f.isFocused },
+    )
 }
 
 /** The words and numbers on the trips screen. Pure, so tested. */

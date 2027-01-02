@@ -158,8 +158,8 @@ fun GlassCard(modifier: Modifier = Modifier, padding: Dp = 20.dp, content: @Comp
  * The fill of a small pill in a row that acts or is chosen ([on]: the one to press first, or the chosen one), and
  * [pillInk] its words: the accent and its faint tint; on Stock the car's own periwinkle bubble and its grey pill.
  */
-internal fun pillFill(on: Boolean): Color = if (Stock.on) Stock.colours.let { if (on) it.on else it.secondary } else if (on) NovaColors.Cyan else NovaColors.CyanSoft
-internal fun pillInk(on: Boolean): Color = if (Stock.on) Stock.colours.let { if (on) it.onKey else it.onSecondary } else if (on) NovaColors.OnCyan else NovaColors.Cyan
+internal fun pillFill(on: Boolean): Color = if (Stock.on) Stock.colours.let { if (on) it.on else it.secondary } else if (on) NovaColors.Fill else NovaColors.CyanSoft
+internal fun pillInk(on: Boolean): Color = if (Stock.on) Stock.colours.let { if (on) it.onKey else it.onSecondary } else if (on) NovaColors.OnFill else NovaColors.Cyan
 
 /** The small cyan eyebrow with a glowing dash, as on oceanlive.org; on Stock a plain white heading, as the car's own pages have. */
 @Composable
@@ -174,7 +174,7 @@ fun Label(text: String, modifier: Modifier = Modifier, color: Color = NovaColors
             drawRoundRect(color.copy(alpha = .25f), topLeft = androidx.compose.ui.geometry.Offset(-g, -g),
                 size = androidx.compose.ui.geometry.Size(size.width + 2 * g, size.height + 2 * g), cornerRadius = androidx.compose.ui.geometry.CornerRadius(g * 2))
         }.background(color, CircleShape))
-        Text(Lang.t(text).uppercase(), color = color, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = NovaType.Caption, letterSpacing = 2.sp)
+        Text(Lang.upper(Lang.t(text)), color = color, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = NovaType.Caption, letterSpacing = 2.sp)
         if (LocalNovaLook.current.titleCursor) Cursor(color)
     }
 }
@@ -269,10 +269,10 @@ val ChipHeight = 56.dp
 @Composable
 fun ChoiceChip(text: String, on: Boolean, modifier: Modifier = Modifier, role: Role = Role.Button, onClick: () -> Unit) {
     Box(modifier.press(role = role, onClick = onClick).heightIn(min = ChipHeight)
-        .background(if (Stock.on) Stock.chip(on) else if (on) NovaColors.Cyan else NovaColors.haze(0x1A), PillShape).padding(horizontal = 22.dp),
+        .background(if (Stock.on) Stock.chip(on) else if (on) NovaColors.Fill else NovaColors.haze(0x1A), PillShape).padding(horizontal = 22.dp),
         contentAlignment = Alignment.Center) {
         Text(text, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body,
-            color = if (on) (if (Stock.on) Stock.colours.onKey else NovaColors.OnCyan) else NovaColors.Ink, maxLines = 1, softWrap = false)
+            color = if (on) (if (Stock.on) Stock.colours.onKey else NovaColors.OnFill) else NovaColors.Ink, maxLines = 1, softWrap = false)
     }
 }
 
@@ -684,6 +684,16 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBackdrop(look: NovaLook
             }
         }
         BackgroundStyle.PLAIN -> Unit       // Stock: the ground, drawn above
+        BackgroundStyle.PICTURE -> {
+            // the driver's own picture, filling the screen (cut at the sides or at top and bottom), and the ground over it
+            Wallpaper.of(look.picture)?.let { img ->
+                val k = maxOf(w / img.width, h / img.height)
+                val cut = androidx.compose.ui.unit.IntSize((w / k).toInt().coerceIn(1, img.width), (h / k).toInt().coerceIn(1, img.height))
+                drawImage(img, srcOffset = androidx.compose.ui.unit.IntOffset((img.width - cut.width) / 2, (img.height - cut.height) / 2), srcSize = cut,
+                    dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.ceil(w).toInt(), kotlin.math.ceil(h).toInt()))
+                drawRect(p.deep.copy(alpha = look.dim))
+            }
+        }
         else -> drawFunStill(look, unit)
     }
     if (moving && look.background.loops) drawMoving(look, .3f, unit, false)
@@ -708,6 +718,9 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
     val page = LocalSettingsCategory.current
     if (page != null && LocalSettingsSection.current == null && SettingsCategory.of(title) != page) return
     var expanded by androidx.compose.runtime.saveable.rememberSaveable(title) { androidx.compose.runtime.mutableStateOf(open) }
+    val screen = rememberScreenId()
+    androidx.compose.runtime.remember(screen) { SettingsKept.section(screen, title)?.let { expanded = it } }
+    androidx.compose.runtime.LaunchedEffect(expanded) { SettingsKept.fold(title, expanded) }
     val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
     val focus by SettingsFocus.flow.collectAsState()
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -727,10 +740,12 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
     androidx.compose.foundation.layout.Column(
         Modifier.fillMaxWidth().padding(top = 12.dp).glass(rounded(22.dp), CardFill).bringIntoViewRequester(bring),
     ) {
-        Row(Modifier.fillMaxWidth().press { expanded = !expanded }.padding(horizontal = 20.dp, vertical = 18.dp),
+        // on a page wide enough everything in the card stands a little in, under its name, and the signs before the names in the margin
+        val start = if (LocalSignRoom.current) 22.dp + SIGN + SIGN_AIR else 20.dp
+        Row(Modifier.fillMaxWidth().press { expanded = !expanded }.padding(start = start, end = 20.dp, top = 18.dp, bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 19.sp,
-                color = NovaColors.Ink, modifier = Modifier.weight(1f).foundMark(title, null))
+                color = NovaColors.Ink, modifier = Modifier.weight(1f).foundMark(title, null).settingSign(title))
             Text("⌄", fontSize = 22.sp, color = NovaColors.Cyan,
                 modifier = Modifier.graphicsLayer { rotationZ = turn })
         }
@@ -739,7 +754,7 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
         // A fade is drawn in the layer only, with one layout when it opens.
         androidx.compose.animation.AnimatedVisibility(expanded,
             enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))) {
-            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(start = start, end = 20.dp, bottom = 18.dp)) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalSettingsSection provides title) { content() }
             }
         }
@@ -752,7 +767,10 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
  * black pill with one bubble that carries the word ([StockSwitch]).
  */
 @Composable
-fun NovaSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun NovaSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) = AsDriven { SwitchOf(checked, onCheckedChange, modifier, enabled) }
+
+@Composable
+private fun SwitchOf(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier, enabled: Boolean) {
     val look = LocalNovaLook.current
     if (look.stock) { StockSwitch(checked, onCheckedChange, modifier, enabled); return }
     if (!look.squareControls) {
@@ -793,14 +811,15 @@ private fun Modifier.dimmedTo(a: Float) = if (a < 1f) alpha(a) else this
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * A setting that is on or off: its name, what it does ([note]) and the switch. On Stock the name is a heading, the note
- * is one short line ([line], else the note's first sentence) and the switch stands under them; [stockTitle]: its name
- * there, where that is simpler (the section's own name isn't said twice).
+ * A setting that is on or off: its name, one short line and the switch, in every look. The line is [line], else the first
+ * sentence of [note]; none where the name says it all ([PLAIN_NAMES]). [whole]: the looks but Stock show all of [note], for
+ * what must be readable first (what is sent, a risk); Stock says it in its own way beside the switch. [stockTitle]: its
+ * name there, where that is simpler (the section's own name isn't said twice).
  */
 @Composable
 fun SettingSwitch(
     title: String, note: String?, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, line: String? = null,
-    stockTitle: String = title, enabled: Boolean = true, size: androidx.compose.ui.unit.TextUnit = 20.sp, end: Dp = 16.dp, noteColor: Color = NovaColors.Muted,
+    stockTitle: String = title, enabled: Boolean = true, size: androidx.compose.ui.unit.TextUnit = 20.sp, end: Dp = 16.dp, noteColor: Color = NovaColors.Muted, whole: Boolean = false,
 ) {
     if (Stock.on) { StockSetting(stockTitle, line ?: note?.let { stockLine(it) }) {
         // the name stands apart from the switch there: TalkBack hears it with it
@@ -809,10 +828,17 @@ fun SettingSwitch(
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = end)) {
             RowTitle(title, fontSize = size)
-            if (note != null) Text(note, color = noteColor, fontSize = NovaType.Secondary)
+            settingLine(title, stockTitle, note, line, whole)?.let { Text(it, color = noteColor, fontSize = NovaType.Secondary) }
         }
         NovaSwitch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
+}
+
+/** Pure: what stands under a setting's name in the looks but Stock; null: nothing. */
+internal fun settingLine(title: String, stockTitle: String, note: String?, line: String?, whole: Boolean = false): String? = when {
+    whole && note != null -> note
+    title in PLAIN_NAMES || stockTitle in PLAIN_NAMES -> null
+    else -> line ?: note?.let { stockLine(it) }
 }
 
 /** The name over a control of its own (a choice, a list). On Stock a heading like the switches' names. */
@@ -822,13 +848,14 @@ fun SettingTitle(text: String, modifier: Modifier = Modifier, size: androidx.com
 }
 
 /**
- * What a section or control does, in the quiet colour. On Stock only [line], one short plain line (nothing without one:
- * the rest is in Help); [all]: the name of a button there that opens the whole text, for what must be readable first
+ * What a section or control does, in the quiet colour: [line], one short plain line. Without one Stock shows nothing (the
+ * rest is in Help) and the other looks [text]. [whole]: these show all of [text] although there is a line, as they do
+ * with [all]: the name of a button there that opens the whole text, for what must be readable first
  * (what the copilot sends, what camping mode does).
  */
 @Composable
-fun SettingNote(text: String, modifier: Modifier = Modifier, line: String? = null, all: String? = null, color: Color = NovaColors.Muted, size: androidx.compose.ui.unit.TextUnit = NovaType.Secondary) {
-    if (!Stock.on) { Text(text, modifier, color = color, fontSize = size); return }
+fun SettingNote(text: String, modifier: Modifier = Modifier, line: String? = null, all: String? = null, color: Color = NovaColors.Muted, size: androidx.compose.ui.unit.TextUnit = NovaType.Secondary, whole: Boolean = false) {
+    if (!Stock.on) { Text(if (whole || all != null) text else line ?: text, modifier, color = color, fontSize = size); return }
     if (line != null) LocalStockCompact.current.let { StockLine(line, Modifier.padding(start = 10.dp, top = if (it) 8.dp else 12.dp), if (it) NovaColors.Muted else Stock.colours.ink, small = it) }
     if (all != null) StockReadAll(all, text)
 }
@@ -850,22 +877,28 @@ internal val LocalBeside = androidx.compose.runtime.staticCompositionLocalOf { f
 /** Pure: whether a control [control] dp wide stands beside its name in a row of [width] dp: the name keeps room to be read, one with no line under it ([alone]: its width) no more than it takes. */
 internal fun besideFits(width: Float, control: Float, alone: Float = 250f): Boolean = width - control - 20f >= minOf(alone, 250f)
 
-/** One setting's row, in every look: [words] at the left and [control] at the right, in the middle of them; one that doesn't fit there ([besideFits]) stands under them. [alone]: the words are just the name. */
+/** One setting's row, in every look: [words] first and [control] at the end, in the middle of them; one that doesn't fit there ([besideFits]) stands under them. [alone]: the words are just the name. */
 @Composable
-internal fun Beside(modifier: Modifier, alone: Boolean, words: @Composable () -> Unit, control: (@Composable () -> Unit)?) = androidx.compose.ui.layout.Layout({
-    Box { words() }
-    if (control != null) androidx.compose.runtime.CompositionLocalProvider(LocalBeside provides true) { Box { control() } }
-}, modifier) { m, k ->
-    val w = k.maxWidth
-    val loose = k.copy(minWidth = 0, minHeight = 0)
-    val keys = m.getOrNull(1)?.measure(loose)
-    val beside = keys != null && besideFits(w.toDp().value, keys.width.toDp().value, if (alone) m[0].maxIntrinsicWidth(k.maxHeight).toDp().value else 250f)
-    val said = m[0].measure(if (beside) loose.copy(maxWidth = w - keys!!.width - 20.dp.roundToPx()) else loose)
-    val under = said.height + 14.dp.roundToPx()
-    val h = if (keys == null) said.height else if (beside) maxOf(said.height, keys.height) else under + keys.height
-    layout(w, h) {
-        said.place(0, if (beside) (h - said.height) / 2 else 0)
-        keys?.place(if (beside) w - keys.width else 0, if (beside) (h - keys.height) / 2 else under)
+internal fun Beside(modifier: Modifier, alone: Boolean, words: @Composable () -> Unit, control: (@Composable () -> Unit)?) {
+    val room = remember { BesideRoom() }
+    androidx.compose.ui.layout.Layout({
+        Box { words() }
+        if (control != null) androidx.compose.runtime.CompositionLocalProvider(LocalBeside provides true, LocalBesideRoom provides room) { Box { AsDriven(control) } }
+    }, modifier) { m, k ->
+        val w = k.maxWidth
+        val loose = k.copy(minWidth = 0, minHeight = 0)
+        fun stands(keys: Int) = besideFits(w.toDp().value, keys.toDp().value, if (alone) m[0].maxIntrinsicWidth(k.maxHeight).toDp().value else 250f)
+        // a choice with signs is only as wide as the words beside it don't mind
+        room.takes = { plain, wide -> if (!stands(plain)) wide <= w else stands(wide) && 20.dp.roundToPx().let { m[0].minIntrinsicHeight(w - wide - it) <= m[0].minIntrinsicHeight(w - plain - it) } }
+        val keys = m.getOrNull(1)?.measure(loose)
+        val beside = keys != null && stands(keys.width)
+        val said = m[0].measure(if (beside) loose.copy(maxWidth = w - keys!!.width - 20.dp.roundToPx()) else loose)
+        val under = said.height + 14.dp.roundToPx()
+        val h = if (keys == null) said.height else if (beside) maxOf(said.height, keys.height) else under + keys.height
+        layout(w, h) {
+            said.placeRelative(0, if (beside) (h - said.height) / 2 else 0)
+            keys?.placeRelative(if (beside) w - keys.width else 0, if (beside) (h - keys.height) / 2 else under)
+        }
     }
 }
 
@@ -875,42 +908,50 @@ enum class ChoiceRow { ROW, FLOW, SCROLL }
 /**
  * One of a few ([selected]: its place, or nothing): chips, or with [buttons] a filled button among outlined ones. On
  * Stock the black pill with one bubble per choice, in two rows when they don't fit one. [fonts]: each word in its own.
+ * [icons]: a sign before each word, where they have room ([RoomForSigns]).
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingChoices(
     options: List<String>, selected: Int?, modifier: Modifier = Modifier, enabled: Boolean = true, buttons: Boolean = false, lay: ChoiceRow = ChoiceRow.ROW,
-    gap: Dp = 8.dp, fonts: List<androidx.compose.ui.text.font.FontFamily>? = null, onPick: (Int) -> Unit,
+    gap: Dp = 8.dp, fonts: List<androidx.compose.ui.text.font.FontFamily>? = null, icons: List<Sign?>? = null, onPick: (Int) -> Unit,
 ) {
-    if (Stock.on) { StockChoices(options, setOfNotNull(selected), Modifier.padding(top = if (LocalStockCompact.current) 12.dp else 20.dp), enabled, fonts = fonts, onPick = onPick); return }
-    val all: @Composable () -> Unit = {
+    if (Stock.on) { StockChoices(options, setOfNotNull(selected), Modifier.padding(top = if (LocalStockCompact.current) 12.dp else 20.dp), enabled, fonts = fonts, icons = icons, onPick = onPick); return }
+    val all: @Composable (Boolean) -> Unit = { signs ->
         options.forEachIndexed { i, text ->
-            if (!buttons) androidx.compose.material3.FilterChip(selected = i == selected, onClick = { onPick(i) }, enabled = enabled, label = { Text(text, fontFamily = fonts?.get(i)) })
+            if (!buttons) androidx.compose.material3.FilterChip(selected = i == selected, onClick = { onPick(i) }, enabled = enabled,
+                label = { Signed(icons?.get(i)?.takeIf { signs }, androidx.compose.material3.LocalContentColor.current, 18.dp) { Text(text, fontFamily = fonts?.get(i), maxLines = if (signs) 1 else Int.MAX_VALUE) } })
             else if (i == selected) androidx.compose.material3.Button(onClick = { onPick(i) }, enabled = enabled) { Text(text) }
             else androidx.compose.material3.OutlinedButton(onClick = { onPick(i) }, enabled = enabled) { Text(text) }
         }
     }
     val apart = Arrangement.spacedBy(gap)
-    when (lay) {
-        ChoiceRow.ROW -> Row(modifier, horizontalArrangement = apart) { all() }
-        ChoiceRow.FLOW -> androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = apart) { all() }
-        ChoiceRow.SCROLL -> Row(modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = apart) { all() }
+    if (icons != null && !buttons && lay == ChoiceRow.ROW) RoomForSigns(modifier) { signs -> Row(horizontalArrangement = apart) { all(signs) } }
+    else when (lay) {
+        ChoiceRow.ROW -> Row(modifier, horizontalArrangement = apart) { all(false) }
+        ChoiceRow.FLOW -> androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = apart) { all(false) }
+        ChoiceRow.SCROLL -> Row(modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = apart) { all(false) }
     }
 }
 
 /**
  * A choice with its name, in one row where both fit ([Beside]).
+ * More than [CHOICES_ABREAST] are a drop-down, in every look: a choice never takes a second row.
  * [stockOnly]: the other looks don't say the name (the words of the choice do).
  */
 @Composable
 fun SettingPick(
     title: String, options: List<String>, selected: Int?, titleModifier: Modifier = Modifier, size: androidx.compose.ui.unit.TextUnit = NovaType.Body, line: String? = null, stockOnly: Boolean = false,
-    modifier: Modifier = Modifier, enabled: Boolean = true, buttons: Boolean = false, lay: ChoiceRow = ChoiceRow.ROW, onPick: (Int) -> Unit,
+    modifier: Modifier = Modifier, enabled: Boolean = true, buttons: Boolean = false, lay: ChoiceRow = ChoiceRow.ROW, icons: List<Sign?>? = null, onPick: (Int) -> Unit,
 ) {
-    if (Stock.on) { StockSetting(title, line) { StockChoices(options, setOfNotNull(selected), enabled = enabled, onPick = onPick) }; return }
-    if (stockOnly) SettingChoices(options, selected, modifier, enabled, buttons, lay, onPick = onPick)
-    else Beside(titleModifier.fillMaxWidth(), alone = true, { SettingTitle(title, size = size) }) { SettingChoices(options, selected, modifier, enabled, buttons, lay, onPick = onPick) }
+    if (options.size > CHOICES_ABREAST) { OneLine(title, titleModifier, line) { DropButton(title, options, selected?.takeIf { it >= 0 }, enabled = enabled, onPick = onPick) }; return }
+    if (Stock.on) { StockSetting(title, line) { StockChoices(options, setOfNotNull(selected), enabled = enabled, icons = icons, onPick = onPick) }; return }
+    if (stockOnly) SettingChoices(options, selected, modifier, enabled, buttons, lay, icons = icons, onPick = onPick)
+    else Beside(titleModifier.fillMaxWidth(), alone = true, { SettingTitle(title, size = size) }) { SettingChoices(options, selected, modifier, enabled, buttons, lay, icons = icons, onPick = onPick) }
 }
+
+/** So many choices stand beside each other; more are a drop-down. */
+internal const val CHOICES_ABREAST = 3
 
 /** A number with minus and plus: [other] is how the looks but Stock draw it; there the black pill with two bubbles. */
 @Composable

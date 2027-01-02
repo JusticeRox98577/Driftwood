@@ -17,6 +17,21 @@ object MiniRadarPlace {
     const val LANDSCAPE_H_DP = 230
     const val PORTRAIT_W_DP = 300
     const val PORTRAIT_H_DP = 210
+    /**
+     * Pure: whether it stays away. [front]: the app that is in front, as far as it is known. [coast]: CoastPlay is seen, on a page of Driftwood's or over the whole screen. It lay over the
+     * phone's own map and keys (the owner, 2027-01-01).
+     */
+    fun away(resumed: Boolean, overlay: Boolean, reverse: Boolean, coast: Boolean, front: String? = null): Boolean =
+        resumed || overlay || reverse || coast || front in NOT_APPS
+    /** Pure: whether it takes a tap: it is seen, and what is in front was [answered] a moment ago. */
+    fun takesTaps(hidden: Boolean, answered: Long?, now: Long) = !hidden && answered != null && now - answered <= ANSWER_MS
+    private const val ANSWER_MS = 1_200L
+    /** Pure: whether [said] is an answer. Nothing said by the buttons service is none; without that [service] nobody can be asked, and it takes taps as it always did. */
+    fun answers(said: String?, service: Boolean) = said != null || !service
+    fun ofAndroid(pkg: String) = pkg in NOT_APPS && pkg != org.oceanlive.nova.BuildConfig.APPLICATION_ID
+    /** Android's own screens, and Driftwood's while it isn't there for a moment: it stood over the install of an update (the owner, 2027-01-01). */
+    private val NOT_APPS = setOf(org.oceanlive.nova.BuildConfig.APPLICATION_ID, "android", "com.android.systemui", "com.android.settings", "com.android.packageinstaller", "com.google.android.packageinstaller", "com.android.permissioncontroller")
+
     /** Gap from the edges and the reserved bands (dp), and from the top band (dp: the quick settings pull-down). */
     const val MARGIN_DP = 12
     const val TOP_GAP_DP = 36

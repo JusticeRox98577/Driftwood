@@ -24,14 +24,19 @@ internal fun fitsPlayer(dx: Int, dy: Int, right: Int, bottom: Int) =
 
 // Oreo keeps covered tasks in the stack as visible. Check the focused application
 // window itself. Inspect only a candidate's package, never its text or children.
-internal suspend fun frontPlayer(target: Rect): Boolean {
-    val service = BackButtonService.overlayService() ?: return false
+internal suspend fun frontPlayer(target: Rect): Boolean = playerWindow(target, focused = true) == true
+
+/** Whether CoastPlay has a window in [target], with the focus or without. Null: Android doesn't say. */
+internal suspend fun playerSeen(target: Rect): Boolean? = playerWindow(target, focused = false)
+
+private suspend fun playerWindow(target: Rect, focused: Boolean): Boolean? {
+    val service = BackButtonService.overlayService() ?: return null
     return withContext(Dispatchers.IO) {
         runCatching {
             val windows = service.windows
             try {
                 windows.any { w ->
-                    if (!w.isFocused || w.type != AccessibilityWindowInfo.TYPE_APPLICATION) return@any false
+                    if (focused && !w.isFocused || w.type != AccessibilityWindowInfo.TYPE_APPLICATION) return@any false
                     val b = Rect()
                     w.getBoundsInScreen(b)
                     if (!fitsPlayer(b.left - target.left, b.top - target.top,
@@ -41,7 +46,7 @@ internal suspend fun frontPlayer(target: Rect): Boolean {
                     finally { node.recycle() }
                 }
             } finally { windows.forEach { it.recycle() } }
-        }.getOrDefault(false)
+        }.getOrNull()
     }
 }
 
@@ -71,18 +76,26 @@ internal fun ObservePlayer(host: PanelWindow, region: FrameBox, shown: Tab, adop
         while (host.slot == null && host.dismissed == dismissed && measured == target) {
             if (OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
                 val now = android.os.SystemClock.elapsedRealtime()
+                var left = false
                 val detected = when {
                     !focused && frontPlayer(target) -> true
                     HomeProjection.localPanel() && now >= nextStackCheck -> {
                         // Never query ADB at the frequency of the focus-change retries.
                         nextStackCheck = now + 5000
-                        OreoPanel.visiblePanel(host.homeId, target, dismissed || !canShare)
+                        // Our own launch may still stand in Android's default window: finish that one.
+                        if (HomeProjection.unfinished != null && canShare && !dismissed && OreoPanel.usable()) {
+                            val answer = OreoPanel.leftInDefault()
+                            left = answer == true
+                            if (answer == false) HomeProjection.unfinished = null
+                        }
+                        left || OreoPanel.visiblePanel(host.homeId, target, dismissed || !canShare)
                     }
                     else -> false
                 }
                 if (detected && measured == target && dismissed == host.dismissed &&
                     host.slot == null && !host.sheetVisible && window.isWindowFocused == focused) {
                     if (canShare) {
+                        if (!left) HomeProjection.unfinished = null
                         onFound(target)
                         break
                     }
@@ -94,7 +107,7 @@ internal fun ObservePlayer(host: PanelWindow, region: FrameBox, shown: Tab, adop
                         OreoPanel.entry() != OreoPanel.Entry.BLOCKED &&
                         (frontPlayer(target) || (HomeProjection.localPanel() &&
                             OreoPanel.visiblePanel(host.homeId, target, true))) &&
-                        (!HomeProjection.localPanel() || OreoPanel.parked()) &&
+                        (!HomeProjection.localPanel() || OreoPanel.parked() && OreoPanel.mayFocus()) &&
                         OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
                         runCatching {
                             @Suppress("DEPRECATION")

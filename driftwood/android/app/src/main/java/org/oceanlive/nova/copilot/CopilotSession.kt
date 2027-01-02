@@ -20,7 +20,7 @@ import org.oceanlive.nova.voice.VoiceIntent
 /** The copilot's replies when it can't answer, and the offline fallback. Pure, unit-tested. */
 object CopilotFallback {
     const val OFFLINE = "I can't reach the copilot right now."
-    const val SIGNED_OUT = "The copilot needs you to sign in again. Do it in Settings, Copilot, while parked."
+    const val SIGNED_OUT = "The copilot needs you to sign in again. Do it in Settings, Copilot."
     const val LIMIT = "You've reached today's copilot limit. Voice commands still work."
     const val DISABLED = "The copilot isn't available right now. Voice commands still work."
     const val FAILED = "Sorry, the copilot had a problem. Try asking again."

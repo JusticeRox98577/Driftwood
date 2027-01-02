@@ -62,6 +62,14 @@ class HomeNowTest {
         assertTrue("a first install", !WhatsNew.due(null, "2.7.1", updated = false))
     }
 
+    /** Each beta is told of, also one of the same version, with its own note on top; a public build as ever. */
+    @Test fun eachBetaIsToldOf() {
+        assertEquals("2.7.1", WhatsNew.mark("2.7.1", 20701099, beta = false))
+        val first = WhatsNew.mark("2.7.1", 20701100, beta = true); val second = WhatsNew.mark("2.7.1", 20701101, beta = true)
+        assertTrue(WhatsNew.due("2.7.1", first, updated = true)); assertTrue(!WhatsNew.due(first, first, updated = true)); assertTrue(WhatsNew.due(first, second, updated = true))
+        assertEquals("This is a beta.\n\n• a", WhatsNew.withBeta("This is a beta.", "• a")); assertEquals("• a", WhatsNew.withBeta(null, "• a")); assertNull(WhatsNew.withBeta(null, null))
+    }
+
     @Test fun aTapLeadsWhereItBelongs() {
         for (a in HomeNow.About.entries - HomeNow.About.NEWS) { assertTrue("$a", HomeNow.opens(a, Tab.entries) in listOf(Tab.CAR, Tab.BATTERY)); assertNull("hidden pages", HomeNow.opens(a, listOf(Tab.HOME))) }
         assertNull("the news open right there", HomeNow.opens(HomeNow.About.NEWS, Tab.entries))
@@ -84,7 +92,7 @@ class HomeNowTest {
     @Test fun aGuessSaysSo() {
         fun shown(vararg open: Part, wheels: List<Wheel> = emptyList()) = OpenShown(OpenParts.Now(open = open.toList(), read = true), wheels, "–")
         for ((what, about, s, job) in listOf(
-            Quad(true, HomeNow.About.DOOR, shown(Part.TRUNK), false), Quad(true, HomeNow.About.OPEN, shown(Part.FRONT_LEFT, Part.REAR_LEFT), false), Quad(false, HomeNow.About.OPEN, shown(Part.FRONT_LEFT), false),
+            Quad(false, HomeNow.About.DOOR, shown(Part.TRUNK), false), Quad(false, HomeNow.About.OPEN, shown(Part.FRONT_LEFT, Part.REAR_LEFT), false), Quad(false, HomeNow.About.OPEN, shown(Part.FRONT_LEFT), false),
             Quad(true, HomeNow.About.TIRE, shown(wheels = listOf(Wheel.REAR_LEFT)), false), Quad(false, HomeNow.About.TIRE, shown(), false), Quad(true, HomeNow.About.HEALTH, shown(), false), Quad(false, HomeNow.About.HEALTH, shown(), true),
             Quad(true, HomeNow.About.CHARGED, shown(), false), Quad(true, HomeNow.About.CHARGING, shown(), false), Quad(true, HomeNow.About.CHARGE_ERROR, shown(), false))) assertEquals("$about", what, guessed(about, s, job))
         assertEquals("Trunk open (unconfirmed)", org.oceanlive.nova.OwnerPreview.guess("Trunk open", confirmed = false, owners = false))
@@ -102,7 +110,7 @@ class HomeNowTest {
         val shown = OpenShown(OpenParts.Now(open = listOf(Part.TRUNK), read = true), listOf(Wheel.FRONT_LEFT), "Front left tire: check it")
         assertEquals(listOf("Locked", "Trunk open", "Front left tire: check it"), StockCarFacts.of(sig, shown).map { it.second })
         // which wheel is meant is as much of a guess here as on Home, in every build but the owner's
-        fun marked(s: String) = org.oceanlive.nova.OwnerPreview.guess(s, OpenParts.CONFIRMED)
+        fun marked(s: String) = org.oceanlive.nova.OwnerPreview.guess(s, OpenParts.WHEELS_CONFIRMED)
         assertEquals(marked("Tires"), StockCarFacts.of(sig, shown).last().first); assertEquals("Tires", StockCarFacts.of(sig, OpenShown(OpenParts.Now(), emptyList(), "No warning")).last().first)
         assertEquals(marked("Front left tire: check it"), shown.wheelWords); assertNull(OpenShown(OpenParts.Now(), emptyList(), TireText.CHECK).wheelWords)
         assertEquals(". Trunk open. " + marked("Front left tire: check it"), shown.spoken); assertEquals("", OpenShown(OpenParts.Now(), emptyList(), "–").spoken)

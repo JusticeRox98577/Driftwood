@@ -99,9 +99,10 @@ class ElmTransport(context: Context) {
      * One search that ends at the first adapter [stopAt] accepts, or after [timeoutMs]. Returns
      * that adapter, or null. Only listens: nothing is connected and nothing reaches the car.
      * The search is always stopped before this returns, unless a newer one has taken over.
-     * With the screen off it only looks for adapters advertising one of [names].
+     * With the screen off it only looks for adapters advertising one of [names]. [gentle]: the radio has breaks
+     * in between for what else it does (CarPlay, music).
      */
-    suspend fun scanOnce(timeoutMs: Long, names: Set<String>, stopAt: (FoundAdapter) -> Boolean): FoundAdapter? {
+    suspend fun scanOnce(timeoutMs: Long, names: Set<String>, gentle: Boolean = false, stopAt: (FoundAdapter) -> Boolean): FoundAdapter? {
         stopScan()
         // Android pauses a search without a filter while the screen is off (a locked phone, Android Auto),
         // so search by name then. With the screen on, list everything as Find adapter does and let
@@ -121,7 +122,7 @@ class ElmTransport(context: Context) {
         }
         scanCallback = callback
         try {
-            scanner.startScan(filters, scanSettings(), callback)
+            scanner.startScan(filters, scanSettings(gentle), callback)
             return withTimeoutOrNull(timeoutMs) { result.await() }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
@@ -150,7 +151,8 @@ class ElmTransport(context: Context) {
         return FoundAdapter(result.device.address, name, result.rssi)
     }
 
-    private fun scanSettings(): ScanSettings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+    private fun scanSettings(gentle: Boolean = false): ScanSettings =
+        ScanSettings.Builder().setScanMode(if (gentle) ScanSettings.SCAN_MODE_BALANCED else ScanSettings.SCAN_MODE_LOW_LATENCY).build()
 
     private fun screenOn(): Boolean = appContext.getSystemService(PowerManager::class.java)?.isInteractive != false
 

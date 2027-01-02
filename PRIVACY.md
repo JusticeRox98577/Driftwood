@@ -529,7 +529,7 @@ Driftwood shows on the driver display are kept on the car, not on a server. Part
 only for the features described below that need them: positions, routes and search words for maps,
 chargers and weather; what the voice copilot looks up on the car to answer your question; the words
 of a reply that the natural voice speaks; a driver profile you link to your account (places and
-routes); ABRP if you set it up; reports you send and remote diagnostics you switch on yourself; and
+routes, and the climate and positions you saved); ABRP if you set it up; reports you send and remote diagnostics you switch on yourself; and
 a Driftwood Harbor's own check-ins. Trips you send to the car from your phone go through Ocean
 Live's server too. If you turn on sharing with CoastPlay (next), its phone app can show your history
 outside the car.
@@ -539,7 +539,8 @@ solar generation, parked observations and 12 V wake readings until you clear his
 or remove the app. Detailed 12 V lows cover up to a year. In Settings → Trips you can
 export a CSV or choose a folder for automatic backups. Files can include timestamps,
 custom trip names, costs and readings. Backups also include any charging location
-names you enter. Neither format includes GPS routes or account credentials.
+names you enter, whether a charge was at home, and your electricity plan and prices.
+The address saved as Home isn't in them. Neither format includes GPS routes or account credentials.
 Anyone with access to that folder can read these files. A storage provider you select
 may sync them elsewhere. Clear history and uninstall leave these files in place.
 Remove them separately in Files.
@@ -719,8 +720,8 @@ Natural voice (in Driftwood's Settings, Voice) or the copilot and those are dele
 speaks by itself.
 
 **Driver profiles (only if you link one to your account).** A driver profile you link to your Ocean
-Live account (look and layout, places and routes, media choices) is saved on the Ocean Live server
-so it follows you to another car and survives a reinstall. Profiles you don't link never leave the
+Live account (look and layout, the order of your apps, places and routes, media choices, sound, and the climate and the seat, mirror
+and steering wheel positions you saved for yourself) is saved on the Ocean Live server so it follows you to another car and survives a reinstall. Profiles you don't link never leave the
 car. You can remove a profile from your account in Driftwood; deleting your account deletes it too.
 Each time a profile is read or saved, the server writes one log line with a hash of your account ID,
 the size, the version and how it ended, never what is in the profile.

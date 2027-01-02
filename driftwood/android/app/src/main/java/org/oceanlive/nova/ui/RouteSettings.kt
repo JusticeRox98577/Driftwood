@@ -59,7 +59,7 @@ fun RoutePlannerSettings() {
     fun save(block: (RoutePrefs) -> Unit) = Thread { block(RoutePrefs(context)) }.start()
 
     Column(Modifier.fillMaxWidth()) {
-        SettingNote(RouteSettingsText.ABOUT, line = "Plans with what your car really uses")
+        SettingNote(RouteSettingsText.ABOUT, line = "Route and weather come from OpenStreetMap and Open-Meteo")
         if (!loaded) return@Column
         OnFirst(StockFirst.RESERVE) { Choice("Battery at arrival", RouteSettingsText.RESERVE.map { "$it%" to it }, reserve) { reserve = it; save { p -> p.reservePct = it } } }
         OnFirst(StockFirst.STOPS) { Choice("Battery at charging stops", RouteSettingsText.STOP_MIN.map { "$it%" to it }, stopMin) { stopMin = it; save { p -> p.stopMinPct = it } } }
@@ -67,7 +67,6 @@ fun RoutePlannerSettings() {
         Choice("Plan for consumption", RouteSettingsText.CAUTION, RouteSettingsText.CAUTION.minByOrNull { kotlin.math.abs(it.second - z) }!!.second) {
             z = it; save { p -> p.cautiousZ = it }
         }
-        OnFirst(StockFirst.UNITS) { Choice("Units", listOf("Miles" to Units.MI, "Kilometres" to Units.KM), settings.units) { ClusterConfig.setUnits(context, it) } }
     }
 }
 

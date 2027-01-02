@@ -84,17 +84,21 @@ internal class HomeMapAuto {
     private var closedIn: Int? = null
     /** The map is owed back: a session had the window, or whatever stood there when this began. */
     private var owed = true
+    private var lost = false
+
+    /** The window goes because CoastPlay's player didn't run any more: not the driver's doing, so the session still opens it. */
+    fun lost() { lost = true }
 
     /**
      * [session]: the one running, or null. [had], [window]: whether CoastPlay's window had the map's place at the last
-     * look and has it now. [ready]: Home is there to open it on.
+     * look and has it now. [ready]: Home is there to open it on. [hidden]: the driver hid it, which counts in any gear.
      */
-    fun step(session: Int?, had: Boolean, window: Boolean, parked: Boolean, ready: Boolean): Step {
+    fun step(session: Int?, had: Boolean, window: Boolean, parked: Boolean, ready: Boolean, hidden: Boolean = false): Step {
         if (session != null) {
-            if (window) owed = true
+            if (window) { owed = true; lost = false }
             // out of Park it goes by itself, and comes back
-            else if (had && parked) closedIn = session
-        }
+            else if (had && (parked || hidden)) { if (lost) lost = false else closedIn = session }
+        } else lost = false
         return when {
             !parked -> Step.NOTHING
             session != null -> if (!window && ready && closedIn != session) Step.OPEN else Step.NOTHING
@@ -121,10 +125,10 @@ internal fun HomeMapFollowsSession(host: PanelWindow?, window: Boolean, home: Bo
     val ready = home && !bridge && LocalWindowInfo.current.isWindowFocused && host?.sheetVisible != true
     val had = remember { booleanArrayOf(window) }
     LaunchedEffect(said, window, parked, camera, ready) {
-        val step = CoastPlayWindowSetting.auto.step(said.session, had[0], window, OreoPanel.parked(), ready && !SafeStart.paused)
+        val step = CoastPlayWindowSetting.auto.step(said.session, had[0], window, OreoPanel.parked(), ready && !SafeStart.paused, hidden = host?.dismissed == true)
         had[0] = window
         when (step) {
-            HomeMapAuto.Step.OPEN -> if (host == null) HomeProjection.requestHost { } else { host.dismissed = false; set(true) }
+            HomeMapAuto.Step.OPEN -> if (host == null) HomeProjection.requestHost({}) else { host.dismissed = false; set(true) }
             HomeMapAuto.Step.CLOSE -> host?.dismiss(set)
             HomeMapAuto.Step.NOTHING -> Unit
         }

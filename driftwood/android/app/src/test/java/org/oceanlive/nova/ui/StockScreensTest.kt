@@ -1,11 +1,15 @@
 package org.oceanlive.nova.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
@@ -132,7 +136,7 @@ class StockScreensTest {
     }
     private val known = mapOf("1" to CoastPlayPhones.Known(BtKind.IPHONE, "iPhone 17 Pro · iOS 27.2"))
     private val phones = listOf(BtDevices.Device("1", "Sam's phone with quite a long name of its own", audio = true, paired = true, calls = true), BtDevices.Device("2", "Pixel 9", false, true, calls = true, kind = BtKind.ANDROID),
-        BtDevices.Device("3", "Pulse 21", false, true, kind = BtKind.UNIT, canCall = false), BtDevices.Device("4", "Old phone", false, true))
+        BtDevices.Device("3", "Pulse 21", false, true, kind = BtKind.PULSE, canCall = false), BtDevices.Device("4", "Old phone", false, true))
 
     @Test fun underTheStatusBar() {
         BtDevices.setForPreview(phones)
@@ -149,8 +153,31 @@ class StockScreensTest {
             drop("drop-bluetooth-800x480", StockDrop.BLUETOOTH); drop("drop-wifi-800x480", StockDrop.CONNECTION)
             drop("drop-bluetooth-ask-800x480", StockDrop.BLUETOOTH, ask = StockAsk.bluetoothOff(phones.map { it.name }, false))
             paparazzi.unsafeUpdateConfig(screen(600, 500))
-            for (park in listOf(true, false)) shot("bluetooth-panel${if (park) "-forget" else ""}") { CompositionLocalProvider(LocalKnownPhones provides known) { BluetoothPanel(Modifier.fillMaxSize(), forgetInPark = !park) } }
+            shot("bluetooth-panel") { CompositionLocalProvider(LocalKnownPhones provides known) { BluetoothPanel(Modifier.fillMaxSize()) } }
         } finally { BtDevices.setForPreview(emptyList()) }
+    }
+
+    /** One chip, two parts: the Wi-Fi and the car's hotspot, in the card and in Settings. */
+    @Test fun wifiAndHotspot() {
+        val off = StockRadios(null, true, 3, "4G", wifiOff = true)
+        for ((name, wifi, hotspot) in listOf(Triple("hotspot", false, true), Triple("wifi", true, false), Triple("off", false, false))) for (night in listOf(true, false)) shot("parts-$name", night) {
+            CompositionLocalProvider(LocalStockBar provides StockBar().apply { open = StockDrop.CONNECTION }, LocalStockFlip provides StockFlip(wifi), LocalHotspotFlip provides StockFlip(hotspot),
+                LocalStockInternet provides if (wifi) StockInternet(Wifi.Link("Harbor Guest", 5180, 433), StockInternet.Over.WIFI, through = true) else StockInternet(null, StockInternet.Over.OTHER, through = true),
+                LocalStockRadios provides if (wifi) StockRadios(3, true, 3, "4G") else off) { NovaApp(start = Tab.HOME, hardware = false) }
+        }
+        for ((name, ask, hotspot) in listOf(Triple("ask-wifi", StockAsk.wifiOn(true), StockFlip(true)), Triple("ask-hotspot", StockAsk.hotspot(false, session = true), StockFlip(true)), Triple("refused", null, StockFlip(true, refused = true)))) shot("parts-$name") {
+            CompositionLocalProvider(LocalStockBar provides StockBar().apply { open = StockDrop.CONNECTION; this.ask = ask }, LocalStockFlip provides StockFlip(false), LocalHotspotFlip provides hotspot,
+                LocalStockRadios provides off) { NovaApp(start = Tab.HOME, hardware = false) }
+        }
+        for (look in listOf(NovaLooks.Stock, NovaLooks.Ocean)) for ((name, wifi, hotspot) in listOf(Triple("hotspot", false, true), Triple("wifi", true, false), Triple("off", false, false))) {
+            Themes.setForPreview(look, hour = 20f, night = true)
+            paparazzi.snapshot("wifi-panel-${look.name.lowercase()}-$name") {
+                CompositionLocalProvider(LocalMotion provides false, LocalNow provides PREVIEW_NOW, LocalInspectionMode provides true, LocalHotspotFlip provides StockFlip(hotspot),
+                    LocalWifiSeen provides WifiSeen(wifi, if (wifi) "Harbor Guest" else null)) {
+                    NovaTheme { Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(30.dp)) { WifiPanel() } }
+                }
+            }
+        }
     }
 
     /** The media bar while nothing plays. */

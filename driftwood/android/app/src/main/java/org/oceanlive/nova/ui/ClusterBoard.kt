@@ -90,7 +90,7 @@ internal class BoardInk(val ground: Color, val card: Color, val ink: Color, val 
         /** Pure: the colours of [look] as it is now (NovaLook.after: by day or at night). */
         fun of(look: NovaLook): BoardInk {
             val p = look.palette
-            if (look.stock) return Stock.colours(p.light).let { BoardInk(it.ground, it.card, it.ink, it.quiet, it.on, it.track, 20.dp) }
+            if (look.stock) return Stock.colours(look).let { BoardInk(it.ground, it.card, it.ink, it.quiet, it.on, it.track, 20.dp) }
             return BoardInk(p.deep, p.navy, p.ink, p.muted, p.accent, androidx.compose.ui.graphics.lerp(p.navy, p.ink, .2f), 20.dp)
         }
     }

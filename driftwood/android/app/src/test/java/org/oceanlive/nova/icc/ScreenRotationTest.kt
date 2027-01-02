@@ -12,27 +12,45 @@ import org.oceanlive.nova.icc.ScreenRotation.Decision
 import org.oceanlive.nova.icc.ScreenRotation.Orientation
 import org.oceanlive.nova.icc.ScreenRotation.Wait
 
-/** Turning the centre screen: parked gating, the state machine, the timeout, and the exact values allowed. */
+/** Turning the centre screen: the gear, the state machine, the timeout, and the exact values allowed. */
 class ScreenRotationTest {
     @After fun tearDown() = VhalBridge.resetForTest()
 
-    @Test fun refusedUnlessKnownParked() {
-        assertTrue(ScreenRotation.request(parked = false, busy = false, pos = 1) is Decision.Refuse)
-        // an unknown gear is not parked (the caller passes false then): nothing is sent
-        assertTrue(ScreenRotation.request(parked = false, busy = false, pos = null) is Decision.Refuse)
+    @Test fun refusedWhileDriving() {
+        assertEquals(Decision.Refuse("Not while driving"), ScreenRotation.request(drives = true, busy = false, pos = 1))
+        assertTrue(ScreenRotation.request(drives = true, busy = false, pos = null) is Decision.Refuse)
+    }
+
+    /** The driver's own turn goes out with a gear that can't be read, not while the car drives; the one after a start in Park only. */
+    @Test fun theDriversTurnOnlyWaitsWhileTheCarDrives() {
+        val sent = mutableListOf<String>()
+        VhalBridge.resetForTest()
+        VhalBridge.transport = VhalBridge.Transport { l -> sent += l; "OK" }
+        VhalBridge.gear = { null }
+        assertTrue(ScreenRotator.send(Orientation.LANDSCAPE) != null)
+        assertTrue(sent.none { it.startsWith("SET") })
+        assertNull(ScreenRotator.send(Orientation.LANDSCAPE, byDriver = true))
+        assertEquals(2, sent.count { it.startsWith("SET") })
+        sent.clear(); VhalBridge.drives = { true }
+        assertTrue(ScreenRotator.send(Orientation.LANDSCAPE, byDriver = true) != null)
+        VhalBridge.drives = { false }; VhalBridge.demo = { true }
+        assertTrue(ScreenRotator.send(Orientation.LANDSCAPE, byDriver = true) != null)
+        assertTrue(sent.none { it.startsWith("SET") })
+        // nothing but the turn gets through that way
+        assertNotNull(VhalBridge.WriteRules.checkProp(VhalProps.byName.getValue("FISKER_BUS1_ICC_DRVRSEATHEATGREQ"), "1", null, driverTurns = true))
     }
 
     @Test fun refusedWhileBusyMovingOrUnread() {
-        assertTrue(ScreenRotation.request(parked = true, busy = true, pos = 1) is Decision.Refuse)
-        assertTrue(ScreenRotation.request(parked = true, busy = false, pos = 7) is Decision.Refuse)
-        assertTrue(ScreenRotation.request(parked = true, busy = false, pos = null) is Decision.Refuse)
-        assertTrue(ScreenRotation.request(parked = true, busy = false, pos = 0) is Decision.Refuse)
-        assertTrue(ScreenRotation.request(parked = true, busy = false, pos = 3) is Decision.Refuse)
+        assertTrue(ScreenRotation.request(drives = false, busy = true, pos = 1) is Decision.Refuse)
+        assertTrue(ScreenRotation.request(drives = false, busy = false, pos = 7) is Decision.Refuse)
+        assertTrue(ScreenRotation.request(drives = false, busy = false, pos = null) is Decision.Refuse)
+        assertTrue(ScreenRotation.request(drives = false, busy = false, pos = 0) is Decision.Refuse)
+        assertTrue(ScreenRotation.request(drives = false, busy = false, pos = 3) is Decision.Refuse)
     }
 
     @Test fun goToggles() {
-        assertEquals(Decision.Go(Orientation.LANDSCAPE), ScreenRotation.request(true, false, 1))
-        assertEquals(Decision.Go(Orientation.PORTRAIT), ScreenRotation.request(true, false, 2))
+        assertEquals(Decision.Go(Orientation.LANDSCAPE), ScreenRotation.request(false, false, 1))
+        assertEquals(Decision.Go(Orientation.PORTRAIT), ScreenRotation.request(false, false, 2))
     }
 
     @Test fun waitsForThePositionThenTimesOutToWhatItReads() {

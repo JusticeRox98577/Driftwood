@@ -186,8 +186,8 @@ object HomeText {
     /** The favourite called Work: a tile of its own where there is room for five. */
     fun work(favourites: List<NavPlace>): NavPlace? = NavPlaces.named(favourites, NavPlaces.WORK, null)?.place
 
-    /** What a tap on the Home tile says while no Home is saved: in Park the Navigate page has the button. */
-    fun saveHome(parked: Boolean): String = if (parked) "Are you at home? Tap Save this place as Home" else "Stop at home once, then save it on the Navigate page"
+    /** What a tap on the Home tile says while no Home is saved: the Navigate page has the button. */
+    const val SAVE_HOME = "Are you at home? Tap Save this place as Home"
 
     private fun isHome(p: NavPlace) = p.name.trim().equals("home", ignoreCase = true)
 
@@ -253,7 +253,7 @@ private fun HeroCard(places: Pair<List<NavPlace>, List<NavPlace>>, modifier: Mod
                 when {
                     guiding && dest != null -> "On the way to $dest."
                     trip != null -> "Head to ${trip.name}?" + (distanceAway(trip)?.let { " $it." } ?: "")
-                    canNav -> "Where to today? Search in Park, or just ask Driftwood."
+                    canNav -> "Where to today? Search, or just ask Driftwood."
                     else -> "Have a lovely drive."
                 },
                 fontFamily = Body, fontSize = if (small) NovaType.Body else 20.sp, lineHeight = if (small) 24.sp else 28.sp, color = NovaColors.Ink,
@@ -381,9 +381,9 @@ private fun NowPlayingCard(modifier: Modifier) {
                 fontFamily = Body, fontSize = NovaType.Body, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (n != null) {
-                val f = songFraction(n)
-                WaveProgress(f, if (look.scenery) SEA_FOAM else NovaColors.Cyan, if (deep) Color(0xFF2C6F88) else NovaColors.haze(0x26),
-                    Modifier.fillMaxWidth().height(16.dp).padding(top = 2.dp), stroke = 4.dp, label = "Song progress ${(f * 100).roundToInt()} percent")
+                val at = songFraction(n)
+                WaveProgress(at, if (look.scenery) SEA_FOAM else NovaColors.Cyan, if (deep) Color(0xFF2C6F88) else NovaColors.haze(0x26),
+                    Modifier.fillMaxWidth().height(16.dp).padding(top = 2.dp), stroke = 4.dp, label = { "Song progress ${(at() * 100).roundToInt()} percent" })
             }
         }
         if (allowed) {
@@ -397,12 +397,18 @@ private fun NowPlayingCard(modifier: Modifier) {
     }
 }
 
-/** How far through the song [n] is, 0..1 (ticks once a second while it plays). */
+/** Pure: how often the line of a song of [durationMs] is redrawn: a part of a pixel at a time, so that it glides; at most 20 times a second. */
+internal fun songStepMs(durationMs: Long): Long = (durationMs / 2400).coerceIn(50, 500)
+
+/**
+ * How far through the song [n] is, 0..1: it moves on by itself while the song plays ([songStepMs]), whatever the player
+ * sends. Read it while drawing, so a step redraws the line and nothing else.
+ */
 @Composable
-fun songFraction(n: org.oceanlive.nova.media.NowPlaying?): Float {
+fun songFraction(n: org.oceanlive.nova.media.NowPlaying?): () -> Float {
     var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
-    if (n?.playing == true) LaunchedEffect(n) { while (true) { now = android.os.SystemClock.elapsedRealtime(); delay(1000) } }
-    return if (n != null && n.durationMs > 0) (n.positionNow(now).toFloat() / n.durationMs).coerceIn(0f, 1f) else 0f
+    if (n?.playing == true) LaunchedEffect(n) { while (true) { now = android.os.SystemClock.elapsedRealtime(); delay(songStepMs(n.durationMs)) } }
+    return { if (n != null && n.durationMs > 0) (n.positionNow(now).toFloat() / n.durationMs).coerceIn(0f, 1f) else 0f }
 }
 
 /** One of Home's four big tiles. [short]: the subtitle for a narrow tile (800 x 480, portrait), whole rather than cut. */
@@ -452,9 +458,9 @@ private fun QuickTiles(places: Pair<List<NavPlace>, List<NavPlace>>, roomy: Bool
         } else if (Tab.APPS in tabs) QuickTile("Apps", "Everything installed", NovaIcon.APPS, LAGOON, short = "All apps") { openTab(Tab.APPS) } else null,
         if (Tab.NAVIGATE in tabs) QuickTile("Home", if (home == null) "Not saved yet" else homeAway ?: "Take me home", NovaIcon.HOME, SAND,
             short = if (home == null) "Not saved" else homeAway ?: "Go home") {
-            // signed out, the Navigate page says so; the button that saves it is there in Park only
+            // signed out, the Navigate page says so; the button that saves it is there
             if (home != null) goTo(org.oceanlive.nova.nav.GoKind.GO, home.name, home.lat, home.lon)
-            else { toast(HomeText.saveHome(org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle))); openTab(Tab.NAVIGATE) }
+            else { toast(HomeText.SAVE_HOME); openTab(Tab.NAVIGATE) }
         } else if (Tab.MEDIA in tabs) QuickTile("Media", "Music and video", NovaIcon.MUSIC, SAND, short = "Music") { openTab(Tab.MEDIA) } else null,
         if (work == null || Tab.NAVIGATE !in tabs) null else QuickTile("Work", workAway ?: "Take me to work", NovaIcon.NAVIGATE, SHELL, short = workAway ?: "Go to work") {
             goTo(org.oceanlive.nova.nav.GoKind.GO, work.name, work.lat, work.lon)

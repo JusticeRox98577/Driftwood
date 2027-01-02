@@ -1,5 +1,8 @@
 package org.oceanlive.nova.ui
 
+import androidx.compose.ui.platform.LocalInspectionMode
+import org.oceanlive.nova.icc.CarProfiles
+import org.oceanlive.nova.icc.PositionAxis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -76,7 +79,7 @@ import org.oceanlive.nova.nav.map.MapTheme
  * where is this table; StockSettingsTest fails when a section isn't in it.
  */
 enum class StockName(val label: String, val icon: NovaIcon, vararg val groups: String) {
-    GENERAL("General", NovaIcon.TUNE, "Driving side", "Start with the car", "Quick settings", "Car buttons", "Close apps in the background", "Motion effects"),
+    GENERAL("General", NovaIcon.TUNE, "Driving side", "Steering wheel", "Start with the car", "Quick settings", "Car buttons", "Close background apps", "Motion effects"),
     DRIVING("Driving", NovaIcon.WHEEL, "Driver warnings", "Regenerative braking", "Driftwood while driving", "Turn signal camera", "Map", "Route planner", "Road view", "Trips", "Chargers", "Charging", "Tires"),
     AUDIO("Audio", NovaIcon.MUSIC, "Media", "Sound"),
     CONNECTIVITY("Connectivity", NovaIcon.WIFI, "Wi-Fi", "Car's internet", "Phone", "Copilot", "ABRP live data", "Driftwood link", "Show on the car's screen"),
@@ -150,6 +153,10 @@ class StockSettingsState(open: StockName = StockName.GENERAL, built: Int = 1, do
     internal var built: Int by mutableIntStateOf(built)
     internal val stagger = built == 1
     internal val scroll = ScrollState(down)
+    /** How far down the other of Driftwood's two screens stood, which this one goes on from ([SettingsKept]). */
+    internal var resume: Int? = null
+    /** The same for the one list: its row, [resume] being how far into that. */
+    internal var resumeRow: Int? = null
 
     companion object { const val ALL = 99 }
 }
@@ -222,13 +229,23 @@ internal fun StockSettingsFrame(search: SettingsSearchState = rememberSettingsSe
         SettingsFound.comes(f.group); SettingsFound.rowMissing(f.group, o.title)
         SettingsFocus.done(f)
     }
+    val screen = rememberScreenId()
+    LaunchedEffect(st, screen) {
+        androidx.compose.runtime.snapshotFlow { st.more to st.scroll.value }.collect { (more, down) ->
+            // (not while it is still on its way back down)
+            if (st.resume == null) SettingsKept.note(screen) { copy(more = more, down = down) }
+        }
+    }
     // the car's Back key leaves "More" first
     if (st.more && androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) androidx.activity.compose.BackHandler { st.more = false }
     LaunchedEffect(st.open, st.more) {
         if (!st.stagger) return@LaunchedEffect
-        st.scroll.scrollTo(0)
-        if (!st.more) return@LaunchedEffect
-        for (n in 1..st.open.groups.size + 1) { st.built = n; withFrameNanos { }; withFrameNanos { } }
+        val back = st.resume
+        st.resume = null
+        if (back == null) st.scroll.scrollTo(0)
+        if (st.more) for (n in 1..st.open.groups.size + 1) { st.built = n; withFrameNanos { }; withFrameNanos { } }
+        else if (back != null) { withFrameNanos { }; withFrameNanos { } }
+        if (back != null) st.scroll.scrollTo(back)
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 900.dp
@@ -237,10 +254,10 @@ internal fun StockSettingsFrame(search: SettingsSearchState = rememberSettingsSe
         Row(Modifier.fillMaxSize()) {
             StockNamesColumn(StockName.listed(st.titles), st.open, wide && StockNames.fit(high.value), high.value, more = { search.close(); st.show(st.open, more = true) }.takeIf { hasMore }) { search.close(); st.show(it) }
             Box(Modifier.weight(1f).fillMaxHeight().background(c.card, RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))) {
-                StockFindCard(look, wide) {
-                    CompositionLocalProvider(LocalStockSettings provides st, LocalStockNarrow provides !wide) {
-                    // the words stand 50 dp in, the pills start 10 dp further left (StockSetting), as on the car's own page
-                    Column(Modifier.fillMaxSize().verticalScroll(st.scroll).padding(start = if (wide) 40.dp else 14.dp, end = if (wide) 31.dp else 14.dp, top = if (look == null) 34.dp else if (wide) TOP else 8.dp, bottom = 40.dp)) {
+                AsRead { StockFindCard(look, wide) {
+                    CompositionLocalProvider(LocalStockSettings provides st, LocalStockNarrow provides !wide, LocalSignRoom provides wide) {
+                    // the words stand 57 dp in, their signs left of them (ui/SettingSigns.kt), and the pills end where the search's field does
+                    Column(Modifier.fillMaxSize().verticalScroll(st.scroll).padding(start = if (wide) STOCK_START else 14.dp, end = if (wide) STOCK_END else 14.dp, top = if (look == null) 34.dp else if (wide) TOP else 8.dp, bottom = 40.dp)) {
                         if (st.more) StockMoreTitle(st.open) { st.more = false }
                         else {
                             StockNameHeading(st.open, Modifier.padding(bottom = if (wide) 22.dp else 14.dp))
@@ -251,7 +268,7 @@ internal fun StockSettingsFrame(search: SettingsSearchState = rememberSettingsSe
                     }
                     }
                     StockScrollMark(st.scroll)
-                }
+                } }
                 if (wide) find(true)
             }
         }
@@ -275,7 +292,7 @@ internal fun StockNamesColumn(listed: List<StockName>, open: StockName, wide: Bo
         LaunchedEffect(open) { if (!wide) names.animateScrollTo(at) }
         Column(Modifier.weight(1f).verticalScroll(names).padding(start = side, end = side, top = if (wide) 40.dp else StockNames.EDGE.dp, bottom = if (wide) 14.dp else StockNames.EDGE.dp),
             verticalArrangement = Arrangement.spacedBy(if (wide) 10.dp else StockNames.GAP.dp)) {
-            for (n in listed) {
+            AsRead { for (n in listed) {
                 val on = n == open
                 Row(Modifier.fillMaxWidth().stockTap(role = Role.Tab) { onPick(n) }.semantics { selected = on }
                     .then(if (on) Modifier.background(c.card, RoundedCornerShape(10.dp)) else Modifier).then(if (wide) Modifier.heightIn(min = 60.dp).padding(horizontal = pad, vertical = 6.dp) else Modifier.height(StockNames.ROW.dp).padding(horizontal = pad)),
@@ -290,7 +307,7 @@ internal fun StockNamesColumn(listed: List<StockName>, open: StockName, wide: Bo
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
                 Spacer(Modifier.size(pic, 8.dp).drawBehind { for (k in 0..2) drawCircle(c.ink, 2.5.dp.toPx(), Offset((3 + 8 * k).dp.toPx(), size.height / 2)) })
                 Text("More", color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = stockHeading(StockType.Small))
-            }
+            } }
         }
         // what the first view leaves out; the square key of every other page (ui/StockMore.kt)
         if (wide && more != null) Box(Modifier.fillMaxWidth().padding(bottom = 34.dp), contentAlignment = Alignment.Center) { StockMoreKey(onClick = more) }
@@ -326,7 +343,7 @@ internal fun StockNameHeading(name: StockName, modifier: Modifier = Modifier) {
 private fun StockMoreTitle(name: StockName, onBack: () -> Unit) {
     val c = Stock.colours
     Row(Modifier.stockTap(label = "Back", onClick = onBack).heightIn(min = 60.dp).padding(end = 30.dp, bottom = 34.dp), verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.padding(start = 10.dp, end = 22.dp).size(18.dp, 34.dp)) {
+        Canvas(Modifier.padding(start = 10.dp, end = 22.dp).size(18.dp, 34.dp).asRead()) {
             val p = androidx.compose.ui.graphics.Path().apply { moveTo(size.width - 2.dp.toPx(), 2.dp.toPx()); lineTo(2.dp.toPx(), size.height / 2); lineTo(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()) }
             drawPath(p, c.ink, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
@@ -337,14 +354,16 @@ private fun StockMoreTitle(name: StockName, onBack: () -> Unit) {
 
 /** The open name lives as long as the page, and longer in [place]; asked for a section ([SettingsFocus]), it opens on that one's at once. */
 @Composable
-private fun rememberStockSettings(place: MutableState<String?>?): StockSettingsState = remember {
+private fun rememberStockSettings(place: MutableState<String?>?): StockSettingsState { val screen = rememberScreenId(); return remember {
     val asked = SettingsFocus.flow.value?.takeIf { SettingsFocus.isFor(it, it.group) && !it.dev }
     val first = asked?.let { StockFirst.meant(it) }
+    val kept = if (asked == null) SettingsKept.from(screen) else null
     val section = asked?.let { it.outer ?: it.group }
-    StockSettingsState(first?.under ?: (section ?: place?.value)?.let { StockName.of(it) } ?: lastOpen, more = asked != null && first == null, place = place)
+    StockSettingsState(first?.under ?: (section ?: place?.value.takeIf { kept == null })?.let { StockName.of(it) } ?: lastOpen, more = if (asked != null) first == null else kept?.more == true, place = place)
+        .also { s -> s.resume = kept?.down; s.resumeRow = kept?.row?.takeIf { it >= 0 } }
         .also { it.open = it.open }          // so that [place] has it
         .also { lastOpen = it.open; it.whole = section?.takeIf { first == null && !SettingsFound.waits(asked.group) } }
-}
+} }
 
 /** The name open last: the one list (also in the floating Driftwood, made again and again) comes back to it. */
 private var lastOpen: StockName = StockName.GENERAL
@@ -394,7 +413,7 @@ internal fun StockGroup(st: StockSettingsState, title: String, content: @Composa
             SettingsFocus.done(f)
         }
         Column(Modifier.fillMaxWidth().padding(top = if (LocalStockCompact.current) 26.dp else 40.dp).bringIntoViewRequester(bring)) {
-            StockHeading(title, Modifier.fillMaxWidth().padding(start = 10.dp).foundMark(title, null).semantics { heading() })
+            StockHeading(title, Modifier.fillMaxWidth().padding(start = 10.dp).foundMark(title, null).settingSign(title).semantics { heading() })
             CompositionLocalProvider(LocalStockGroup provides title, LocalSettingsSection provides title) { content() }
         }
         return
@@ -433,11 +452,14 @@ internal fun StockGroup(st: StockSettingsState, title: String, content: @Composa
     if (st.open == name) LaunchedEffect(Unit) { lastOpen = name }
     if (!st.more || st.open != name || StockFirst.covers(title) || (at != 99 && at >= st.built)) return
     Column(Modifier.layoutId(at).onPlaced { top.intValue = it.positionInParent().y.toInt() }.fillMaxWidth().padding(bottom = 80.dp)) {
-        StockHeading(title, Modifier.fillMaxWidth().padding(start = 10.dp).foundMark(title, null).semantics { heading() }, page = true)
+        StockHeading(title, Modifier.fillMaxWidth().padding(start = 10.dp).foundMark(title, null).settingSign(title).semantics { heading() }, page = true)
         CompositionLocalProvider(LocalStockGroup provides title, LocalSettingsSection provides title) { content() }
     }
 }
 
+/** The sides of a settings page: [StockSettingAs] stands 10 dp further in. */
+internal val STOCK_START = 47.dp
+internal val STOCK_END = 24.dp
 /** The room over a page's first heading, under the search's field. */
 private val TOP = 22.dp
 /** What stands over the sections ("More, General" and its room), less a little air: a section asked for stops at the page's top. */
@@ -454,6 +476,14 @@ internal fun StockFindCard(look: (() -> Unit)?, wide: Boolean, page: @Composable
 @Composable
 internal fun StockSetting(title: String, line: String?, control: (@Composable () -> Unit)?) = StockSettingAs(title, title, line, control = control)
 
+/** Options whose name and control say it all: one line on the page, in every look. What they do is still written beside them, for the search's results. */
+internal val PLAIN_NAMES = setOf(
+    "Font", "Galaxy theme", "Language", "Appearance", "Roof", "Settings layout", "Screen orientation", "Directions", "Directions on the driver display",
+    "Driving side", "Units", "Motion effects", "Brightness", "Ambient lighting", "Speak replies", "Microphone", "What you can say", "Files from your phone",
+    "Help", "Take the tour again", "Keep apps that are playing or navigating", "Pause music while you talk", "Pause music while listening",
+    "Battery at arrival", "Battery at charging stops", "Traffic-light warning", "Blind-spot warning",
+)
+
 /**
  * One option of Settings: its name (left out when it is the section's own, but in the one list it is the heading of a
  * section that begins with it, [StockList.ONE]) and a short line, with its control in the same row where that fits ([Beside]).
@@ -462,6 +492,7 @@ internal fun StockSetting(title: String, line: String?, control: (@Composable ()
  */
 @Composable
 internal fun StockSettingAs(found: String, title: String, line: String?, page: Boolean = false, under: (@Composable () -> Unit)? = null, live: Boolean = false, control: (@Composable () -> Unit)?) {
+    @Suppress("NAME_SHADOWING") val line = line.takeUnless { control != null && title in PLAIN_NAMES }
     val section = LocalStockGroup.current
     val own = section.equals(title, ignoreCase = true)
     val compact = LocalStockCompact.current
@@ -469,12 +500,12 @@ internal fun StockSettingAs(found: String, title: String, line: String?, page: B
     // a name alone has its status or its choice right under it: the search's light stays off that
     Column(Modifier.fillMaxWidth().padding(top = if (compact) 14.dp else if (page) 0.dp else if (own) 12.dp else 36.dp, bottom = if (page && !compact) 44.dp else 0.dp)
         .then(if (heads) Modifier.foundMark(LocalSettingsSection.current, null) else Modifier.settingsRow(found, close = compact || control == null))) {
-        if (own && !heads && line.isNullOrBlank()) control?.invoke()
+        if (own && !heads && line.isNullOrBlank()) control?.let { AsDriven(it) }
         else Beside(Modifier, alone = line.isNullOrBlank(), {
             Column(Modifier.padding(start = 10.dp).heightIn(min = if (compact && control != null) 60.dp else 0.dp), verticalArrangement = Arrangement.Center) {
-                if (heads) StockHeading(section!!, Modifier.semantics { heading() })
-                else if (!own && compact) Text(title, color = Stock.colours.ink, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = StockType.Body, lineHeight = 28.sp)
-                else if (!own) StockHeading(title, page = page)
+                if (heads) StockHeading(section!!, Modifier.settingSign(section).semantics { heading() })
+                else if (!own && compact) Text(title, Modifier.settingSign(found), color = Stock.colours.ink, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = StockType.Body, lineHeight = 28.sp)
+                else if (!own) StockHeading(title, Modifier.settingSign(found), page = page)
                 if (!line.isNullOrBlank()) StockLine(liveNumbers(line, live), Modifier.padding(top = if (compact || own) 0.dp else 8.dp), if (compact) NovaColors.Muted else Stock.colours.ink, small = compact)
             }
         }, control)
@@ -529,26 +560,7 @@ internal fun StockListRow(name: String, sub: String? = null, icon: (@Composable 
             StockLine(name)
             if (sub != null) StockLine(sub, color = NovaColors.Muted)
         }
-        control()
-    }
-}
-
-/** Settings, Theme on Stock: the usual looks as bubbles, and "More" for all of them as miniatures (and Galaxy). */
-@Composable
-internal fun StockThemePicker(page: Boolean = false) {
-    val context = LocalContext.current
-    var more by remember { mutableStateOf(false) }
-    // the search found Galaxy, which is only there with "More" open; this page may have stood under the open search
-    LaunchedEffect(SettingsFound.target) { if (SettingsFound.waits("Theme", "Galaxy theme")) more = true }
-    val usual = listOf(NovaLooks.Stock, NovaLooks.Driftwood, NovaLooks.Ocean)
-    StockOptionOr(page, "Theme", null) {
-        StockChoices(usual.map { it.title } + "More", setOf(if (more) usual.size else usual.indexOf(NovaLooks.Stock))) { i ->
-            if (i == usual.size) more = !more else { more = false; if (usual[i].name != Themes.chosenName) Themes.set(context, usual[i]) }
-        }
-    }
-    if (more) Column(Modifier.padding(bottom = if (page) 64.dp else 0.dp)) {
-        Column(Modifier.padding(start = 10.dp, top = if (page) 0.dp else 20.dp)) { LookRows() }
-        GalaxySettings()
+        AsDriven(control)
     }
 }
 
@@ -564,7 +576,7 @@ internal fun StockDayNight(page: Boolean = false) {
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { MapTheme.load(context) } }
     val mode by MapTheme.mode.collectAsState()
     StockOptionOr(page, "Appearance", "Follows the sun, or stays how you like it") {
-        StockChoices(MapTheme.Mode.entries.map { it.label }, setOf(mode.ordinal)) { MapTheme.set(context, MapTheme.Mode.entries[it]) }
+        StockChoices(MapTheme.Mode.entries.map { it.label }, setOf(mode.ordinal), icons = DAY_SIGNS) { MapTheme.set(context, MapTheme.Mode.entries[it]) }
     }
 }
 
@@ -576,18 +588,25 @@ internal fun StockDriverKeeps() {
     val units = org.oceanlive.nova.cluster.ClusterConfig.settings.collectAsState().value.units
     val from by org.oceanlive.nova.media.BluetoothAudio.source.collectAsState()
     val hidden by DockTabs.flow(context).collectAsState()
+    // what the driver saved of the car itself: the climate, and where the steering wheel stood
+    if (!LocalInspectionMode.current) LaunchedEffect(Unit) { withContext(Dispatchers.IO) { CarProfiles.load(context) } }
+    val who = org.oceanlive.nova.profile.Profiles.state.collectAsState().value
+    if (who.active == org.oceanlive.nova.profile.Profile.GUEST) return            // nothing is kept for a guest
+    val own = who.current?.climate
+    val kept = CarProfiles.profiles.collectAsState().value.firstOrNull { it.id == own }
     StockSetting("What each driver keeps", "As it is for the one who drives now", null)
     for ((name, value) in listOf("Theme" to Themes.chosenTitle, "Appearance" to day.label, "Units" to if (units == org.oceanlive.nova.cluster.Units.MI) "Miles" else "Kilometers",
         "Music from" to if (from == org.oceanlive.nova.media.BluetoothAudio.Source.BLUETOOTH) "Bluetooth" else "Apps", "Hidden pages" to if (hidden.isEmpty()) "None" else "${hidden.size}",
         "Apps shown first" to AppsArranged.flow(context).collectAsState().value.first.size.let { if (it == 0) "None" else "$it" },
-        "Own climate" to if (org.oceanlive.nova.profile.Profiles.state.collectAsState().value.current?.climate == null) "Not yet" else "Saved")) StockListRow(name, air = 28.dp) { StockLine(value) }
+        "Own climate" to if (kept?.climate?.isEmpty == false) "Saved" else "Not yet",
+        "Steering wheel" to if (kept?.mirrorAndWheel?.keys?.containsAll(setOf(PositionAxis.TILT, PositionAxis.REACH)) == true) "Saved" else "Not yet")) StockListRow(name, air = 28.dp) { StockLine(value) }
     StockSetting("Places and the trip planner's choices", "Saved for each driver too", null)
 }
 
 /** The Stock look small: its menu with the lit key, the map, the page and the media bar. */
 @Composable
 internal fun StockMiniature(look: NovaLook, modifier: Modifier) {
-    val c = Stock.colours(look.palette.light)
+    val c = Stock.colours(look)
     Canvas(modifier) {
         val w = size.width; val h = size.height
         fun box(x: Float, y: Float, bw: Float, bh: Float, colour: Color, r: Float = .02f) = drawRoundRect(colour, Offset(x * w, y * h), Size(bw * w, bh * h), CornerRadius(r * w))

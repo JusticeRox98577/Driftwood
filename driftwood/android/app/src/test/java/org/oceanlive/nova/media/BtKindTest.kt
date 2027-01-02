@@ -20,7 +20,11 @@ class BtKindTest {
     }
 
     @Test fun aScreenInTheCarIsNoPhone() {
-        assertEquals(BtKind.UNIT, BtKind.of("Pulse-1234", phone, emptyList()))
+        assertEquals(BtKind.PULSE, BtKind.of("Pulse-1234", phone, emptyList()))
+        assertEquals("by its address, whatever its name", BtKind.PULSE, BtKind.of("Device4837", phone, emptyList(), "ca:b5:74:00:00:01"))
+        assertEquals("the one it makes itself", BtKind.PULSE, BtKind.of("Device4837", phone, emptyList(), "22:22:01:02:03:00"))
+        for (other in listOf("CA:B5:75:00:00:01", "22:22:01:02:03:04", "22:23:01:02:03:00", ""))
+            assertEquals(other, BtKind.PHONE, BtKind.of("Device4837", phone, emptyList(), other))
         assertEquals(BtKind.UNIT, BtKind.of("My car", 0x0400, emptyList()))
         assertEquals("by its class, whatever its name", BtKind.UNIT, BtKind.of("Galaxy Buds", 0x0400, emptyList()))
         assertEquals(BtKind.PHONE, BtKind.of("Impulse", phone, emptyList()))

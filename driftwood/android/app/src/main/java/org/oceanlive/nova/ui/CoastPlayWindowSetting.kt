@@ -59,9 +59,9 @@ internal object CoastPlayWindowSetting {
     fun active(c: Context) = startup ?: (supported(c) && saved(c) != HomeMap.OPENSTREETMAP && freeform(c) &&
         !waitsForBoot(prefs(c).getInt(WRITTEN_IN, -1), boot(c)) && !SafeStart.paused).also { startup = it }
 
-    /** Saves the choice; null: done, else why not. */
+    /** Saves the choice, in any gear and with the gear not read yet: only the window itself waits for Park. Null: done, else why not. */
     suspend fun save(c: Context, want: HomeMap): String? = withContext(Dispatchers.IO) {
-        if (!supported(c) || !canChange()) return@withContext "Park and close the camera first."
+        if (!supported(c)) return@withContext "Android didn't allow windows. Try again."
         val edit = prefs(c).edit().putString(KEY, want.name).remove(WAS_ON)
         if (want != HomeMap.OPENSTREETMAP && !freeform(c)) {
             // Never disable a shared system feature when the owner turns off only Driftwood's use of it.
@@ -77,8 +77,6 @@ internal object CoastPlayWindowSetting {
         known = want
         null
     }
-
-    fun canChange() = if (HomeProjection.emulator) OreoPanel.entry() != OreoPanel.Entry.BLOCKED else OreoPanel.parked()
 }
 
 /** Changes the setting off the main thread, and the one line under it: only when something is wrong or still to do. */
@@ -115,6 +113,9 @@ internal fun rememberCoastPlayWindowChoice(context: Context): CoastPlayWindowCho
     }
 }
 
+/** In the order of [HomeMap]. */
+private val MAP_SIGNS = listOf(Sign.Line(NovaIcon.MAP), Sign.CoastPlay, Sign.Line(NovaIcon.AUTO))
+
 /**
  * Settings, Map: what stands at the top of an upright Driftwood, its own map as ever, CoastPlay in a window of its own, or
  * CoastPlay only while a phone runs in it (ui/HomeMapAuto.kt).
@@ -127,6 +128,6 @@ internal fun HomeMapSetting(modifier: Modifier = Modifier) {
     val choice = rememberCoastPlayWindowChoice(context)
     if (rememberCoastPlay() == null && choice.map == HomeMap.OPENSTREETMAP) return
     SettingPick("Home map", HomeMap.entries.map { it.label }, choice.map.ordinal, modifier, 18.sp,
-        line = "Experimental · CoastPlay in its own window, in Park", enabled = !choice.busy) { choice.set(HomeMap.entries[it]) }
+        line = "Experimental · CoastPlay in its own window", enabled = !choice.busy, icons = MAP_SIGNS) { choice.set(HomeMap.entries[it]) }
     choice.status?.let { SettingStatus(it, color = if (choice.wrong) NovaColors.Warn else NovaColors.Muted) }
 }

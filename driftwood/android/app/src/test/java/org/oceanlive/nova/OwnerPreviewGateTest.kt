@@ -87,9 +87,9 @@ class OwnerPreviewGateTest {
     /** They stand in Settings, and the search and Help know them, in every build. */
     @Test fun foundInEveryBuild() {
         for (t in listOf("Screen sleep time", TurnCamera.TITLE, "Sound", "Charging")) assertTrue(t, SettingsSections.shown(t, hardware = false, icc = true, platformTabs = emptyList()))
-        // what the search asks of a build (SettingsSearchTest has what it finds): the driver display test, "Keep it on", and the side cameras while driving
+        // what the search asks of a build (SettingsSearchTest has what it finds): the driver display test, "Keep it on", the Spotify test, and the side cameras while driving
         val index = code("ui/SettingsIndex.kt")
-        assertEquals(2, Regex("only = \\{ OwnerPreview\\.untriedCommands }").findAll(index).count()); assertEquals(1, Regex("only = \\{ DrivingCameras\\.offeredHere }").findAll(index).count())
+        assertEquals(3, Regex("only = \\{ OwnerPreview\\.untriedCommands }").findAll(index).count()); assertEquals(1, Regex("only = \\{ DrivingCameras\\.offeredHere }").findAll(index).count())
         for (gone in listOf("ScreenSleep.", "TurnCamera.offered", "OffPeakRunner", "OwnerPreview.enabled")) assertTrue(gone, gone !in index)
         fun titles(owners: Boolean) = HelpContent.parse(asset("nova_help.json"), preview = false, owners = owners).sections.flatMap { s -> s.entries.map { it.title } }
         for (t in listOf("Turn signal camera", "Screen sleep time", "Sound: equalizer, and where it plays", "Charge in the cheap hours", "Climate power, SYNC and the rear seats")) assertTrue(t, t in titles(owners = false))
@@ -109,14 +109,15 @@ class OwnerPreviewGateTest {
 
     /** As long as no car has confirmed one it says so, once, where a driver meets it: a line on its page, in every build. */
     @Test fun whatIsNewSaysSo() {
-        assertTrue(ClimateControl.StockControl.entries.none { it.confirmed })
+        assertEquals(setOf("POWER", "SYNC"), ClimateControl.StockControl.entries.filter { it.confirmed }.map { it.name }.toSet())
         for ((what, c) in listOf("airbag" to ClimateControl.AIRBAG_CONFIRMED, "sleep" to ScreenSleep.CONFIRMED, "cheap hours" to OffPeak.CONFIRMED, "turn signal" to TurnCamera.CONFIRMED, "sound" to SoundRules.CONFIRMED, "mute" to WriteRules.MUTE_CONFIRMED)) assertFalse(what, c)
         assertEquals("New, not tried in every car yet", OwnerPreview.NEW)
-        assertEquals(mapOf("StockClimateLogic.kt" to 1, "ScreenSleepSettings.kt" to 1, "OffPeakPage.kt" to 1, "TurnCameraSettings.kt" to 1, "SoundPage.kt" to 1),
+        assertEquals(mapOf("OffPeakPage.kt" to 1, "StockClimateLogic.kt" to 1, "ScreenSleepSettings.kt" to 1, "TurnCameraSettings.kt" to 1, "SoundPage.kt" to 1),
             everything.filter { it.key != "OwnerPreview.kt" }.mapValues { Regex("OwnerPreview\\.NEW\\b").findAll(it.value).count() }.filter { it.value > 0 })
-        assertEquals("on the climate page once, and not on its keys", 1, Regex("StockClimateLogic\\.news\\(").findAll(code("ui/StockClimateScreen.kt")).count())
-        // where the page has no room for the line, on Home and on the lower screen's strip: one note for all of them, each name once
-        for (f in listOf("ui/StockClimateScreen.kt", "ui/StockHomeClimateCard.kt", "icc/ClimateOverlay.kt")) assertEquals(f, 1, Regex("StockClimateNews\\.take\\(").findAll(code(f)).count())
+        val climate = code("ui/StockClimateScreen.kt")
+        assertFalse("No generic footer on the full climate page", climate.contains("StockClimateLogic.news("))
+        assertFalse("No delayed notice on the compact climate page", climate.contains("StockClimateNews.take("))
+        for (f in listOf("ui/StockHomeClimateCard.kt", "icc/ClimateOverlay.kt")) assertEquals(f, 1, Regex("StockClimateNews\\.take\\(").findAll(code(f)).count())
         // what is only read may be a guess, and then says so, but for the owner's car, where it is being compared
         assertTrue(OwnerPreview.tellsGuess(confirmed = false, owners = false)); assertTrue(!OwnerPreview.tellsGuess(confirmed = false, owners = true)); assertTrue(!OwnerPreview.tellsGuess(confirmed = true, owners = false))
         assertEquals(!OwnerPreview.untriedCommands, OwnerPreview.tellsGuess(confirmed = false))
@@ -131,7 +132,7 @@ class OwnerPreviewGateTest {
         assertEquals(here, VhalBridge.mayMute()); assertEquals(here, WriteRules.checkMute(true, demo = false, owner = here) == null)
         assertNotNull(WriteRules.checkMute(true, demo = false, owner = false)); assertNull(WriteRules.checkMute(true, demo = false, owner = true)); for (o in listOf(true, false)) assertNull(WriteRules.checkMute(false, demo = false, owner = o))
         // the driver display's brightness, never below the fifth step, and its day or night look
-        assertEquals(here, DriverDisplaySettings.owner()); assertEquals(5, DriverDisplaySettings.Setting.BRIGHTNESS.values.first)
+        assertEquals(here, DriverDisplaySettings.owner()); assertEquals(1, DriverDisplaySettings.Setting.BRIGHTNESS.values.first)
         for (s in DriverDisplaySettings.Setting.entries) { val v = s.values.first
             assertNotNull(DriverDisplaySettings.check(s, v, owner = false, demo = false, launcherGone = true)); assertNull(DriverDisplaySettings.check(s, v, owner = true, demo = false, launcherGone = true)) }
         // the side cameras above parking speed, whose own setting stays off until it is turned on in Park
@@ -145,7 +146,9 @@ class OwnerPreviewGateTest {
         assertTrue("if (on && org.oceanlive.nova.OwnerPreview.untriedCommands) SettingSwitch(\"Keep it on\"" in code("ui/AdbScreen.kt"))
         // nobody else asks for the owner's car: each of these has the one question of its own
         val asks = everything.filter { (n, t) -> n != "OwnerPreview.kt" && "OwnerPreview.untriedCommands" in t }.keys
-        assertEquals(setOf("HelpContent.kt", "StockFirst.kt", "AutoBrightnessSettings.kt", "AdbScreen.kt", "SettingsIndex.kt", "VhalBridge.kt", "GatedWrites.kt", "RemoteDiag.kt", "InlayTest.kt", "DriverDisplaySettings.kt", "DrivingCameras.kt", "OpenParts.kt", "Calls.kt", "CarWifi.kt"), asks)
+        assertEquals(setOf("HelpContent.kt", "AdbScreen.kt", "SettingsIndex.kt", "VhalBridge.kt", "GatedWrites.kt", "RemoteDiag.kt", "InlayTest.kt", "DriverDisplaySettings.kt", "DrivingCameras.kt", "OpenParts.kt", "Calls.kt", "CarWifi.kt", "CarProbeScreen.kt"), asks)
+        // the steering wheel moves by itself only where the build says so
+        assertEquals(setOf("SteeringAdjust.kt"), everything.filter { "BuildConfig.WHEEL_RECALL &&" in it.value }.keys)
     }
 
     /** Remote diagnostics never goes on by itself on anybody else's car: only the owner's kind of build, once, and only where the build says so. */

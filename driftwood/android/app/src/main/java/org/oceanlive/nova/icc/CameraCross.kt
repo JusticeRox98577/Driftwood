@@ -168,9 +168,10 @@ object CameraCrossRunner {
     private fun tapped(c: Context) {
         val v = view ?: return
         if (!synchronized(tap) { tap.begin(v, SystemClock.elapsedRealtime()) }) return
-        if (LiveCamera.open.value) LiveCamera.leave()          // Driftwood's page round the picture goes with it
+        // (a page that is on another view by now stays)
+        if (LiveCamera.open.value && LiveCamera.state.value.view.let { it == null || it.side.value == v }) LiveCamera.end()          // Driftwood's page round the picture goes with it
         worker.execute {
-            val why = runCatching { SideCamera.cross() }.getOrElse { it.message ?: "failed" }
+            val why = runCatching { SideCamera.cross(v) }.getOrElse { it.message ?: "failed" }
             if (why != null && !why.endsWith(GatedWrites.LIVE_REVERSE)) say(c, "The camera couldn't be closed: ${why.removePrefix("refused: ")}.")
         }
     }

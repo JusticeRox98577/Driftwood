@@ -2,8 +2,9 @@ package org.oceanlive.nova.icc
 
 /**
  * Android's own Settings in the colours of Driftwood's look: dark with a dark look, as Android has them with a light one.
- * Two small add-ons do it (resource overlays, no code: android/darksettings), one for Android's Settings and one for the
- * car's first page of it. Android 8.1 knows a new one only after the car's screen has restarted once; from then on it
+ * Small add-ons do it (resource overlays, no code: android/darksettings), one for Android's Settings, one for the car's
+ * first page of it, two for its Files (dark, or only its keys higher), and two for Android's installer, whose full page with its keys on the lowest edge becomes a popup, dark
+ * or light. Android 8.1 knows a new one only after the car's screen has restarted once; from then on it
  * is switched at once and stays as it is. All pure (DarkSettingsTest); [DarkSettingsRunner] installs and switches.
  */
 object DarkSettings {
@@ -11,10 +12,20 @@ object DarkSettings {
     enum class Part(val pkg: String, val target: String, val asset: String) {
         SETTINGS("org.oceanlive.nova.darksettings", "com.android.settings", "darksettings/settings.apk"),
         CAR("org.oceanlive.nova.darkcarsettings", "com.android.car.settings", "darksettings/carsettings.apk"),
+        FILES("org.oceanlive.nova.darkfiles", "com.android.documentsui", "darksettings/files.apk"),
+        FILES_LIGHT("org.oceanlive.nova.lightfiles", "com.android.documentsui", "darksettings/fileslight.apk"),
+        INSTALLER_DARK("org.oceanlive.nova.installerdark", INSTALLER, "darksettings/installerdark.apk"),
+        INSTALLER_LIGHT("org.oceanlive.nova.installerlight", INSTALLER, "darksettings/installerlight.apk"),
     }
+    private const val INSTALLER = "com.android.packageinstaller"
+    /** The installer's styles the two name by number, and those numbers (darksettings/installer-ids.txt). Another installer is left as it is. */
+    val INSTALLER_IDS = mapOf("MediumText" to 0x7f1000b9, "SmallText" to 0x7f100107, "TitleText" to 0x7f10017c, "LeanbackPreference" to 0x7f1000af, "LeanbackPreference.Category" to 0x7f1000b0)
 
-    /** Whether the add-ons are to be on: the look is dark now, and the owner lets Settings match it ([match]). */
-    fun wanted(match: Boolean, light: Boolean): Boolean = match && !light
+    /** Whether [part] fits the app on this car; [id]: that app's number for one of its styles, 0 for none. */
+    fun fits(part: Part, id: (String) -> Int): Boolean = part.target != INSTALLER || INSTALLER_IDS.all { (name, n) -> id(name) == n }
+
+    /** The add-ons that are to be on with the look as it is now; none while the owner doesn't let Android match it ([match]). */
+    fun wanted(match: Boolean, light: Boolean): Set<Part> = if (!match) emptySet() else if (light) setOf(Part.FILES_LIGHT, Part.INSTALLER_LIGHT) else setOf(Part.SETTINGS, Part.CAR, Part.FILES, Part.INSTALLER_DARK)
 
     /**
      * What "cmd overlay list" says: each add-on Android knows, and whether it is on ("[x] name", "[ ] name"). One it can't
@@ -25,12 +36,12 @@ object DarkSettings {
     private val LINE = Regex("""\[([x ])] (\S+)""")
 
     /**
-     * The add-ons to switch to [wanted]: the ones Android knows that aren't there yet, and of those that are on the [renewed]
+     * The add-ons to switch so that the [wanted] ones are on and the others off: the ones Android knows that aren't there yet, and of those that are on the [renewed]
      * ones. Android 8.1 goes on looking for the old file of an add-on updated meanwhile, and shows none of its colours until
      * it is switched off and on.
      */
-    fun changes(listed: Map<String, Boolean>, wanted: Boolean, renewed: Set<Part> = emptySet()): List<Part> =
-        Part.entries.filter { listed[it.pkg] == !wanted || (wanted && it in renewed && listed[it.pkg] == true) }
+    fun changes(listed: Map<String, Boolean>, wanted: Set<Part>, renewed: Set<Part> = emptySet()): List<Part> =
+        Part.entries.filter { listed[it.pkg] == (it !in wanted) || (it in wanted && it in renewed && listed[it.pkg] == true) }
 
     /** The commands for one of the [changes]; [on]: how Android has it now. */
     fun commands(part: Part, on: Boolean, wanted: Boolean): List<String> = if (on && wanted) listOf(switch(part, false), switch(part, true)) else listOf(switch(part, wanted))
@@ -44,12 +55,12 @@ object DarkSettings {
     /** [front]: whether Settings is in front; null: Android didn't say, so it may be. */
     fun step(changes: List<Part>, front: Boolean?): Step = if (changes.isEmpty()) Step.DONE else if (front != false) Step.WAIT else Step.SWITCH
 
-    /** Whether one of the two apps is in front, by the "ResumedActivity" lines of "dumpsys activity activities". */
+    /** Whether one of these apps is in front, by the "ResumedActivity" lines of "dumpsys activity activities". */
     fun settingsInFront(dump: String): Boolean = dump.lineSequence().filter { "ResumedActivity" in it }
         .any { l -> Part.entries.any { " ${it.target}/" in l } }
 
-    /** Whether to look after the add-ons now: once per start of Driftwood, with the option on, and only in Park. */
-    fun mayInstall(match: Boolean, tried: Boolean, parked: Boolean): Boolean = match && !tried && parked
+    /** Whether to look after the add-ons now: once per start of Driftwood, with the option on, and not while the car is known to drive. */
+    fun mayInstall(match: Boolean, tried: Boolean, drives: Boolean): Boolean = match && !tried && !drives
 
     /** Whether an add-on is to be installed: its app is there, and it is missing or older than the one Driftwood brings. */
     fun needed(targetThere: Boolean, installed: Long?, carried: Long): Boolean = targetThere && (installed == null || installed < carried)

@@ -124,6 +124,9 @@ class QuickSettingsLogicTest {
         assertEquals(128, QsTiles.toLevel(.5f, 255))
         assertEquals(0, QsTiles.toLevel(-1f, 15))
         assertEquals("45 %", QsTiles.percent(.452f))
+        // the volume in the climate bar's steps: the last one can be reached, and a level stays where it was put
+        assertEquals(0, QsTiles.toStep(0f, 40)); assertEquals(40, QsTiles.toStep(.98f, 40)); assertEquals(40, QsTiles.toStep(1f, 40))
+        for (v in 0..40) assertEquals(v, QsTiles.toLevel(QsTiles.level(v, 40), 40))
     }
 
     @Test fun slidersSideBySideOnlyWithUsableTracks() {
@@ -164,6 +167,30 @@ class QuickSettingsLogicTest {
         assertFalse(c.expire(QsConfirm.WINDOW_MS)); assertTrue(c.expire(QsConfirm.WINDOW_MS + 1)); assertNull(c.armed)
         c.tap(QsTileId.WIFI, true, 0); c.reset(); assertNull(c.armed)
         assertTrue(QsConfirm.hint(QsTileId.BLUETOOTH).contains("Calls"))
+    }
+
+    /** Restarting the screen: every first tap asks, the second one within the wait sends it. */
+    @Test fun restartingTheScreenTakesTwoTaps() {
+        for (id in QsConfirm.ALWAYS) {
+            val c = QsConfirm()
+            assertEquals(QsConfirm.Do.ASK, c.tap(id, on = false, atMs = 0)); assertEquals(id, c.armed)
+            assertEquals(QsConfirm.Do.SWITCH, c.tap(id, on = false, atMs = QsConfirm.WINDOW_MS)); assertNull(c.armed)
+            assertEquals(QsConfirm.Do.ASK, c.tap(id, on = false, atMs = QsConfirm.WINDOW_MS + 1))
+            assertEquals("too late: asks again", QsConfirm.Do.ASK, c.tap(id, on = false, atMs = 2 * QsConfirm.WINDOW_MS + 2))
+            assertTrue(c.expire(3 * QsConfirm.WINDOW_MS + 3)); assertNull(c.armed)
+            c.tap(QsTileId.WIFI, on = true, atMs = 0)
+            assertEquals("another tile's wait doesn't count", QsConfirm.Do.ASK, c.tap(id, on = false, atMs = 10))
+        }
+        assertTrue("music and calls stop" in QsConfirm.hint(QsTileId.RESTART_SCREEN, on = false))
+    }
+
+    @Test fun theRestartTileIsLastAndSaysTapAgain() {
+        assertFalse(QsTiles.build(QsInputs()).any { it.id in QsConfirm.ALWAYS })
+        val i = QsInputs(restartScreen = "Takes about a minute")
+        val t = QsTiles.build(i).last()
+        assertEquals("Restart screen, Takes about a minute", t.spoken); assertNull(t.on); assertFalse(t.more)
+        assertEquals("Tap again to restart", QsTiles.build(i, armed = QsTileId.RESTART_SCREEN).last().state)
+        assertFalse(QsTiles.build(i).any { it.id == QsTileId.POWER_OFF_SCREEN })
     }
 
     // ---- notifications ----
@@ -228,5 +255,15 @@ class QuickSettingsLogicTest {
         assertEquals(650L, QuickStrip.replayMs(650))          // a long press stays a long press
         assertEquals(5_000L, QuickStrip.replayMs(60_000))
         assertTrue(QuickStrip.STRIP_DP in 16..24)
+    }
+
+    /** One chip: the car's hotspot shows on the Wi-Fi tile, and is never ended by one stray tap. */
+    @Test fun theHotspotOnTheWifiTile() {
+        val i = QsInputs(wifiOn = false, hotspot = true)
+        val t = QsTiles.build(i)[0]; assertEquals("Hotspot on", t.state); assertEquals(false, t.on)
+        assertEquals(QsConfirm.AGAIN_ON, QsTiles.build(i, armed = QsTileId.WIFI)[0].state)
+        val c = QsConfirm()
+        assertEquals(QsConfirm.Do.ASK, c.tap(QsTileId.WIFI, false, 0, cuts = true)); assertEquals(QsConfirm.Do.SWITCH, c.tap(QsTileId.WIFI, false, 500, cuts = true))
+        assertTrue("hotspot" in QsConfirm.hint(QsTileId.WIFI, on = false))
     }
 }

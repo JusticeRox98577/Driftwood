@@ -30,9 +30,9 @@ internal val tile @Composable get() = Modifier.fillMaxWidth()
     .background(if (Stock.on) Stock.colours.body else NovaColors.Glass, RoundedCornerShape(14.dp))
     .padding(24.dp)
 
-@Composable internal fun Heading(value: String) {
+@Composable internal fun Heading(value: String, modifier: Modifier = Modifier) {
     Text(value, color = energyInk, fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(bottom = 14.dp))
+        modifier = modifier.padding(bottom = 14.dp))
 }
 
 @Composable internal fun EnergyTabs(labels: List<String>, current: String, sun: Boolean = false, pick: (String) -> Unit) {
@@ -197,8 +197,7 @@ internal fun distanceLabels(firstKm: Double, lastKm: Double, units: Units, divis
                 fun x(v: Double) = (size.width * (v-x0)/span).toFloat()
                 for (v in listOf(top,(top+bottom)/2,bottom))
                     drawLine(quiet.copy(alpha=.24f), Offset(0f,y(v)), Offset(size.width,y(v)))
-                if (signed) drawLine(quiet, Offset(0f,y(0.0)), Offset(size.width,y(0.0)),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f,8f)))
+                if (signed) dashedLine(quiet, Offset(0f,y(0.0)), Offset(size.width,y(0.0)), 1.dp.toPx(), PathEffect.dashPathEffect(floatArrayOf(9f,8f)))
                 val path = Path()
                 points.forEachIndexed { i, (a,b) -> if (i == 0) path.moveTo(x(a),y(b)) else path.lineTo(x(a),y(b)) }
                 drawPath(path, color, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))

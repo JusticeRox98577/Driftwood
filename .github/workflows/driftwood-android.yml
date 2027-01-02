@@ -8,6 +8,8 @@ on:
   pull_request:
     paths: ['driftwood/android/**', 'ask-proxy/src/copilot.ts', 'emulator/sim-app/src/main/assets/catalog.json', '.github/workflows/driftwood-android.yml']
 
+  workflow_call:   # the tests of a beta (driftwood-beta.yml), on the commit it was started from
+
 permissions:
   contents: read
 

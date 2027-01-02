@@ -2,6 +2,7 @@ package org.oceanlive.nova.car
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -393,6 +394,61 @@ class TripLogTest {
         assertEquals(1, r.charges.size)
         assertEquals(60 * min - 5 * sec, r.charges[0].durationMs)
         assertEquals(jump, r.charges[0].start)
+    }
+
+    private fun charging(at: Long, kw: Double = 7.2, mono: Long = at) = TripSample(at, mono = mono, gear = Gear.P, powerKw = kw, charging = kw > 0)
+
+    /** What is said on the card is for the charge of its plug: before it is recorded, while it runs, once it ended, and never for another. */
+    @Test fun eachPlugHasItsOwnCharge() {
+        val done = mutableListOf<ChargeSession>(); val det = TripDetector(100.0).also { it.onCharge = { c -> done += c } }
+        fun run(from: Long, to: Long, kw: Double) { var t = from; while (t < to) { det.feed(charging(t, kw)); det.matchPlug(t); t += 5 * sec } }
+        run(0, min, 0.0)
+        val a = det.plugged(min); assertEquals("not recorded yet", a, det.pendingPlug); assertFalse(det.plugSaid(a, null, .3))
+        run(min, 20 * min, 7.2)
+        assertNull(det.pendingPlug); assertTrue(det.plugSaid(a, null, .3)); assertEquals(.3, det.live()!!.session!!.detail.rate!!, 1e-9); assertEquals(listOf(a), det.live()!!.plugs)
+        assertEquals("a pause is no new plug", a, det.plugged(20 * min))
+        run(20 * min, 60 * min, 0.0)
+        assertEquals(1, done.size); assertFalse(det.plugSaid(a, null, .5)); assertEquals(done[0].start, det.plugStart(a))
+        val b = det.plugged(60 * min); assertNotEquals(a, b); run(60 * min, 70 * min, 7.2)
+        assertFalse("the first card's price isn't the second charge's", det.plugSaid(a, null, .9)); assertNull(det.live()!!.session!!.detail.rate); assertTrue(det.plugSaid(b, null, .4))
+    }
+
+    /** From one charger to the next within the two minutes a pause may take: two charges, each with its price. */
+    @Test fun theCableOutEndsTheCharge() {
+        val done = mutableListOf<ChargeSession>(); val det = TripDetector(100.0).also { it.onCharge = { c -> done += c } }
+        fun run(from: Long, to: Long, kw: Double, out: Boolean = false) { var t = from; while (t < to) { det.feed(charging(t, kw)); if (out) det.unplugged(); det.matchPlug(t); t += 5 * sec } }
+        run(0, min, 0.0); val a = det.plugged(min); run(min, 20 * min, 7.2); det.plugSaid(a, null, .3)
+        det.unplugged(); assertTrue("it still charges", done.isEmpty())
+        run(20 * min, 20 * min + 30 * sec, 0.0); assertTrue("only a pause", done.isEmpty())
+        run(20 * min + 30 * sec, 20 * min + 40 * sec, 0.0, out = true); assertEquals(1, done.size); assertEquals(.3, done[0].detail.rate!!, 1e-9)
+        val b = det.plugged(20 * min + 40 * sec); assertNotEquals(a, b); run(20 * min + 40 * sec, 40 * min, 7.2)
+        assertTrue(det.plugSaid(b, null, .6)); assertEquals(.3, done[0].detail.rate!!, 1e-9); assertEquals(.6, det.live()!!.session!!.detail.rate!!, 1e-9)
+    }
+
+    /** The adapter still says "charging" for a while after the cable is out. */
+    @Test fun theAdapterDoesntKeepAChargeWithoutItsCable() {
+        val done = mutableListOf<ChargeSession>(); val det = TripDetector(100.0).also { it.onCharge = { c -> done += c } }
+        fun both(at: Long, kw: Double, on: Boolean) = TripSample(at, mono = at, gear = Gear.P, powerKw = kw, charging = on, driveState = 2)
+        var t = 0L; while (t < 10 * min) { det.feed(both(t, 7.2, true)); if (t == 0L) det.plugged(t); t += 5 * sec }
+        det.feed(both(t, 0.0, false).cableOut()); det.unplugged(); assertEquals(1, done.size)
+        det.feed(both(t + 5 * sec, 0.0, false).cableOut()); assertNull("none begins of it", det.live())
+    }
+
+    @Test fun aPlugWithoutAChargeIsGivenUp() {
+        val gone = mutableListOf<Long>(); val det = TripDetector(100.0).also { it.onPlugGone = { p -> gone += p } }
+        det.feed(charging(0, 0.0)); val a = det.plugged(0); det.matchPlug(4 * min); assertNull(det.pendingPlug); assertEquals(listOf(a), gone)
+        det.feed(charging(5 * min)); det.matchPlug(5 * min); assertFalse(det.plugSaid(a, null, .3)); assertEquals(emptyList<Long>(), det.live()!!.plugs)
+        // cut out at once: too little to keep, and its card goes too
+        val b = det.plugged(5 * min); det.feed(charging(5 * min + 5 * sec, 0.0)); det.unplugged(); assertEquals(listOf(a, b), gone); assertNull(det.plugStart(b))
+        // pulled before the recorder had it, and in again: another plug with a charge of its own
+        val c = det.plugged(6 * min); det.unplugged(); assertEquals(listOf(a, b, c), gone); val d = det.plugged(6 * min + 20 * sec); assertNotEquals(c, d)
+        det.feed(charging(6 * min + 20 * sec)); det.matchPlug(6 * min + 20 * sec); assertFalse(det.plugSaid(c, null, .9)); assertTrue(det.plugSaid(d, null, .4))
+    }
+
+    /** The clock is set right while a price is typed: it is still this charge's. */
+    @Test fun aPriceOutlivesAClockSetRight() {
+        val det = TripDetector(100.0); det.feed(charging(0)); val a = det.plugged(0); det.feed(charging(90 * min, mono = 5 * sec))
+        assertNotEquals(0L, det.live()!!.since); assertTrue(det.plugSaid(a, null, .3)); assertEquals(.3, det.live()!!.session!!.detail.rate!!, 1e-9)
     }
 
     @Test fun standingWithTheAdaptersDrivingFlagIsParked() {

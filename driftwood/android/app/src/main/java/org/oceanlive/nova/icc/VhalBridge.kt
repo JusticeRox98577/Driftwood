@@ -36,7 +36,7 @@ import java.net.Socket
  *   property, never [WriteRules.NEVER_WRITE]. Everything else is refused before anything is sent. While the car
  *   reports a software update being flashed (TBOX_FLSFLG) every write is refused ([flashing]).
  * - "SH" (a newer bridge runs a shell command as the system user): only the two fixed lines of
- *   FiskerLauncher.Command, through [fiskerLauncher] (Park only, after a confirmation). No other SH line exists.
+ *   FiskerLauncher.Command, through [fiskerLauncher] (after a confirmation). No other SH line exists.
  * - Never on the main thread (refused), connect and read time out after [TIMEOUT_MS], at most ~20 requests a second.
  *
  * The regular screens read the car through icc/LiveData.kt (LiveCarData: a curated, read-only list polled every 2 s
@@ -89,7 +89,7 @@ object VhalBridge {
         fun text(): String = when (this) { is Ok -> value ?: "OK"; is Err -> "ERR $message" }
     }
 
-    const val OLD_BRIDGE = "an older car data bridge still runs. Restart the screen"
+    const val OLD_BRIDGE = "the car data bridge couldn't read that number"
 
     /** Pure: one reply line from the bridge. */
     fun parse(line: String?): Result {
@@ -98,7 +98,7 @@ object VhalBridge {
             l == "OK" -> Result.Ok(null)
             l.startsWith("OK ") -> Result.Ok(l.substring(3).trim().ifEmpty { null })
             l == "ERR" -> Result.Err("error")
-            // only the first bridge can't read the numbers Driftwood sends: an update that waits for the car's screen to restart
+            // the first bridge, which can't read all that Driftwood sends, or a number written the wrong way (ClimateControl.tempText)
             l.startsWith("ERR") && "NumberFormatException" in l -> Result.Err(OLD_BRIDGE)
             l.startsWith("ERR ") || l.startsWith("ERR:") -> Result.Err(l.substring(4).trim().ifEmpty { "error" })
             l.isEmpty() -> Result.Err(NO_RESPONSE)
@@ -238,6 +238,8 @@ object VhalBridge {
          */
         const val VOLUME_SET = "FISKER_BUS1_ICC_MAIVOLSET"
         const val VOLUME_STATUS = "FISKER_BUS1_AMP_MAIVOLSETSTS"
+        const val CALL_SET = "FISKER_BUS1_ICC_HFTVOLSET"
+        const val CALL_STATUS = "FISKER_BUS1_AMP_HFTVOLSETSTS"
         val VOLUME_RANGE = 0..40
 
         /** Pure: null when the amplifier volume may be set to [value] now (any gear), otherwise why not. */
@@ -505,7 +507,7 @@ object VhalBridge {
         val PULSE_RELEASE = setOf(TPMS_RESET, CHARGE_STOP_BTN, CHARGE_START_BTN, STEER_ADJUST)
 
         /** Head-unit commands whose whole-number values are bounded tighter than 0..65535, on every write path. */
-        val RANGES: Map<String, IntRange> = mapOf(VOLUME_SET to VOLUME_RANGE, CHARGE_RATE_SET to CHARGE_RATE_RANGE, BACKLIGHT_SET to BACKLIGHT_RANGE,
+        val RANGES: Map<String, IntRange> = mapOf(VOLUME_SET to VOLUME_RANGE, CALL_SET to VOLUME_RANGE, CHARGE_RATE_SET to CHARGE_RATE_RANGE, BACKLIGHT_SET to BACKLIGHT_RANGE,
             AMBIENT_BRI_SET to AMBIENT_BRI_RANGE, CHIME_VOLUME_SET to VOLUME_RANGE, ALERT_VOLUME_SET to VOLUME_RANGE,
             LAMP_TIMER_SET to LAMP_TIMER_RANGE, SUB_BASS_SET to TONE_VALUES, HIGH_TREBLE_SET to TONE_VALUES, OFFPEAK_START_HR to 0..23, OFFPEAK_START_MIN to 0..59, OFFPEAK_END_HR to 0..23, OFFPEAK_END_MIN to 0..59)
 
@@ -550,14 +552,16 @@ object VhalBridge {
          * Pure: null when setting [p] to [raw] is allowed now, otherwise why not. Outside Park only two writes are let
          * through, both of which can only end something Driftwood started in Park: 0 for [PULSE_RELEASE] (the idle
          * value, the release of a momentary request: the tire reset, the charging Stop / Start buttons, the steering column's stop) and, for [RESTORABLE], exactly [restore] (the value the car reported before a
-         * change that is being checked; null: none pending).
+         * change that is being checked; null: none pending). And the centre screen's turn, when the driver asked for it and the
+         * car isn't known to drive ([driverTurns]).
          */
-        fun checkProp(p: VhalProps.Prop, raw: String, gear: Gear?, restore: String? = null): String? {
+        fun checkProp(p: VhalProps.Prop, raw: String, gear: Gear?, restore: String? = null, driverTurns: Boolean = false): String? {
             if (!writable(p)) return "not a head-unit command Driftwood may set"
             val v = value(p, raw) ?: return EXACT[p.name]?.let { "only ${it.joinToString(" or ")} allowed for ${p.name}" }
                 ?: RANGES[p.name]?.let { "needs a whole number from ${it.first} to ${it.last}" }
                 ?: if (p.t == "F") "needs a number from -100 to 1000" else "needs a whole number from 0 to 65535"
             if (gear != Gear.P) {
+                if (driverTurns && (p.name == ScreenRotation.TARGET || p.name == ScreenRotation.COMMAND)) return null
                 if (p.name in PULSE_RELEASE && v == "0") return null
                 if (p.name in RESTORABLE && restore != null && v == restore) return null
                 return "only in Park (gear ${gear?.letter ?: "unknown"})"
@@ -633,6 +637,8 @@ object VhalBridge {
      */
     fun interface Transport {
         fun exchange(line: String): String?
+        /** The same, but [ok] is asked once more when the line could go out (connected and signed in); no: [NotWanted]. */
+        fun exchange(line: String, ok: () -> Boolean): String? { if (!ok()) throw NotWanted(); return exchange(line) }
         fun exchangeAll(lines: List<String>): List<String?> = lines.map { exchange(it) }
         /**
          * One command whose reply may be several lines (the bridge's "OK exit=<n>" then the output), read until the
@@ -714,6 +720,14 @@ object VhalBridge {
             reply(reading { r.readLine() })
         }
 
+        override fun exchange(line: String, ok: () -> Boolean): String? = Socket().use { s ->
+            val (r, out) = openBridge(s)
+            if (!ok()) throw NotWanted()
+            out.write((line + "\n").toByteArray(Charsets.US_ASCII))
+            out.flush()
+            reply(reading { r.readLine() })
+        }
+
         override fun exchangeAll(lines: List<String>): List<String?> = Socket().use { s ->
             val (r, out) = openBridge(s)
             val sb = StringBuilder(lines.size * 16)
@@ -747,6 +761,9 @@ object VhalBridge {
         }
     }
 
+    /** It wasn't sent: no longer wanted by the time it could have been. */
+    class NotWanted : java.io.IOException("not wanted any more")
+
     /**
      * The command was sent but no reply line came in time ([TIMEOUT_MS]; the SH line: [REPLY_TIMEOUT_MS]): it may have
      * run (not a bridge failure).
@@ -778,12 +795,12 @@ object VhalBridge {
      * Reads up to replies.size ASCII lines from [inp] into [replies] with one small buffer ("\r\n" or "\n"); stops at
      * the end of the stream or a line longer than the buffer (the rest stay null). Internal for tests.
      */
-    internal fun readLinesInto(inp: java.io.InputStream, replies: Array<String?>) {
+    internal fun readLinesInto(inp: java.io.InputStream, replies: Array<String?>, count: Int = replies.size) {
         val buf = ByteArray(512)
         var filled = 0
         var start = 0
         var got = 0
-        while (got < replies.size) {
+        while (got < count) {
             var nl = -1
             for (k in start until filled) if (buf[k] == '\n'.code.toByte()) { nl = k; break }
             if (nl >= 0) {
@@ -1030,6 +1047,46 @@ object VhalBridge {
     }
 
     /**
+     * Batches again and again over ONE connection that stays open, for buttons whose taps are shorter than a new connection now and
+     * then takes (icc/RearPanelRunner.kt). The rules of [readBatchInto], but it takes no turn: its owner
+     * keeps the pace. A bridge that serves one connection at a time would leave everybody else waiting: when nobody else had an
+     * answer for [ALONE_MS] another connection is tried, and if that one hears nothing this one closes for good ([works]). One thread's.
+     */
+    class Kept : java.io.Closeable {
+        private var s: Socket? = null
+        private var out: java.io.OutputStream? = null
+        private var aloneAt = 0L
+        var works = true
+            private set
+
+        fun read(batch: Batch, replies: Array<String?>, into: IntArray): Int {
+            if (!works || replies.size < batch.size || into.size < batch.size || onMainThread()) return BATCH_NOT_READ
+            if (!available()) { close(); return BATCH_NOT_READ }
+            try {
+                val sock = s ?: Socket().also { n -> s = n; out = openBridge(n).second; aloneAt = now() }
+                if (now() - maxOf(repliedAt, aloneAt) > ALONE_MS && !othersToo(batch)) { works = false; close(); logOnce("kept", "one connection at a time here: none is kept open"); return BATCH_NOT_READ }
+                replies.fill(null, 0, batch.size)
+                out!!.run { write(batch.bytes); flush() }
+                reading { readLinesInto(sock.getInputStream(), replies, batch.size) }
+                if (reply(replies.firstOrNull()) == null) throw java.io.IOException("closed")
+            } catch (e: Exception) {
+                close()                                               // opened anew the next time
+                if (e is InterruptedException) Thread.currentThread().interrupt()
+                return BATCH_NOT_READ
+            }
+            var ok = 0
+            for (i in 0 until batch.size) { into[i] = okInt(replies[i]); if (into[i] != Int.MIN_VALUE) ok++ }
+            return ok
+        }
+        private fun othersToo(batch: Batch): Boolean {
+            aloneAt = now()
+            return try { placed { transport.exchange(batch.lines.first()) } != null } catch (e: java.io.IOException) { false }
+        }
+        override fun close() { runCatching { s?.close() }; s = null; out = null }
+    }
+    internal const val ALONE_MS = 6_000L
+
+    /**
      * The Road view's read path (road/RoadPoller.kt, nothing else): reads [prop] only when it is an exact entry of
      * [VhalProps.ADAS_VIEW]. Read-only; same thread, availability and pacing rules as [read].
      */
@@ -1124,23 +1181,24 @@ object VhalBridge {
     /**
      * Sets one head-unit command ([WriteRules.writable]) to [raw], after the owner confirmed it in Car data (VHAL).
      * Park only (the head unit's own gear, at speed 0, never Demo); refused without sending anything otherwise.
-     * Each write that is sent is logged with its answer.
+     * Each write that is sent is logged with its answer. [driverTurns]: the driver turns the centre screen, which only
+     * waits while the car is known to drive (icc/ScreenRotation.kt).
      */
-    fun writeProp(p: VhalProps.Prop, raw: String): Result = synchronized(writeLock) {
+    fun writeProp(p: VhalProps.Prop, raw: String, driverTurns: Boolean = false): Result = synchronized(writeLock) {
         // a direction of the steering column runs until its 0: only from where that 0 always follows ([steer])
         if (p.name == WriteRules.STEER_ADJUST && WriteRules.value(p, raw).let { it != null && it != "0" }) {
             logOnce("writep:${p.name}:steer", "write refused: ${p.name}=$raw: only from the Steering wheel card")
             return Result.Err("refused: only from Car, Controls, Steering wheel, which also stops it")
         }
         val g = gear()
-        val why = whyNot(p, raw, g)
+        val why = whyNot(p, raw, g, driverTurns)
         if (why != null) {
             logOnce("writep:${p.name}:$why", "write refused: ${p.name}=$raw: $why")
             return Result.Err("refused: $why")
         }
         notNow(p.name)?.let { return it }
         // asking the bridge may have taken seconds: the same check once more, with the gear as it is now
-        whyNot(p, raw, gear())?.let { why2 ->
+        whyNot(p, raw, gear(), driverTurns)?.let { why2 ->
             logOnce("writep:${p.name}:$why2", "write refused: ${p.name}=$raw: $why2")
             return Result.Err("refused: $why2")
         }
@@ -1155,7 +1213,7 @@ object VhalBridge {
      * the car may still get it, even after the next command; or it wasn't sent, no longer wanted.
      */
     enum class Steer { SENT, FAILED, UNANSWERED, CANCELLED }
-    /** The steering column's own lock: its 0 must never wait for another write that a slow car holds up. */
+    /** The steering column's own lock, for directions only: the 0 waits for no write that a slow car holds up, not even for a direction's answer. */
     private val steerLock = Any()
 
     /**
@@ -1164,32 +1222,42 @@ object VhalBridge {
      * connection is refused at once, and the caller tries again). A direction has [writeProp]'s checks, and right before
      * sending it must still be [wanted]: a button let go while the bridge was slow moves nothing.
      */
-    fun steer(code: Int, wanted: () -> Boolean = { true }): Steer = synchronized(steerLock) {
+    fun steer(code: Int, wanted: () -> Boolean = { true }): Steer {
+        if (code != 0) return synchronized(steerLock) { steerTo(code, wanted) }
+        val p = VhalProps.byName[WriteRules.STEER_ADJUST] ?: return Steer.FAILED
+        if (onMainThread()) { logOnce("main-write", "write refused on the main thread (${p.name})"); return Steer.FAILED }
+        val r = sendNow(WriteRules.propCommand(p, "0"))
+        log("write ${p.name}=0 -> ${r.text()}")
+        return if (r.isOk) Steer.SENT else Steer.FAILED
+    }
+
+    private fun steerTo(code: Int, wanted: () -> Boolean): Steer {
         val p = VhalProps.byName[WriteRules.STEER_ADJUST] ?: return Steer.FAILED
         val raw = code.toString()
-        if (code == 0) {
-            if (onMainThread()) { logOnce("main-write", "write refused on the main thread (${p.name})"); return Steer.FAILED }
-        } else {
-            fun refused(why: String): Steer { logOnce("steer:$why", "write refused: ${p.name}=$raw: $why"); return Steer.FAILED }
-            if (demo()) return refused("not in Demo")
-            whyNot(p, raw, gear())?.let { return refused(it) }
-            notNow(p.name)?.let { return Steer.FAILED }
-            pace()
-            // all that may have taken seconds: the gear, and whether it is still wanted, as they are now
-            whyNot(p, raw, gear())?.let { return refused(it) }
-            if (!wanted()) return Steer.CANCELLED
-        }
-        val r = sendNow(WriteRules.propCommand(p, raw))
+        fun refused(why: String): Steer { logOnce("steer:$why", "write refused: ${p.name}=$raw: $why"); return Steer.FAILED }
+        if (demo()) return refused("not in Demo")
+        whyNot(p, raw, gear())?.let { return refused(it) }
+        notNow(p.name)?.let { return Steer.FAILED }
+        pace()
+        // all that may have taken seconds: the gear, and whether it is still wanted, as they are now
+        whyNot(p, raw, gear())?.let { return refused(it) }
+        if (!wanted()) return Steer.CANCELLED
+        // ... and once more when the bridge can have it: connecting and signing in take their time too
+        val r = try { parse(transport.exchange(WriteRules.propCommand(p, raw)) { whyNot(p, raw, gear()) == null && wanted() }).also { replied() } }
+            catch (e: NotWanted) { return Steer.CANCELLED } catch (e: Exception) { failed(e) }
         log("write ${p.name}=$raw -> ${r.text()}")
-        if (r.isOk) Steer.SENT else if (code != 0 && unanswered((r as Result.Err).message)) Steer.UNANSWERED else Steer.FAILED
+        return if (r.isOk) Steer.SENT else if (unanswered((r as Result.Err).message)) Steer.UNANSWERED else Steer.FAILED
     }
 
     /** [writeProp]'s check in gear [g] (null: may be sent), the same one before the bridge is asked and right before sending. */
-    private fun whyNot(p: VhalProps.Prop, raw: String, g: Gear?): String? =
-        WriteRules.checkProp(p, raw, g, pendingRestore[p.name])
+    private fun whyNot(p: VhalProps.Prop, raw: String, g: Gear?, driverTurns: Boolean = false): String? =
+        WriteRules.checkProp(p, raw, g, pendingRestore[p.name], driverTurns && !drives())
             // the any-gear releases: never in Demo, except steering adjust's 0 (it only stops a move) and an armed write-back
             // (it only gives the car back what it had: Demo switched on meanwhile must not leave its chimes off)
             ?: if (g != Gear.P && demo() && !steerAdjustOff(p, raw) && !armedRestore(p, raw)) "not in Demo" else null
+
+    /** Whether the car is known to drive. */
+    @Volatile internal var drives: () -> Boolean = { org.oceanlive.nova.car.Driving.knownDriving(org.oceanlive.nova.Hub.state.value.vehicle) }
 
     /** Steering adjust's 0: it only stops the column, so it may go out in Demo too (Demo turned on mid-session). */
     private fun steerAdjustOff(p: VhalProps.Prop, raw: String): Boolean =
@@ -1381,6 +1449,23 @@ object VhalBridge {
     }
 
     /**
+     * What the rear passengers' panel shows, or the rear air direction asked for there (icc/RearPanel.kt, its [RearPanel.Out] list and
+     * values alone). The rules of [writeStock]. Only the air direction is a change of the climate by hand.
+     */
+    fun writeRear(o: RearPanel.Out, value: Double): Result = synchronized(writeLock) {
+        val why = if (demo()) "not in Demo" else if (!o.takes(value)) "value $value not allowed for the rear panel's ${o.label}" else null
+        if (why != null) {
+            logOnce("rear:${o.name}:$why", "climate refused: rear panel ${o.label}: $why")
+            return Result.Err("refused: $why")
+        }
+        notNow("rear panel")?.let { return it }
+        val r = send(o.command(value))
+        log("rear panel ${o.label}=$value -> ${r.text()}")
+        if (o == RearPanel.Out.AIR && r is Result.Ok) counted()
+        r
+    }
+
+    /**
      * One air vent (ClimateControl.VentControl): [upDown] first, then [leftRight]; closed
      * is ClimateControl.VENT_CLOSED left-right alone. The rules of [writeStock]. Stops at the first error; logged.
      * [again]: from "Open the vents again" (icc/VentsAtStart.kt), which asks [ventMoved] whether anybody else was there after it.
@@ -1452,6 +1537,18 @@ object VhalBridge {
         notNow("volume", press = true)?.let { return it }
         val r = urgent(WriteRules.volumeCommand(value))
         log("volume=$value -> ${r.text()}")
+        r
+    }
+
+    /** The hands-free level, 0 to 40 as the media one; taken and read back in a car (2027-01-01). Never send a media level here. */
+    internal fun callLevel(to: Int, active: () -> Boolean): Result = synchronized(volumeLock) {
+        val p = VhalProps.byName.getValue(WriteRules.CALL_SET)
+        if (!AmpVolume.phoneEnabled() || !WriteRules.writable(p) || WriteRules.checkVolume(to, demo()) != null)
+            return Result.Err("refused")
+        notNow("volume", press = true)?.let { return it }
+        if (!active()) return Result.Err("refused")
+        val r = urgent(WriteRules.propCommand(p, to.toString()))
+        log("HFT volume=$to -> ${r.text()}")
         r
     }
 
@@ -1674,8 +1771,8 @@ object VhalBridge {
 
     /**
      * Sends one of [FiskerLauncher.Command]'s two fixed lines (Settings, Fisker's launcher), after the owner confirmed
-     * it. Takes only that enum: there is no way to send any other "SH" line. Park only (the head unit's own gear, at
-     * speed 0, never Demo; unknown is not Park), never on the main thread; refused without sending anything otherwise.
+     * it. Takes only that enum: there is no way to send any other "SH" line. Any gear, never in Demo,
+     * never on the main thread; refused without sending anything otherwise.
      * Each one sent is logged with the first line of its answer. Holds its own lock (one at a time), not the write
      * lock: the other writes go on while pm runs. Sent but unanswered is [FiskerLauncher.Outcome.NoAnswer], not a
      * bridge failure (the bridge stays marked up).
@@ -1685,20 +1782,10 @@ object VhalBridge {
             logOnce("main-sh", "fisker launcher refused on the main thread")
             return FiskerLauncher.Outcome.Refused("Not on the main thread")
         }
-        val g = gear()
-        if (g != Gear.P) {
-            logOnce("sh-gear:${g?.letter}", "fisker launcher refused: gear ${g?.letter ?: "unknown"}")
-            return FiskerLauncher.Outcome.Refused("Only in Park")
-        }
+        if (demo()) return FiskerLauncher.Outcome.Refused(FiskerLauncher.NOT_IN_DEMO)
         if (!available()) return FiskerLauncher.Outcome.BridgeDown
         val wait = pacer.reserve()
         if (wait > 0) sleep(wait)
-        // asking the bridge may have taken seconds: still in Park?
-        val still = gear()
-        if (still != Gear.P) {
-            logOnce("sh-gear:${still?.letter}", "fisker launcher refused: gear ${still?.letter ?: "unknown"}")
-            return FiskerLauncher.Outcome.Refused("Only in Park")
-        }
         val reply = try {
             transport.exchangeReply(c.line)
         } catch (e: NoReplyException) {
@@ -1753,7 +1840,7 @@ object VhalBridge {
         sleep = { Thread.sleep(it) }
         onMainThread = { false }
         gear = { null }
-        demo = { false }
+        demo = { false }; drives = { false }
         ownerBuild = { org.oceanlive.nova.OwnerPreview.untriedCommands }
         flashing = { false }
         driven = { false }                                           // not whatever another test left in CarFeed

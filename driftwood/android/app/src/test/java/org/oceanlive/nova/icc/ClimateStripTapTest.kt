@@ -90,8 +90,9 @@ class ClimateStripTapTest {
     @Test fun everyPageAndSideHasMinusAndPlusOnEachAdjustablePlace() {
         for (page in 0 until ClimatePages.PAGES) for (rhd in listOf(false, true)) {
             val slots = ClimatePages.laidOut(page, rhd)
-            assertEquals(ClimatePages.SLOTS, slots.size)
-            assertEquals(Slot.OpenClimate, slots[ClimatePages.SLOTS / 2])       // the climate screen from every page
+            val w = (right - left) / slots.size
+            fun slotLeft(i: Int) = left + w * i
+            assertEquals(Slot.OpenClimate, slots[slots.size / 2])       // the climate screen from every page
             for ((i, s) in slots.withIndex()) {
                 assertEquals(s, hit(slotLeft(i) + w / 2, page, rhd).slot)
                 if (!ClimatePages.adjustable(s)) continue
@@ -99,8 +100,23 @@ class ClimateStripTapTest {
                 assertEquals(TapAction.STEP_UP, hit(slotLeft(i + 1) - 5f, page, rhd).let { ClimatePages.tapAction(it.slot, it.zone) })
             }
         }
-        // the Air page's fan steps too
-        assertTrue(ClimatePages.page(ClimatePages.AIR).contains(Slot.Fan))
+        // the fan alone is held, for AUTO, and not where it has its "−" and "+"
+        for (p in 0 until ClimatePages.PAGES) assertEquals(if (p == ClimatePages.CLIMATE) listOf<Slot>(Slot.Fan) else emptyList(), ClimatePages.page(p).filter { ClimatePages.holds(p, it) })
+    }
+
+    /** On the first page a temperature and the fan have no "−" and "+": the whole place is SYNC, or the climate on and off, the volume the speakers. */
+    @Test fun theStepsAreOnTheThirdPageOnly() {
+        fun does(page: Int, s: Slot, zone: Zone) = ClimatePages.tapAction(s, zone, ClimatePages.steps(page, s))
+        for (zone in Zone.entries) {
+            assertEquals(TapAction.SYNC, does(ClimatePages.CLIMATE, Slot.Temp(true), zone))
+            assertEquals(TapAction.SYNC, does(ClimatePages.CLIMATE, Slot.Temp(false), zone))
+            assertEquals(TapAction.POWER, does(ClimatePages.CLIMATE, Slot.Fan, zone))
+            assertEquals(TapAction.MUTE, does(ClimatePages.CLIMATE, Slot.Volume, zone))
+        }
+        for (s in listOf(Slot.Temp(true), Slot.Temp(false), Slot.Fan, Slot.Volume)) {
+            assertTrue(s in ClimatePages.page(ClimatePages.ADJUST))
+            assertEquals(TapAction.STEP_DOWN, does(ClimatePages.ADJUST, s, Zone.MINUS)); assertEquals(TapAction.STEP_UP, does(ClimatePages.ADJUST, s, Zone.PLUS))
+        }
     }
 
     @Test fun tapVersusSwipe() {

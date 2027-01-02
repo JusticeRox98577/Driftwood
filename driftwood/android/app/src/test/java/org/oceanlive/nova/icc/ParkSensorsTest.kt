@@ -75,11 +75,11 @@ class ParkSensorsTest {
     /** Looks as the timer does, for [ms]. */
     private fun drive(ms: Long) { val end = now + ms; while (now < end) now += e.tick() }
 
-    /** In every build, and until they were compared with the car's own chimes a line over them says to go by those. */
-    @Test fun aGuessUntilTheyAreConfirmed() {
+    /** In every build, and with no words over them. */
+    @Test fun noWordsOverTheArcs() {
         assertFalse(ParkSensors.CONFIRMED)
         val area = java.io.File("src/main/java/org/oceanlive/nova/ui/StockCar.kt").readText()
-        assertTrue(area.substringAfter("private fun SensorArcs(").substringBefore("drawSensors(").let { "tellsGuess(org.oceanlive.nova.icc.ParkSensors.CONFIRMED)" in it && "Go by the car's own chimes" in it })
+        assertTrue(area.substringAfter("private fun SensorArcs(").substringBefore("drawSensors(").let { "StockWord(" !in it && "Text(" !in it })
     }
 
     /** Seldom enough to leave the bridge's 20 requests a second to the car's buttons. */

@@ -44,6 +44,7 @@ internal object StockFound {
     val OPTIONS: Map<StockFirst, OptionSaid> by lazy {
         mapOf(
             StockFirst.SIDE to OptionSaid("Puts the menu and the controls on your side", "left right hand rhd lhd steering wheel"),
+            StockFirst.COLUMN to OptionSaid("Moves it up, down, in and out. In Park only", "column tilt reach height position adjust move"),
             StockFirst.QUICK to OptionSaid("Swipe down from the top for quick buttons", "control center shade pull down"),
             StockFirst.UNITS to OptionSaid("For distance and speed, everywhere", "miles kilometers km mi mph metric imperial"),
             StockFirst.CLOSE to OptionSaid("Closes apps you have left", "kill recent memory ram"),
@@ -58,10 +59,10 @@ internal object StockFound {
             StockFirst.TURN to OptionSaid("Signal below 14 km/h (9 mph) and that side's camera opens", "with the turn signal side cameras blinker indicator blind spot parking"),
             StockFirst.LIMIT to OptionSaid("Charging stops here. In Park only", "charging percent soc maximum target battery"),
             StockFirst.RESERVE to OptionSaid("Battery left at the end of a trip", "arrive with at least arrival reserve percent route planner"),
-            StockFirst.MIN_KW to OptionSaid("The slowest charger a trip may use", "chargers to plan with kw power fast route planner"),
-            StockFirst.PRICE to OptionSaid("For one kWh, to say what charging costs", "price per kwh cost money tariff"),
-            StockFirst.ROAD to OptionSaid("The lanes and cars around you, on the home page", "adas radar driver assist"),
             StockFirst.STOPS to OptionSaid("Battery left when you get to a charger", "reach each charging stops percent route planner"),
+            StockFirst.MIN_KW to OptionSaid("The slowest charger a trip may use", "chargers to plan with kw power fast route planner"),
+            StockFirst.PRICE to OptionSaid("For one kWh", "price per kwh cost money tariff"),
+            StockFirst.ROAD to OptionSaid("The lanes and cars around you, on the home page", "adas radar driver assist"),
             StockFirst.HISTORY to OptionSaid("Trips and charges are kept here by themselves", "trips log journeys drives charges"),
 
             StockFirst.FROM to OptionSaid("The apps on this screen, or your phone", "play music from media source bluetooth audio songs"),
@@ -82,12 +83,15 @@ internal object StockFound {
 
             StockFirst.THEME to OptionSaid("How your screen looks", "look skin appearance ov oops driftwood ocean", own = true),
             StockFirst.DAY_NIGHT to OptionSaid("Follows the sun, or stays how you like it", "dark mode light bright automatic"),
+            StockFirst.LANGUAGE to OptionSaid("The words on Driftwood's screens", "translation " + Tongue.entries.joinToString(" ") { "${it.name.lowercase()} ${it.label}" }),
+            StockFirst.ROOF to OptionSaid("The roof your car has", "sunroof solar panel glass solarsky bigsky"),
             StockFirst.BRIGHTNESS to OptionSaid("The center screen follows the light outside", "bright dim auto light sensor", own = true),
             StockFirst.LAYOUT to OptionSaid("Nine pages, or all in one list to scroll", "page layout one list pages long scroll"),
             StockFirst.DIRECTIONS to OptionSaid("Your next turn behind the wheel", "driver display cluster navigation turns arrows"),
             StockFirst.SCREEN to OptionSaid("Which way it stands", "when the car starts landscape portrait rotate turn orientation"),
             StockFirst.SLEEP to OptionSaid("How long the center screen stays ready after you leave", "timeout standby awake off"),
             StockFirst.STRIP to OptionSaid("Driftwood's looks like the car's own. Slide it sideways for more", "lower screen climate strip temperature fan display fisker"),
+            StockFirst.ADJUST_PAGE to OptionSaid("Add a third page with touch controls for temperature, fan and volume", "climate strip buttons physical keys backup rocker plus minus max ac"),
             StockFirst.PAGES to OptionSaid("Hide what you don't use", "menu tabs", door = true),
             StockFirst.SHORTCUTS to OptionSaid("Up to four of your own, on Home behind More", "", door = true),
 
@@ -100,12 +104,12 @@ internal object StockFound {
             StockFirst.ACCOUNT to OptionSaid("For maps, trips from your phone and the copilot", "login email code", door = true),
 
             StockFirst.COMMANDS to OptionSaid("Tap the microphone and talk", "speech speak assistant"),
-            StockFirst.WAKE to OptionSaid("Start by saying it, no tap needed", "wake word hands free listen"),
-            StockFirst.REPLIES to OptionSaid("Says the answer out loud", "talk aloud tts"),
-            StockFirst.NATURAL to OptionSaid("A more human voice; replies go online to be spoken", "online speaker ai"),
-            StockFirst.COPILOT to OptionSaid("Answers your questions about the trip and the car", "ai assistant chat claude"),
             StockFirst.MODEL to OptionSaid("Needed for voice commands, downloaded once", "", door = true, to = "Voice model"),
             StockFirst.MICROPHONE to OptionSaid("Checks it in a few seconds", "", door = true, to = "Microphone"),
+            StockFirst.WAKE to OptionSaid("Start by saying it, no tap needed", "wake word hands free listen"),
+            StockFirst.REPLIES to OptionSaid("Says the answer out loud", "talk aloud tts"),
+            StockFirst.NATURAL to OptionSaid("Replies go online to be spoken", "online speaker ai"),
+            StockFirst.COPILOT to OptionSaid("Answers your questions about the trip and the car", "ai assistant chat claude"),
             StockFirst.SAY to OptionSaid("Every voice command, in words", "help examples list phrases"),
 
             StockFirst.VERSION to OptionSaid("Your version, what's new, and Check now", "version number build what's new notes update check now", own = true),
@@ -210,7 +214,7 @@ internal fun StockFoundList(query: String, hits: List<SettingsEntry>?, modifier:
                     Text(e.title, Modifier.padding(top = 2.dp), color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = stockHeading(StockType.Title), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (e.about.isNotEmpty()) Text(e.about, Modifier.padding(top = 3.dp), color = c.ink, fontFamily = Body, fontSize = StockType.Small, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Box(Modifier.padding(start = 20.dp).size(10.dp, 20.dp).drawBehind {
+                Box(Modifier.padding(start = 20.dp).size(10.dp, 20.dp).asRead().drawBehind {
                     val p = Path().apply { moveTo(0f, 0f); lineTo(size.width, size.height / 2); lineTo(0f, size.height) }
                     drawPath(p, c.ink, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 })
@@ -241,6 +245,6 @@ internal fun StockFindPage(search: SettingsSearchState, here: () -> SettingsHere
     val left = if (beside) 0.dp else 20.dp
     // the page under it isn't there for a finger meanwhile
     Column(Modifier.fillMaxSize().background(Stock.colours.card, RoundedCornerShape(topStart = left, bottomStart = left, topEnd = 20.dp, bottomEnd = 20.dp)).pointerInput(Unit) {}.padding(start = if (wide) 30.dp else 12.dp, end = if (wide) 24.dp else 12.dp)) {
-        SearchPane(search, here(), toDev = toDev)
+        AsRead { SearchPane(search, here(), toDev = toDev) }
     }
 }

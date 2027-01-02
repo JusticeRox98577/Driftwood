@@ -117,15 +117,32 @@ object LiveCamera {
 
     /** The driver's tap on Close. A picture that is still up although its view is over gets one more 0, at any speed. */
     fun close() {
-        leave()
+        end()
         if (SideCamera.going) Thread({ runCatching { SideCamera.again() } }, "camera-again").apply { isDaemon = true; start() }
     }
 
+    /**
+     * Close or Back: the page stays round the car's picture and says that it closes, until that is gone ([gone]); it takes the car
+     * a second or two. At once when the car shows nothing of it, and after [CLOSING_MS] whatever it says.
+     */
+    fun end() {
+        SideCamera.byHand()
+        val was = state.value
+        if (!openFlow.value || SideCamera.left(if (was.signal) SideCamera.By.SIGNAL else SideCamera.By.PAGE) == null) { leave(); return }
+        loop?.close()
+        val s = State(was.view, Phase.CLOSING, leftOver = true)
+        synchronized(shown) { stateFlow.value = s; openFlow.value = true }
+        page.unless(CLOSING_MS) { stateFlow.value !== s }
+        TurnCamera.wake()
+    }
+    /** Longer than all the tries to end a picture that stays ([SideCamera.HAND_TRIES]): by then that is what the page says. */
+    internal const val CLOSING_MS = SideCamera.HAND_STILL_MS + 2_000L
+
     /** Driftwood's own Back: closes the page if it is on the screen; false: Back is for something else. */
-    fun back(): Boolean = (openFlow.value && page.shown).also { if (it) leave() }
+    fun back(): Boolean = (openFlow.value && page.shown).also { if (it) end() }
 
     /** Whether the page is open on [view]: a second tap on its shortcut closes it. */
-    fun shows(view: View): Boolean = synchronized(shown) { openFlow.value && stateFlow.value.let { it.view == view && it.phase != Phase.OFF } }
+    fun shows(view: View): Boolean = synchronized(shown) { openFlow.value && stateFlow.value.let { it.view == view && it.phase != Phase.OFF && it.phase != Phase.CLOSING } }
     /** Whether the driver opened the page. */
     val byHand: Boolean get() = synchronized(shown) { openFlow.value && stateFlow.value.let { !it.signal && !it.leftOver } }
     /** Whether the page is open as the turn signal opened it. */
@@ -159,7 +176,10 @@ object LiveCamera {
 
     /** The car no longer sends the view ([SideCamera.onGone]): the page says what it waited to say. */
     internal fun gone(): Unit = synchronized(shown) {
-        stateFlow.value.takeIf { openFlow.value }?.after?.let { say(State(note = it, passing = true, leftOver = true)) }
+        val s = stateFlow.value.takeIf { openFlow.value } ?: return@synchronized
+        if (s.after != null) say(State(note = s.after, passing = true, leftOver = true))
+        // closed by hand: the page has waited for just that
+        else if (s.leftOver && s.phase == Phase.CLOSING && s.view != null) { stateFlow.value = State(); openFlow.value = false }
     }
 
     /**
@@ -172,11 +192,17 @@ object LiveCamera {
             val s = stateFlow.value
             if (l == null) {
                 if (!s.leftOver || s.phase != Phase.CLOSING) return
-                if (s.after != null) gone() else { stateFlow.value = State(); openFlow.value = false }
+                if (s.after != null) gone()
+                // the car took the 0 at last, but its picture is up for a moment still: [gone] ends it
+                else if (s.view != null && SideCamera.going) {
+                    val on = State(s.view, Phase.CLOSING, leftOver = true)
+                    stateFlow.value = on; page.unless(CLOSING_MS) { stateFlow.value !== on }
+                } else { stateFlow.value = State(); openFlow.value = false }
                 return
             }
-            if ((openFlow.value && !s.leftOver && !s.passing) || org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)) return
-            stateFlow.value = State(phase = Phase.CLOSING, note = l.words, leftOver = true, after = (s.after ?: s.note.takeIf { s.passing }).takeIf { openFlow.value })
+            // A late close reminder must not put the frame back over a warning or the rear camera.
+            if (s.goes || (openFlow.value && !s.leftOver && !s.passing) || org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)) return
+            stateFlow.value = State(s.view.takeIf { s.leftOver }, Phase.CLOSING, note = l.words, leftOver = true, after = (s.after ?: s.note.takeIf { s.passing }).takeIf { openFlow.value })
             openFlow.value = true
         }
         page.opened()

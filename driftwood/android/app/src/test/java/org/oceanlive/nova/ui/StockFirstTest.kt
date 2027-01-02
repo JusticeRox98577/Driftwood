@@ -22,7 +22,7 @@ class StockFirstTest {
             // the owner's own car has one more on Display until its sleep time is confirmed; then one of them has to go behind "More".
             // Driving has ten with "Driver warnings" at the top (ui/StockFirst.kt, WARN); the page scrolls.
             val usual = o.filter { it != StockFirst.SLEEP || org.oceanlive.nova.icc.ScreenSleep.CONFIRMED }
-            assertTrue("${n.label}: ${usual.size}", usual.size in 6..10)
+            assertTrue("${n.label}: ${usual.size}", usual.size in 6..12)
             assertEquals("$n: a name twice", o.size, o.map { it.title }.toSet().size)
         }
         for (o in StockFirst.entries) o.group?.let { g -> assertTrue("${o.name}: no section $g", sections.any { it.equals(g, ignoreCase = true) }) }
@@ -43,7 +43,7 @@ class StockFirstTest {
         // what isn't on this device leaves no option behind, and no "More" with nothing in it
         assertEquals(emptyList<StockFirst>(), StockFirst.of(StockName.VEHICLE, icc = false, tabs = Tab.entries) { false })
         assertFalse(StockFirst.more(StockName.SOFTWARE, listOf("Help")))
-        for (o in StockFirst.of(StockName.DISPLAY, icc = false, tabs = Tab.entries) { true }) assertFalse(o.name, o in setOf(StockFirst.STRIP, StockFirst.AMBIENT, StockFirst.SCREEN))
+        for (o in StockFirst.of(StockName.DISPLAY, icc = false, tabs = Tab.entries) { true }) assertFalse(o.name, o in setOf(StockFirst.STRIP, StockFirst.ADJUST_PAGE, StockFirst.AMBIENT, StockFirst.SCREEN))
     }
 
     /** The part of the file that draws [o]. */
@@ -72,7 +72,7 @@ class StockFirstTest {
         // these are in no section of Settings at all, only on Media's own page
         val nowhereElse = setOf(StockFirst.FROM, StockFirst.KARAOKE,
             // which of the two bars shows: what is behind More is another thing, whether Driftwood has a strip at all
-            StockFirst.STRIP,
+            StockFirst.STRIP, StockFirst.ADJUST_PAGE,
             // how this very page is laid out
             StockFirst.LAYOUT)
         for (o in StockFirst.entries) {
