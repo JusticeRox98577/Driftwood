@@ -362,6 +362,13 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
                 }
                 if (host != null && region != null && HomeProjection.localPanel())
                     BackFromFullScreen(host) { restorePanel = it }
+                if (host == null && region != null && HomeProjection.localPanel()) {
+                    val before = remember { arrayOfNulls<Tab>(1) }
+                    LaunchedEffect(shown) {
+                        val from = before[0]; before[0] = shown
+                        if (HomeProjection.comesBack(from, shown, HomeProjection.kept) && OreoPanel.reachable(null)) HomeProjection.requestHost({})
+                    }
+                }
                 if (region != null && HomeProjection.localPanel())
                     HomeMapFollowsSession(host, restorePanel, shown == Tab.HOME) { restorePanel = it }
                 if (host != null && region != null &&

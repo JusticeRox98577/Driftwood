@@ -24,6 +24,7 @@ class MiniRadarPlaceTest {
         org.junit.Assert.assertTrue(away(coast = true) && away(resumed = true) && away(overlay = true) && away(reverse = true))
         org.junit.Assert.assertFalse(away())
         for (p in listOf("com.android.packageinstaller", "com.android.settings", org.oceanlive.nova.BuildConfig.APPLICATION_ID)) org.junit.Assert.assertTrue(p, MiniRadarPlace.away(false, false, false, false, p))
+        org.junit.Assert.assertTrue("the chooser", MiniRadarPlace.ofAndroid("android")); org.junit.Assert.assertFalse(MiniRadarPlace.ofAndroid(org.oceanlive.nova.BuildConfig.APPLICATION_ID))
         org.junit.Assert.assertFalse("another app", MiniRadarPlace.away(false, false, false, false, "com.spotify.music"))
     }
 
