@@ -4135,7 +4135,7 @@
  "Confidence": "Достовірність",
  "Cost": "Вартість",
  "Cost over the same distance": "Вартість за ту саму відстань",
- "Cost remaining": "Залишкова вартість",
+ "Estimated cost remaining": "Орієнт. залишкова вартість",
  "Counters are assumed to be in kWh and may overlap.": "Вважається, що лічильники ведуться в kWh і можуть перетинатися.",
  "Current voltage": "Поточна напруга",
  "Daily average": "Середнє за день",

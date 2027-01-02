@@ -4135,7 +4135,7 @@
  "Confidence": "신뢰도",
  "Cost": "비용",
  "Cost over the same distance": "같은 거리의 비용",
- "Cost remaining": "남은 비용",
+ "Estimated cost remaining": "남은 예상 비용",
  "Counters are assumed to be in kWh and may overlap.": "카운터는 kWh 단위로 가정하며 서로 겹칠 수 있습니다.",
  "Current voltage": "현재 전압",
  "Daily average": "일평균",

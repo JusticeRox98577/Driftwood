@@ -4135,7 +4135,7 @@
  "Confidence": "Betrouwbaarheid",
  "Cost": "Kosten",
  "Cost over the same distance": "Kosten over dezelfde afstand",
- "Cost remaining": "Resterende kosten",
+ "Estimated cost remaining": "Gesch. resterende kosten",
  "Counters are assumed to be in kWh and may overlap.": "Aangenomen wordt dat de tellers in kWh zijn en elkaar kunnen overlappen.",
  "Current voltage": "Huidige spanning",
  "Daily average": "Daggemiddelde",

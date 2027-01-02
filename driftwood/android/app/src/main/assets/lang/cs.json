@@ -4135,7 +4135,7 @@
  "Confidence": "Spolehlivost",
  "Cost": "Cena",
  "Cost over the same distance": "Cena za stejnou vzdálenost",
- "Cost remaining": "Zbývající cena",
+ "Estimated cost remaining": "Odhad zbývající ceny",
  "Counters are assumed to be in kWh and may overlap.": "Předpokládá se, že počítadla jsou v kWh a mohou se překrývat.",
  "Current voltage": "Aktuální napětí",
  "Daily average": "Denní průměr",

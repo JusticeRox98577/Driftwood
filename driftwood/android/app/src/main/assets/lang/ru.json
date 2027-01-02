@@ -4135,7 +4135,7 @@
  "Confidence": "Уверенность",
  "Cost": "Стоимость",
  "Cost over the same distance": "Стоимость за то же расстояние",
- "Cost remaining": "Осталось заплатить",
+ "Estimated cost remaining": "Осталось заплатить (оценка)",
  "Counters are assumed to be in kWh and may overlap.": "Считается, что счётчики в кВт·ч; они могут перекрываться.",
  "Current voltage": "Текущее напряжение",
  "Daily average": "В среднем за день",

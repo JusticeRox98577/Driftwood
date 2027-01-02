@@ -4135,7 +4135,7 @@
  "Confidence": "Tillförlitlighet",
  "Cost": "Kostnad",
  "Cost over the same distance": "Kostnad för samma sträcka",
- "Cost remaining": "Återstående kostnad",
+ "Estimated cost remaining": "Ber. återstående kostnad",
  "Counters are assumed to be in kWh and may overlap.": "Räknarna antas vara i kWh och kan överlappa.",
  "Current voltage": "Aktuell spänning",
  "Daily average": "Dagsmedel",

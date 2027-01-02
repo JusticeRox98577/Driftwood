@@ -4135,7 +4135,7 @@
  "Confidence": "可信度",
  "Cost": "費用",
  "Cost over the same distance": "相同距離的費用",
- "Cost remaining": "剩餘費用",
+ "Estimated cost remaining": "估計剩餘費用",
  "Counters are assumed to be in kWh and may overlap.": "假設計數器以 kWh 為單位，且可能重複計算。",
  "Current voltage": "目前電壓",
  "Daily average": "每日平均",

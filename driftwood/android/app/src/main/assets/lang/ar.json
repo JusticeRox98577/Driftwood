@@ -4135,7 +4135,7 @@
  "Confidence": "الثقة",
  "Cost": "التكلفة",
  "Cost over the same distance": "التكلفة للمسافة نفسها",
- "Cost remaining": "التكلفة المتبقية",
+ "Estimated cost remaining": "التكلفة المتبقية المقدّرة",
  "Counters are assumed to be in kWh and may overlap.": "يُفترض أن العدادات بوحدة كيلوواط·س وقد تتداخل.",
  "Current voltage": "الجهد الحالي",
  "Daily average": "المتوسط اليومي",

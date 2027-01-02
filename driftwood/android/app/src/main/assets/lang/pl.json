@@ -4135,7 +4135,7 @@
  "Confidence": "Pewność",
  "Cost": "Koszt",
  "Cost over the same distance": "Koszt na tym samym dystansie",
- "Cost remaining": "Pozostały koszt",
+ "Estimated cost remaining": "Szac. pozostały koszt",
  "Counters are assumed to be in kWh and may overlap.": "Przyjęto, że liczniki są w kWh i mogą się pokrywać.",
  "Current voltage": "Obecne napięcie",
  "Daily average": "Średnia dzienna",
