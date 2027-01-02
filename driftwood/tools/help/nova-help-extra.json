@@ -3,12 +3,12 @@
 
  "replace": [
   {"find": "tap Adjust on the steering wheel card, then hold Up, Down, In or Out.", "with": "hold Up, Down, In or Out on the steering wheel card."},
-  {"find": "The Doors line shows a dash for now.", "with": "With the vehicle-data bridge the Doors line says whether they are closed and locked."},
-  {"find": "Edit the electricity rate here or on SolarSky to change both cost estimates.", "with": "What a drive costs follows from what you paid for the energy in the battery: see Electricity rates."},
+  {"find": "The Doors line shows a dash for now.", "with": "With the vehicle-data bridge the Doors line says whether they are locked, and closed where the car tells it for every door."},
+  {"find": "Edit the electricity rate here or on SolarSky to change both cost estimates.", "with": "What a drive costs is estimated from what you paid for the charges before it: see Electricity rates."},
   {"find": "The limit and the rate haven't been confirmed yet, so check the car's own charging screen after you change them.", "with": "Check the car's own charging screen after you change the limit or the rate."},
   {"find": "Set a price in Settings → Trips.", "with": "Set your prices in Energy → Charging → Electricity rates."},
   {"find": "A small Road view over your other apps.", "with": "A small Road view over your other apps. It stays away from CoastPlay and Android's own screens."},
-  {"find": "This is new in 2.1.2, and so far only Up has been seen working in a car, so please tell us how it went.", "with": "The same keys are in Settings → Steering wheel (with OV Oops: Settings → General). Tap Done and the new place is saved for the driver. Driftwood doesn't move the wheel there by itself."},
+  {"find": "This is new in 2.1.2, and so far only Up has been seen working in a car, so please tell us how it went.", "with": "The same keys are in Settings → Steering wheel (with OV Oops: Settings → General). If the wheel moved, its new place is saved for the driver after Done, unless you tap Don't save. Seat, mirrors & steering wheel in Settings → Profiles compares the saved places with where they are now. Driftwood doesn't move them there by itself."},
   {"find": "It is new and hasn't been confirmed in a car yet, and the driver display doesn't follow yet.", "with": "The driver display follows the center screen's brightness, as bright and as dark. Turn that off with Driver display follows brightness, under Automatic brightness."},
   {"find": "The roof animation runs while power is being generated.", "with": "The roof animation runs while power is being generated. With BigSky chosen as the roof in Settings there is no SolarSky page."},
   {
@@ -77,7 +77,7 @@
     {"title": "Home and Work", "lines": [
      "One tap, or \"Take me home\" and \"Go to work\", and the way there starts after 5 seconds, with your arrival time and battery. Cancel stops it.",
      "• To save them, look the address up on Navigate and tap Save as Home or Save as Work under it, or drive there and save the place: with the OV Oops look tap Save as Home or Save as Work on Home → More, with the others Save this place as Home (or Work) on Drive → Navigate. The car has to know exactly where it is, so give it a moment after a garage.",
-     "• A place saved this way stays in this car: it isn't sent to a linked Ocean Live account. Without the Ocean Live sign-in, and with no maps app, the tap takes you to the sign-in first.",
+     "• A place saved this way stays in this car: it isn't sent to a linked Ocean Live account. If the same spot was one of your favourites already, that one is in the account, and the name Home or Work and its address go there too. Without the Ocean Live sign-in, and with no maps app, the tap takes you to the sign-in first.",
      "• With OV Oops both are at the top of Home → More. In the other looks they are tiles on Home. They are also the first of your favourites on Navigate.",
      "• To change one, take its star away in the trip planner, then save it again at the new place. They count as favourites, of which you can have eight, and each driver has their own."],
      "actions": ["tab:HOME", "tab:NAVIGATE"]},
@@ -136,13 +136,13 @@
      "actions": ["do:whos_driving", "settings:Profiles"]},
     {"title": "Adding drivers and linking an account", "lines": [
      "Open Settings → Profiles: Add a driver, Rename, or Manage drivers.",
-     "Link to an Ocean Live account: the profile is saved there and comes back after a reinstall or in another Ocean. Unlink keeps the profile on this car only.",
-     "A change is saved when you leave the page or Driftwood. The driver's page says when it was last saved to your account."],
+     "Link to an Ocean Live account: the profile is saved there and comes back after a reinstall or in another Ocean. Unlink keeps the profile on this car and stops saving it to the account; what is saved there stays. Unlink and remove from account deletes it there too.",
+     "Changes are saved to the account by themselves, a little later. Save now does it at once, and the driver's page says when it was last saved."],
      "actions": ["settings:Profiles"]},
     {"title": "A guest", "lines": [
-     "Somebody else drives? Choose Guest under the driver button at the top or in Settings → Profiles. Driftwood goes to its default settings, and nothing the guest changes is saved.",
+     "Somebody else drives? Choose Guest under the driver button at the top or in Settings → Profiles. Driftwood goes to its default settings, and your profile stays as it is. Settings that count for the whole car, such as Ask when charging starts, stay as the guest leaves them.",
      "• A short page sets up the drive: the steering wheel, the units, the climate and a phone. Seat and mirrors are moved with the car's own buttons.",
-     "• Choose yourself again and everything of yours is back."],
+     "• Choose yourself again and your settings are back. Set the seat, the mirrors and the wheel again by hand."],
      "actions": ["settings:Profiles"]},
     {"title": "Knows you by your phone", "lines": [
      "Driftwood can pick the driver by itself when you get in. Open Settings → Profiles, look for Knows you by your phone (with OV Oops it's under Settings → Profile → More), tap Choose beside your name and pick your phone. The phone has to be paired with the car.",
@@ -404,12 +404,12 @@
     "actions": ["tab:BATTERY", "settings:Charging"]},
    {"title": "Electricity rates", "lines": [
     "Energy → Charging → Electricity rates, or Electricity rates under Charge in the cheap hours. From these prices Driftwood works out what a charge costs, and which hours are the cheapest.",
-    "• Choose your utility (United States): type its name, initials or your ZIP code, then tap your plan. A ZIP code shows the nearest ones first. The plans come with Driftwood: no account, no location and no internet needed. Recent plans come first. Each shows since when it is in force, and one marked Old may have changed: compare it with your bill.",
+    "• Choose your utility (United States): type its name, initials or your ZIP code, then tap your plan. A ZIP code shows the utilities that may serve it. The plans come with Driftwood: no account, no location and no internet needed. Recent plans come first. Each shows since when it is in force, and one marked Old may have changed: compare it with your bill.",
     "• By hand: tap a price to change it, and Change the hours for the times, the weekend, the months of a season and the holidays charged as weekends. This works without a utility too, in any country.",
     "• A charge at home is priced by the hours it ran in, with its season and weekend. A price you typed for a charge stays. Public AC and DC fast have prices of their own.",
-    "• Your home: with its address saved here or on the map, AC charging there is priced by your home plan, and elsewhere as Public AC. Tap The car is at home now, or enter the address.",
-    "• Ask when charging starts: as you plug in, a card shows the place and the price. Confirm it, change the price, or say that you aren't at home. It comes in Park only and goes by itself after a minute.",
-    "• What a drive costs is worked out from what the energy in the battery cost: home, public and fast charging together.",
+    "• Your home: with its address saved here or on the map, AC charging there is priced by your home plan, and elsewhere as Public AC. While the car's place isn't known, you can say on the charge whether it is at home. Tap The car is at home now, or enter the address.",
+    "• Ask when charging starts: a card shows the place and the price, as far as they are known. Confirm it, change the price, or say on AC whether you are at home. With charging hours it comes when the power does. It comes in Park only and goes by itself after a minute.",
+    "• What a drive costs is an estimate, from the prices of the charges before it: home, public and fast charging together.",
     "• Not part of a charge's cost: daily and monthly fees, and charges for peak power. Of a plan with price steps the first one counts. Where a plan is listed with the delivery only, add the supply price.",
     "• When the screen slept during a charge, Driftwood only sees it afterwards. It then counts your cheap hours, if the energy fits into them, and says so on the charge.",
     "• Source: Utility Rate Database by OpenEI (openei.org) and the plans checked by Ratebook (github.com/cbetz/ratebook), both open data, shortened for Driftwood."],
@@ -442,9 +442,9 @@
    {"title": "While the car charges", "lines": [
     "Battery says when the car is done and what it took: \"Charging, 80 % at 18:40\", and under it \"6.2 kWh so far, cost 0.93\". Home says when it is done, too. It needs the vehicle-data bridge.",
     "• The time is the car's own estimate for its charge limit, to the nearest five minutes. When the car gives none, none is shown.",
-    "• The cost needs a price for one kWh: Energy → Charging → Electricity rates. Without it you see the energy only. Tap Est. rate on the Charging page to change the price of this charge.",
+    "• The cost needs a price for one kWh: Energy → Charging → Electricity rates. Without it you see the energy only. While a charge runs, tap Est. rate on the Charging page to change its price.",
     "• Est. cost remaining is what is left to pay until your charge limit. It includes the energy that is lost while charging.",
-    "• Live charging curve: green is this charge, gold your average from earlier charges at the same battery %. Tap or drag to see both numbers. Gold goes on to your charge limit as far as earlier charges went.",
+    "• Live charging curve: green is this charge, gold your average from earlier charges at the same battery %, once there are some. Tap or drag to see the numbers. Gold goes on towards your charge limit as far as earlier charges went.",
     "• \"Charging error\" means the car itself reports a problem: connect the cable again or try another charger.",
     "• History, Charging has a line with how often the car has charged slow and fast.",
     "This is new. Compare it with the car's own charging screen, and tell us when the two don't agree."],
@@ -460,7 +460,7 @@
     "• A tire the car warns about turns amber at its wheel: \"Rear left tire: check it\". The car has no pressures to show, and \"No warning\" only means that its lamps are off.",
     "• As you get out, one card names what is still open: windows and the trunk. It comes once per stop, goes when all is closed or another gear is in, and stays away in camping and dog mode. Settings, \"Tell me what's open\" switches it off.",
     "• Driftwood learns your car: a door or window counts once the car has said both, closed and open. So open and close each of them once. Until then you may read \"Nothing open, as far as the car says\". \"Doors, windows, trunk and roof closed\" comes only when every one of them was read just now.",
-    "• The sunroof slides back on the picture as far as it is open. Car also lists the small rear side windows and the tailgate glass: Closed, or how far they are open.",
+    "• The sunroof slides back on the picture as far as it is open. Car also lists the small rear side windows and the tailgate glass: Closed, or how far they are open. A number without a % is the car's own, and not checked yet.",
     "This is new. Look twice before you rely on it, and tell us when a part is wrong."],
     "actions": ["tab:CAR", "settings:Tell me what's open"]},
    {"title": "Car health and service reminders", "lines": [

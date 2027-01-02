@@ -78,12 +78,14 @@ internal object WhatsNew {
     /** The notes of [version]; null: there are none. A file: not on the main thread. */
     fun notes(c: Context, version: String): String? =
         runCatching {
-            val asset = Lang.code().let { if (it == Lang.EN) "help/whats_new.txt" else "help/whats_new.$it.txt" }
-            val text = runCatching { c.assets.open(asset).bufferedReader().use { it.readText() } }.getOrElse {
-                c.assets.open("help/whats_new.txt").bufferedReader().use { it.readText() }
-            }
-            withBeta(betaNote(c), StockVersion.notes(text, version))
+            fun file(name: String) = runCatching { c.assets.open("help/$name").bufferedReader().use { it.readText() } }.getOrNull()
+            val own = Lang.code().takeIf { it != Lang.EN }?.let { file("whats_new.$it.txt") }
+            withBeta(betaNote(c), notes(own, file("whats_new.txt"), version))
         }.getOrNull()
+
+    /** Pure: [version]'s notes in the driver's language ([own]), else in [english]: a translation can lag behind. */
+    fun notes(own: String?, english: String?, version: String): String? =
+        own?.let { StockVersion.notes(it, version) } ?: english?.let { StockVersion.notes(it, version) }
 
     /** The note of the beta this is; null: it is no beta. */
     private fun betaNote(c: Context): String? =
