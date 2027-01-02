@@ -62,7 +62,7 @@ object RateBook {
         val (seasons, months) = Tariff.hoursOf(f.getOrElse(5) { "" }, prices.size)!!
         val (holidays, monday) = Tariff.daysOf(f.getOrElse(6) { "" })
         val since = date(f[1]); val updated = date(f[2])
-        val t = Tariff(prices, seasons, months, holidays, monday, of.name, f[0], since, updated, 't' in f[3], 'd' in f[3], 'p' in f[3], 'c' in f[3])
+        val t = Tariff(prices, seasons, months, holidays, monday, of.name, f[0], since, updated, 't' in f[3], 'd' in f[3], 'p' in f[3], 'c' in f[3], workSaturday = Tariff.workSaturday(f.getOrElse(6) { "" }))
         Plan(f[0], since, updated, t.copy(listed = t.terms), f.getOrElse(7) { "" }.split('|').filter { it.isNotEmpty() })
     }.getOrNull()
     private fun date(t: String): LocalDate? = t.takeIf { it.length == 8 }?.let { runCatching { LocalDate.parse(it, DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }

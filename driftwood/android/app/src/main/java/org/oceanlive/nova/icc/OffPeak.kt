@@ -55,7 +55,7 @@ object OffPeak {
         val all = (-1L..AHEAD).flatMap { n ->
             val d = today.plusDays(n); val zero = d.atStartOfDay()
             if (w.cheapest) home.cheap(d).map { Span(zero.plusMinutes(it.first.toLong()), zero.plusMinutes(it.last + 1L)) }
-            else (if (home.countsAsWeekend(d)) w.weekend else w.week).map { Span(zero.plusMinutes(it.start.toLong()), zero.plusMinutes((if (it.end > it.start) it.end else it.end + DAY).toLong())) }
+            else (if (home.copy(workSaturday = false).countsAsWeekend(d)) w.weekend else w.week).map { Span(zero.plusMinutes(it.start.toLong()), zero.plusMinutes((if (it.end > it.start) it.end else it.end + DAY).toLong())) }
         }.sortedBy { it.start }
         val one = ArrayList<Span>()
         for (s in all) {

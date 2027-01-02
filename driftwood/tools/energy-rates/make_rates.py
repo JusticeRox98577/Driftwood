@@ -22,7 +22,7 @@ The file, in UTF-8, one thing a line, fields between tabs:
     <utility> <number of plans> <newest update, yyyymmdd> <its number at the US Energy Information Administration, or nothing> <day its tariff was checked, yyyymmdd or nothing>      one a utility, by name
     (an empty line)
     =<the utility's place in that list, from 0>                                  then its plans: the checked ones first, then by year, newest first:
-    <plan> <in force since, yyyymmdd or nothing> <updated or checked, yyyymmdd> <flags> <prices, dearest first> <hours, as car/Tariff.kt writes them> <holidays that count as weekend, or nothing> <names it had before, between |>
+    <plan> <in force since, yyyymmdd or nothing> <updated or checked, yyyymmdd> <flags> <prices, dearest first> <hours, as car/Tariff.kt writes them> <holidays that count as weekend, and S where a Saturday does not, or nothing> <names it had before, between |>
 Flags: t, d, as above; p: the delivery only; c: checked in the company's own tariff. At the end of a line nothing is written for empty fields.
 """
 import collections
@@ -52,7 +52,7 @@ def entry(p):
     if prices != sorted(set(prices), reverse=True):
         hours, prices = again(hours, prices)
     return dict(name=p["name"], since=day(p.get("since") or p.get("effective")), updated=max(day(p["updated"]), day(p.get("checked"))), flags=flags,
-                prices=",".join(f"{x:.5f}".rstrip("0").rstrip(".") for x in prices), hours=hours, holidays=p.get("holidays", ""), was=[])
+                prices=",".join(f"{x:.5f}".rstrip("0").rstrip(".") for x in prices), hours=hours, holidays=" ".join(filter(None, [p.get("holidays"), "S" * (p.get("saturday") == "weekday")])), was=[])
 
 
 def again(hours, prices):
@@ -94,7 +94,8 @@ def earlier(wattalog):
 def main(wattalog, target=TARGET):
     us = wattalog / "data/us"
     plans = json.loads((us / "plans.json").read_text("utf-8"))
-    numbers = {c["id"]: str(c.get("eiaid") or "") for c in json.loads((us / "companies.json").read_text("utf-8"))}
+    companies = {c["id"]: c for c in json.loads((us / "companies.json").read_text("utf-8"))}
+    numbers = {i: str(c.get("eiaid") or "") for i, c in companies.items()}
     was = earlier(wattalog)
     books, number, out = collections.defaultdict(dict), {}, collections.Counter()
     for p in plans:
@@ -106,7 +107,8 @@ def main(wattalog, target=TARGET):
             continue
         e = entry(p)
         e["was"] = was.get((p["company"], p["key"]), []) if p.get("checked") else []
-        utility, key = p["utility"], (e["name"], "p" in e["flags"])
+        # OpenEI's name of it, which tells the states apart and is in saved plans; a company that OpenEI doesn't have goes by its own
+        utility, key = p.get("utility") or companies[p["company"]]["name"], (e["name"], "p" in e["flags"])
         if number.setdefault(utility, numbers[p["company"]]) != numbers[p["company"]]:
             sys.exit(f"{utility}: more than one number")
         had = books[utility].get(key)

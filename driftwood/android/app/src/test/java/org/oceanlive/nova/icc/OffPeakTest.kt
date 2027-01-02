@@ -167,6 +167,18 @@ class OffPeakTest {
         assertEquals("the Monday", "21:00-16:00", due(plan("IN +"), 2027, 7, 5, 8)); assertEquals("21:00-07:00", due(plan("IN"), 2027, 7, 5, 6)); assertEquals("23:00-07:00", due(plan("IN"), 2027, 7, 5, 8))
     }
 
+    /** Where Saturday has the weekday's hours, only Sunday and the holidays have the other ones, a holiday on a Saturday too; "weekends" set by hand keep their Saturday. */
+    @Test fun saturdayAsAWeekday() {
+        fun plan(days: String) = listed("EV\t20270101\t20270102\tc\t0.4,0.1\taaaaaaaaaaaa|b0a420b1380/b0a960b1260\t$days")
+        // March 6, 2027 is a Saturday, December 25 too
+        assertEquals("23:00-07:00", due(plan("S"), 2027, 3, 6, 3)); assertEquals("over midnight into Sunday's", "23:00-16:00", due(plan("S"), 2027, 3, 6, 8))
+        assertEquals("21:00-07:00", due(plan("S"), 2027, 3, 7, 17)); assertEquals("as before without it", "23:00-16:00", due(plan(""), 2027, 3, 6, 3))
+        assertEquals("23:00-16:00", due(plan("CH S"), 2027, 12, 25, 8)); assertEquals("21:00-16:00", due(plan("CH S"), 2027, 12, 25, 17))
+        val own = OffPeak.Want(true, week = listOf(Settings(true, 60, 300)), weekend = listOf(Settings(true, 600, 840)))
+        assertEquals("10:00-14:00", due(own, LocalDateTime.of(2027, 3, 6, 8, 0), plan("S")))
+        assertTrue(plan("CH S").untouched); assertFalse(plan("CH S").copy(workSaturday = false).untouched); assertTrue(plan("CH S").changedIn(plan("CH")))
+    }
+
     /** Every hour the same, or no price: nothing to wait for, and the car doesn't wait either. */
     @Test fun nothingToWaitFor() {
         for (t in listOf(Tariff.simple(), Tariff.simple(.3, .3), Tariff.simple(.3, null))) assertEquals("off", due(cheapest, at(1, 3), t))

@@ -72,7 +72,7 @@ class ElectricityRatesScreensTest {
 
     /** German has the longest words, Arabic runs from the right. */
     @Test fun inOtherLanguages() {
-        for (code in listOf("de", "ar")) { Lang.loadJson(File("src/main/assets/lang/$code.json").readText(), code = code); screen.unsafeUpdateConfig(tall(953, 2400)); one("hours-$code", NovaLooks.Stock, true, rates(PlanView.HOURS))
+        for (code in listOf("de", "ar")) { Lang.loadJson(File("src/main/assets/lang/$code.json").readText(), code = code); screen.unsafeUpdateConfig(tall(953, 2400)); one("hours-$code", NovaLooks.Stock, true, rates(PlanView.HOURS)); one("saturday-$code", NovaLooks.Stock, true, rates(PlanView.HOURS, sample.copy(workSaturday = true)))
             val ev = plans(RateBook.find(all, "sdge").first()).first { it.name.startsWith("EV-TOU-5") }.tariff; one("new-$code", NovaLooks.Stock, true, rates(PlanView.PLAN, ev.withPrice(0, .6).let { it.copy(listed = it.terms) }, now = ev))
             schedule("-$code", NovaLooks.Stock, true) }
     }

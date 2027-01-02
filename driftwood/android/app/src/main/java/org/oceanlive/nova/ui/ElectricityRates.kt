@@ -236,7 +236,7 @@ private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(Forma
     val day = if (weekend) s.weekend else s.week
     fun set(d: Tariff.Day) = save(t.withSeason(season, if (weekend) s.copy(weekend = d) else if (same && !weekend) Tariff.Season(d) else s.copy(week = d)))
     Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        EnergyTabs(listOf("Weekdays", "Weekends"), if (weekend) "Weekends" else "Weekdays") { weekend = it == "Weekends" }
+        EnergyTabs(listOf(weekName(t), weekendName(t)), if (weekend) weekendName(t) else weekName(t)) { weekend = it == weekendName(t) }
         val money = energyMoney
         // a price no hour has yet is among them, so that it can be given to one
         val labels = t.prices.indices.map { n -> (if (t.seasons[season].let { n in t.numbers(it) }) name(n) else "New price").let { Lang.t(it) } + "  " + Lang.value(money.rate(t.price(n))) }
@@ -277,6 +277,7 @@ private fun day(d: LocalDate) = d.format(DateTimeFormatter.ofLocalizedDate(Forma
             if (t.seasons.size > 1) EnergyLink("Remove this season", energyInk) { save(t.withoutSeason(season)); show(0) }
         }
         if (t.seasons.any { it.week != it.weekend }) {
+            Row { Chip("Saturday counts as a weekday", t.workSaturday) { save(t.copy(workSaturday = !t.workSaturday)) } }
             Heading("Holidays charged as weekends")
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
