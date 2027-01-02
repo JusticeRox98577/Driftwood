@@ -195,6 +195,45 @@ class StockSettingsTest {
         for (t in listOf("", "Short", "No dot at the end")) assertEquals(t, stockLine(t))
     }
 
+    /** Where a sentence ends in each script, and where a dot only shortens a word. */
+    @Test fun theFirstSentenceInEveryLanguage() {
+        for ((text, first) in listOf(
+            "Nur wenn nötig, z. B. Musik. Danach aus." to "Nur wenn nötig, z. B. Musik", "Nur z.\u00A0B. Musik. Danach." to "Nur z.\u00A0B. Musik",
+            "Es kostet ca. 5 kWh. „Aus“ hilft." to "Es kostet ca. 5 kWh", "Nur in P. Das Auto steht." to "Nur in P", "Für 20 s. Nur in P." to "Für 20 s",
+            "Ouvre une app, p. ex. Spotify. « Arrêt » la ferme." to "Ouvre une app, p. ex. Spotify", "Pourquoi ? Parce que." to "Pourquoi ?",
+            "Solo en EE. UU. y Canadá. ¿Otro país?" to "Solo en EE. UU. y Canadá", "Musik, f.eks. Spotify. Kun i P." to "Musik, f.eks. Spotify",
+            "Темно вночі. Вдень світло." to "Темно вночі", "Звук, т. е. музыка. Только в P." to "Звук, т. е. музыка",
+            "画面を暗くします（夜だけ）。昼は明るくします。" to "画面を暗くします", "「オフにしますか？」と聞きます。次へ。" to "「オフにしますか？」と聞きます",
+            "为什么？因为。" to "为什么？", "화면을 켭니다. 12V도 봅니다." to "화면을 켭니다", "يطفئ الشاشة (ليلًا). ثم يشغلها." to "يطفئ الشاشة", "هل تريد؟ نعم." to "هل تريد؟",
+        )) assertEquals(first, FirstSentence.of(text))
+    }
+
+    /**
+     * Another language shows a cut note too: the first sentence of the whole note's translation, or the words the table has for the
+     * line itself. So for every note there is a translation of, in every language, and the same when it is looked up twice.
+     */
+    @Test fun aCutNoteIsTranslated() {
+        val own = listOf(org.oceanlive.nova.Source.HEAD_UNIT, org.oceanlive.nova.Source.OBD, org.oceanlive.nova.Source.HEAD_UNIT_OBD, org.oceanlive.nova.Source.DEMO).map(::carDataHelp) +
+            listOf(true, false).flatMap { listOf(VoiceUiText.commandsSub(it), VoiceUiText.wakeSub(it)) }
+        val rows = Regex("""SettingSwitch\("[^"]*", "([^"$]+)",\s""").let { r -> java.io.File("src/main/java").walk().filter { it.extension == "kt" }.flatMap { r.findAll(it.readText()).map { m -> m.groupValues[1] } }.toSet() }
+        assertTrue("${rows.size}", rows.size >= 7)
+        try {
+            for (t in Tongue.entries) if (t != Tongue.ENGLISH) {
+                val json = java.io.File("src/main/assets/lang/${t.code}.json").readText(); val table = org.json.JSONObject(json)
+                Lang.loadJson(json, code = t.code)
+                val whole = table.keySet().filter { '{' !in it }
+                for (n in own + rows) assertTrue("${t.code} lacks: $n", table.has(n) || table.has(stockLine(n)))
+                for (n in whole) { val line = stockLine(n)
+                    if (line == n || line.isEmpty()) continue
+                    val said = table.optString(line).ifEmpty { if (table.getString(n) == n) line else FirstSentence.of(table.getString(n)).ifBlank { line } }
+                    assertEquals("${t.code}: $n", said, Lang.t(line)); if (!table.has(said)) assertEquals("${t.code} twice: $n", said, Lang.t(said))
+                }
+                assertEquals("beside another", "${Lang.t(stockLine(UPDATES))}  ·  ${Lang.t("Build 55")}", Lang.t("${stockLine(UPDATES)}  ·  Build 55"))
+            }
+        } finally { Lang.loadJson("{}", translated = false) }
+    }
+    private val UPDATES = "ADB tools, car checks, tests and uploads."
+
     /** The one list draws the section's own version: it says when the picture goes away, as the page does. */
     @Test fun theListSaysWhenTheSideCameraCloses() {
         val code = java.io.File("src/main/java/org/oceanlive/nova/ui/TurnCameraSettings.kt").readText()

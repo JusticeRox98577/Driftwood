@@ -371,7 +371,7 @@ object ClimateAutoOnStart {
     private fun log(s: String) = DriveLog.add("climate AUTO: $s")
     private fun setStatus(c: Context, s: String) {
         val stamp = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
-        val line = "$stamp: $s"
+        val line = "$stamp: ${org.oceanlive.nova.ui.Lang.t(s)}"
         _status.value = line
         prefs(c).edit().putString(KEY_LAST, line).apply()
     }

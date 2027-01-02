@@ -46,8 +46,8 @@ class ElectricityRatesScreensTest {
             }
         }
     }
-    private fun rates(view: PlanView, home: Tariff = sample, typed: String = "", u: List<RateBook.Utility> = all): Pair<RatePreview, @Composable () -> Unit> =
-        RatePreview(view, typed, u, if (view == PlanView.PLANS) plans(u.first()) else emptyList(), today) to { RateSettings(ChargeRates(home, .34, .49, ChargeSource.Home)) {} }
+    private fun rates(view: PlanView, home: Tariff = sample, typed: String = "", u: List<RateBook.Utility> = all, now: Tariff? = null): Pair<RatePreview, @Composable () -> Unit> =
+        RatePreview(view, typed, u, if (view == PlanView.PLANS) plans(u.first()) else emptyList(), today, now = now) to { RateSettings(ChargeRates(home, .34, .49, ChargeSource.Home)) {} }
     private fun one(name: String, look: NovaLook, night: Boolean, r: Pair<RatePreview, @Composable () -> Unit>) = shot(name, look, night, r.first, r.second)
 
     @Test fun planInEveryLook() { for ((l, n) in looks) one("plan", l, n, rates(PlanView.PLAN)) }
@@ -61,6 +61,12 @@ class ElectricityRatesScreensTest {
             one("find", l, n, rates(PlanView.UTILITIES, typed = "pow")); one("none", l, n, rates(PlanView.UTILITIES, typed = "qqq"))
             one("plans", l, n, rates(PlanView.PLANS, u = RateBook.find(all, "pge"))); one("plansOld", l, n, rates(PlanView.PLANS, u = old))
             one("old", l, n, rates(PlanView.PLAN, plans(RateBook.find(all, "pge").first()).first { it.tariff.prices.size > 4 }.tariff.copy(updated = LocalDate.of(2015, 1, 1))))
+            // picked as it is listed; one whose prices changed since; and one the driver changed, which is offered nothing
+            val ev = plans(RateBook.find(all, "sdge").first()).first { it.name.startsWith("EV-TOU-5") }.tariff
+            val before = ev.withPrice(0, .6).let { it.copy(listed = it.terms, checked = false, since = LocalDate.of(2026, 6, 1), updated = LocalDate.of(2026, 7, 1)) }
+            one("checked", l, n, rates(PlanView.PLAN, ev, now = ev)); one("new", l, n, rates(PlanView.PLAN, before, now = ev)); one("changed", l, n, rates(PlanView.PLAN, before.withPrice(1, .5), now = ev))
+            val month = plans(RateBook.find(all, "hawaiian").first { it.checked != null }); one("month", l, n, rates(PlanView.PLAN, month.first { it.tariff.changes != null }.tariff)); one("months", l, n, rates(PlanView.PLANS, u = listOf(RateBook.find(all, "peco").first())))
+            one("saturday", l, n, rates(PlanView.HOURS, plans(RateBook.find(all, "seattle").first()).first { it.tariff.workSaturday }.tariff))
             one("own", l, n, rates(PlanView.PLAN, Tariff.simple(.3, .12)))
         }
         screen.unsafeUpdateConfig(tall(640, 1900)); one("narrow", NovaLooks.Stock, true, rates(PlanView.HOURS))
@@ -68,7 +74,9 @@ class ElectricityRatesScreensTest {
 
     /** German has the longest words, Arabic runs from the right. */
     @Test fun inOtherLanguages() {
-        for (code in listOf("de", "ar")) { Lang.loadJson(File("src/main/assets/lang/$code.json").readText(), code = code); screen.unsafeUpdateConfig(tall(953, 2400)); one("hours-$code", NovaLooks.Stock, true, rates(PlanView.HOURS)); schedule("-$code", NovaLooks.Stock, true) }
+        for (code in listOf("de", "ar")) { Lang.loadJson(File("src/main/assets/lang/$code.json").readText(), code = code); screen.unsafeUpdateConfig(tall(953, 2400)); one("hours-$code", NovaLooks.Stock, true, rates(PlanView.HOURS)); one("saturday-$code", NovaLooks.Stock, true, rates(PlanView.HOURS, sample.copy(workSaturday = true)))
+            val ev = plans(RateBook.find(all, "sdge").first()).first { it.name.startsWith("EV-TOU-5") }.tariff; one("new-$code", NovaLooks.Stock, true, rates(PlanView.PLAN, ev.withPrice(0, .6).let { it.copy(listed = it.terms) }, now = ev))
+            schedule("-$code", NovaLooks.Stock, true) }
     }
 
     /** Every picture decodes and shows something, on dark and on light, and fills no more than its place. */
@@ -103,14 +111,14 @@ class ElectricityRatesScreensTest {
         Lang.loadJson(File("src/main/assets/lang/ar.json").readText(), code = "ar"); set("-ar")
     }
 
-    /** A ZIP code typed, one without plans, those near a place (Denver), and the key where the place isn't known. */
+    /** A ZIP code typed, one near a state's border, one that isn't there, those near a place (Denver), and the key where the place isn't known. */
     @Test fun utilitiesOfAPlace() {
         val areas = File("src/main/assets/${UtilityAreas.FILE}").inputStream().use(UtilityAreas::read)
         screen.unsafeUpdateConfig(tall(1080, 1920))
         fun set(tag: String) { for ((l, n) in listOf(NovaLooks.Driftwood to true, NovaLooks.Driftwood to false, NovaLooks.Stock to true, NovaLooks.Stock to false)) {
             fun page(name: String, typed: String = "", at: LatLon? = null, note: String? = null) =
                 RatePreview(PlanView.UTILITIES, typed, all, today = today, areas = areas, at = at, note = note).let { shot("zip-$name$tag", l, n, it) { AsRead { RateSettings(ChargeRates(sample, .34, .49, ChargeSource.Home)) {} } } }
-            page("typed", "60134"); page("houston", "77002"); page("none", "15033"); page("near", at = LatLon(39.74, -104.99)); page("key"); page("refused", note = "Driftwood doesn't have location access.")
+            page("typed", "60134"); page("houston", "77002"); page("none", "99999"); page("states", "37402"); page("near", at = LatLon(39.74, -104.99)); page("key"); page("refused", note = "Driftwood doesn't have location access.")
         } }
         set("")
         Lang.loadJson(File("src/main/assets/lang/ar.json").readText(), code = "ar"); set("-ar")

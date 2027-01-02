@@ -377,7 +377,7 @@ object InstallText {
     fun progressLine(job: InstallJob): String? {
         val d = job.phase as? InstallPhase.Downloading ?: return null
         return listOfNotNull(sizeText(d.bytes, d.total), speedText(job.bytesPerSecond), etaText(d.bytes, d.total, job.bytesPerSecond))
-            .joinToString(" · ")
+            .joinToString(" · ") { org.oceanlive.nova.ui.Lang.t(it) }
     }
 
     /**

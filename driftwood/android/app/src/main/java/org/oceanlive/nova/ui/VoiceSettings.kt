@@ -201,11 +201,12 @@ fun VoiceSettings() {
         // ---- "Hey Nova"
         SubTitle("Hey Nova", stock = false)
         val armed by org.oceanlive.nova.voice.WakeListener.armed.collectAsState()
+        val phone by org.oceanlive.nova.voice.WakeListener.offForPhone.collectAsState()
         OnFirst(StockFirst.WAKE) { SwitchRow("Listen for \"Hey Nova\"", VoiceUiText.wakeSub(copilotStatus.ready), wake) {
             wake = it; org.oceanlive.nova.voice.WakeListener.setEnabled(context, it)
         } }
         if (wake && leftOut(StockFirst.WAKE)) SettingTitle("Hey Nova")
-        if (wake) SettingStatus(VoiceUiText.wakeStatus(on, ready, armed), Modifier.padding(top = 4.dp), if (armed) NovaColors.Good else NovaColors.Muted)
+        if (wake) SettingStatus(VoiceUiText.wakeStatus(on, ready, armed, phone), Modifier.padding(top = 4.dp), if (armed) NovaColors.Good else NovaColors.Muted)
 
         // ---- what can I say
         OnFirst(StockFirst.SAY) { SubTitle("What can I say") }

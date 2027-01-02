@@ -333,7 +333,7 @@
   {"section": "voice", "entries": [
    {"title": "\"Hey Nova\"", "lines": [
     "Turn on Settings → Voice → Listen for \"Hey Nova\" to start a command by saying \"Hey Nova\" instead of tapping the mic. It's off until you turn it on.",
-    "It listens on the car only while the screen is on, and steps aside for calls, CarPlay and other apps using the microphone. Listening for it happens on the car and nothing is sent. What you say after \"Hey Nova\" is handled like a tap on the mic: with the copilot on, anything that isn't a clear command is sent as audio to Ocean Live to be turned into text.",
+    "It listens on the car only while the screen is on, and steps aside for calls and other apps using the microphone. While CarPlay or Android Auto is connected it's off, so Siri, Gemini and calls get the microphone; the mic button still works. Listening for it happens on the car and nothing is sent. What you say after \"Hey Nova\" is handled like a tap on the mic: with the copilot on, anything that isn't a clear command is sent as audio to Ocean Live to be turned into text.",
     "A dot on the mic button shows it's listening. It needs voice commands on and the voice model downloaded."],
     "actions": ["settings:Voice"]},
    {"title": "Natural voice", "lines": [
@@ -390,12 +390,13 @@
     "actions": ["tab:BATTERY", "settings:Charging"]},
    {"title": "Electricity rates", "lines": [
     "Energy → Charging → Electricity rates, or Electricity rates under Charge in the cheap hours. From these prices Driftwood works out what a charge costs, and which hours are the cheapest.",
-    "• Choose your utility (United States): type its name or initials, then tap your plan. The plans come with Driftwood: no account, no location and no internet needed. Recent plans come first. Each shows since when it is in force, and one marked Old may have changed: compare it with your bill.",
+    "• Choose your utility (United States): type its name or initials, then tap your plan. The plans come with Driftwood: no account, no location and no internet needed. Plans with a check mark were checked in the utility's own tariff in the year beside it, and come first, then the newest. One marked Old may have changed: compare it with your bill.",
+    "• When an update of Driftwood brings new prices for your plan, a line under its name offers them: one tap takes them. A plan you changed yourself stays as it is.",
     "• By hand: tap a price to change it, and Change the hours for the times, the weekend, the months of a season and the holidays charged as weekends. This works without a utility too, in any country.",
     "• A charge at home is priced by the hours it ran in, with its season and weekend. A price you typed for a charge stays. Public AC and DC fast have prices of their own.",
     "• Not part of a charge's cost: daily and monthly fees, and charges for peak power. Of a plan with price steps the first one counts. Where a plan is listed with the delivery only, add the supply price.",
     "• When the screen slept during a charge, Driftwood only sees it afterwards. It then counts your cheap hours, if the energy fits into them, and says so on the charge.",
-    "• Source: Utility Rate Database by OpenEI (openei.org) and the plans checked by Ratebook (github.com/cbetz/ratebook), both open data, shortened for Driftwood."],
+    "• Source: Wattalog (github.com/cariacou/wattalog), which has the plans from OpenEI's Utility Rate Database (openei.org), from Ratebook (github.com/cbetz/ratebook) and from the utilities' own tariffs; shortened for Driftwood."],
     "actions": ["tab:BATTERY"]}
   ]},
   {"section": "climate", "entries": [

@@ -325,7 +325,7 @@ private fun RowProgress(job: InstallJob) {
 internal fun storeProgressText(job: InstallJob): String {
     val pct = (job.phase as? InstallPhase.Downloading)?.let { InstallText.percent(it.bytes, it.total) }
     return listOfNotNull(InstallText.phaseLabel(job.phase, job.kind), pct?.let { "$it%" }, InstallText.progressLine(job),
-        job.detail?.takeIf { job.phase == InstallPhase.ReadyToInstall && it.isNotBlank() }).joinToString(" · ")
+        job.detail?.takeIf { job.phase == InstallPhase.ReadyToInstall && it.isNotBlank() }).joinToString(" · ") { Lang.t(it) }
 }
 
 /** What a Store row's button does, with its word. */

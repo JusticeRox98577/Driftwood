@@ -52,6 +52,10 @@ internal fun seasonName(t: Tariff, season: Int): String {
     return when { m.size == 1 -> name(m[0]); run -> "${name(m.first())} – ${name(m.last())}"; else -> m.joinToString(", ") { name(it) } }
 }
 
+/** What the two kinds of days of a plan are called. */
+internal fun weekName(t: Tariff): String = if (t.workSaturday) "Monday to Saturday" else "Weekdays"
+internal fun weekendName(t: Tariff): String = if (t.workSaturday) "Sundays" else "Weekends"
+
 /** Weekdays and the weekend of [season]; one bar where they are the same. [minute]: now, on the bar of [today]. */
 @Composable
 internal fun PlanBars(t: Tariff, season: Tariff.Season, h24: Boolean, today: LocalDate? = null, minute: Int? = null) {
@@ -59,8 +63,8 @@ internal fun PlanBars(t: Tariff, season: Tariff.Season, h24: Boolean, today: Loc
     val off = today != null && t.countsAsWeekend(today)
     if (season.week == season.weekend) PlanBar("Every day", t, season.week, all, h24, minute)
     else {
-        PlanBar("Weekdays", t, season.week, all, h24, minute.takeIf { !off }, times = false)
-        PlanBar("Weekends", t, season.weekend, all, h24, minute.takeIf { off })
+        PlanBar(weekName(t), t, season.week, all, h24, minute.takeIf { !off }, times = false)
+        PlanBar(weekendName(t), t, season.weekend, all, h24, minute.takeIf { off })
     }
 }
 

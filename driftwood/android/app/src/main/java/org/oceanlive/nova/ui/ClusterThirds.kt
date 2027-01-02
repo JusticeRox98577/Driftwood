@@ -233,7 +233,13 @@ private fun BigBattery(view: ClusterView, c: ClusterCharge, p: ClusterPlaces, in
 @Composable
 private fun LimitSign(limit: String, ink: BoardInk) =
     Column(Modifier.fillMaxSize().border(3.dp, ink.quiet, RoundedCornerShape(13.dp)).semantics { contentDescription = "Speed limit $limit" }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Say("LIMIT", ink.quiet, 20f, Bold, Modifier.padding(top = 3.dp), line = 23f)
+        // a longer word than the English one is written as small as it takes to stand inside the line
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.padding(start = 6.dp, top = 3.dp, end = 6.dp)) {
+            val word = Lang.t("LIMIT")
+            val measure = rememberTextMeasurer(1)
+            val wide = remember(word, measure) { measure.measure(word, TextStyle(fontFamily = NunitoSans, fontWeight = Bold, fontSize = 20.sp, letterSpacing = 0.sp), softWrap = false, maxLines = 1).size.width }
+            Say("LIMIT", ink.quiet, 20f * ((constraints.maxWidth - 1f) / wide).coerceAtMost(1f), Bold, line = 23f)
+        }
         Say(limit, ink.ink, if (limit.length < 3) 38f else 32f, Bold, line = 40f)
     }
 
@@ -256,7 +262,7 @@ internal fun TripThird(t: ClusterTrip, ink: BoardInk, calm: Boolean) {
         }
         if (facts.isNotEmpty()) {
             // under the arrow, and the second percent on this display says which one it is
-            if (calm) Say(facts.joinToString("  ·  ") { (v, _) -> v } + if (t.arrivalPct != null) " there" else "", ink.quiet, 28f, modifier = Modifier.padding(start = 43.dp, top = 14.dp))
+            if (calm) Say(facts.joinToString("  ·  ") { (v, _) -> Lang.value(Lang.t(v)) } + if (t.arrivalPct != null) " " + Lang.t("there") else "", ink.quiet, 28f, modifier = Modifier.padding(start = 43.dp, top = 14.dp))
             else Facts(facts, ink)
         }
     }

@@ -122,7 +122,7 @@ internal object HealthText {
     fun readAt(r: HealthWatch.Round?, now: Long): String =
         if (r == null || r.result.read == 0) "" else if (now - r.at in 0..2 * 60_000L) ". Read just now" else ". Read at " + clock(r.at)
     /** Settings' line, and the other looks' card: what was found, else what the headline says. */
-    fun summary(r: CarHealth.Result?): String = r?.found?.firstOrNull()?.found?.substringBefore(". ")?.let { first -> if (r.found.size > 1) "$first, and ${r.found.size - 1} more" else first } ?: CarHealth.headline(r)
+    fun summary(r: CarHealth.Result?): String = r?.found?.firstOrNull()?.found?.substringBefore(". ")?.let { first -> if (r.found.size > 1) Lang.fill("{0}, and {1} more", Lang.t(first), "${r.found.size - 1}") else first } ?: CarHealth.headline(r)
     /** While nobody has compared the car's signals with a car. */
     const val GUESS = "What these signals mean is unconfirmed: the car's own warnings count"
     /** A job that hasn't been set up yet. */

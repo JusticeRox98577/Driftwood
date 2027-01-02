@@ -1,5 +1,6 @@
 package org.oceanlive.nova.icc
 
+import org.oceanlive.nova.ui.Lang
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -460,9 +461,9 @@ object AutoSeatHeat {
             val x = s.seat(seat)
             when {
                 !x.managed -> null
-                x.overridden -> "${seat.label.lowercase(Locale.ROOT)} left to you"
-                seat == Seat.WHEEL -> if (x.level > 0) "wheel on" else null
-                else -> "${seat.label.lowercase(Locale.ROOT)} ${if (x.level == 0) "off" else "level ${x.level}"}"
+                x.overridden -> Lang.fill("{0} left to you", Lang.t(seat.label.lowercase(Locale.ROOT)))
+                seat == Seat.WHEEL -> if (x.level > 0) Lang.t("wheel on") else null
+                else -> Lang.t(seat.label.lowercase(Locale.ROOT)).let { if (x.level == 0) "$it ${Lang.t("off")}" else Lang.fill("{0} level {1}", it, "${x.level}") }
             }
         }.joinToString(", ").ifEmpty { "warming" }
         Phase.DONE -> "This drive: ${s.why ?: "done"}"

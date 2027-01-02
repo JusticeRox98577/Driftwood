@@ -99,10 +99,11 @@ internal fun OffPeakControls(c: ChargeStartStop.State?) {
         OutlinedButton(onClick = { org.oceanlive.nova.voice.VoiceNav.open(Tab.BATTERY, "rates"); openTab(Tab.BATTERY) }, modifier = Modifier.padding(top = 12.dp)) { Text("Electricity rates") }
     } else {
         // the two halves of the week, one under the other while they differ or the driver wants them to
+        val weekend = home.copy(workSaturday = false).countsAsWeekend(now.toLocalDate())       // by hand a Saturday is one, whatever the plan says
         var apart by remember { mutableStateOf(want.week != want.weekend) }
         SettingSwitch("Other hours at weekends", null, apart, { apart = it; if (!it) set(want.copy(weekend = want.week)) }, Modifier.padding(top = 12.dp), enabled = parked)
-        Windows(if (apart) "Weekdays" else null, want.week, parked, h.h24, h.minute.takeIf { !apart || !home.countsAsWeekend(now.toLocalDate()) }, want.on) { set(if (apart) want.copy(week = it) else want.copy(week = it, weekend = it)) }
-        if (apart) Windows("Weekends", want.weekend, parked, h.h24, h.minute.takeIf { home.countsAsWeekend(now.toLocalDate()) }, want.on) { set(want.copy(weekend = it)) }
+        Windows(if (apart) "Weekdays" else null, want.week, parked, h.h24, h.minute.takeIf { !apart || !weekend }, want.on) { set(if (apart) want.copy(week = it) else want.copy(week = it, weekend = it)) }
+        if (apart) Windows("Weekends", want.weekend, parked, h.h24, h.minute.takeIf { weekend }, want.on) { set(want.copy(weekend = it)) }
     }
     val new = if (OffPeak.CONFIRMED) "" else "${org.oceanlive.nova.OwnerPreview.NEW}: look whether it waits, and whether it is charged in the morning"
     if (remember(want, home, now.toLocalDate()) { OffPeak.several(want, home, now) }) SettingNote(LATER, Modifier.padding(top = 12.dp), line = LATER)
