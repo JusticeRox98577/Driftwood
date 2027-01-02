@@ -296,8 +296,10 @@ internal fun rememberHomeProjection(
     }
     val asked = HomeProjection.openAsked
     if (asked != null && active && host != null && !expanded) LaunchedEffect(asked) {
-        withTimeoutOrNull(3_000) { while (bounds.isEmpty || !window.isWindowFocused) kotlinx.coroutines.delay(50) }
-        if (HomeProjection.takeOpen(asked)) openNow()
+        fun here() = !bounds.isEmpty && window.isWindowFocused
+        withTimeoutOrNull(3_000) { while (!here()) kotlinx.coroutines.delay(50) }
+        // (who went elsewhere meanwhile isn't called back)
+        if (HomeProjection.takeOpen(asked) && here()) openNow()
     }
     // Keep the cutout through supported page changes. Clear it when the frame exits.
     // Capture the outgoing theme's slot before Compose disposes its layout.

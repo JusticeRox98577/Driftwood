@@ -2122,8 +2122,11 @@ class BackButtonService : AccessibilityService() {
             running?.get()?.let { s -> s.main.post { if (!s.destroyed && s.coastChosen && !s.coastShowing && s.panelHolds()) s.leaveCoastPlay() } }
         }
 
-        /** Whose window has the driver's touches now, Android's own included; null: not known. */
-        internal fun usedPackage(): String? = running?.get()?.takeIf { !it.destroyed }?.let { s -> runCatching { s.rootInActiveWindow?.packageName?.toString() }.getOrNull() }
+        /** Whose window has the driver's touches now, Android's own included; null: not known. Off the main thread: the app in front answers, as slowly as it is. */
+        @Suppress("DEPRECATION")
+        internal fun usedPackage(): String? = running?.get()?.takeIf { !it.destroyed }?.let { s ->
+            runCatching { s.rootInActiveWindow?.let { root -> root.packageName?.toString().also { root.recycle() } } }.getOrNull()
+        }
 
         /** Driftwood's own screen is what is seen, with CoastPlay in its window, whichever of the two was touched last (main thread). */
         internal fun panelInView(): Boolean = running?.get()?.let { !it.destroyed && it.panelHolds() && it.ownInFront() } ?: false
