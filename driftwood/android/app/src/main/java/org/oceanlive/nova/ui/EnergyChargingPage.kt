@@ -43,8 +43,9 @@ internal fun ChargeSession.sourceLabel() = ChargeSource.entries.find { it.name =
  * what is usual, on AC or [fast].
  */
 internal fun chargeShare(c: ChargeSession?, percent: Double?, fast: Boolean): Double {
-    val now = c?.takenKwh?.takeIf { c.addedKwh >= 1 && it >= c.addedKwh }?.let { c.addedKwh / it }
-    return (now ?: percent?.div(100))?.takeIf { it in .7..1.0 } ?: if (fast) .95 else .9
+    // (only where nothing of it was missed: what wasn't read isn't lost)
+    val now = c?.supplied?.takeIf { c.addedKwh >= 1 }?.let { c.addedKwh / it }
+    return listOfNotNull(now, percent?.div(100)).firstOrNull { it in .7..1.0 } ?: if (fast) .95 else .9
 }
 /** Pure: what has still to go in from [level] to [limit] percent: by [available], the energy that is in now, else by the battery's [size]. */
 internal fun toLimitKwh(level: Double?, limit: Double?, available: Double?, size: Double): Double? = when {
@@ -112,7 +113,9 @@ private val periods = listOf("7 days","30 days","365 days","All recorded")
             }
             // by what the car says is left, or by the battery's size where that reading isn't to be trusted
             val size = remember { if (preview) org.oceanlive.nova.obd.Battery.BIG else org.oceanlive.nova.obd.Battery.of(org.oceanlive.nova.Prefs(context).obdBattery) }.usableKwh
-            val left = toLimitKwh(level,limit,available,size)?.let { kwh -> rate?.times(kwh / chargeShare(active, stats.efficiency, source == ChargeSource.Fast)) }
+            // all there are of its kind, whatever the history below shows
+            val before = remember(history, source) { ChargingStats(history.filter { it.dc == (source == ChargeSource.Fast) }).efficiency }
+            val left = toLimitKwh(level,limit,available,size)?.let { kwh -> rate?.times(kwh / chargeShare(active, before, source == ChargeSource.Fast)) }
             val atLimit = Metric(limit?.let { "Range at %.0f%%".format(it) } ?: "Range at limit",
                 targetRange.shown("%.0f "+units.distance), if (targetRange != null) "Estimated" else null)
             Column(tile) {

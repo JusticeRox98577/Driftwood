@@ -185,6 +185,8 @@ class EnergyChargingTest {
         assertEquals(.9, share(9.0, 10.0, 80.0), 1e-9); assertEquals("too little to tell yet", .8, share(.5, 1.0, 80.0), 1e-9)
         assertEquals(.9, share(5.0, null), 1e-9); assertEquals(.95, share(5.0, null, fast = true), 1e-9); assertEquals("no such reading", .9, share(10.0, 30.0), 1e-9)
         assertEquals(.9, org.oceanlive.nova.ui.chargeShare(null, null, false), 1e-9)
+        assertEquals("no such reading, but earlier ones", .88, share(10.0, 30.0, 88.0), 1e-9)
+        assertEquals("a part wasn't read", .88, org.oceanlive.nova.ui.chargeShare(ChargeSession(0, 1_000, 7.5, takenKwh = 10.0, gapMs = 200), 88.0, false), 1e-9)
     }
 
     /** The average goes on ahead of a charge that runs, to its limit at most; one that ended has nothing ahead. */
