@@ -117,8 +117,8 @@ private fun Windows(name: String?, all: List<OffPeak.Settings>, parked: Boolean,
     if (name != null) SettingTitle(name, Modifier.padding(top = 22.dp))
     all.forEachIndexed { i, w ->
         fun change(x: OffPeak.Settings) = set(all.mapIndexed { k, y -> if (k == i) x else y })
-        StepRow("Starts at", OffPeak.clock(w.start, h24), null, canLess = parked, canMore = parked) { change(OffPeak.start(w, it)) }
-        StepRow("Ends at", OffPeak.clock(w.end, h24), null, canLess = parked, canMore = parked) { change(OffPeak.end(w, it)) }
+        StepRow("Starts at", OffPeak.clock(w.start, h24), "When your night rate begins".takeIf { all.size == 1 }, canLess = parked, canMore = parked) { change(OffPeak.start(w, it)) }
+        StepRow("Ends at", OffPeak.clock(w.end, h24), "The car stops charging then".takeIf { all.size == 1 }, canLess = parked, canMore = parked) { change(OffPeak.end(w, it)) }
         if (all.size > 1) OutlinedButton(onClick = { set(all.filterIndexed { k, _ -> k != i }) }, enabled = parked, modifier = Modifier.padding(top = 12.dp)) { Text("Remove these hours") }
     }
     DayBar(all, on, h24, minute)
