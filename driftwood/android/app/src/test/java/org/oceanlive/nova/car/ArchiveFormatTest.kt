@@ -185,7 +185,7 @@ class ArchiveFormatTest {
         assertTrue("the trips are out first", log.indexOf("_trips.value = data.trips") in 1 until log.indexOf("complete = wasRead") && log.indexOf("restoreOpen(TripStore.withoutFinished") < log.indexOf("complete = wasRead"))
         assertTrue(log.indexOf("_trips.value = (drives.toList() + merged.trips)") in 1 until log.indexOf("if (!complete) { complete = true"))
         assertTrue("the drive that goes on is known first", log.indexOf("resumed = det.live()") in log.indexOf("restoreOpen(TripStore.withoutFinished") until log.indexOf("complete = wasRead"))
-        assertTrue("current ?: TripLog.resumed" in src("car/TripRoutes")); assertTrue("if (live?.trip != true) resumed = null" in log)
+        assertEquals("both cleanups", 2, src("car/TripRoutes").split("current ?: TripLog.resumed").size - 1); assertTrue("if (live?.trip != true) resumed = null" in log)
         assertTrue("while (!TripLog.complete) delay" in src("car/TripRoutes")); assertFalse("TripLog.charges" in src("network/OceanNetwork"))
     }
 
@@ -202,6 +202,7 @@ class ArchiveFormatTest {
         // each of them alone; what isn't a number is no price
         assertTrue(ArchiveFormat.amounts(ChargeRates(peak = null, off = .12), null, -1f))
         assertTrue(ArchiveFormat.amounts(ChargeRates(), "3.65", -1f)); assertTrue(ArchiveFormat.amounts(ChargeRates(), null, .2f))
+        assertFalse(ChargeRates(publicAc = -1.0, fast = Double.NaN).anyPrice); assertFalse(ArchiveFormat.amounts(ChargeRates(), null, Float.NaN))
         for (gal in listOf(null, "", "abc", "NaN", "-1")) assertFalse(ArchiveFormat.amounts(ChargeRates(), gal, -1f))
     }
 

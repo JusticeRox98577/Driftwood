@@ -159,7 +159,7 @@ internal data class ChargeRates(val home: Tariff = Tariff.simple(), val publicAc
         this(Tariff.simple(peak, off, start, end), publicAc, fast, ac)
 
     /** Any amount was filled in, also only a plan's cheap hours: all of them are in the currency here. */
-    val anyPrice: Boolean get() = home.prices.any { it != null } || publicAc != null || fast != null
+    val anyPrice: Boolean get() = (home.prices + publicAc + fast).any { it != null && it.isFinite() && it >= 0 }
 
     fun json() = JSONObject().put("home",home.json()).putOpt("public",publicAc)
         .putOpt("fast",fast).putOpt("ac",ac?.name).toString()

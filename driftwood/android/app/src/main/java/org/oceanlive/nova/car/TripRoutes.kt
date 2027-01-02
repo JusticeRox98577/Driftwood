@@ -196,7 +196,7 @@ object TripRoutes {
     /** "Clear history": every route but the one being recorded. */
     fun clearFinished(context: Context) {
         val app = context.applicationContext
-        scope.launch { synchronized(lock) { files(app).forEach { (s, f) -> if (s != current) f.delete() } } }
+        scope.launch { synchronized(lock) { (current ?: TripLog.resumed).let { on -> files(app).forEach { (s, f) -> if (s != on) f.delete() } } } }
     }
 
     private suspend fun record(app: Context, start: Long, startMono: Long?, turn: Int) {

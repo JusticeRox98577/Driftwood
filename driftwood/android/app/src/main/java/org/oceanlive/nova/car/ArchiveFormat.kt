@@ -72,7 +72,7 @@ internal object ArchiveFormat {
     fun amount(text: String?): Boolean = text?.toDoubleOrNull()?.let { it.isFinite() && it > 0 } == true
 
     /** Pure: whether the driver has typed any price here, all of them in the currency here: the [rates], the gas price [gal], or the one rate [old] from before the home plan. */
-    fun amounts(rates: ChargeRates, gal: String?, old: Float): Boolean = rates.anyPrice || amount(gal) || old >= 0f
+    fun amounts(rates: ChargeRates, gal: String?, old: Float): Boolean = rates.anyPrice || amount(gal) || old.isFinite() && old >= 0f
 
     /** Pure: why a backup in [theirs] can't be merged into a history in [mine] (null: it has no prices yet, and takes theirs); null: it can. */
     fun otherCurrency(theirs: String?, mine: String?, priced: Boolean): String? =
