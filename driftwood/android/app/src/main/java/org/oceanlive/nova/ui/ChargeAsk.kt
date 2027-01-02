@@ -217,6 +217,7 @@ internal fun ChargeHomeRow(changed: (Boolean) -> Unit) {
             Icon(NovaIcon.CHECK, energyAccent, 30.dp)
         }
     }
+    if (home == null) Text("Your home", color = energyInk, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
     TripLine(if (home != null) "AC charging here is priced as Home AC, elsewhere as Public AC" else "Save it, and Driftwood tells home and public charging apart. The map uses the same one.")
     FlowRow(Modifier.fillMaxWidth()) {
         EnergyLink("The car is at home now", energyInk) { scope.launch {
