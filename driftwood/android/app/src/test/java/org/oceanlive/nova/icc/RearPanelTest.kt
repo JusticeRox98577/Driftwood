@@ -70,7 +70,7 @@ class RearPanelTest {
     @Test(timeout = 20_000) fun oneConnectionStaysOpen() {
         val connections = java.util.concurrent.atomic.AtomicInteger(); val clients = java.util.concurrent.CopyOnWriteArrayList<java.net.Socket>()
         val server = java.net.ServerSocket(0, 8, java.net.InetAddress.getByName("127.0.0.1"))
-        kotlin.concurrent.thread(isDaemon = true) { runCatching { while (true) server.accept().let { s -> connections.incrementAndGet(); clients += s
+        val takes = kotlin.concurrent.thread(isDaemon = true) { runCatching { while (true) server.accept().let { s -> connections.incrementAndGet(); clients += s
             kotlin.concurrent.thread(isDaemon = true) { runCatching { s.getInputStream().bufferedReader().forEachLine { l -> s.getOutputStream().write((if (l.endsWith("557843033")) "OK 1\n" else "OK 0\n").toByteArray()) } } } } } }
         val port = VhalBridge.port; val now = VhalBridge.now; var t = 1_000_000L
         try {
@@ -88,7 +88,8 @@ class RearPanelTest {
             t += VhalBridge.ALONE_MS + 1
             assertEquals(n, k.read(batch, replies, raw)); assertTrue(k.works)
             // now it doesn't: a bridge for one at a time
-            server.close(); t += VhalBridge.ALONE_MS + 1
+            // (one that is just being taken would still be answered: wait until nobody takes any)
+            server.close(); takes.join(5_000); assertFalse(takes.isAlive); t += VhalBridge.ALONE_MS + 1
             assertTrue(k.read(batch, replies, raw) <= 0); assertFalse(k.works)
         } finally { VhalBridge.port = port; VhalBridge.now = now; VhalBridge.resetForTest(); server.close() }
     }
