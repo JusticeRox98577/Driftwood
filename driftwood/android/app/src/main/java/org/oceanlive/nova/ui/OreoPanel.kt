@@ -209,7 +209,10 @@ internal object OreoPanel {
     /** Pure: brings Driftwood, in front, over into the stack that CoastPlay's window stands in; null: it is there, or isn't found. */
     internal fun besideCommand(list: String, homeId: Int): String? {
         val home = task(list, HOME, taskId = homeId)?.takeIf { it.stack != 2 } ?: return null
-        return "am stack move-task ${home.id} 2 true && am task resize ${home.id} 0 0 1080 1920"
+        // (as large as it is there: the screen can lie on its side)
+        val (x, y, w, h) = areaPattern.matchEntire(home.area)?.destructured ?: return null
+        if (x != "0" || y != "0") return null
+        return "am stack move-task ${home.id} 2 true && am task resize ${home.id} 0 0 $w $h"
     }
 
     /**

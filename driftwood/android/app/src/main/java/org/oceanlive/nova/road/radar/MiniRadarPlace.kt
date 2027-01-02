@@ -23,6 +23,7 @@ object MiniRadarPlace {
      */
     fun away(resumed: Boolean, overlay: Boolean, reverse: Boolean, coast: Boolean, front: String? = null): Boolean =
         resumed || overlay || reverse || coast || front in NOT_APPS
+    fun ofAndroid(pkg: String) = pkg in NOT_APPS && pkg != org.oceanlive.nova.BuildConfig.APPLICATION_ID
     /** Android's own screens, and Driftwood's while it isn't there for a moment: it stood over the install of an update (the owner, 2027-01-01). */
     private val NOT_APPS = setOf(org.oceanlive.nova.BuildConfig.APPLICATION_ID, "android", "com.android.systemui", "com.android.settings", "com.android.packageinstaller", "com.google.android.packageinstaller", "com.android.permissioncontroller")
 

@@ -34,6 +34,7 @@ internal class PanelWindow(val activity: Activity, val homeId: Int = activity.ta
     fun dismiss(close: (Boolean) -> Unit) {
         observed = null
         dismissed = true
+        HomeProjection.kept = false
         returned = null
         org.oceanlive.nova.icc.BackButtonService.panelDismissed()
         close(false)
@@ -61,17 +62,17 @@ internal class PanelWindow(val activity: Activity, val homeId: Int = activity.ta
     /** Where CoastPlay stands. Held from the moment it is asked for: Android can put this screen to sleep before it is drawn once more. */
     var slot: Rect?
         get() = place
-        set(v) { place = v; if (v == null) HeldPanel.release(this) else if (HomeProjection.localPanel() && !HomeProjection.full) { HeldPanel.take(this); org.oceanlive.nova.icc.BackButtonService.panelTaken() } }
+        set(v) { place = v; if (v != null) HomeProjection.kept = true; if (v == null) HeldPanel.release(this) else if (HomeProjection.localPanel() && !HomeProjection.full) { HeldPanel.take(this); org.oceanlive.nova.icc.BackButtonService.panelTaken() } }
     /** This screen sleeps behind CoastPlay: nothing in it is drawn, or answers, before it is in front again. */
     private fun asleep() = (activity as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) == false
     /**
      * CoastPlay has its place ([target]) beside a page that sleeps: after a start Driftwood stands in Android's full screen stack, and moving
      * over to CoastPlay's lets it sleep (in a car, 2027-01-01: the floating Driftwood then came up over CoastPlay). In front it wakes, with its opening.
      */
-    fun wake(target: Rect) {
-        val sleeps = asleep()
-        android.util.Log.i("DWPanel", "Page ${if (sleeps) "asleep" else "awake"} beside CoastPlay")
-        if (sleeps && slot == target && !dismissed && OreoPanel.mayFocus()) comeForward()
+    suspend fun wake(target: Rect) {
+        fun may() = asleep() && slot == target && !dismissed && OreoPanel.mayFocus()
+        // only with CoastPlay in front of it: an app the driver went to meanwhile stays
+        if (may() && frontPlayer(target) && may()) { android.util.Log.i("DWPanel", "Page asleep beside CoastPlay: woken"); comeForward() }
     }
     var sheetVisible by mutableStateOf(false)
     val exposedSlot get() = slot.takeUnless { sheetVisible }

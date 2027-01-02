@@ -143,6 +143,13 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
         if (coastAt.let { it == null || now - it >= COAST_MS }) { coastAt = now; coastPlay = runCatching { CoastPlaySwap.installed(context.packageManager) }.getOrNull() != null }
         return coastPlay
     }
+    /** The app in front; Android's chooser and its like are left out of [BackButtonService.frontApp], so the window in use is asked as well, now and then. */
+    private var used: String? = null
+    private var usedAt: Long? = null
+    private fun front(now: Long): String? {
+        if (usedAt.let { it == null || now - it >= FRONT_MS }) { usedAt = now; used = BackButtonService.usedPackage() }
+        return used?.takeIf { MiniRadarPlace.ofAndroid(it) } ?: BackButtonService.frontApp.value
+    }
     /** What the last picture was drawn with, beside the road users. */
     private var drawnLanes: org.oceanlive.nova.road.Lanes? = null
     private var drawnNote: String? = null
@@ -219,7 +226,7 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
             org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle),
             BackButtonService.panelInView() || BackButtonService.frontApp.value in CoastPlaySwap.PACKAGES ||
                 // without the buttons service nobody says which app is in front: it might be CoastPlay
-                BackButtonService.overlayService() == null && coastPlay(now), BackButtonService.frontApp.value)
+                BackButtonService.overlayService() == null && coastPlay(now), front(now))
         if (away) awayAt = now
         val hide = away || now - awayAt < SHOW_AFTER_MS
         if (hide != hiddenNow) {
@@ -285,5 +292,6 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
         /** The sensor note's assessment. */
         const val CHECK_MS = 500L
         const val COAST_MS = 15_000L
+        const val FRONT_MS = 500L
     }
 }

@@ -134,7 +134,8 @@ class PanelShortcutTest {
 
     /** After a start Driftwood stands in the full screen stack: it is brought over in front, and only then. */
     @Test fun driftwoodGetsReadyBesideCoastPlay() {
-        fun list(stack: Int) = "Stack id=$stack bounds=[0,0][1080,1920] displayId=0 userId=0\n  taskId=2821: org.oceanlive.nova/org.oceanlive.nova.ui.MainActivity bounds=[0,0][1080,1920] userId=0 visible=true"
+        fun list(stack: Int, size: String = "[1080,1920]") = "Stack id=$stack bounds=[0,0]$size displayId=0 userId=0\n  taskId=2821: org.oceanlive.nova/org.oceanlive.nova.ui.MainActivity bounds=[0,0]$size userId=0 visible=true"
+        assertEquals("on its side", "am stack move-task 2821 2 true && am task resize 2821 0 0 1920 1080", OreoPanel.besideCommand(list(1, "[1920,1080]"), 2821))
         assertEquals("am stack move-task 2821 2 true && am task resize 2821 0 0 1080 1920", OreoPanel.besideCommand(list(1), 2821))
         assertEquals("as the default home", OreoPanel.besideCommand(list(1), 2821), OreoPanel.besideCommand(list(0), 2821))
         assertNull("there already", OreoPanel.besideCommand(list(2), 2821)); assertNull(OreoPanel.besideCommand(list(1), 1)); assertNull(OreoPanel.besideCommand("", 2821))
@@ -146,5 +147,12 @@ class PanelShortcutTest {
         assertTrue("HeldPanel.take(this)" in src.substringAfter("var slot: Rect?").substringBefore("private fun asleep"))
         val placing = java.io.File("src/main/java/org/oceanlive/nova/ui/HomeProjection.kt").readText()
         assertEquals("as it gets its place, and at the end", 2, Regex("host\\.wake\\(").findAll(placing).count())
+    }
+
+    /** From the Road view back to Home: CoastPlay stands there again if it did before, else the map. */
+    @Test fun homeComesBackAsItWas() {
+        assertTrue(HomeProjection.comesBack(Tab.ROAD, Tab.HOME, kept = true)); assertFalse("the map was there", HomeProjection.comesBack(Tab.ROAD, Tab.HOME, kept = false))
+        assertFalse("only just made", HomeProjection.comesBack(null, Tab.HOME, kept = true)); assertFalse(HomeProjection.comesBack(Tab.ROAD, Tab.ROAD, kept = true))
+        assertFalse("it stood beside that page too", HomeProjection.comesBack(Tab.MEDIA, Tab.HOME, kept = true))
     }
 }
