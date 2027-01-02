@@ -77,6 +77,15 @@ object MyLooks {
         return new
     }
 
+    /** [look] from the driver's account, new here or as it was changed in another car. False: there are [MAX] already. */
+    fun bring(context: Context, look: MyLook): Boolean {
+        load(context)
+        if (find(look.id) != null) change(context, look)
+        else if (all.size >= MAX) return false
+        else save(context, all + look)
+        return true
+    }
+
     /** [look] as it is now, and on the screen when it is the one that is on. */
     fun change(context: Context, look: MyLook) {
         val old = find(look.id) ?: return

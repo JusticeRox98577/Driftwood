@@ -201,6 +201,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        org.oceanlive.nova.profile.Profiles.flushOnExit()
         started = false
         page?.let { org.oceanlive.nova.icc.QuietKeyboard.rest(it) }   // back here later, no field is waiting for the keyboard
         org.oceanlive.nova.nav.LiveMap.hold(this, "home", false)
@@ -517,6 +518,9 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
             if (!LocalInspectionMode.current) VoiceOverlay()
             // "Who's driving?" when Nova starts or the car wakes (more than one driver), or from the top bar's driver button.
             if (!LocalInspectionMode.current) ProfilePickerHost()
+            if (!LocalInspectionMode.current) GuestSetupHost()
+            // the steering wheel was moved: whether it is to be kept for the driver
+            if (!LocalInspectionMode.current && platform == org.oceanlive.nova.Platform.ICC) WheelSaveHost(knownPlace())
             // who got in, when the car knew them by their phone or key (profile/WhoDrives.kt)
             if (!LocalInspectionMode.current) ProfileKnownHost(knownPlace().overPanel())
             // First start on the Ocean: the tour, over everything (Settings, About replays it).
@@ -535,6 +539,7 @@ private fun NovaContent(start: Tab, hardware: Boolean?) {
             if (!LocalInspectionMode.current && LocalDialogsAllowed.current) GalaxyIntroHost()
             // The driver display test (InlayTestPage.kt), on the owner's own car, in Park; under the cameras
             if (platform == org.oceanlive.nova.Platform.ICC) InlayTestHost()
+            if (!LocalInspectionMode.current && platform == org.oceanlive.nova.Platform.ICC) WheelBackHost(knownPlace(), tab)
             // The car's cameras (LiveCameraPage.kt), over everything: here, so they are in the floating window while driving too
             if (platform == org.oceanlive.nova.Platform.ICC) LiveCameraHost()
         }

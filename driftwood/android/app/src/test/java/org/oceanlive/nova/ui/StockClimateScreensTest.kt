@@ -156,6 +156,16 @@ class StockClimateScreensTest {
         } finally { ClimatePrograms.clock = at; ClimatePrograms.setForPreview(ClimateProgram.State()) }
     }
 
+    /** Driftwood's own climate page: the key that saves this climate for the driver stands at their end of the first line. */
+    @Test fun saveKeyInTheOtherLooks() {
+        paparazzi.unsafeUpdateConfig(car(1080, 900)); Themes.setForPreview(NovaLooks.Driftwood, hour = 20f, night = true)
+        for (right in listOf(false, true)) { side(right)
+            paparazzi.snapshot("climate-save-key${if (right) "-rhd" else ""}") {
+                CompositionLocalProvider(LocalMotion provides false, androidx.compose.ui.platform.LocalInspectionMode provides true) { NovaTheme { Box(Modifier.fillMaxSize().background(NovaColors.Deep).padding(24.dp)) { ClimateTitle() } } }
+            }
+        }
+    }
+
     @Test fun smallCards() {
         paparazzi.unsafeUpdateConfig(car(800, 480))
         StockClimate.setForPreview(cool, offers = has)

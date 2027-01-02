@@ -1,5 +1,8 @@
 package org.oceanlive.nova.ui
 
+import androidx.compose.ui.platform.LocalInspectionMode
+import org.oceanlive.nova.icc.CarProfiles
+import org.oceanlive.nova.icc.PositionAxis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -76,7 +79,7 @@ import org.oceanlive.nova.nav.map.MapTheme
  * where is this table; StockSettingsTest fails when a section isn't in it.
  */
 enum class StockName(val label: String, val icon: NovaIcon, vararg val groups: String) {
-    GENERAL("General", NovaIcon.TUNE, "Driving side", "Start with the car", "Quick settings", "Car buttons", "Close background apps", "Motion effects"),
+    GENERAL("General", NovaIcon.TUNE, "Driving side", "Steering wheel", "Start with the car", "Quick settings", "Car buttons", "Close background apps", "Motion effects"),
     DRIVING("Driving", NovaIcon.WHEEL, "Driver warnings", "Regenerative braking", "Driftwood while driving", "Turn signal camera", "Map", "Route planner", "Road view", "Trips", "Chargers", "Charging", "Tires"),
     AUDIO("Audio", NovaIcon.MUSIC, "Media", "Sound"),
     CONNECTIVITY("Connectivity", NovaIcon.WIFI, "Wi-Fi", "Car's internet", "Phone", "Copilot", "ABRP live data", "Driftwood link", "Show on the car's screen"),
@@ -569,11 +572,18 @@ internal fun StockDriverKeeps() {
     val units = org.oceanlive.nova.cluster.ClusterConfig.settings.collectAsState().value.units
     val from by org.oceanlive.nova.media.BluetoothAudio.source.collectAsState()
     val hidden by DockTabs.flow(context).collectAsState()
+    // what the driver saved of the car itself: the climate, and where the steering wheel stood
+    if (!LocalInspectionMode.current) LaunchedEffect(Unit) { withContext(Dispatchers.IO) { CarProfiles.load(context) } }
+    val who = org.oceanlive.nova.profile.Profiles.state.collectAsState().value
+    if (who.active == org.oceanlive.nova.profile.Profile.GUEST) return            // nothing is kept for a guest
+    val own = who.current?.climate
+    val kept = CarProfiles.profiles.collectAsState().value.firstOrNull { it.id == own }
     StockSetting("What each driver keeps", "As it is for the one who drives now", null)
     for ((name, value) in listOf("Theme" to Themes.chosenTitle, "Appearance" to day.label, "Units" to if (units == org.oceanlive.nova.cluster.Units.MI) "Miles" else "Kilometers",
         "Music from" to if (from == org.oceanlive.nova.media.BluetoothAudio.Source.BLUETOOTH) "Bluetooth" else "Apps", "Hidden pages" to if (hidden.isEmpty()) "None" else "${hidden.size}",
         "Apps shown first" to AppsArranged.flow(context).collectAsState().value.first.size.let { if (it == 0) "None" else "$it" },
-        "Own climate" to if (org.oceanlive.nova.profile.Profiles.state.collectAsState().value.current?.climate == null) "Not yet" else "Saved")) StockListRow(name, air = 28.dp) { StockLine(value) }
+        "Own climate" to if (kept?.climate?.isEmpty == false) "Saved" else "Not yet",
+        "Steering wheel" to if (kept?.mirrorAndWheel?.keys?.containsAll(setOf(PositionAxis.TILT, PositionAxis.REACH)) == true) "Saved" else "Not yet")) StockListRow(name, air = 28.dp) { StockLine(value) }
     StockSetting("Places and the trip planner's choices", "Saved for each driver too", null)
 }
 

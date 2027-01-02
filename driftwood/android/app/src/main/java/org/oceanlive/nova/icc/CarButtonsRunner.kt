@@ -380,7 +380,7 @@ object CarButtonsRunner {
     private fun publishHeld(bits: Int) { if (heldState.value != bits) heldState.value = bits }
 
     private fun fire(c: Context, b: CarButtons.Button, dir: Int, a: CarButtons.Action, repeat: Boolean) {
-        if (SteeringAdjust.holdsButton(b, SteeringAdjustRunner.adjusting)) return   // the left pad moves the column (its keys do)
+        if (SteeringAdjust.holdsButton(b, SteeringAdjustRunner.adjusting)) return
         fireAction(c, b.label, a, repeat)
     }
 

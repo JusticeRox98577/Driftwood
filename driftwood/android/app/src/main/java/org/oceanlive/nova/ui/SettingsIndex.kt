@@ -343,6 +343,7 @@ object SettingsIndex {
             row("Reset floating buttons position", "Drag any floating button to move them all; they snap to the nearest spot on the left or right edge.",
                 "home back bubble move", only = { icc })
         }
+        section("Steering wheel", "Moves it up, down, in and out. In Park only", "column tilt reach height position adjust move", line = "Moves it up, down, in and out. In Park only")
         section("Dock position", "Move the menu bar up or down until it sits just above the climate buttons.", "height menu bar bottom",
             line = "How high the page ends above the climate buttons")
         section("Dock tabs", words = "menu bar pages hide show order " + Tab.entries.filter { it != Tab.PHONE || org.oceanlive.nova.phone.Calls.OFFERED }.joinToString(" ") { it.label }) {

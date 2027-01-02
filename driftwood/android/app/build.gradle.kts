@@ -77,6 +77,8 @@ android {
         // The test builds, the owner's and the testers' (OwnerPreview.kt): what is only shown and hasn't come to every build yet.
         buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "false")
         buildConfigField("boolean", "OWN_SWITCHES", "false")
+        // The steering wheel moves back to where a driver saved it, after a tap (icc/WheelRecall.kt): only in a build for one's own car (iccLocal) so far.
+        buildConfigField("boolean", "WHEEL_RECALL", "false")
         buildConfigField("String", "NOVA_DEV_PASSWORD_SHA256", "\"$devPasswordSha256\"")
         // Only the ABIs Nova runs on: the ICC (x86_64 Atom) and the SMARC / AI boxes (arm64). Vosk's libvosk.so is ~10 MB
         // per ABI (stored uncompressed), so the other ABIs would add ~20 MB more to every APK update for nothing.
@@ -143,6 +145,7 @@ android {
                 signingConfig = null
                 matchingFallbacks += listOf("release")
                 resValue("string", "update_app_target", "local-icc-no-ota")
+                buildConfigField("boolean", "WHEEL_RECALL", "true")
             }
         }
         // The testers' build: the public build (same key, same target, so it installs over it and back) as a test build, for

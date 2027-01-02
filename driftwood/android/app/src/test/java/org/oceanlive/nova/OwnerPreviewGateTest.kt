@@ -147,6 +147,8 @@ class OwnerPreviewGateTest {
         // nobody else asks for the owner's car: each of these has the one question of its own
         val asks = everything.filter { (n, t) -> n != "OwnerPreview.kt" && "OwnerPreview.untriedCommands" in t }.keys
         assertEquals(setOf("HelpContent.kt", "AdbScreen.kt", "SettingsIndex.kt", "VhalBridge.kt", "GatedWrites.kt", "RemoteDiag.kt", "InlayTest.kt", "DriverDisplaySettings.kt", "DrivingCameras.kt", "OpenParts.kt", "Calls.kt", "CarWifi.kt", "CarProbeScreen.kt"), asks)
+        // the steering wheel moves by itself only where the build says so
+        assertEquals(setOf("SteeringAdjust.kt"), everything.filter { "BuildConfig.WHEEL_RECALL &&" in it.value }.keys)
     }
 
     /** Remote diagnostics never goes on by itself on anybody else's car: only the owner's kind of build, once, and only where the build says so. */

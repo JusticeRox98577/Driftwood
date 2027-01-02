@@ -132,6 +132,10 @@ object PlayedStore {
     val flow: StateFlow<Played.State> get() = state
     private var driver: String? = null
     private var loaded = false
+    /** What played as a guest came or went: it stays out of the next one's list, also when its cover, its artist or a pause is told later. */
+    private var carried: NowPlaying? = null
+    /** (an artist may be told later than the title, but two that are known and differ are two songs) */
+    internal fun same(a: NowPlaying, b: NowPlaying) = a.packageName == b.packageName && a.title == b.title && (a.artist == b.artist || a.artist.isBlank() || b.artist.isBlank())
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
     private fun at(id: String?) = if (id == null) LIST else "$LIST-$id"
@@ -145,12 +149,15 @@ object PlayedStore {
     private fun set(c: Context, s: Played.State) {
         val was = state.value
         state.value = s
-        if (s.songs != was.songs) runCatching { prefs(c).edit().putString(at(driver), Played.encode(s.songs)).apply() }
+        // a guest's is gone with them: never written down
+        if (s.songs != was.songs && driver != org.oceanlive.nova.profile.Profile.GUEST) runCatching { prefs(c).edit().putString(at(driver), Played.encode(s.songs)).apply() }
     }
 
     /** From Media, whenever the song shown changed; [id]: what the app calls it. */
     fun heard(c: Context, n: NowPlaying?, id: String?) {
         load(c)
+        val was = carried
+        if (n != null && was != null) { if (same(was, n)) { if (was.artist.isBlank()) carried = n; return }; carried = null }
         // a station of the car's radio is one entry, whatever it plays
         val n = if (n?.packageName == CarRadio.PACKAGE) n.copy(artist = "") else n
         set(c, Played.heard(state.value, n, id, SystemClock.elapsedRealtime(), System.currentTimeMillis()))
@@ -178,8 +185,12 @@ object PlayedStore {
             val p = prefs(c)
             if (p.contains(LIST)) p.edit().apply { if (!p.contains(at(id))) putString(at(id), p.getString(LIST, null)); remove(LIST) }.commit()
         }
+        val guest = org.oceanlive.nova.profile.Profile.GUEST
+        // the song that plays is the guest's, or the driver's before them: it doesn't go on in the other's list
+        val apart = driver == guest || id == guest
         driver = id; loaded = false
-        heard(c, Media.now.value, null)
+        carried = if (apart) Media.now.value else null
+        if (apart) load(c) else heard(c, Media.now.value, null)
     }
 
     /** A driver was taken off this car. */

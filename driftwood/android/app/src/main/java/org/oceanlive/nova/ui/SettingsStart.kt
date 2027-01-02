@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.sp
 /** The pages of Settings in every look but OV Oops, and which section is on which, in the order they stand there. SettingsStartTest fails when a section isn't on exactly one. */
 enum class SettingsCategory(val label: String, val icon: NovaIcon, vararg val groups: String) {
     LOOK("Look, screen and sound", NovaIcon.LOOK, "Theme", "Language", "Roof", "Motion effects", "Screen sleep time", "Road view", "Media", "Sound"),
-    DOCK("Dock and car buttons", NovaIcon.DOCK, "Car buttons", "Quick settings", "Driving side", "Dock position", "Dock tabs", "Dock shortcuts"),
+    DOCK("Dock and car buttons", NovaIcon.DOCK, "Car buttons", "Quick settings", "Driving side", "Steering wheel", "Dock position", "Dock tabs", "Dock shortcuts"),
     CLIMATE("Climate and comfort", NovaIcon.SEAT, "Automatic heated seats", "Camping mode"),
     DRIVING("Driving and start-up", NovaIcon.WHEEL, "Screen", "Driftwood while driving", "Driver warnings", "Regenerative braking", "Turn signal camera", "Start with the car",
         "Close background apps", "Fisker's launcher"),

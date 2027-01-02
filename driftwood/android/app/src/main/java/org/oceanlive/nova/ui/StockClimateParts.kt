@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -108,6 +109,16 @@ internal fun StockHeadKey(key: Head, on: Boolean?, modifier: Modifier, onClick: 
 internal fun StockWheelKey(on: Boolean?, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier.press(onClick = onClick).semantics { contentDescription = "Steering wheel heat, ${stockState(on)}" }) {
         StockPicture(StockPic.WHEEL_HEAT, 141.dp, 70.dp, Modifier.known(on), on = on == true)
+    }
+}
+
+/** The climate as it is now becomes the driver's own ([rememberSaveMyClimate]): a person and an arrow down, on the black of the air directions' pill. */
+@Composable
+internal fun StockSaveKey(modifier: Modifier, onClick: () -> Unit) {
+    val c = Stock.colours
+    Row(modifier.press(onClick = onClick).semantics { contentDescription = SAVE_MY_CLIMATE }.background(c.ground, RoundedCornerShape(35.dp)),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        Icon(NovaIcon.PERSON, c.ink, 38.dp); Icon(NovaIcon.DOWNLOAD, c.ink, 34.dp)
     }
 }
 

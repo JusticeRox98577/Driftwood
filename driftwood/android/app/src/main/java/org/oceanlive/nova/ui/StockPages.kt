@@ -140,6 +140,8 @@ internal fun StockCarPage(modifier: Modifier = Modifier, extras: List<StockExtra
     } + listOfNotNull<@Composable () -> Unit>(
         if (LocalPlatform.current != org.oceanlive.nova.Platform.ICC) null
         else { { StockOption("Tire pressures", "Use this after filling your tires. In Park only") { StockButton("Reset") { SettingsFocus.request("Tires"); openTab(Tab.SETTINGS) } } } },
+        if (LocalPlatform.current != org.oceanlive.nova.Platform.ICC || LocalHardware.current) null
+        else { { StockOption("Steering wheel", "Moves it up, down, in and out. In Park only") { StockButton("Adjust") { SettingsFocus.request("Steering wheel"); openTab(Tab.SETTINGS) } } } },
         { StockOption("Car data source", StockCarSource.line(rememberCarSources(), CarSource.current.collectAsState().value)) { StockButton("Choose", onClick = link) } })
     StockSpread(modifier, options) { wide ->
         // where there is little room, only what the car has said, so that the options come into view

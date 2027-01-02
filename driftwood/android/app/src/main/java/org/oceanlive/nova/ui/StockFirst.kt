@@ -89,6 +89,7 @@ import org.oceanlive.nova.voice.WakeListener
  */
 internal enum class StockFirst(val title: String, val under: StockName, val group: String?, val whole: Boolean = false, val tab: Tab? = null) {
     SIDE("Driving side", StockName.GENERAL, "Driving side"),
+    COLUMN("Steering wheel", StockName.GENERAL, "Steering wheel", whole = true),
     QUICK("Quick settings", StockName.GENERAL, "Quick settings"),
     UNITS("Units", StockName.GENERAL, "Driver display"),
     CLOSE("Close background apps", StockName.GENERAL, "Close background apps"),
@@ -274,6 +275,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             val on by Motion.flow(context, default = false).collectAsState()
             Switch(o, "Moving glow and animations", on) { Motion.set(context, it) }
         }
+        StockFirst.COLUMN -> StockSettingAs(o.title, o.title, null, page = true, under = { Box(Modifier.padding(start = 10.dp, top = 14.dp)) { SteeringWheelControls() } }, control = null)
         StockFirst.START -> Opens(o, "Opens your apps by itself when you get in", "Open", more)
         StockFirst.BUTTONS -> Opens(o, "Give a button another job", "Open", more)
         StockFirst.LIGHTS -> Option(o, "Light behind the floating buttons") { ButtonLightsButton() }
@@ -486,7 +488,8 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         StockFirst.DRIVER -> {
             val s by Profiles.state.collectAsState()
             Option(o, null) {
-                if (s.profiles.size > 1) DropButton(o.title, s.profiles.map { it.name }, s.profiles.indexOfFirst { it.id == s.active }.takeIf { it >= 0 }) { Profiles.choose(context, s.profiles[it].id) }
+                val who = s.profiles + Profile.guest(stock = true)
+                if (who.size > 1) DropButton(o.title, who.map { if (it.isGuest) Lang.t(it.name) else it.name }, who.indexOfFirst { it.id == s.active }.takeIf { it >= 0 }) { Profiles.choose(context, who[it].id) }
                 else StockButton(s.current?.name ?: "Choose") { Profiles.showPicker() }
             }
         }
@@ -495,7 +498,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             Switch(o, "When the car starts", s.askAtStart) { Profiles.setAskAtStart(it) }
         }
         StockFirst.PICTURE -> {
-            val p = Profiles.state.collectAsState().value.current
+            val p = Profiles.state.collectAsState().value.driver
             val line = "Letters, an icon or an emoji, in your color"
             if (p == null) Opens(o, line, "Choose") { Profiles.showPicker() } else StockYourPicture(p, line)
         }
@@ -508,7 +511,9 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         StockFirst.ACCOUNT -> {
             LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Copilot.load(context) } }
             val s = Copilot.status.collectAsState().value
-            Opens(o, if (s.signedIn) "Signed in as ${s.email ?: "you"}" else "For maps, trips from your phone and the copilot", if (s.signedIn) "Open" else "Sign in", more)
+            // (whose account it is, is nothing for a guest)
+            val guest = Profiles.state.collectAsState().value.active == Profile.GUEST
+            if (!guest) Opens(o, if (s.signedIn) "Signed in as ${s.email ?: "you"}" else "For maps, trips from your phone and the copilot", if (s.signedIn) "Open" else "Sign in", more)
         }
 
         // ---- Voice Assistant

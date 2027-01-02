@@ -44,6 +44,7 @@ internal object StockFound {
     val OPTIONS: Map<StockFirst, OptionSaid> by lazy {
         mapOf(
             StockFirst.SIDE to OptionSaid("Puts the menu and the controls on your side", "left right hand rhd lhd steering wheel"),
+            StockFirst.COLUMN to OptionSaid("Moves it up, down, in and out. In Park only", "column tilt reach height position adjust move"),
             StockFirst.QUICK to OptionSaid("Swipe down from the top for quick buttons", "control center shade pull down"),
             StockFirst.UNITS to OptionSaid("For distance and speed, everywhere", "miles kilometers km mi mph metric imperial"),
             StockFirst.CLOSE to OptionSaid("Closes apps you have left", "kill recent memory ram"),
