@@ -70,6 +70,17 @@ object ReconnectPolicy {
         else -> Next.Retry(delayMs(attempt))
     }
 
+    /** How long an automatic try listens for the saved adapter before it pages it ([listensFirst]). */
+    const val LISTEN_MS = 6_000L
+
+    /**
+     * Whether a try first listens for the saved adapter. Android 8 only knows from hearing an adapter what kind of address it
+     * has: one it hasn't heard since Bluetooth started is paged as the wrong kind, and never answers, though it is awake and
+     * "Find adapter" shows it at once. Only after a page went unanswered ([unreached]), and not in a phone call, which a
+     * search could break up.
+     */
+    fun listensFirst(unreached: Boolean, canScan: Boolean, inCall: Boolean): Boolean = unreached && canScan && !inCall
+
     /** How long the ICC waits, with its screen still on, before trying again after the car seemed asleep. */
     const val AWAKE_RECHECK_MS = 5 * 60_000L
 

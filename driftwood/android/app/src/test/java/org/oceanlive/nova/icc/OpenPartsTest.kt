@@ -30,11 +30,12 @@ class OpenPartsTest {
         assertTrue(OpenParts.NAMES.none { "HOOD" in it }); assertTrue(Part.entries.none { "hood" in it.label })
     }
 
-    /** In every build, and marked until they were compared with a car: in the owner's, where that is done, they aren't. */
+    /** The doors and windows were compared with a car; which tire it means wasn't, and is marked in every build but the owner's. */
     @Test fun aGuessUntilComparedWithTheCar() {
-        assertFalse(OpenParts.CONFIRMED); assertEquals(!OwnerPreview.untriedCommands, OwnerPreview.tellsGuess(OpenParts.CONFIRMED))
-        // the two rows on Car data are marked by themselves
-        for (p in listOf(Part.TRUNK, Part.ROOF)) assertTrue(LiveCatalog.byProp.getValue(p.prop).unconfirmed)
+        assertTrue(OpenParts.CONFIRMED); assertFalse(OwnerPreview.tellsGuess(OpenParts.CONFIRMED))
+        assertFalse(OpenParts.WHEELS_CONFIRMED); assertEquals(!OwnerPreview.untriedCommands, OwnerPreview.tellsGuess(OpenParts.WHEELS_CONFIRMED))
+        // and so are their rows on Car data
+        for (p in Part.entries) assertFalse("$p", LiveCatalog.byProp.getValue(p.prop).unconfirmed)
     }
 
     @Test fun eachPartsOwnScale() {
@@ -136,6 +137,13 @@ class OpenPartsTest {
     }
 
     // ---- the doggy windows' two scales ----
+    /** The tailgate's glass counts on a car whose doggy windows read 0 closed, as it was followed there; on the others it stays unsaid. */
+    @Test fun theTailgateGlassGoesByTheDoggyWindowsScale() {
+        fun now(s: OpenParts.Scale?, glass: String) = OpenParts.now(Seen(scales = if (s == null) emptyMap() else mapOf(Part.SMALL_LEFT to s, Part.SMALL_RIGHT to s))) { if (it == Part.REAR_WINDOW) glass else null }
+        assertTrue(Part.REAR_WINDOW in now(OpenParts.Scale.ZERO, "0.0").closed); assertEquals(listOf(Part.REAR_WINDOW), now(OpenParts.Scale.ZERO, "47.0").open); assertEquals(listOf(Part.REAR_WINDOW), now(OpenParts.Scale.ZERO, "98.0").open)
+        for (s in listOf(OpenParts.Scale.HIGH, null)) for (v in listOf("0.0", "47.0", "127.5")) now(s, v).let { assertTrue("$s $v", it.open.isEmpty() && Part.REAR_WINDOW !in it.closed) }
+    }
+
 
     /** The car of issue 24, reading by reading: 0 closed, 92.5 down; the status says 1 until it is shut. */
     @Test fun aCarThatReadsZeroWhenClosed() {

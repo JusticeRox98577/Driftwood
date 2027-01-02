@@ -160,6 +160,9 @@ object OpenWatch {
         keep = { s -> prefs()?.edit()?.putString(K_SEEN, s.text())?.apply() },
         card = { parts -> app?.let { OpenCard.show(it, parts) } })
 
+    /** The scale this car's small windows have; null: not seen yet. */
+    fun seenScale(): OpenParts.Scale? = engine.seen.value.scales.values.firstOrNull()
+
     /** With the service, in the builds that have it. Nothing is read until a stop or the Car page asks. */
     @Synchronized fun start(context: Context) {
         if (handle != null) return
