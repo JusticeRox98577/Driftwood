@@ -45,12 +45,12 @@ Ashley Chicot Elec Coop, Inc	2	20150326	925
 Atchison-Holt Electric Coop	1	20150904	942
 Atchison-Holt Electric Coop (Iowa)	3	20150326	942
 Athens Utility Board	1	20150326	947
-Atlantic City Electric Co	2	20250816	963
+Atlantic City Electric Co	5	20270102	963	20270102	20270301
 Atlantic Municipal Utilities	12	20150805	965
 Atmautluak Tribal Utilities	1	20150326	878
 Auburn Board of Public Works	2	20150326	993
 Austin Energy	5	20270102	1015	20270102	20271001
-Avista Corp	2	20270102	20169	20270102	20271001
+Avista Corp	4	20270102	20169	20270102
 Bagley Public Utilities Comm	1	20171023	1101
 Bailey County Elec Coop Assn	2	20150326	1169
 Baltimore Gas & Electric Co	4	20270102	1167	20270102	20270101
@@ -1363,7 +1363,7 @@ Claverack Rural Elec Coop Inc	2	20150326	40289
 Clay County Electric Coop Corp	2	20150326	3712
 Clearwater Power Company	1	20150529	3739
 Clearwater-Polk Elec Coop Inc	3	20170622	3764
-Cleco Power LLC	2	20250816	3265
+Cleco Power LLC	2	20270102	3265	20270102	20270101
 Cleveland Electric Illum Co	2	20270102	3755	20270102	20270101
 Clinton Combined Utility Sys	1	20150326	3804
 Clinton County Elec Coop, Inc	9	20150326	3806
@@ -1441,14 +1441,14 @@ Deep East Texas Elec Coop Inc	1	20150326	4975
 Delano Municipal Utilities	1	20150730	5015
 Delaware County Elec Coop Inc	2	20170615	5021
 Delaware Electric Cooperative	2	20270102	5070	20270102
-Delmarva Power	3	20251127	5027
-Delmarva Power (Maryland)	3	20230119	5027
+Delmarva Power	4	20270102	5027	20270102	20270101
+Delmarva Power (Maryland)	5	20270102	5027	20270102	20270201
 Delta Electric Power Assn	4	20150326	22815
 Delta Montrose Electric Assn	4	20270102	5086	20270102
 Denton County Elec Coop, Inc	6	20270102	5078	20270102	20270101
 Detroit Edison Co	4	20160308	5109
 Diverse Power Incorporated	1	20150326	19219
-Dixie Electric Membership Corp	13	20180802	5202
+Dixie Electric Membership Corp	13	20270102	5202	20270102	20270101
 Dixie Electric Power Assn	1	20150326	5175
 Dixie Escalante R E A, Inc	2	20270102	40165	20270102
 Dixie Escalante R E A, Inc (Arizona)	2	20270102	40165	20270102
@@ -1464,7 +1464,7 @@ Duke Energy Indiana Inc	2	20260323	15470
 Duncan Valley Elec Coop, Inc	1	20150326	5438
 Duncan Valley Elec Coop, Inc (New Mexico)	2	20150326	5438
 Dunn County Electric Coop	1	20150326	5417
-Duquesne Light Co	3	20251130	5487
+Duquesne Light Co	5	20270102	5487	20270102	20270401
 Easley Combined Utility System	2	20150326	6709
 East Central Energy	1	20170622	5574
 East Central Energy (Wisconsin)	1	20150326	5574
@@ -1487,13 +1487,13 @@ Electrical Dist No5 Pinal Cnty	2	20150326	15050
 Electrical Dist No7 Maricopa	1	20150326	21239
 Elmhurst Mutual Power & Light Co	2	20150326	5832
 Emerald People's Utility Dist	3	20151113	40437
-Empire District Electric Co	1	20150528	5860
+Empire District Electric Co	2	20270102	5860	20270102	20270401
 Empire District Electric Co (Kansas)	3	20270102	5860	20270102	20270201
 Empire District Electric Co (Missouri)	3	20270102	5860	20270102	20270601
 Empire District Electric Co (Oklahoma)	2	20150326	5860
 Empire Electric Assn, Inc	5	20170619	5862
 Empire Electric Assn, Inc (Utah)	1	20150326	5862
-EnergyUnited Elec Member Corp	8	20250828	21632
+EnergyUnited Elec Member Corp	2	20270102	21632	20270102
 Entergy Arkansas Inc (Arkansas)	2	20270104	814	20270104	20270201
 Entergy Louisiana Inc	2	20270102	11241	20270102	20270101
 Entergy Mississippi Inc	1	20270102	12685	20270102	20270201
@@ -1865,7 +1865,7 @@ Nebraska Public Power District	1	20170322	13337
 Nemaha-Marshall E C A, Inc	1	20150326	13386
 Nephi City Corporation	1	20150326	13388
 Nespelem Valley Elec Coop, Inc	1	20150326	13387
-Nevada Power Co	10	20260424	13407
+Nevada Power Co	13	20270102	13407	20270102	20270101
 New Castle Municipal Serv Comm	2	20150805	13424
 New Enterprise R E C, Inc	1	20150326	13205
 New Hampshire Elec Coop Inc	7	20270102	13441	20270102	20270201
@@ -1912,8 +1912,8 @@ Northern Lights, Inc (Washington)	2	20150326	13758
 Northern Neck Elec Coop, Inc	1	20150326	13762
 Northern Rio Arriba E Coop Inc	2	20150326	13777
 Northern States Power Co - Minnesota	10	20250205	13781
-Northern States Power Co - Minnesota (North Dakota)	4	20170523	13781
-Northern States Power Co - Minnesota (South Dakota)	10	20170523	13781
+Northern States Power Co - Minnesota (North Dakota)	4	20270102	13781	20270102	20270101
+Northern States Power Co - Minnesota (South Dakota)	6	20270102	13781	20270102	20270101
 Northern States Power Co - Wisconsin	4	20250402	13780
 Northern States Power Co - Wisconsin (Michigan)	2	20270102	13780	20270102	20270101
 Northern Virginia Elec Coop	2	20270102	13640	20270102
@@ -2070,7 +2070,7 @@ PUD No 1 of Skamania Co	2	20150529	17279
 PUD No 2 of Grant County	1	20270102	14624	20270102
 PUD No 3 of Mason County	3	20260121	15419
 Puerto Rico Electric Pwr Authority	1	20270102	15497	20270102	20270401
-Puget Sound Energy Inc	12	20260811	15500
+Puget Sound Energy Inc	12	20270102	15500	20270102	20270201
 Raft River Rural Elec Coop Inc	1	20150326	22814
 Ralls County Electric Coop	1	20150528	15672
 Rancho Cucamonga Municipal Utility	2	20150326	56224
@@ -2172,7 +2172,7 @@ Southeast Electric Coop, Inc (South Dakota)	2	20150326	17593
 Southeast Electric Coop, Inc (Wyoming)	3	20150326	17593
 Southeastern Electric Coop Inc	3	20150528	17603
 Southeastern Indiana R E M C	2	20150326	17599
-Southern California Edison Co	24	20260701	17609
+Southern California Edison Co	14	20270102	17609	20270102
 Southern Illinois Elec Coop	2	20150326	17631
 Southern Indiana Gas & Elec Co	1	20270102	17633	20270102	20270201
 Southern Indiana R E C, Inc	2	20150326	19445
@@ -2196,8 +2196,7 @@ Southwestern Electric Coop Inc	4	20150326	17697
 Southwestern Electric Coop Inc (Colorado)	7	20150326	17715
 Southwestern Electric Coop Inc (New Mexico)	7	20150326	17715
 Southwestern Electric Coop Inc (Texas)	5	20150326	17715
-Southwestern Electric Power Co	1	20150326	17698
-Southwestern Electric Power Co (Arkansas)	1	20170328	17698
+Southwestern Electric Power Co (Arkansas)	2	20270102	17698	20270102	20270131
 Southwestern Electric Power Co (Louisiana)	2	20270102	17698	20270102	20270101
 Southwestern Electric Power Co (Texas)	2	20270102	17698	20270102	20270201
 Southwestern Public Service Co	3	20260312	17718
@@ -2917,8 +2916,11 @@ GS-Three Phase-Rate 03	20140401	20150326	t	0.1761
 =45
 Electric Power Rates - Residential	20140601	20150326		0.09272,0.08981,0.088	aaabbccccbba|b0;c0;a0
 =46
-RS	20250701	20250816	t	0.28495,0.2836	aaaaabbbbaaa|a0;b0
-RS Delivery Service	20250701	20250816	tp	0.1532,0.14581	aaaaabbbbaaa|b0;a0
+Electric Vehicle Equivalent Residential Rate EV-ERR	20261201	20270102	tc	0.26376,0.26207	aaaaabbbbaaa|a0;b0			20270301
+Electric Vehicle Equivalent Residential Rate EV-ERR, time-of-use option for delivery	20261201	20270102	tc	0.40221,0.39201,0.23504,0.23407	aaaaabbbbaaa|c0b960c1260/c0;d0a960d1260/d0			20270301
+Residential Service RS	20261201	20270102	tc	0.26376,0.26207	aaaaabbbbaaa|a0;b0		RS|RS Delivery Service	20270301
+Residential Service RS, time-of-use option for delivery	20261201	20270102	tc	0.40221,0.39201,0.23504,0.23407	aaaaabbbbaaa|c0b960c1260/c0;d0a960d1260/d0			20270301
+Residential Service RS, time-of-use option for supply	20261201	20270102	tc	0.30761,0.30266,0.21339,0.20857	aaaaabbbbaaa|d0b480d1200/d0;c0a480c1200/c0			20270301
 =47
 All- Electric Residential (Single Phase)	20140201	20150805		0.0746,0.0431	aaaabbbbbaaa|b0;a0
 All- Electric Residential (Three Phase)	20140201	20150805		0.0746,0.0431	aaaabbbbbaaa|b0;a0
@@ -2945,7 +2947,9 @@ Residential Time-of-Use Rate pilot, outside the city	20261001	20270102	tc	0.1551
 Residential Low Income	20230101	20240711	t	0.4088
 =51
 Schedule 1, Residential Service, Idaho	20261001	20270102	tc	0.11424				20271001
-1 Residential Service	20260101	20260220	t	0.12662
+Schedule 1, Residential Service, Washington	20270101	20270102	tc	0.14492			1 Residential Service
+Schedule 7, Time of Use, Washington	20270101	20270102	c	0.32402,0.11307	aaabbbbbbbaa|b0a360b540a1020b1200/b0;b0a840b1140/b0	NY MK PR ME JU IN LA VE TH AT CH
+Schedule 8, Time of Use with Morning Discount, Washington	20270101	20270102	c	0.26975,0.1132,0.08389	aaaabbbbbaaa|b0a360b600a1020b1260/b0;b0c540b720a840b1140/b0	NY MK PR ME JU IN LA VE TH AT CH
 =52
 Residential Electric	20160615	20171023		0.118
 =53
@@ -6738,7 +6742,7 @@ Electric Dual Heat Rate	20170101	20170622		0.069,0.064	aaaaabbbbaaa|b0;a0
 Electric Dual Heat Short Term Rate	20170101	20170622		0.083,0.078	aaaaabbbbaaa|b0;a0
 Residential Rate	20170101	20170622	t	0.079
 =1364
-Residential Service	20250701	20250816	t	0.13574
+Residential Service RS	20261201	20270102	tc	0.13823			Residential Service	20270101
 TOUCH Program Residential (TOU)	20250701	20250816		0.28019,0.1155	aaaabbbbbaaa|b0;b0a780b1140/b0
 =1365
 Residential Service, Rate RS	20261201	20270102	c	0.19639				20270101
@@ -7026,13 +7030,16 @@ General Service-Single Phase(Residential Service Class #2)	20170101	20170615		0.
 Residential Beat the Peak Time-of-Use, Schedule R-BTP	20260624	20270102	c	0.28562,0.10587,0.10047	aaaaaaaaaaaa|c0b300a900b1080c1380		Residential Time-of-Use
 Residential Service, Schedule R	20260624	20270102	tc	0.13534			Residential Service
 =1442
-Residential Service	20250501	20251001		0.14908,0.14784	aaaaabbbbaaa|a0;b0
-Residential Space Heating Service	20250501	20251001		0.14469,0.13709	aaaaabbbbaaa|b0;a0
-Residential TOU Non-Demand Service	20250907	20251127		0.24471,0.06792	aabbbbbbbbaa|b0a540b1200/b0;b0a600b1260/b0
+Plug-In Vehicle Charging PIV (Delaware)	20261209	20270102	dc	0.28412,0.25648,0.12537,0.11148	aaaaabbbbaaa|c0a720c1200/c0;d0b720d1200/d0			20270101
+Residential R (Delaware)	20261209	20270102	dc	0.17737,0.17438	aaaaabbbbaaa|a0;b0		Residential Service	20270101
+Residential Space Heating R (Delaware)	20261209	20270102	dc	0.17426,0.16372	aaaaabbbbaaa|b0;a0		Residential Space Heating Service	20270101
+Residential Time-of-Use Non-Demand R-TOU-ND (Delaware)	20261209	20270102	dc	0.29374,0.28848,0.09601,0.08767	aabbbccccbaa|c0b540c1200/c0;c0b600c1260/c0;d0a600d1260/d0		Residential TOU Non-Demand Service	20270101
 =1443
-RESIDENTIAL "R"	20230101	20230119		0.17139,0.16359	aaaaabbbbaaa|b0;a0
-RESIDENTIAL TIME OF USE NON-DEMAND "R-TOU-ND"	20230101	20230119		0.24175,0.23727,0.16469,0.16021	aabbbccccbaa|d0b540d1200/d0;d0b600d1260/d0;c0a600c1260/c0
-RESIDENTIAL TIME OF USE PILOT PROGRAM "R-TOU-P"	20230101	20230119		0.44335,0.37708,0.10482,0.10159	aaaaabbbbaaa|d0b360d540/d0;c0a840c1140/c0
+Plug-In Vehicle Charging PIV (Maryland)	20270101	20270102	c	0.35006,0.31713,0.22624,0.22267	aaaaabbbbaaa|d0b720d1200/d0;c0a720c1200/c0	NY MK PR ME JU IN LA CO VE TH CH		20270201
+Residential R (Maryland)	20270101	20270102	c	0.25854,0.24273	aaaaabbbbaaa|b0;a0		RESIDENTIAL "R"	20270201
+Residential Time-of-Use Non-Demand R-TOU-ND (Maryland)	20270101	20270102	c	0.39908,0.36769,0.22322,0.20753	aaaaabbbbaaa|d0b360d540b1020d1260/d0;c0a840c1140/c0	NY MK PR ME JU IN LA CO VE TH CH	RESIDENTIAL TIME OF USE NON-DEMAND "R-TOU-ND"	20270201
+Residential Time-of-Use R-TOU-P (Maryland)	20270101	20270102	c	0.40769,0.39237,0.22007,0.2016	aaaaabbbbaaa|d0b360d540b1020d1260/d0;c0a840c1140/c0	NY MK PR ME JU IN LA CO VE TH CH	RESIDENTIAL TIME OF USE PILOT PROGRAM "R-TOU-P"	20270201
+Residential with Plug-In Vehicle Charging R-PIV (Maryland)	20270101	20270102	c	0.38414,0.36102,0.22011,0.20607	aaaaabbbbaaa|d0a720d1200/d0;c0b720c1200/c0	NY MK PR ME JU IN LA CO VE TH CH		20270201
 =1444
 01 Farm and Residential Electric Service	20080701	20150326		0.096
 03 Residential Electric Service Water Heater	20070501	20150326	t	0.064
@@ -7058,9 +7065,10 @@ WATER HEATING SERVICE RATE-Option II-Combined Meter-Controlled D5 (Retail Servic
 =1448
 Residential	20110319	20150326	t	0.097
 =1449
+Residential Service R	20261201	20270102	tc	0.13276			Residential Schedule (A) Single Phase	20270101
+Residential Time-of-Use RTOU	20261201	20270102	c	0.16249,0.1277,0.09791	aaaabbbbbbaa|c0b300a360b600a1080b1260c1380;c0b300a780b1200c1380		Residential Time-of-Use Schedules (RTU)	20270101
 Farm Home (FH) Single Phase		20180726		0.05493
 Farm Home (FH) Three Phase		20180726		0.05493
-Residential Schedule (A) Single Phase	20180701	20180802		0.09966
 Residential Schedule (A) Three Phase	20180701	20180726		0.06462
 Residential Winter-Summer Rate (AWS) Single Phase	20180701	20180726	t	0.05648,0.05248	aaaaabbbbbaa|b0;a0
 Residential Winter-Summer Rate (AWS) Three Phase	20180701	20180726	t	0.05648,0.05248	aaaaabbbbbaa|b0;a0
@@ -7070,7 +7078,6 @@ Farm Home Schedule		20150326		0.05476
 Residential Schedule (AWS)- Single Phase		20150326	t	0.05631,0.05231	aaaaabbbbbaa|b0;a0
 Residential Schedule (AWS)- Three Phase		20150326	t	0.05631,0.05231	aaaaabbbbbaa|b0;a0
 Residential Time-of-Use Schedule (RTUAE)		20150326	t	0.0442
-Residential Time-of-Use Schedules (RTU)		20150326	t	0.04832
 =1450
 Residential Single-Phase		20150326		0.1023
 =1451
@@ -7136,9 +7143,11 @@ Three Phase (15 kva or less)	20041201	20150326		0.0656
 =1464
 Residential	20120501	20150326		0.1194,0.1044	aaaaabbbaaaa|b0;a0
 =1465
-Residential Service	20250831	20251129		0.22427
-Residential Service Add-On Heat Pump	20250831	20251130		0.21954,0.17165	aaaabbbbbbaa|b0;a0
-Residential Service Heating	20250831	20251129		0.21269,0.20529	aaaabbbbbbaa|b0;a0
+Residential Service Heating RH	20270101	20270102	c	0.23658,0.22889	aaaabbbbbbaa|b0;a0		Residential Service Heating	20270401
+Residential Service Heating RH with the Time-of-Use Supply Rate Pilot	20270101	20270102	c	0.46504,0.45735,0.17975,0.17206,0.16383,0.15614	aaaabbbbbbaa|f0d360b900d1260f1380/f0d360f1380;e0c360a900c1260e1380/e0c360e1380	NY ME IN LA TH CH		20270401
+Residential Service RS	20270101	20270102	c	0.25097			Residential Service	20270401
+Residential Service RS with the electric vehicle delivery pilot and the Time-of-Use Supply Rate Pilot	20270101	20270102	c	0.49691,0.19096,0.17504	aaaaaaaaaaaa|c0b360a900b1260c1380/c0b360c1380	NY ME IN LA TH CH		20270401
+Residential Service RS with the Time-of-Use Supply Rate Pilot	20270101	20270102	c	0.47943,0.19414,0.17823	aaaaaaaaaaaa|c0b360a900b1260c1380/c0b360c1380	NY ME IN LA TH CH		20270401
 =1466
 Residential service rate (Inside city limits)	20140401	20150326		0.1137
 Residential service rate (Outside city limits)	20140401	20150326		0.1137
@@ -7225,6 +7234,7 @@ RESIDENTIAL	20150331	20151113		0.0783
 RESIDENTIAL 4A	20150331	20151113		0.0783
 RESIDENTIAL 4S	20150331	20151113	t	0.0517
 =1488
+Residential General Service RG (Arkansas)	20260401	20270102	tc	0.15225,0.15087	aaaaabbbbaaa|b0;a0			20270401
 Residential General Service	20140501	20150528	t	0.06833,0.06764	aaaaabbbbaaa|b0;a0
 =1489
 Residential General Service RG	20270101	20270102	tc	0.14497			RS Schedule RG	20270201
@@ -7246,13 +7256,7 @@ Residential Time of Use: 3 Phase	20120101	20150326		0.1806,0.04935	aaaabbbbaaaa|
 =1493
 Residential Service	20140101	20150326		0.10131
 =1494
-Residential All-Electric Service RE Single Phase	20250101	20250828		0.0767,0.0696	aaaabbbbbbaa|b0;a0
-Residential Energy Star Service RES Standard Single Phase	20250101	20250828		0.0736,0.0692	aaaabbbbbbaa|b0;a0
-Residential Service R Single Phase	20250101	20250828		0.0767,0.0729	aaaabbbbbbaa|b0;a0
-Residential Time of Day Service Pilot RTOD Single Phase	20250101	20250828		0.285,0.2494,0.0475	aaabbbbbbaaa|c0b360c540;c0a840c1080
-Residential All-Electric Service RE Three Phase	20170306	20180620		0.08291,0.07649	aaaabbbbbaaa|b0;a0
-Residential Energy Star Service RES All-Electric Three Phase	20170306	20180620		0.07963,0.07349	aaaabbbbbaaa|b0;a0
-Residential Energy Star Service RES Standard Three Phase	20170306	20180620		0.08112,0.07487	aaaabbbbbaaa|b0;a0
+Residential Service R	20260501	20270102	dc	0.0487			Residential Service R Single Phase
 Residential Service R Three Phase	20170306	20180620		0.0845,0.07796	aaaabbbbbaaa|b0;a0
 =1495
 General Purpose Residential Service RS	20270104	20270104	tc	0.13738,0.13129	aaaaabbbbaaa|b0;a0			20270201
@@ -8484,15 +8488,18 @@ Electric Rate No. 1- Residential	20111101	20150326		0.08
 =1865
 RESIDENTIAL RATE	20130301	20150326		0.065
 =1866
-LRS Large Residential Service	20260401	20260423		0.1076
+Large Residential Service LRS	20261001	20270102	c	0.10145			LRS Large Residential Service	20270101
+Optional Large Residential Time of Use OLRS-TOU	20261001	20270102	c	0.39299,0.08044,0.07477	aaaaabbbbaaa|c0;b0a1080b1260		OLRS-TOU Optional Large Residential Service Time of Use	20270101
+Optional Large Residential Time of Use OLRS-TOU with the electric vehicle rider REVRR	20261001	20270102	c	0.39299,0.08044,0.07477,0.07242,0.06731	aaaaabbbbaaa|e0c480;d0b480a1080b1260			20270101
+Optional Time of Use ORM-TOU with the electric vehicle rider RMEVRR, multi-family home	20261001	20270102	c	0.36427,0.09673,0.08708,0.06954,0.06261	aaaaabbbbaaa|e0d480;c0b480a1080b1260			20270101
+Optional Time of Use ORM-TOU, multi-family home	20261001	20270102	c	0.36427,0.09673,0.06954	aaaaabbbbaaa|c0;b0a1080b1260		ORM-TOU Optional Multi-Family Residential Service Time of Use	20270101
+Optional Time of Use ORS-TOU with the electric vehicle rider REVRR, single-family home	20261001	20270102	c	0.47047,0.0855,0.07699,0.07197,0.06481	aaaaabbbbaaa|c0b480;e0d480a1080d1260			20270101
+Optional Time of Use ORS-TOU, single-family home	20261001	20270102	c	0.47047,0.0855,0.07197	aaaaabbbbaaa|b0;c0a1080c1260		ORS-TOU Optional Residential Service Time of Use	20270101
+Residential Service RM, multi-family home	20261001	20270102	c	0.10611			RM Residential Service-Multi Family	20270101
+Residential Service RS, single-family home	20261001	20270102	c	0.11514			RS (Residential Service)	20270101
 OLRS-DDP &#8211; Optional Large Residential Service &#8211; Daily Demand Pricing	20260401	20260424	d	0.08667
-OLRS-TOU Optional Large Residential Service Time of Use	20260401	20260424		0.39914,0.08659,0.08092	aaaaabbbbaaa|c0;b0a1140b1320/b0a780b1140
 ORM-DDP &#8211; Optional Residential Service &#8211; Multi Family &#8211; Daily Demand Pricing	20260401	20260424	d	0.08749
-ORM-TOU Optional Multi-Family Residential Service Time of Use	20260401	20260424		0.37017,0.10263,0.07544	aaaaabbbbaaa|c0;b0a1080b1320/b0a780b1140
 ORS-DDP &#8211; Optional Residential Service &#8211; Daily Demand Pricing	20260401	20260424	d	0.09438
-ORS-TOU Optional Residential Service Time of Use	20260401	20260424		0.47668,0.09171,0.07818	aaaaabbbbaaa|b0;c0a1140c1320/c0a780c1140
-RM Residential Service-Multi Family	20260401	20260423		0.11201
-RS (Residential Service)	20260401	20260423		0.12135
 RS (Residential Service) DG Rate	20190101	20190415		0.20529
 =1867
 Residential Service	20150427	20150805	t	0.11568
@@ -8683,19 +8690,15 @@ Residential TOD Underground Standard (A04)	20250101	20250205		0.28552,0.23818,0.
 Residential Electric Vehicle Service (A08)	20220101	20240426		0.30465,0.2595,0.09554	aaaaabbbbaaa|c0b540c1260/c0;c0a540c1260/c0
 Energy Controlled Service Non-demand metered Residential (A05)	20150501	20150515		0.07272
 =1913
-Residential Service (D01/D03) Electric Space Heating	20170501	20170523		0.09899,0.07624	aaaaabbbbaaa|a0;b0
-Residential Service (D01/D03) Standard	20170501	20170523		0.09899,0.08319	aaaaabbbbaaa|b0;a0
-Residential Time of Day Service (D02/D04) Electric Space Heating	20170501	20170523		0.179,0.12156,0.05119	aaaaabbbbaaa|c0b540c1260/c0;c0a540c1260/c0
-Residential Time of Day Service (D02/D04) Standard	20170501	20170523		0.179,0.13675,0.05119	aaaaabbbbaaa|c0b540c1260/c0;c0a540c1260/c0
+Residential Service D01, D03	20261201	20270102	c	0.1204,0.1044	aaaaabbbbaaa|b0;a0		Residential Service (D01/D03) Standard	20270101
+Residential Service with electric heat D01, D03	20261201	20270102	c	0.1204,0.09739	aaaaabbbbaaa|b0;a0		Residential Service (D01/D03) Electric Space Heating	20270101
+Residential Time of Day D02, D04	20261201	20270102	c	0.20683,0.16412,0.06868	aaaaabbbbaaa|c0b540c1260/c0;c0a540c1260/c0	NY ME IN LA TH CH +	Residential Time of Day Service (D02/D04) Standard	20270101
+Residential Time of Day with electric heat D02, D04	20261201	20270102	c	0.20683,0.14921,0.06868	aaaaabbbbaaa|c0b540c1260/c0;c0a540c1260/c0	NY ME IN LA TH CH +	Residential Time of Day Service (D02/D04) Electric Space Heating	20270101
 =1914
-Residential Service - Overhead (E01)	20170501	20170523	t	0.1211,0.10542	aaaaabbbbaaa|a0;b0
-Residential Service - Overhead (E01) Electric Space Heating	20170501	20170523	t	0.1211,0.10542	aaaaabbbbaaa|b0;a0
-Residential Service - Underground (E03)	20170501	20170523	t	0.1211,0.10542	aaaaabbbbaaa|b0;a0
-Residential Service - Underground (E03) Electric Space Heating	20170501	20170523	t	0.1211,0.07842	aaaaabbbbaaa|b0;a0
-Residential Service Time Of Day - Overhead (E02)	20170501	20170523		0.21978,0.17743,0.06049	aaaaabbbbaaa|c0b540c1260/c0;c0a540c1260/c0
-Residential Service Time Of Day - Overhead (E02) Electric Space Heating	20170501	20170523		0.21978,0.15483,0.06049	aaaaabbbbaaa|c0b540c1260/c0;c0a540c1260/c0
-Residential Service Time Of Day - Undergound (E04) Electric Space Heating	20170501	20170523		0.21978,0.15483,0.06049	aaaaabbbbaaa|c0b540c1260/c0;c0a540c1260/c0
-Residential Service Time Of Day - Underground (E04)	20170501	20170523		0.21978,0.17743,0.06049	aaaaabbbbaaa|c0b540c1260/c0;c0a540c1260/c0
+Residential Service E01, E03	20270101	20270102	tc	0.15444,0.13885	aaaaabbbbaaa|b0;a0		Residential Service - Overhead (E01)|Residential Service - Underground (E03)	20270101
+Residential Service with electric heat E01, E03	20270101	20270102	tc	0.15444,0.13885	aaaaabbbbaaa|b0;a0		Residential Service - Overhead (E01) Electric Space Heating|Residential Service - Underground (E03) Electric Space Heating	20270101
+Residential Time of Day E02, E04	20270101	20270102	c	0.26513,0.22527,0.07999	aaaaabbbbaaa|c0b540c1260/c0;c0a540c1260/c0	NY ME IN LA TH CH +	Residential Service Time Of Day - Overhead (E02)|Residential Service Time Of Day - Underground (E04)	20270101
+Residential Time of Day with electric heat E02, E04	20270101	20270102	c	0.26513,0.21216,0.07999	aaaaabbbbaaa|c0b540c1260/c0;c0a540c1260/c0	NY ME IN LA TH CH +	Residential Service Time Of Day - Overhead (E02) Electric Space Heating|Residential Service Time Of Day - Undergound (E04) Electric Space Heating	20270101
 Energy Controlled Service/Non-Demand Metered (E10 )-Residential	20130501	20150326		0.08917,0.04242	aaaaabbbbaaa|b0;a0
 Residential Heat Pump Service (E06)	20130501	20150326		0.07278,0.04816	aaaaabbbbaaa|b0;a0
 =1915
@@ -9344,14 +9347,14 @@ Residential Rate R3	20150930	20151113		0.0699
 =2070
 General Residential Service GRS	20270101	20270102	c	0.31897				20270401
 =2071
+Schedule 307, Time-of-Use	20270101	20270102	c	0.5743,0.37704,0.15005	aaabbbbbbaaa|c0a420c600a1020c1200/c0;c0b1020c1200/c0	NY MK PR ME JU IN LA VE TH AT CH	307 (Residential Time of Use Pilot) - Single Phase	20270201
+Schedule 327, Time-of-Use with Super Off-Peak	20270101	20270102	c	0.54543,0.31369,0.16894,0.16391,0.1174	aaabbbbbbaaa|e0a420c600a1020c1200e1380/e0c420e1380;e0b420d600b1020d1200e1380/e0d420e1380	NY MK PR ME JU IN LA VE TH AT CH	327 (Residential Time of Use 3-tier Pilot) - Single Phase	20270201
+Schedule 7, Residential Service	20270101	20270102	tc	0.18345			7 (Residential Service - Single Phase)	20270201
 11 (Residential & Farm Small General Service)	20260321	20260427	td	0.16845,0.1595	aaabbbbbbaaa|a0;b0
 12 (Residential & Farm Large Demand General Service) Secondary	20260221	20260427	d	0.11351
-307 (Residential Time of Use Pilot) - Single Phase	20260321	20260427		0.58371,0.38645,0.15946	aaabbbbbbaaa|c0a420c600a1020c1200/c0;c0b1020c1200/c0
 307 (Residential Time of Use Pilot) - Three Phase	20260321	20260427		0.58371,0.38645,0.15946	aaabbbbbbaaa|c0a420c600a1020c1200/c0;c0b1020c1200/c0
 317 (Residential Time of Use with Peak Time Rebate Pilot) - Three Phase CLOSED RATE	20250201	20260427		0.28746,0.25031,0.13723	aaabbbbbbaaa|c0a420c600a1020c1200/c0;c0b420c600b1020c1200/c0
-327 (Residential Time of Use 3-tier Pilot) - Single Phase	20260321	20260811		0.55484,0.32311,0.17836,0.17332,0.12681	aaabbbbbbaaa|e0a420c600a1020c1200e1380/e0;e0b420d600b1020d1200e1380/e0
 327 (Residential Time of Use 3-tier Pilot) - Three Phase	20260321	20260427		0.55484,0.32311,0.17836,0.17332,0.12681	aaabbbbbbaaa|e0a420c600a1020c1200e1380/c0;e0b420d600b1020d1200e1380/c0
-7 (Residential Service - Single Phase)	20260321	20260427	t	0.19287
 7 (Residential Service - Three Phase)	20260321	20260427	t	0.19287
 7A (Master Metered Residential Service - Single or Three Phase)	20260321	20260427	td	0.17514,0.15805	aaabbbbbbaaa|a0;b0
 8 (Residential & Farm General Service - Single Phase)	20260321	20260427		0.18988,0.18668	aaabbbbbbaaa|a0;b0
@@ -9733,19 +9736,9 @@ Standard Rate Schedule - Residential Prepay Service	20130401	20150528		0.0936,0.
 SCHEDULE A-5 Multi Phase NON-COMMERCIAL ELECTRIC SERVICE	20111001	20150326	t	0.12975
 SCHEDULE A-5 Single Phase NON-COMMERCIAL ELECTRIC SERVICE	20111001	20150326	t	0.12975
 =2173
-Domestic Service: D - Baseline Region 5	20260601	20260701	t	0.30214
+Tiered Rate Plan, Schedule D	20270101	20270102	c	0.38			Domestic Service: D - Baseline Region 10|Domestic Service: D - Baseline Region 13|Domestic Service: D - Baseline Region 14|Domestic Service: D - Baseline Region 15|Domestic Service: D - Baseline Region 16|Domestic Service: D - Baseline Region 5|Domestic Service: D - Baseline Region 6|Domestic Service: D - Baseline Region 8|Domestic Service: D - Baseline Region 9
 TOU-D-4-9PM	20260601	20260701		0.59319,0.51954,0.47324,0.38357,0.35508,0.34447	aaaaabbbbaaa|d0f480b960d1260;e0a960e1260/e0c960e1260	NY PR ME IN LA VE TH CH +
 TOU-D-PRIME Residential Time-of-Use (EV / Electrification)	20260601	20260701		0.60133,0.57488,0.41024,0.2754,0.25475	aaaaabbbbaaa|e0b960e1260;d0a960d1260/d0c960d1260	NY PR ME IN LA VE TH CH +
-Domestic Service: D - Baseline Region 10	20240601	20240829	t	0.33586
-Domestic Service: D - Baseline Region 13	20240601	20240829	t	0.33586
-Domestic Service: D - Baseline Region 14	20240601	20240829	t	0.33586
-Domestic Service: D - Baseline Region 15	20240601	20240829	t	0.33586
-Domestic Service: D - Baseline Region 16	20240601	20240829	t	0.33586
-Domestic Service: D - Baseline Region 6	20240601	20240829	t	0.33586
-Domestic Service: D - Baseline Region 8	20240601	20240829	t	0.33586
-Domestic Service: D - Baseline Region 9	20240601	20240829	t	0.33586
-Time-of-use Tiered Domestic (NEM 2.0): TOU-D-A	20240601	20240829		0.86113,0.54077,0.5394,0.43801,0.20433,0.20207	aaaaabbbbaaa|f0d480b840d1200f1320/f0d480f1320;e0c480a840c1200e1320/e0c480e1320
-Time-of-use Tiered Domestic (NEM 2.0): TOU-D-B	20240601	20240829		0.75243,0.44814,0.32323,0.29125,0.15491,0.15383	aaaaabbbbaaa|e0d480b840d1200e1320/e0d480e1320;f0c480a840c1200f1320/f0c480f1320
 TOU-D-5-8PM	20240601	20240829		0.75591,0.62615,0.56564,0.40847,0.3771,0.35779	aaaaabbbbaaa|d0f480b1020d1200;e0a1020e1200/e0c1020e1200
 TOU-D-PRIME	20240601	20240829		0.61338,0.57952,0.38825,0.26206,0.24145	aaaaabbbbaaa|e0b960e1260;d0a960d1260/d0c960d1260
 Time-Of-Use Domestic Tiered Electric Vehicle Charging -TOU-D-TEV, Region 10	20160101	20160203	t	0.31318,0.19318,0.14776,0.13021,0.10507,0.09707	aaaaabbbbaaa|e0d360b600d1080/e0d360;f0c360a600c1080/f0c360
@@ -9842,76 +9835,75 @@ Residential Electric Water & Space Heating	20070701	20150326	t	0.16
 Residential Electric Water Heating- TOU	20070701	20150326	t	0.16
 Residential-General Service	20070701	20150326		0.16
 =2197
-2	20040505	20150326		0.0646,0.059	aaaabbbbbaaa|b0;a0/b0
+Residential Service (Arkansas)	20261229	20270102	tc	0.15027,0.1275	aaaabbbbbaaa|b0;a0		2|Residential Service	20270131
+Residential Time of Use (Arkansas)	20261229	20270102	c	0.21908,0.16018,0.14438,0.06152	aaaabbbbbaaa|d0c300d1380;d0b300a900b1140d1380			20270131
 =2198
-Residential Service	20161201	20170328	t	0.08832,0.07992	aaaabbbbbaaa|b0;a0
-=2199
 Residential Service (Louisiana)	20261201	20270102	tc	0.15028,0.13338	aaaabbbbbbaa|b0;a0		RS - Residential Service	20270101
 Residential Service Time-of-Use Pilot (Louisiana)	20261201	20270102	c	0.24994,0.18621,0.16518,0.08893	aaaabbbbbbaa|d0c300d1380;d0b300a900b1140d1380			20270101
-=2200
+=2199
 Residential Service (Texas)	20270101	20270102	tc	0.13039,0.1261,0.10918,0.1085	abbbcccdddaa|d0;c0;a0;b0		Residential Service	20270201
-Residential Service Time of Use Pilot (Texas)	20270101	20270102	c	0.17346,0.16917,0.13177,0.12749,0.10914,0.10847,0.09026,0.08684,0.08616,0.08597	abbbcccdddaa|i0f300i1380;h0e300h1380;g0c300a900c1140g1380;j0d300b900d1140j1380			20270201
-=2201
+Residential Service Time of Use Pilot (Texas)	20270101	20270102	c	0.17345,0.16916,0.13177,0.12748,0.10914,0.10846,0.09025,0.08683,0.08616,0.08596	abbbcccdddaa|i0f300i1380;h0e300h1380;g0c300a900c1140g1380;j0d300b900d1140j1380			20270201
+=2200
 R (Residential Service) - Rate 1	20260101	20260312		0.11625,0.09752	aaaaabbbbaaa|b0;a0
 Residential Heating Service - Rate 39	20260101	20260312		0.11625,0.07479	aaaaabbbbaaa|b0;a0
 Residential Heating Service TOU - Rate 39	20260101	20260312		0.28545,0.08289	aaaaabbbbaaa|b0;b0a720b1080/a0
-=2202
+=2201
 Residential Service with Electric Space Heating	20190101	20190506		0.10491,0.07473	aaaaabbbbaaa|b0;a0
-=2203
+=2202
 Residential	20130829	20150326		0.08984
-=2204
+=2203
 Residential 1 (Single Phase)	20120601	20150326		0.122
-=2205
+=2204
 Residential	20140201	20150326		0.1124
 Residential- All Electric	20140201	20150326		0.1061
-=2206
+=2205
 Residential Service		20150326		0.10957
 Residential Service-TOU		20150326		0.13858,0.07076	aaaaaaaaaaaa|b0a420b1200
-=2207
+=2206
 Residential	20130101	20170616		0.118
 Residential with Electric Heating	20130101	20170616	t	0.118
-=2208
+=2207
 Residential	20250101	20251203		0.112,0.103	aaaabbbbbaaa|b0;a0
-=2209
+=2208
 Energy Management - Dual Fuel Heating	20140722	20150326		0.054
 Energy Management - Heat Pumps	20140722	20150326		0.054
 Energy Management - Storage Heating	20140722	20150326		0.054
 Seasonal Service		20150326		0.086
-=2210
+=2209
 Schedule S-1 Seasonal Residential Services	20120201	20150326	t	0.099
 Schedule X-3 Uniform Single Phase	20120201	20150326	t	0.099
-=2211
+=2210
 Residential Seasonal	20120101	20150326		0.09648
 Residential Seasonal(Niagara Hydro Plus Program Participant)	20120101	20150326		0.09948
-=2212
+=2211
 Block Billing Service (BB)	20150101	20151215	t	0.10463
 Energy Efficient Residential Service (EERS)	20150101	20151215	t	0.10034
 Low Usage Resdiential Service (LURS)	20150101	20151215		0.08261
 Residential Service (RS)	20150101	20151215	t	0.10463,0	aaaabbbbbaaa|b0;a0
-=2213
+=2212
 Residential Electric Service - Rate 1	20140501	20150326		0.12906
-=2214
+=2213
 Residential Prepaid Service	20140101	20150326		0.0126
 Residential Service	20140101	20150326		0.12604
 Residential Service TOU	20140101	20150326		0.16904,0.10173	aaaabbbbbbaa|b0a360b540a1080b1260/b0;b0a780b1140/b0
-=2215
+=2214
 General Service (Single Phase)	20141101	20180605		0.1152
 General Service (Three Phase)	20141101	20180605		0.1152
 Residential	20141101	20180605	t	0.1106
 General Service/Demand Interruptible <= 1000	20130801	20150326	d	0.07986
 General Service/Demand Interruptible > 1000	20130801	20150326	d	0.07986
-=2216
+=2215
 Residential General Service- GR-9A	20140301	20150326	t	0.1155,0.1125	aaaaabbbbbaa|b0;a0
 Residential- RS-9A	20140301	20150326	t	0.107,0.105	aaaaabbbbbaa|b0;a0
-=2217
+=2216
 Residential Single Phase	20140106	20150326		0.1893
 Residential Three Phase	20140106	20150326		0.1893
 Residential TOU Single Phase	20140106	20150326		0.268,0.1378	aaaaaaaaaaaa|b0a420b1260/b0
 Residential TOU Three Phase	20140106	20150326		0.268,0.1378	aaaaaaaaaaaa|b0a420b1260/b0
-=2218
+=2217
 Residential	20150101	20151215		0.0907
 Residential Green Energy	20150101	20151215		0.0932
-=2219
+=2218
 Residential Service Time-of-Day (Single-Phase) ERTD	20250101	20250512		0.1598,0.1514,0.076	aabbbbbbbbaa|c0b540c1260/c0;c0a540c1260/c0
 Controlled Space Heating Service (Single-Phase) CSHS	20130101	20150528		0.06028
 Controlled Space Heating Service (Three-Phase) CSHS	20130101	20150528		0.06028
@@ -9924,190 +9916,190 @@ Residential Service (Three-Phase) ER1 w/ Parallel Generation (< 20 kW)	20130101	
 Residential Service Time-of-Day (Single-Phase) ERTD w/ Parallel Generation (< 20 kW)	20130101	20150326		0.1233,0.1133,0.0447	aabbbbbbbbaa|c0b540c1260/c0;c0a540c1260/c0
 Residential Service Time-of-Day (Three-Phase) ERTD	20130101	20150326		0.1233,0.1133,0.0447	aabbbbbbbbaa|c0b540c1260/c0;c0a540c1260/c0
 Residential Service Time-of-Day (Three-Phase) ERTD w/ Parallel Generation (< 20 kW)	20130101	20150326		0.1233,0.1133,0.0447	aabbbbbbbbaa|c0b540c1260/c0;c0a540c1260/c0
+=2219
+Domestic and Small General Service	20111201	20150326		0.064
 =2220
 Domestic and Small General Service	20111201	20150326		0.064
 =2221
-Domestic and Small General Service	20111201	20150326		0.064
-=2222
 Rate 2 - Residential All-Electric Service	20140331	20260129	t	0.142
 Schedule C - Residential All-Electric Service	20250430	20260129	t	0.142
 Rate 10 - Residential Time-of-Day Service	20140702	20150528		0.275,0.0611	aaabbbbbbaaa|b0a360b600/b0;b0a840b1080/b0
-=2223
+=2222
 General Service Residential Net Metering Service	20140101	20150326		0.10553
 General Service Schedule A	20140101	20150326		0.11847
 Residential Service(New Jersey)	20150306	20150326		0.11805
 Residential Service(New York)	20150306	20150326		0.10886
-=2224
+=2223
 Pre-Paid Residential	20110401	20150326		0.0866
 Residential	20130401	20150326		0.1125
-=2225
+=2224
 General Service Single-Phase	20120101	20150326	t	0.077
 General Service Three-Phase	20120101	20150326	t	0.077
-=2226
+=2225
 Residential	20140701	20150326		0.09802
-=2227
+=2226
 Residential	20140601	20150326	t	0.09197
-=2228
+=2227
 Residential (Class 22)	20140601	20150326		0.09813
-=2229
+=2228
 Residential, Farm, and GS	20130510	20150326		0.1033
-=2230
+=2229
 Residential Service RS	20261001	20270102	tc	0.12474			Residential Single Phase Service
 Residential Three Phase Service	20160831	20171107	t	0.0965
-=2231
+=2230
 Residential Service RS	20270101	20270102	tc	0.13683				20280101
-=2232
+=2231
 Rate Schedule 1 - Residential/Commercial(0-1,000kWh)	20140331	20150326	t	0.32248
-=2233
+=2232
 Residential Service	20130801	20150326		0.0998
 Residential Service-Anderson Island	20130801	20150326		0.0998
-=2234
+=2233
 Cost of Electricity - Residential	20100101	20150326		1.459
-=2235
+=2234
 Schedule A - Farm and Home Service	20130325	20151216		0.0822
-=2236
+=2235
 Controlled Electric Heating	20120501	20150528		0.093,0.0575	aaaaabbbbaaa|b0;a0
-=2237
+=2236
 Renewable Resource Generation equal to 10 KW or less	20111019	20150326		0.11114
 Renewable Resource Generation(10 kW-250 kW)	20111019	20150326		0.11114
-=2238
+=2237
 Residential Total Electric	20100503	20170817	t	0.08925
 Residential Rate	20100503	20150326	t	0.08925
-=2239
+=2238
 Residential Service RS	20190901	20191003		0.10356
-=2240
+=2239
 Residential	20150801	20150828		0.0959
-=2241
+=2240
 Residential electric rates - Three phase		20150326		0.1
-=2242
+=2241
 Residential Service (delivery)	20261201	20270102	pc	0.07771				20270301
 Residential LSP POLR	20140501	20150326		0.13748
-=2243
+=2242
 Basic Residential Rate (A-16)	20270101	20270102	c	0.29973			A-16 (Residential Service)	20270401
-=2244
+=2243
 Residential Service, Schedule R, Maryland	20270101	20270102	c	0.17544,0.16929	aaaaabbbbaaa|b0;a0		Schedule R Residential Service	20270101
 Residential Time of Use, Schedule R-TOU, Maryland	20270101	20270102	c	0.21044,0.20429,0.14044,0.13429	aabbbccccbaa|d0b900d1200/d0;d0b960d1260/d0;c0a960c1260/c0			20270101
-=2245
+=2244
 Residential Service, Schedule R, West Virginia	20260801	20270102	c	0.13551			Residential Service (R)
-=2246
+=2245
 Residential Service RS	20261201	20270102	c	0.18156			RS (Residential Service)	20270101
 Residential Service RS, Time-of-Day Option	20261201	20270102	c	0.22069,0.21988,0.19497,0.19306,0.16474,0.16434	aaaaabbbaaaa|f0c360b840c1080f1200/f0;e0d360a840d1080e1200/e0	NY ME IN LA TH CH		20270101
-=2247
+=2246
 Farm Service Schedule R - Three Phase	20120301	20150326		0.11
 RESIDENTIAL SERVICE SCHEDULE "R-14" (Single-Phase)	20120301	20150326		0.11
 RESIDENTIAL SERVICE SCHEDULE "R-14" (Three-Phase)	20120301	20150326		0.11
-=2248
+=2247
 Residential	20140201	20150326	t	0.0787
-=2249
+=2248
 Schedule A Farm and Home Service	20131115	20150326		0.1136
 Schedule A-S Seasonal and Low Usage Farm and Home	20131115	20150326		0.10917
 Schedule A-TOD Optional Farm and Home Time-of-Day	20131115	20150326		0.09777,0.06777,0.04357	aaaaaaaaaaaa|c0b420a1020c1320/c0b420c1320
-=2250
+=2249
 RESIDENTIAL SERVICE	20110601	20150326		0.04464
 RESIDENTIAL SERVICE - ALL ELECTRIC	20110601	20150326		0.04464
-=2251
+=2250
 Residential (Time-of-Use Service) - Overhead	20140701	20150326	d	0.06544
 Residential (Time-of-Use Service) - Underground	20140701	20150326	d	0.06544
 Residential Service - Overhead	20140701	20150326		0.11495,0.1058	aaaabbbbbbaa|b0;a0
 Residential Service - Underground	20140701	20150326		0.11495,0.1058	aaaabbbbbbaa|b0;a0
-=2252
+=2251
 Residential	20150930	20151215		0.0733
-=2253
+=2252
 SCHEDULE 1:General Service (Under 50 KW)- Single Phase	20140701	20150326		0.1029
 SCHEDULE 1:General Service (Under 50 KW)-Time of Use (Single Phase)	20140701	20150326		0.2245,0.0725	aaaaaaaaaaaa|b0a840b1200/b0
-=2254
+=2253
 RS - Residential Rate	20140601	20150326		0.10187
-=2255
+=2254
 Rate A- Residential Electric Service	20040813	20150326	t	0.07407
-=2256
+=2255
 Residential Service	20121101	20150326		0.09265
-=2257
+=2256
 Irrigation Service - Controlled	20140101	20150326	d	0.059
 Irrigation Service - Uncontrolled	20140101	20150326	d	0.059
-=2258
+=2257
 Farm and Residential Service		20150326	t	0.235
 Mission View Low Income Discount Rate		20150326	t	0.1833
-=2259
+=2258
 Residential	20140101	20150326		0.11396
-=2260
+=2259
 Residential	20261201	20270102	c	0.11724				20270101
-=2261
+=2260
 Single Phase Service	20120120	20150326	t	0.1112
-=2262
+=2261
 Residential Service	20140701	20150326	t	0.1049
 Residential Time Of Use Service	20140701	20150326		0.2619,0.0555	aaabcccccbaa|b0a360b540/b0;b0a360b540a780b1080/b0;b0a780b1080/b0
-=2263
+=2262
 Residential	20130701	20150326		0.0998
-=2264
+=2263
 RESIDENTIAL SERVICES	20090701	20150326	t	0
-=2265
+=2264
 Space Heating	20100701	20150326	t	0.10776
 Uncontrolled Water Heating	20100701	20150326	t	0.12919
-=2266
+=2265
 Rate RS	20020401	20150326	t	0.057
-=2267
+=2266
 Residential Single Phase	20110701	20150326		0.12591
 Residential Three Phase	20110701	20150326		0.12591
-=2268
+=2267
 Residential Electric Rate		20150326	t	0.185
-=2269
+=2268
 Residential	20060222	20150326	t	0.08442
-=2270
+=2269
 Residential Service	20150701	20150915	t	0.1374,0.1094	aaaaabbbbaaa|b0;a0
-=2271
+=2270
 RESIDENTIAL - Single Phase	20120227	20150326	t	0
 RESIDENTIAL - Three PHASE	20120227	20150326	t	0
-=2272
+=2271
 RESIDENTIAL TIME OF USE RATE A TOU	20250601	20250820		0.54232,0.34371,0.14421,0.14336	aaaaabbbbaaa|d0b960d1200;c0a840c1140
 RESIDENTIAL LOW INCOME RATE LI	20140601	20150326	t	0.13164
 RESIDENTIAL LOW INCOME RATE LI with MEDCIAL EXEMPTION	20140601	20150326		0.13164
 RESIDENTIAL RATE A	20140601	20150326	t	0.18452
-=2273
+=2272
 Residential		20150326	t	0.1458
-=2274
+=2273
 Classification #1 Residential Service	20121128	20150326	t	0.09892
-=2275
+=2274
 RS 1 Residential		20150326		0.11699
 RS 1 Residential(with Renewable Portfolio Standards)		20150326		0.11699
 RS2 Residential Out of Town		20150326		0.11699
 RS2 Residential Out of Town(Renewable Portfolio Standards)		20150326		0.11699
-=2276
+=2275
 Residential	20140901	20150715	t	0.09242
-=2277
+=2276
 Residential Rate	20110701	20150326	t	0.09934
 Residential- All Electric	20110701	20150326	t	0.09934
 Residential- Water Heater	20110701	20150326	t	0.09934
-=2278
+=2277
 Residential-Inside Corporate Limits	20120501	20150326		0.0286
-=2279
+=2278
 Schedule A-1 Water or Space Heat	20060401	20160429		0.108
 Schedule A-2 Storage Heat Rate	20060401	20160429		0.088
 Off Peak Water Heater Services	20060401	20150326		0.087
 Schedule A	20060401	20150326		0.119
-=2280
+=2279
 RESIDENTIAL SERVICE	20120401	20150326		0.13
 RESIDENTIAL SERVICE - CONTROLLED WATER HEATER RATE	20120401	20150528		0.127
-=2281
+=2280
 Residential	20070101	20150326		0.08066
-=2282
+=2281
 Residential Electric- R		20150326	t	0.088
-=2283
+=2282
 City Residential		20150326	t	0.1148
 Rural Residential		20150326	t	0.1338
-=2284
+=2283
 All Purpose Residential Rate - A: Inside	20110801	20150326	t	0.10248
 All Purpose Residential Rate - A: Outside	20110801	20150326	t	0.10248
-=2285
+=2284
 Residential Service Schedule	20130101	20150326		0.17127
 Residential- Farm	20130601	20150528		0.15414
-=2286
+=2285
 Residential Rate	20091201	20150326	t	0.268
-=2287
+=2286
 RESIDENTIAL SERVICE Single Phase	20130701	20150326		0.1283
 RESIDENTIAL SERVICE THREE PHASE	20130701	20150326		0.1283
-=2288
+=2287
 Residential		20150326	t	0.08666
-=2289
+=2288
 R- OPT-OUT Farm Residential Service Opt Out Rate	20260401	20260403	t	0.18915
 R- OPT-OUT Residential Service Opt Out Rate	20260401	20260403	t	0.21017
 R-3 Farm Residential Service (Off Peak) ETS	20260401	20260403		0.95751
@@ -10122,353 +10114,353 @@ R-TODR Farm Residential Assistance Time-Of-Use Rate	20260401	20260403		0.20771,0
 R-TODR Residential Assistance Time-Of-Use Rate	20260401	20260403		0.23079,0.18143,0.13196,0.12994,0.12881,0.12408	aabbaaaaabba|c0e60c300a900c1140/c0e60c300;d0f60d300b900d1140/d0f60d300
 RESRA Farm Residential Service Assistance Opt Out Rate	20260401	20260403	t	0.07366
 RESRA Residential Service Assistance Opt Out Rate	20260401	20260403	t	0.08185
-=2290
+=2289
 Electric Rate Residential	20121015	20150326		0.13
-=2291
+=2290
 Residential	20140701	20150326	t	0.1149
-=2292
+=2291
 RESIDENTIAL Rate A	20140701	20150720	t	0.091
 Residential Total Electric Rate C	20140701	20150720	t	0.091
 Residential with electric water heater Rate B	20140701	20150720	t	0.091
-=2293
+=2292
 Residential - RA (All Electric)	20110701	20150326	t	0.0918
 Residential - RW Category 2 (Electric Water Heating)	20110701	20150326	t	0.0931
 Residential Service - Category 1	20110701	20150326	t	0.0931
-=2294
+=2293
 Public Housing Authority Rate PH1	20090301	20150326		0.129
 Residential Rate RS1 (Inside Town Limits)	20090228	20150326		0.129
 Residential Rate RS2 (Outside Town Limits)	20090228	20150326		0.129
-=2295
+=2294
 Residential Rate		20150326	t	0.08931
-=2296
+=2295
 Schedule 101 - Residential	20150831	20151113		0.13869
-=2297
+=2296
 Residential Service	20140701	20150326		0.09509
-=2298
+=2297
 RESIDENTIAL ENERGY TIME-OF-DAY	20120101	20260817		0.189,0.1	aaaaaaaaaaaa|b0a360b780a900b1320/b0
 RESIDENTIAL	20170101	20170619		0.1089
 RESIDENTIAL DEMAND	20130101	20150326	d	0.10075,0.06021	aaaabbbbaaaa|b0;a0
 RESIDENTIAL ENERGY BASIC TIME-OF-DAY	20130101	20150326		0.11946,0.10075,0.09567	aaaabbbbaaaa|c0a960c1140/c0;b0
 RMNP ADMINISTRATIVE HOUSING	20130101	20150326		0.06597
-=2299
+=2298
 Residential Services "R"	20130101	20150326		0.0784
-=2300
+=2299
 Residential	20100701	20150326		0.1447
 Residential- 3-Phase	20100701	20150326		0.1447
-=2301
+=2300
 Residential	20080901	20150326	t	0.077
-=2302
+=2301
 General Service - Residential	20140711	20150326	t	0.0113
-=2303
+=2302
 Schedule NC-Residential Service Rate 55	20140120	20150326	t	0.10547
-=2304
+=2303
 Electric Rate		20150326	t	0.3465
-=2305
+=2304
 Residential Rate	20140701	20150605	t	0.18
-=2306
+=2305
 Residential Rate	20140113	20150326	t	0.16566
-=2307
+=2306
 Residential	20150501	20170620		0.106
-=2308
+=2307
 Residential	20140513	20150326		0.13156
-=2309
+=2308
 Residential	20110310	20150326		0.0849
-=2310
+=2309
 Residential Rate A	19990901	20150326		0.0918
-=2311
+=2310
 Residential Service	20131001	20150326	t	0
-=2312
+=2311
 RESIDENTIAL - E3	20110701	20150326	t	0.10033
 RESIDENTIAL - E4	20110701	20150326	t	0.09939
 RESIDENTIAL - E5	20110701	20150326	t	0.0978
-=2313
+=2312
 HOUSE HEATING RATE SCHEDULE - HH	20221101	20230111	t	0.165
 RESIDENTIAL FARM RATE SCHEDULE - F1	20221101	20230111	t	0.149
 RESIDENTIAL RATE SCHEDULE - R1	20221101	20230111	t	0.165
 Time-of-Use Schedule - TU	20221101	20230111		0.473,0.113	aaaaaaaaaaaa|b0a960b1200
 Time-of-Use Schedule (1000 KWh)-T2	20130101	20150326		0.1548,0.1308,0.102	aaaaaaaaaaaa|c0b420a660b1140c1380
-=2314
+=2313
 Residential Rate A	20140619	20150326		0.1547
 Residential Rate with Electric Water Heater		20150326		0.0842,0.05508	aaaaaaaaaaaa|b0a420b1380
-=2315
+=2314
 Residential	20110111	20150326	t	0.155
-=2316
+=2315
 Residential		20150326		0.04
 Senior Citizens		20150326		0.036
-=2317
+=2316
 Residential Rate	20141001	20150326		0.13366
-=2318
+=2317
 Electric Heating Rate	20100101	20150326	t	0.11998
-=2319
+=2318
 Residential Service (Rate 1)	20140701	20150326	t	0.11031
 Residential Service All Electric (Rate 12)	20140701	20150326	t	0.11103
 Residential Service with Electric Water Heater (Rate 16)	20140701	20150326	t	0.11031
 Residential service, Energy Conservation with Water Heating (Rate 3)	20140701	20150326	t	0.11031
 Residential Service,Non-Electric Water Heater (Rate 18)	20140701	20150326	t	0.11031
 Residential Service- Energy Conservation (Rate 15)	20140701	20150326	t	0.11031
-=2320
+=2319
 Residential rate		20150326		0.165
-=2321
+=2320
 Residential	20091001	20150326		0.14727
-=2322
+=2321
 Residential Rate	20120808	20150326		0.11
-=2323
+=2322
 Residential	20170101	20170614		0.157
-=2324
+=2323
 RESIDENTIAL SERVICE	20140701	20150603	t	0.1278
-=2325
+=2324
 Residential Rates - Single Residence	20140521	20150326	t	0.079
 Residential Rates - Three Residential Units - One Meter	20140521	20150326	t	0.079
 Residential Rates - Two Residential Units - One Meter	20140521	20150326	t	0.079
 Residential Water Heater Rate 6	20140521	20150528	t	0.079
-=2326
+=2325
 Residential	20100701	20150326		0.08821,0.07645	aaaaabbbbaaa|b0;a0
 Residential- All Electric	20100701	20150326	t	0.08775,0.07623	aaaaabbbbaaa|b0;a0
-=2327
+=2326
 Schedule A - RESIDENTIAL RATE	20130701	20150326		0.0518
-=2328
+=2327
 Rate Schedule - Residential Service Phase -1	20140627	20150529	t	0.106
 Rate Schedule - Residential Service Phase-2	20140627	20150529	t	0.019
-=2329
+=2328
 Residential Service Rate	20000101	20150326		0.10022
-=2330
+=2329
 RS Electric Residential Service	20150801	20150811	t	0.01025
-=2331
+=2330
 In-Town Residential	20110701	20150326	t	0.1353
 Out-of-Town Residential	20110701	20150326	t	0.1353
-=2332
+=2331
 Residential		20150326	t	0.10717
-=2333
+=2332
 Residential All Electric Senior Citizens Service	20120701	20150326	t	0.11885,0.11604	aaaaabbbbaaa|b0;a0
 Residential Basic Senior citizens Service	20120701	20150326	t	0.13432,0.13081	aaaaabbbbaaa|b0;a0
 Residential Hot Water Heating	20120701	20150326	t	0.13753,0.12971	aaaaabbbbaaa|b0;a0
 Residential Hot Water Senior Citizens Service	20120701	20150326	t	0.12377,0.11674	aaaaabbbbaaa|b0;a0
 Residential Service	20120701	20150326	t	0.14925,0.14534	aaaaabbbbaaa|b0;a0
 Residential- All Electric	20120701	20150326	t	0.13206,0.12893	aaaaabbbbaaa|b0;a0
-=2334
+=2333
 Residential- All Electric		20150326	t	0
-=2335
+=2334
 Residential	20080204	20150326	t	0.125
-=2336
+=2335
 Residential B	20020918	20150326		0.1
 Residential Single Phase	20020918	20150326		0.1
-=2337
+=2336
 Residential General Service (Rate 10)	20150401	20150714		0.0265
-=2338
+=2337
 Residential	20120701	20150326		0.08443
-=2339
+=2338
 Residential Electric Rate Schedule - Single Phase	20090201	20150326	t	0.13085
 Residential Electric Rate Schedule - Three Phase	20090201	20150326	t	0.13085
-=2340
+=2339
 Residential	20120217	20150326		0.10294
-=2341
+=2340
 Residential	20070701	20150326		0.062
-=2342
+=2341
 Residential	20140301	20150326		0.1105,0.088	aaaaabbbbaaa|b0;a0
 Residential- Low Income	20140301	20150326		0.0884,0.0704	aaaaabbbbaaa|b0;a0
-=2343
+=2342
 Rate Schedule - Electric Res. (ER)	20140730	20150528	t	0.15466
-=2344
+=2343
 ETS (Electric Heat Thermal Storage) Residential Rate)(Up to 50KW)		20150326		0.06995
-=2345
+=2344
 Residential	20111101	20150326	t	0.1114
 Residential- All- Electric	20110101	20150326	t	0.10499
 Senior Citizen	20110101	20150326	t	0.10796
 Senior Citizen- All-Electric	20110101	20150326	t	0.10184
-=2346
+=2345
 Residential-In Town	20120701	20150326	t	0.0732
 Residential-Rural	20120701	20150326	t	0.0732
-=2347
+=2346
 Residential Electric Rate		20150326	t	0.01005
-=2348
+=2347
 Residential Service Rates	20150701	20150721		0.1345
-=2349
+=2348
 Residential Customers Rates	20170501	20170619		0.0425
-=2350
+=2349
 Rate Schedule - Residential (Single phase )	20140701	20150528		0.084
 Rate Schedule - Residential all electric ( single phase)	20140701	20150528		0.082
 Rate Schedule - Residential all electric (three phase)	20140701	20150528		0.082
 Rate Schedule - Residential Three phase	20140701	20150528		0.084
-=2351
+=2350
 RATE B- RESIDENTIAL SERVICE RATE	20090101	20150326		0.0952
 RATE C- RESIDENTIAL TOTAL ELECTRIC RATE	20090101	20150326		0.0895
-=2352
+=2351
 Residential Electric (R-1 & R-6)	20141101	20150904		0.128
 Residential Electric Elderly (R-10 & R-91)	20141101	20150904		0.122
-=2353
+=2352
 Residential Rate A	19880301	20150326	t	0.0775
-=2354
+=2353
 Residential	20150701	20150709	t	0.1543,0.1414	aaaaabbbbaaa|a0;b0
 Residential Class 2	20150701	20150709	t	0.1543,0.1414	aaaaabbbbaaa|a0;b0
-=2355
+=2354
 Residential Service	20140501	20150710	t	0.64419
-=2356
+=2355
 In-Town Residential		20150326	t	0.105
 Rural Residential		20150326	t	0.105
-=2357
+=2356
 Residential Rate	20140701	20150326		0.10799
-=2358
+=2357
 Rate R: Domestic Electric	20070814	20150326	t	0.1715
-=2359
+=2358
 RESIDENTIAL A1 RATE	20040201	20150326		0.1049
 RESIDENTIAL ASSISTANCE A5	20040201	20150326		0.08117
-=2360
+=2359
 Residential Electric Service		20150326		0.1153
-=2361
+=2360
 Residential Rate	20030301	20150326	t	0.07
-=2362
+=2361
 Rate 101: Residential	20160101	20170619	t	0.0925
-=2363
+=2362
 Residential	20100201	20150326	t	0.15401
 Residential: Electric Cooking Range(Separate Meter)	20100201	20150326	t	0
 Residential: Electric Water Heater(Separate Meter)	20100201	20150326	t	0
-=2364
+=2363
 Electric Rate- 150kWh or More	20080813	20150326		0.095
-=2365
+=2364
 DOMESTIC RATE A	20080501	20150326		0.12062
 DOMESTIC RATE D	20080501	20150326		0.12062
-=2366
+=2365
 Residential Service	20090701	20150326	t	0.1
-=2367
+=2366
 RESIDENTIAL	20120701	20150326		0.1454
-=2368
+=2367
 Residential	20090301	20150326	t	0.15668
-=2369
+=2368
 Residential	20120701	20150326	t	0.09667
 Residential- All Electric	20120701	20150326	t	0.09667
-=2370
+=2369
 Residential	20140725	20150326	t	0.17655
-=2371
+=2370
 Residential Rate		20150326		0.192
-=2372
+=2371
 Residential service rate	20130701	20150807	t	0.1094
-=2373
+=2372
 Residential Time-of-Use Schedule A2 Rate	20140201	20250404		0.21857,0.1245	aaaaaaaaaaaa|b0a720b1140/b0
 Residential Schedule A Rate	20150630	20151216		0.09453
 Residential Schedule RW Controlled Water Heater Rate	20150630	20151216		0.09453
-=2374
+=2373
 Single Phase Base Rate	20120701	20150326	t	0.1421,0.14	aaaaaabbbbaa|a0;b0
-=2375
+=2374
 Schedule R.S. (Residential Electric Service)	20091215	20150326		0.09013
-=2376
+=2375
 Residential Electric Heat Service		20150326		0.0935
 Residential Single-Phase Service		20150326		0.1015
 Residential Water Heater Service		20150326		0.0935
-=2377
+=2376
 Schedule A - Residential Rate	20060101	20150326		0.1458
 Schedule A - Residential Rate (Farm)	20060101	20150326		0.136
-=2378
+=2377
 Rate Schedule - Senior Disabled low income residential rate	20140201	20150528		0.058
-=2379
+=2378
 Electric Rate	19861212	20150326	t	0
-=2380
+=2379
 Residential	20130729	20150326		0.1442
-=2381
+=2380
 RESIDENTIAL - SINGLE PHASE	20140101	20150522		0.1205
 RESIDENTIAL - THREE PHASE	20140101	20150522		0.1205
-=2382
+=2381
 Residential	20090701	20150326		0.10673
-=2383
+=2382
 M-1	20150701	20150714		0.11626
 Residential rate (R-1)	20150701	20150714		0.12016
 Residential Water Heating (RWH)	20150701	20150714		0.10773
-=2384
+=2383
 Residential Service Rate	20091229	20150326	t	0
-=2385
+=2384
 Residential service rate - Three phase	20120901	20150326		0.1207
 Residential service rate - time of use	20120901	20150326	d	0.1207,0.0616	aabbbbbbbbaa|b0a420b540/b0;b0a840b1080/b0
 Residential service rate(Single Phase)	20120901	20150326		0.1207
-=2386
+=2385
 RESIDENTIAL HEATING AND COOLING SCHEDULE RH	20011001	20150326	t	0.1273,0.1213	aaaabbbbbbba|b0;a0
 RESIDENTIAL SERVICE SCHEDULE R1	20011001	20150326		0.1313
 RESIDENTIAL SERVICE WITH ELECTRIC DOMESTIC WATER HEATING SCHEDULE RW	20010522	20150326	t	0.1313
-=2387
+=2386
 Residential Service	20120301	20150326	t	0.11803
-=2388
+=2387
 Residential Service	20140601	20150326	t	0.16015
-=2389
+=2388
 Residential Rate	20130701	20150326	t	0.07092,0.06886	aaaaabbbbbaa|b0;a0
-=2390
+=2389
 Residential Service - Single Phase	20150701	20151007		0.11242
 Residential Service - Three Phase	20150701	20151007		0.11242
-=2391
+=2390
 Rate Schedule- Residential & Firm Controlled Service	20130601	20150529		0.1032
 Rate Schedule- RESIDENTIAL TIME-OF-USE SERVICE - R2 TOU	20130601	20150529	t	0.131,0.012	aaaaaaaaaaaa|b0a420b1380/a0
 Rate Schedule-Residential and Firm Service	20130601	20150529		0.1246
 Rate Schedule-SOLAR CO-GENERATION SERVICE -Residential	20130601	20150529		0.1246
-=2392
+=2391
 Residential Rate 02 TOU	20130815	20160521		0.2045,0.1114	aaaaaaaaaaaa|b0a900b1320
 Residential Demand Rate 06	20130708	20150326	td	0.11812
 Residential Rate 01	20130708	20150326	t	0.11812
 Residential Storage Heating Rate 11	20130708	20150326		0.12302
-=2393
+=2392
 Residential		20150326		0.084
-=2394
+=2393
 Residential	20090328	20150326		0.13868
 Residential- Time of Use	20090328	20150326		0.2812,0.09152	aabbbccccbba|b0a420b600;b0a420b600a780b1200;b0a780b1200
-=2395
+=2394
 Schedule A-1: Residential	20140101	20150326	d	0.1505
 Schedule A-2: Residential Time-of-Use		20150326	d	0.154,0.0789	aaaaaaaaaaaa|b0a480b1260/b0
-=2396
+=2395
 Residential		20150326		0.0925
-=2397
+=2396
 Residential		20150326	t	0.076
-=2398
+=2397
 RESIDENTIAL	20140601	20150326	t	0.18379
-=2399
+=2398
 Sec. 25-26.11. Residential service		20150326		0.0885
-=2400
+=2399
 Residential Service - Single Phase	20090901	20150326		0.1208
 Residential Service - Three Phase	20090901	20150326		0.1208
-=2401
+=2400
 Domestic Electric Rate A	20090801	20150326		0.135
-=2402
+=2401
 Out Town Residential Elec	20130501	20150326	t	0.10097
 Residential	20130501	20150326	t	0.10097
-=2403
+=2402
 Residential	20140611	20150326		0.06156
-=2404
+=2403
 Residential - Northford	20140701	20150917	t	0.11382,0.10082	aaaabbbbbbaa|b0;a0
 Residential - Wallingford	20140701	20150917	t	0.11189,0.09889	aaaabbbbbbaa|b0;a0
-=2405
+=2404
 Residential	20110701	20150326	td	0.1573
-=2406
+=2405
 Residential		20150326		0.1008
-=2407
+=2406
 Residential	20100701	20150326	t	0.0817
-=2408
+=2407
 Rate Schedule RS-1	20090601	20150326	t	0.08318
-=2409
+=2408
 RESIDENTIAL	20130605	20150326	t	0.1
-=2410
+=2409
 Residential	20140301	20150326		0.1514
 Residential (Off Peak Water Heater Service-separate meter)	20090801	20150326		0.13203
-=2411
+=2410
 Electric Home Heating	20130101	20150326	t	0.12
 Home Heating Time-of-Day	20130101	20150326		0.1318,0.12,0.054	aaaabbbbaaaa|c0a420c780a1020c1380/c0;b0
 Residential	20130101	20150326		0.12
 Seasonal	20130101	20150326		0.12
-=2412
+=2411
 Residential	20131113	20150326		0.0857
-=2413
+=2412
 Residential Service All-Electric	20120401	20150326	t	0.14808
-=2414
+=2413
 Rate R: Rural	20090301	20150326		0.05851
 Rate R: Urban	20090301	20150326		0.05851
-=2415
+=2414
 Residential- Inside Corporate Limits	20120101	20150326		0.10312,0.10012	aaaaabbbbaaa|b0;a0
 Residential- Outside Corporate Limits	20120101	20150326		0.10312,0.10012	aaaaabbbbaaa|b0;a0
-=2416
+=2415
 Residential Service	20110701	20150326	t	0.0886
-=2417
+=2416
 Domestic Service (Residential Schedule D.)	20140101	20150326		0.12605
-=2418
+=2417
 Heat Storage - Single Phase	20140417	20150326		0.055
 Residential Controlled Demand	20140417	20150326		0.0675
-=2419
+=2418
 Residential All Electric Rate	20130601	20150326	t	0.1265
 Residential General Electric Service	20130601	20150326	t	0.152
-=2420
+=2419
 Residential Generator Net Metering Rider - Single Phase	20250301	20250814	t	0.1051
 Residential Prepay - Single Phase	20250301	20250814		0.1102
 Residential Service - Single Phase	20250301	20250814	t	0.1051
@@ -10476,53 +10468,53 @@ Residential Prepay- Three Phase	20140101	20150326		0.101
 Residential Service- Three Phase	20140101	20150326	t	0
 Residential Total Electric- Single Phase	20140101	20150326	t	0
 Residential Total Electric-Three Phase	20140101	20150326	t	0
+=2420
+Residential rate	20270101	20270102	c	0.10886			Residential	20270201
 =2421
-Residential rate	20270101	20270102	c	0.10886			Residential	20270201
-=2422
 Rate Schedule 2: Residential Service	20060101	20150326	t	0.0888
-=2423
+=2422
 Residential rate	20270101	20270102	c	0.10886			Residential	20270201
-=2424
+=2423
 City Service (single-phase)	20120501	20150326		0.13,0.105	aaaaabbbaaaa|b0;a0
 Interruptible Heating - Single Phase	20120501	20150326		0.1,0.07	aaaaabbbaaaa|b0;a0
 Rural Service (single-phase)	20120501	20150326		0.13,0.105	aaaaabbbaaaa|b0;a0
 Suburban Service (single-phase)	20120501	20150326		0.13,0.105	aaaaabbbaaaa|b0;a0
-=2425
+=2424
 Residential Service	20140101	20150326		0.13246
 Residential Time-of-Day	20140101	20150326		0.17317,0.11317,0.10517	aaaaaaaaaaaa|c0b420a1020c1320/c0b1020c1320
-=2426
+=2425
 Residential Rate 12 Demand	20111004	20160521	d	0.053
 Residential Service Rate 10	20140401	20160521	t	0.12
 Residential Prepay Service (Rate 16)	20120401	20150326		0.116
 Residential Service Demand Schedule		20150326	d	0.088
 Residential Service Time-Of-Day Schedule		20150326		0.181,0.097	aaabbbbbbbaa|b0a360b540;b0a900b1140
-=2427
+=2426
 Residential Single-Phase GS	20140124	20150326		0.0867
 Residential Single-Phase SPS	20140124	20150326		0.728
 Residential Three-Phase GS	20131101	20150326		0.0867
 Residential Three-Phase SPS	20140124	20150326		0.0728
-=2428
+=2427
 Residential Service	20270101	20270102	c	0.15125			Residential Single Phase	20270201
 Residential Three Phase	20020715	20150326		0.07,0.064	aaaabbbbbbaa|b0;a0
-=2429
+=2428
 Residential Service	20130201	20150326	t	0.1191
 Residential/2 Costs of Service (RES2C)	20110201	20150326	t	0.12087
 Residential/3 Costs of service (RES3C)	20110201	20150326	t	0.12087
 Residential/4 Costs of service (RES4C)	20110201	20150326	t	0.12087
 Seasonal Rate	20130201	20150326	t	0.15646
-=2430
+=2429
 Rate 1 - Residential	20140601	20150326		0.10768
-=2431
+=2430
 Rate 1 Residential	20100501	20150326		0.09159
-=2432
+=2431
 Rate 1 Residential	20140601	20150326		0.10768
-=2433
+=2432
 Residential Service RS1	20230201	20230329	t	0.12081
 Residential Service TOU RS2TOU	20091001	20150326		0.1932,0.0732	aaabbbbbbbaa|b0a360b660a1080b1380/b0;b0a780b1320/b0
-=2434
+=2433
 General Service (Rate 02)	20120901	20150326		0.098
 Residential (RESID)	20120901	20150326		0.098
-=2435
+=2434
 Optional Residential Service B	20131015	20150326		0.068
 Optional Residential Service B (Zone A)	20131015	20150326		0.0408
 Primary Residential Service A (Zone A)	20131015	20150326		0.0603
@@ -10531,11 +10523,11 @@ Residential- Other	20120101	20150326		0.1041
 Residential- Weaverville	20120101	20150326		0.0781
 Unmetered- Other	20120101	20150326		0.1476
 Unmetered- Weaverville	20120101	20150326		0.1218
-=2436
+=2435
 Residential Single Phase	20071127	20150326		0.10485
-=2437
+=2436
 Residential Rate	20140101	20150326	t	0.1392
-=2438
+=2437
 Residential Electric Vehicle Demand Super Off-Peak TRDSOTE	20261201	20270102	tdc	0.16454,0.11437,0.1023,0.09957,0.09188,0.09112	aaaabbbbbaaa|f0c300b360c540b1080c1260f1320/f0c300f1320;e0d300a900d1140e1320/e0d300e1320	NY ME IN LA TH CH +		20270101
 Residential Service Basic TRRES	20261201	20270102	tc	0.16485			Residential Electric Service TRRES (Single Phase)|Residential Electric Service TRRES (Three Phase)	20270101
 Residential Service Demand Time-of-Use TRRESDT	20261201	20270102	tdc	0.16454,0.11002,0.1023,0.09957	aaaabbbbbaaa|c0b360c540b1080c1260/c0;d0a900d1140/d0	NY ME IN LA TH CH +	Residential Demand Time-of-Use TRRESDT - Single Phase|Residential Demand Time-of-Use TRRESDT - Three Phase	20270101
@@ -10543,39 +10535,39 @@ Residential Service Peak Demand TRRESD	20261201	20270102	tdc	0.11342			Residenti
 Residential Service Time-of-Use TRREST	20261201	20270102	tc	0.22432,0.16979,0.16207,0.15934	aaaabbbbbaaa|c0b360c540b1080c1260/c0;d0a900d1140/d0	NY ME IN LA TH CH +	Residential Time-of-Use TRREST - Single Phase|Residential Time-of-Use TRREST - Three Phase	20270101
 Residential Electric Service R-01 (Single Phase) Low Income Lifeline Program	20161231	20171103	t	0.09608,0.09246	aaaabbbbbaaa|b0;a0
 Residential Electric Service R-01 (Three Phase) Low Income Lifeline Program	20161231	20171103	t	0.09608,0.09246	aaaabbbbbaaa|b0;a0
-=2439
+=2438
 Residential	20140501	20150326		0.08342
-=2440
+=2439
 Residential	20170101	20171127		0.1876
 All Other Community Facilities	20130103	20150326	t	0.1876
 Washeteria	20130103	20150326	t	0.1876
-=2441
+=2440
 Domestic Service DE	20270101	20270102	tc	0.14547,0.13776	aaaaabbbbbba|b0;a0			20270601
 Plug-In Electric Vehicle Time of Use DT	20270101	20270102	c	0.2477,0.22775,0.10865,0.0997	aaaaabbbbbba|d0b720d1260/d0;c0a720c1260/c0	NY PR ME IN LA VE TH CH		20270601
-=2442
+=2441
 Rate Class - A Farm & Home	20080719	20150529		0.088
 Rate Class - AE all electric residential	20080619	20150529		0.0803
-=2443
+=2442
 Farm and Residential	20121101	20150326	t	0.1325
-=2444
+=2443
 Total Electric Farm & Home, Residential and Small Commercial - Rural (AH)	20130101	20150528	t	0.1045,0.093	aaaaaabbbbaa|b0;a0
-=2445
+=2444
 Residential Single-Phase Service	20110101	20150326		0.103
 Residential Three-Phase Service	20110101	20150326		0.103
 Residential Time-of-Day Single-Phase Service	20110101	20150326		0.1775,0.0525	aaaaaaaaaaaa|b0a420b1140/b0
 Residential Time-of-Day Three-Phase Service	20110101	20150326		0.1775,0.0525	aaaaaaaaaaaa|b0a420b1140/b0
-=2446
+=2445
 Residential Service Rate R	20270101	20270102	c	0.21594			Residential Service	20270401
 Residential Service-Water/Space Heating	20140601	20150326	t	0.13331
 Residential Time Of Use Service	20140601	20150326		0.12428,0.11409	aaaaaaaaaaaa|b0a480b1380/b0
-=2447
+=2446
 Residential Service	20111214	20150326	t	0.0451
-=2448
+=2447
 residential single phase		20150326	t	0.12
 residential single phase heating		20150326	t	0.146
 seasonal service		20150326	t	0.12
 seasonal service heating		20150326	t	0.146
-=2449
+=2448
 Anytime 1(M)	20261001	20270102	tc	0.166,0.1162	aaaaabbbbaaa|b0;a0		1(M) Residential Anytime Service Rate	20270201
 Evening/Morning Saver 1(M)	20261001	20270102	tc	0.16809,0.1624,0.11729,0.11449	aaaaabbbbaaa|d0c540d1260;b0a540b1260		1(M) Residential Evening/Morning Saver Service	20270201
 Overnight Saver 1(M), option A, all year	20261001	20270102	c	0.1939,0.11339,0.0832,0.07309	aaaaabbbbaaa|d0b360d1320;c0a360c1320		1(M) Residential Overnight Saver Service	20270201
@@ -10583,39 +10575,39 @@ Overnight Saver 1(M), option B, summer only	20261001	20270102	tc	0.1939,0.1162,0
 Smart Saver 1(M), option A, all year	20261001	20270102	c	0.41509,0.2269,0.13159,0.08779,0.08669,0.0735	aaaaabbbbaaa|f0b360d480b1080d1200f1320/f0d360f1320;e0c360a900c1140e1320/e0c360e1320	NY ME IN LA TH AT CH	1(M) Residential Smart Saver Service	20270201
 Smart Saver 1(M), option B, summer only	20261001	20270102	tc	0.41509,0.13159,0.1162,0.08669	aaaaabbbbaaa|c0;d0b360a900b1140d1320/d0b360d1320	NY ME IN LA TH AT CH		20270201
 Ultimate Saver 1(M)	20261001	20270102	dc	0.3513,0.19559,0.06779,0.06109	aaaaabbbbaaa|d0b360d480b1080d1200/d0;c0a900c1140/c0	NY ME IN LA TH AT CH	1(M) Residential Ultimate Saver Service	20270201
-=2450
+=2449
 General Service	20140701	20150326	t	0.09641
 Residential All-Electric Service	20140701	20150326	t	0.09175,0.08901	aaaaabbbbbaa|b0;a0
-=2451
+=2450
 RESIDENTIAL RATE	20140101	20150326		0.05928
-=2452
+=2451
 General Service-Single Phase Time of Use-Residential	20161001	20180730		0.3622,0.0837	aaaabbbbbbaa|b0a360b540;b0a960b1140
 General Service-Single Phase-Residential	20161001	20180730		0.0949
 General Service-Three Phase Time of Use-Residential	20161001	20180730		0.3622,0.0837	aaaabbbbbbaa|b0a360b540;b0a960b1140
 General Service-Three Phase-Residential	20161001	20180730		0.0949
-=2453
+=2452
 Residential	20130101	20260402	d	0.089
-=2454
+=2453
 Residential (Single Phase Service)	20130101	20150326		0.117
-=2455
+=2454
 Residential Service - Unbundled	20120110	20150326	t	0.04285
 Residential Single-Phase	20140627	20150326	t	0.1123
-=2456
+=2455
 Residential Rate R	20261001	20270102	c	0.26544			Residential Service	20270101
 Residential Time-of-Use Rate RT	20261001	20270102	c	0.33412,0.21466	aaaaaaaaaaaa|b0a720b1200/b0		Residential Service Time-of-Use	20270101
-=2457
+=2456
 Smart Choice (RD1)	20220331	20250224	d	0.043
 Peak Time of Day (RDP1)	20240601	20240724	d	0.1379,0.06	aaaaaaaaaaaa|b0a840b1320/b0
 Time of Day (RTD1)	20240601	20240724	d	0.1525,0.06	aaaaaaaaaaaa|b0a840b1320
 Residential Time of Use	20170301	20170621		0.15394,0.0592	aaaaaaaaaaaa|b0a840b1320
-=2458
+=2457
 RF- Residential and Farm Rate	20150901	20150904	t	0.1105
 RSS - Residential Seasonal Rate	20141101	20150904	t	0.1125
-=2459
+=2458
 Electric Vehicle Time of Use TOU-EV-R	20270101	20270102	c	0.60065,0.18095,0.17396	aaaaaaaaaaaa|c0b360a900c1200/c0	NY MK PR ME IN LA CO VE TH CH +		20270201
 Residential R (formerly D)	20270101	20270102	c	0.26517			Schedule D Domestic Rate	20270201
 Whole House Time of Use TOU-R	20270101	20270102	c	0.60879,0.18909,0.1821	aaaaaaaaaaaa|c0b360a900c1200/c0	NY MK PR ME IN LA CO VE TH CH +		20270201
-=2460
+=2459
 Residential Basic	20270101	20270102	tc	0.12493			RES-01 - Residential	20270201
 Residential Demand Super Off-Peak Time-of-Use Electric Vehicle	20270101	20270102	tdc	0.17662,0.15075,0.08552,0.08029,0.07221,0.06699	aaaabbbbbbaa|f0d300b360d540b1080d1260f1320/f0d300f1320;e0c300a900c1140e1320/e0c300e1320	NY ME IN LA TH CH +		20270201
 Residential Demand Time-of-Use	20270101	20270102	tdc	0.17662,0.15075,0.08552,0.08029	aaaabbbbbbaa|d0b360d540b1080d1260/d0;c0a900c1140/c0	NY ME IN LA TH CH +		20270201
@@ -10625,15 +10617,15 @@ Residential Super Off-Peak Time-of-Use Electric Vehicle	20270101	20270102	tc	0.2
 Residential Time-of-Use	20270101	20270102	tc	0.20578,0.17991,0.11467,0.10944	aaaabbbbbbaa|d0b360d540b1080d1260/d0;c0a900c1140/c0	NY ME IN LA TH CH +		20270201
 C.A.R.E.S	20140601	20150326	t	0.08067
 C.A.R.E.S - M	20140601	20150326	t	0.08067
-=2461
+=2460
 Residential Rate RS	20261201	20270102	c	0.11243				20270101
-=2462
+=2461
 Residential Rg-1M (Wisconsin Public Service area)	20250101	20270102	c	0.16082				20270101
 Residential Rg1 (We Energies area)	20250101	20270102	c	0.16825				20270101
 Residential Rg1 with electric heat (We Energies area)	20250101	20270102	tc	0.16825				20270101
 Time of Use Rg-OTOU-1M (Wisconsin Public Service area)	20250101	20270102	c	0.32334,0.07434	aaaabbbbbaaa|b0a480b720a960b1260/b0;b0a540b1140/b0	NY ME IN LA TH AT CH		20270101
 Time of Use Rg2 (We Energies area)	20250101	20270102	c	0.3504,0.07229	aaaaaaaaaaaa|b0a420b1140/b0	NY ME IN LA TH CH		20270101
-=2463
+=2462
 Residential Heating Service - AH-1	20150701	20150706	t	0.08552,0.0765	aaaaabbbbaaa|a0;b0
 Residential Heating Service - AH-1 - Power Supply	20150701	20150706	t	0.08696,0.07549	aaaaabbbbaaa|b0;a0
 Residential Seasonal Service A-1 Power Supply Service	20150701	20150706		0.09216
@@ -10644,276 +10636,276 @@ Residential Service A-2	20150701	20150706		0.07374
 Residential Service A-2 Power Supply Service (Optional)	20150701	20150706		0.08071
 Residential Service A-2 Power Supply Service (Optional) Seasonal	20150701	20150706		0.08071
 Residential Service A-2 Seasonal	20150701	20150706		0.07374
-=2464
+=2463
 Residential Sevice	20140101	20150326		0.04788
-=2465
+=2464
 Rate 1,6 - Residental Service	20090201	20150326	t	0.0825
-=2466
+=2465
 RESIDENTIAL	20131001	20150326		0.062
-=2467
+=2466
 Residential Service	20060306	20150326	t	0
-=2468
+=2467
 Residential Rate	20150930	20151215		0.1355,0.1255	aabbbaaabbba|a0;b0
-=2469
+=2468
 Residential Service- Schedule A	20100101	20150326		0.10989
-=2470
+=2469
 Residential Service	20240101	20240724		0.145
-=2471
+=2470
 Residential	20150201	20151216		0.0995
-=2472
+=2471
 Residentail Rates	20131001	20150326		0.0623
 Swimming Pool	20131001	20150326		0.0623
-=2473
+=2472
 Residential	20140601	20150326	t	0.0809,0.0738	aaaabbbbbbaa|b0;a0
 Urban Residential	20120701	20150326	t	0.0748,0.0678	aaaabbbbbbaa|b0;a0
-=2474
+=2473
 Rate 1.1: Residential Time of Use	20170101	20170502		0.21189,0.15672	aaaaaaaaaaaa|b0a360b1320/b0
 Rate 1.2: Residential Time of Use	20170101	20170502		0.33415,0.18441,0.13199	aaaaaaaaaaaa|c0b420a1020c1260/c0
 Rate 1: Residential Service	20170101	20170502	t	0.10128
 Rate 1: Residential Service Multiple Residential Meters	20170101	20170502		0.1902
-=2475
+=2474
 Residential and Small Commercial- Residential	20120501	20150326	t	0.12,0.105	aaaaabbbaaaa|b0;a0
-=2476
+=2475
 MKEC - Residential Service	20100114	20150326		0.10244,0.09494	aaaaaabbbbaa|b0;a0
 Victory Native (Rural) - All Electric Service	20110101	20150326	t	0.10599,0.08599	aaaaaabbbaaa|b0;a0
 Victory Native (Rural) - Domestic Service	20110101	20150326	t	0.10476,0.09726	aaaaaabbbaaa|b0;a0
-=2477
+=2476
 Low Usage	20140101	20150326	d	0.075
 Residential	20140101	20150326	d	0.057
-=2478
+=2477
 Low Usage Service	20131231	20150326	d	0.075
 Residential Service	20131231	20150326	d	0.057
-=2479
+=2478
 Residential Service	20081201	20170616		0.04932
-=2480
+=2479
 Residential	19991026	20150326		0.0422
-=2481
+=2480
 Residential	20160301	20170619	t	0.0289
-=2482
+=2481
 Residential Service Rate	20061001	20150326	t	0.105
-=2483
+=2482
 Residential service rate - Single phase	20141015	20150904	t	0.107,0.102	aaaabbbbbaaa|b0;a0
 Residential service rate - Three phase	20111015	20150904	t	0.107,0.102	aaaabbbbbaaa|b0;a0
-=2484
+=2483
 General Service Residential		20150326		0.12
-=2485
+=2484
 Single Phase	20120207	20150326		0.1214,0.1081	aaaaabbbbaaa|b0;a0
 Single Phase with Electric Heat	20120207	20150326	t	0.1214,0.1081	aaaaabbbbaaa|b0;a0
 Three Phase	20120207	20150326		0.1214,0.1081	aaaaabbbbaaa|b0;a0
-=2486
+=2485
 RESIDENTlAL-OUT		20150326	t	0.09442
-=2487
+=2486
 Residential Service - Optional Time-of-Day	20131023	20150326		0.1035,0.0342	aaaaaaaaaaaa|a0b540a1260/a0
 Rg-1 Residential Service Single Phase	20131023	20150326		0.0804
 Rg-1 Residential Service Three Phase	20131023	20150326		0.0804
-=2488
+=2487
 Rg-1 Residential Service	20070817	20150326		0.0775
-=2489
+=2488
 Residential Rate	20080901	20150326		0.0479
-=2490
+=2489
 Residential	20140717	20150326	t	0.12918
 Residential Heating	20140717	20150326	t	0.12918
-=2491
+=2490
 Residential	20120201	20150326	t	0.1
-=2492
+=2491
 Rg-1 Residential Service	19990801	20150326		0.066
 Rg-1 Residential Service with Parallel Generation(20kW or less)	19990801	20150326		0.066
-=2493
+=2492
 Residential	20090301	20150326	t	0.06
-=2494
+=2493
 Residential Rate		20150326		0.1
-=2495
+=2494
 Large Residential and Agricultural Service SC-1A	20111101	20150326	t	0.0297
 Residential	20111101	20150326	t	0.0297
-=2496
+=2495
 Residential		20150326	t	0.0862
-=2497
+=2496
 Residential	20120220	20150326	t	0.131
-=2498
+=2497
 Residential SC.1	20101001	20150326	t	0.0295
-=2499
+=2498
 Rg-1 Residential Service	20001019	20150326		0.0594
 Rg-1 Residential Service with Parallel Generation(20kW or less)	20001019	20150326		0.0594
-=2500
+=2499
 Residential	20140401	20150326	t	0.1064,0.0964	aaabbbbbbaaa|b0;a0
-=2501
+=2500
 Residential	20140101	20150326	t	0.0432
-=2502
+=2501
 Rg-1 Residential Service Single Phase	20090215	20150729		0.0946
 Rg-1 Residential Service Three Phase	20090215	20150729		0.0946
-=2503
+=2502
 Residential	20140801	20150326		0.0472
-=2504
+=2503
 Rg-1 - Residential Service	20040501	20150326		0.1496
 Rg-1 - Residential Service with Parallel Generation(20kW or less)	20040501	20150326		0.1496
-=2505
+=2504
 Senior Citizen Residential Service (SR01 and SR02)	20091027	20150326		0.08843
 Standard Residential Service (ER01 and ER02)	20091027	20150326		0.09825
-=2506
+=2505
 Residential Service	20150701	20151008		0.0762
 Residential Service w/ Electric Heat or Water Heating	20150701	20151008	t	0.0769
-=2507
+=2506
 Residential	20140601	20150326	t	0.196
 Residential- All Electric	20140601	20150326	t	0.203,0.193	aaaaabbbbaaa|b0;a0
-=2508
+=2507
 Residential 1	20110601	20170615	t	0.0458
-=2509
+=2508
 Rural Residential	20101210	20150326		0.1238
 Village Residential	20101210	20150326		0.1238
-=2510
+=2509
 Residential	20120611	20150326	td	0.1017
-=2511
+=2510
 Irrigation Service	20130101	20150326	t	0.3088,0.0703	aaaaabbbbaaa|b0;a0
 Municipal Pumping Service	20130101	20150326	t	0.16,0.142	aaaaabbbbaaa|b0;a0
 Residential Service	20130101	20150326	t	0.1061,0.0867	aaaaabbbbaaa|b0;a0
-=2512
+=2511
 Rural Residential All Electric	20130115	20160430	t	0.1802
 Residential	20130115	20150326	t	0.1578
 Residential- All Electric	20130115	20150326	t	0.1578
 Rural Residential	20130115	20150326	t	0.178
-=2513
+=2512
 Residential Service	20130101	20150326	d	0.087
-=2514
+=2513
 Residential	20120101	20150326	td	0.1385
-=2515
+=2514
 Residential	20140701	20150326	td	0.0918
-=2516
+=2515
 Residential	20100101	20150326		0.0673
-=2517
+=2516
 Residential	20051101	20150326		0.0758
 Residential Demand Meters (winter)	20051101	20150326	t	0
-=2518
+=2517
 Residential	20130301	20150326	t	0.0815,0.0715	aaaaabbbbbaa|b0;a0
-=2519
+=2518
 Residential and Religious Customers	20110801	20150326	t	0.0432
-=2520
+=2519
 Residential Rate 01	20130601	20150326	t	0.07767
-=2521
+=2520
 Residential All Electric	20130313	20150326	t	0.1526,0.1422	aaaaabbbbaaa|b0;a0
 Residential Service	20130313	20150326	t	0.1526,0.1422	aaaaabbbbaaa|b0;a0
-=2522
+=2521
 Residential	20160701	20170619	t	0.0369
-=2523
+=2522
 Residential Service	19980601	20170615	t	0.0411
-=2524
+=2523
 Residential Non Heating	20140801	20170619	t	0.09594
 Residential Space and Water Heating	20140801	20170619	t	0.09594
 Residential Space Heating	20140801	20170619	t	0.09594
 Residential Water Heating	20140801	20170619	t	0.09594
-=2525
+=2524
 Residential All Electric Service		20150326	t	0.0718
 Residential Service		20150326	t	0.0718
-=2526
+=2525
 Residential	20120101	20150326	t	0.08515
-=2527
+=2526
 Residential Electric	20030301	20150326	t	0.076
-=2528
+=2527
 Residential Rate	20140101	20150326	t	0.1329
-=2529
+=2528
 Residential and Religious Rate		20150326		0.0555
-=2530
+=2529
 Residential-Service Class 1	20080401	20150326	t	0.0305
-=2531
+=2530
 Residential (1,1)		20150326	t	0.12097
 Water Heating (2,2)		20150326		0.06477
-=2532
+=2531
 Residential- Single Phase	20100720	20150326	t	0.18465
 Residential- Single Phase- Outside Village	20100720	20150326	t	0.18465
-=2533
+=2532
 Rg-1 Residential Service Single Phase	20140815	20150722		0.1215
 Rg-1 Residential Service Three Phase	20140815	20150722		0.1215
 Rg-2 Residential Time-of-Day Service Single Phase	20140815	20150722		0.18,0.06	aaaaaaaaaaaa|b0a420b1140/b0
 Rg-2 Residential Time-of-Day Service Three Phase	20140815	20150722		0.18,0.06	aaaaaaaaaaaa|b0a420b1140/b0
-=2534
+=2533
 Residential Service	20101001	20150326		0.0364
-=2535
+=2534
 Residential Service	20110801	20150326	t	0.2091
-=2536
+=2535
 Residential - Winter		20150326	t	0.0331
-=2537
+=2536
 Residential	20130126	20150326	t	0.164
 Residential All Electric	20130126	20150326	t	0.164
-=2538
+=2537
 Rg-1 Residential Service Single Phase	20090415	20150326		0.092
 Rg-1 Residential Service Three Phase	20090415	20150326		0.092
-=2539
+=2538
 Residential	20131001	20150326	t	0.115
-=2540
+=2539
 All Electric Homes Services - Single Phase	20130114	20150326	t	0.162,0.115	aaaaabbbbaaa|b0;a0
 All Electric Homes Services - Three Phase	20130114	20150326	t	0.162,0.115	aaaaabbbbaaa|b0;a0
 Electric Heat Homes Service	20130114	20150326	t	0
 Residential Rate	20130114	20150326	t	0.104,0	aaaaabbbbaaa|b0;a0
-=2541
+=2540
 Residential Electric Rates	20090901	20170615	t	0.0317
-=2542
+=2541
 All Electric (AE)	20100601	20150326	t	0.09337
 Residential (RS)	20100601	20150326	t	0.09337
-=2543
+=2542
 Residential sc-1	20050301	20150326	t	0.0325
-=2544
+=2543
 Residential Service	20120430	20150326		0.1015
-=2545
+=2544
 Residential		20150326	t	0.08743
-=2546
+=2545
 Standard Residential	20100601	20150326	t	0.1052
-=2547
+=2546
 Residential Energy Rate (RS)	20130201	20150326		0.1152
 Residential Energy Rate (RX)	20130201	20150326		0.1152
-=2548
+=2547
 Residential Service Rate	20100501	20150326		0.108
-=2549
+=2548
 Residential		20150326		0.097
-=2550
+=2549
 Residential S.C. No. 1	20141216	20170615		0.0431
-=2551
+=2550
 Residential Service Rate	20070315	20150326	t	0.10265
 Residential Service Rate-In Village Discount	20070315	20150326	t	0.09775
-=2552
+=2551
 Residential Metered Service	19980801	20150326	t	0.085
-=2553
+=2552
 01 Residential	20130101	20150326	t	0.0523
 05 Off Peak Water Heating	20130101	20150326		0.0711
 08 Residential Demand	20130101	20150326	td	0.0523
 12 Multiple Tenancy	20130101	20150326		0.1511
 12 Multiple Tenancy Demand Metered	20130101	20150326	d	0.0799
-=2554
+=2553
 Residential Service	20140501	20150326	t	0.101
-=2555
+=2554
 Residential Service (A)	20130101	20160521	t	0.07399
 Residential Service (LP)	20130101	20150326	td	0.07399
-=2556
+=2555
 Residential Customer	20121016	20150326	t	0.0316
-=2557
+=2556
 Residential Service	20090201	20150326		0.01289
-=2558
+=2557
 Residential	20110301	20150326	t	0.0449
-=2559
+=2558
 Rg-1 Residential Service Single Phase	20150414	20150724		0.1169
 Rg-1 Residential Service Three Phase	20150414	20150724		0.1169
 Rg-2 Residential Time-of-Day Service Single Phase	20150414	20150724		0.2059,0.0588	aaaaaaaaaaaa|b0a420b1140/b0
 Rg-2 Residential Time-of-Day Service Three Phase	20150414	20150724		0.2059,0.0588	aaaaaaaaaaaa|b0a420b1140/b0
-=2560
+=2559
 Rg-1 Residential Service Single Phase	20080520	20150326		0.127
 Rg-1 Residential Service Single Phase with Parallel Generation(20kW or less)	20080520	20150326		0.0733
 Rg-1 Residential Service Three Phase	20080520	20150326		0.127
 Rg-1 Residential Service Three Phase with Parallel Generation(20kW or less)	20080520	20150326		0.0733
-=2561
+=2560
 Residential Service	20111231	20150326	t	0.133
-=2562
+=2561
 Residential Rate	20100402	20150326		0.0835
-=2563
+=2562
 Residential		20150326	td	0.105
-=2564
+=2563
 Residential -Inside corporation limits	20150701	20150720	t	0.116
 Residential-Outside corporation limits	20150701	20150720	t	0.116
-=2565
+=2564
 Residential		20150326	t	0.1076
 Rural		20150326	t	0.1076
-=2566
+=2565
 Residential Demand Rate Schedule 11	20150201	20150904	td	0.09513
 Residential Rate Schedule 1	20150201	20150904	t	0.09513
 Residential T.O.D. Schedule 7	20150201	20150904	t	0.09513
-=2567
+=2566
 Rg-1 Residential Service Single Phase	20090313	20150728		0.0964
 Rg-1 Residential Service Three Phase	20090313	20150728		0.0964
 Rg-2 Residential Service Optional Time-of-Day Single Phase 7am-7pm	20090401	20150728		0.1557,0.0548	aaaaaaaaaaaa|b0a420b1140/b0
@@ -10922,30 +10914,30 @@ Rg-2 Residential Service Optional Time-of-Day Single Phase 9am-9pm	20090401	2015
 Rg-2 Residential Service Optional Time-of-Day Three Phase 7am-7pm	20090401	20150728		0.1557,0.0548	aaaaaaaaaaaa|b0a420b1140/b0
 Rg-2 Residential Service Optional Time-of-Day Three Phase 8am-8pm	20090401	20150728		0.1557,0.0548	aaaaaaaaaaaa|b0a480b1200/b0
 Rg-2 Residential Service Optional Time-of-Day Three Phase 9am-9pm	20090401	20150728		0.1557,0.0548	aaaaaaaaaaaa|b0a540b1260/b0
-=2568
+=2567
 Residential Electric Rate	20130215	20150326	t	0.2061
-=2569
+=2568
 Residential Service Optional Time-of-Day- Single	20150601	20150729		0.1814,0.0518	aaaaaaaaaaaa|b0a420b1140/b0
 Residential Service Optional Time-of-Day- Three	20150601	20150729		0.1814,0.0518	aaaaaaaaaaaa|b0a420b1140/b0
 Rg-1 Residential Service Single Phase	20150601	20150729		0.1028
 Rg-1 Residential Service Three Phase	20150601	20150729		0.1028
-=2570
+=2569
 Rg-1 Residential Service	20100301	20150727		0.1041
-=2571
+=2570
 Residential Rate	20131008	20150326	t	0.09965
 Residential Rate- Rural	20131008	20150326	t	0.09965
-=2572
+=2571
 Residential Rate: R	20150201	20150904	t	0.07524
-=2573
+=2572
 Residential Service		20150326	td	0.07
-=2574
+=2573
 Residential Rate(Inside Corp.)	20140401	20150326	t	0.0937
 Residential Rate- Outside Corporation	20140401	20150326	t	0.0992
-=2575
+=2574
 Residential	20100701	20150326	t	0.07548
-=2576
+=2575
 Residential	20140201	20150326	t	0.11335,0.08625	aaaaabbbbaaa|b0;a0
-=2577
+=2576
 Rg-1 Residential Service Single Phase	20071010	20150729		0.0854
 Rg-1 Residential Service Three Phase	20071010	20150729		0.0854
 Rg-2 Residential Service Optional Time-of-Day Single Phase 7am-7pm	20071010	20150729		0.1454,0.0454	aaaaaaaaaaaa|b0a420b1140/b0
@@ -10954,147 +10946,147 @@ Rg-2 Residential Service Optional Time-of-Day Single Phase 9am-9pm	20071010	2015
 Rg-2 Residential Service Optional Time-of-Day Three Phase 7am-7pm	20071010	20150729		0.1454,0.0454	aaaaaaaaaaaa|b0a420b1140/b0
 Rg-2 Residential Service Optional Time-of-Day Three Phase 8am-8pm	20071010	20150729		0.1454,0.0454	aaaaaaaaaaaa|b0a480b1200/b0
 Rg-2 Residential Service Optional Time-of-Day Three Phase 9am-9pm	20071010	20150729		0.1454,0.0454	aaaaaaaaaaaa|b0a540b1260/b0
-=2578
+=2577
 Residential Service "Rate R"	20070201	20150326		0.07767
-=2579
+=2578
 Residential Rate	20140601	20150326	td	0.09488
-=2580
+=2579
 Residential (per meter, per month)	20140101	20150326	t	0.0307
-=2581
+=2580
 Residential		20150326	t	0.0481
-=2582
+=2581
 Residential- In	20120101	20150326	t	0.06
 Residential- Out	20120101	20150326	td	0.071
-=2583
+=2582
 Electric Rate	20121201	20150326	t	0.10815
-=2584
+=2583
 Residential	20131001	20150326	t	0.1171,0.1111	aaaaabbbbaaa|b0;a0
-=2585
+=2584
 Residential	20130101	20150326	t	0.2
-=2586
+=2585
 Rg-1 Residential Service	20131215	20150326		0.108
 Rg-2 Residential Service Optional Time-of-Day	20131215	20150326		0.1913,0.0546	aaaaaaaaaaaa|b0a420b1140/b0
-=2587
+=2586
 Residential	20151001	20150608		0.12061,0.10851	aaaaabbbbaaa|b0;a0
 Residential All Electric	20151001	20150608	t	0.12061,0.10851	aaaaabbbbaaa|b0;a0
-=2588
+=2587
 Residential	20121001	20150326	t	0.075
-=2589
+=2588
 Residential	20140601	20150326	t	0
-=2590
+=2589
 Residential	20110301	20150326		0.0438
-=2591
+=2590
 Residential- Inside corporate limits of Riverton	20140101	20150326	t	0
 Residential: Outside corporate limits of Riverton	20140101	20150326	t	0
 Senior Citizens: inside corporate limits of Riverton only	20140101	20150326	t	0
-=2592
+=2591
 Residential	20021001	20150326		0.01345
-=2593
+=2592
 Rg-1 Residential Service	20080818	20260811		0.1428
 Rg-2 Residential Service Optional Time-of-Day	20080818	20150326		0.63114,0.18114	aaaaaaaaaaaa|a0b480a1200/a0
-=2594
+=2593
 Residential	20150401	20170615	t	0.0332
-=2595
+=2594
 Residential Heat	20140501	20150326	t	0.1118,0.0877	aaaaabbbbaaa|b0;a0
 Residential Rate	20140501	20150326	t	0.1118,0.0877	aaaaabbbbaaa|b0;a0
-=2596
+=2595
 Residential Service	20140101	20150326		0.0263
-=2597
+=2596
 Residential	20041220	20150326	t	0.0514
-=2598
+=2597
 Residential	20011001	20170615	t	0.034
-=2599
+=2598
 Residential		20150326		0.05112
-=2600
+=2599
 Residential Rate	20130109	20150326	t	0
-=2601
+=2600
 Residential	20110601	20150326		0.02913
-=2602
+=2601
 Residential	20101101	20170616	t	0.0356
-=2603
+=2602
 Residential	20081118	20150326		0.09148
 Residential-Time-of-Day	20081118	20150326		0.15148,0.05148	aaaaaaaaaaaa|b0a420b1140/b0
-=2604
+=2603
 Residential Demand Service Schedule "A-D"	20130416	20150326	td	0.04533
 Residential Demand Service Schedule "A-D" Water Heater Rider	20130416	20150326	td	0.04533
 Residential Service Schedule "A"	20130416	20150326	t	0.04533
 Residential Service Schedule "A" Water Heater Rider	20130416	20150326	t	0.04533
-=2605
+=2604
 Residential Service	20111201	20150326		0.1
-=2606
+=2605
 Residential		20150326	t	0.05607
-=2607
+=2606
 In Town Electric Customers	20140203	20150326		0.09686
 Out-of-Town Electric Customers	20140203	20150326		0.12108
-=2608
+=2607
 Residential Single Phase	20130731	20150326		0.1136
 Residential Three Phase	20130731	20150326		0.1136
 Residential Time-of-Day Single Phase	20130731	20150326		0.195,0.073	aaaaaaaaaaaa|b0a480b1200/b0
 Residential Time-of-Day Three Phase	20130731	20150326		0.195,0.073	aaaaaaaaaaaa|b0a480b1200/b0
-=2609
+=2608
 Residential S.C. 1	20150101	20170616	t	0.04386
-=2610
+=2609
 Residential Electric Heating Service	20060410	20150326	t	0.0957
 Residential Service	20060410	20150326		0.0957
-=2611
+=2610
 Residential-Inside Village Limits	20130612	20150326		0.10104
 Residential-Outside Village Limits	20130612	20150326		0.10562
-=2612
+=2611
 Rg-1 Residential Single Phase Service	20090325	20150730		0.1002
 Rg-1 Residential Three Phase Service	20090325	20150730		0.1002
-=2613
+=2612
 All Electric Residential	20230301	20250724	t	0.1671
 Residential	20230301	20250724	t	0.1671
-=2614
+=2613
 Residential Rates		20150326		0.03888
-=2615
+=2614
 Residential	20250101	20250423		0.1795
 Residential - Nighttime EV Charging Service	20250101	20250423		0.2377,0.1795,0.1328	aaaaaaaaaaaa|c0b300a900b1140
-=2616
+=2615
 Residential	20130301	20150326	t	0.096,0.09	aaaaabbbbaaa|a0;b0
-=2617
+=2616
 Residential		20150326		0.0975
-=2618
+=2617
 Residential Service	20100405	20150326	t	0.1096
-=2619
+=2618
 Residential	20140901	20170616	t	0.04242
-=2620
+=2619
 Residential	19991001	20150326		0.037
-=2621
+=2620
 Residential- Electric Only	20121213	20150326	t	0.115,0.11	aaaaabbbbaaa|b0;a0
 Residential-Gas Heat	20121213	20150326		0.115,0.11	aaaaabbbbaaa|b0;a0
-=2622
+=2621
 Rate 1- Residential: Single Phase	20131119	20150326		0.1233,0.1083	aaaaabbbbaaa|b0;a0
 Rate 1- Residential: Three Phase	20131119	20150326		0.1233,0.1083	aaaaabbbbaaa|b0;a0
 Rate 7- Large Residential: Single Phase	20131119	20150326	d	0.0926,0.0817	aaaaabbbbaaa|b0;a0
 Rate 7- Large Residential: Three Phase	20131119	20150326	d	0.0926,0.0817	aaaaabbbbaaa|b0;a0
-=2623
+=2622
 Residential Service	20010701	20150326	t	0
-=2624
+=2623
 Residential		20150326	t	0
-=2625
+=2624
 Sec. 25-26.11. Residential service		20150326		0.0885
-=2626
+=2625
 Residential electric rate	20270101	20270102	tc	0.43719				20270401
-=2627
+=2626
 Schedule 1 Residential Service	20270101	20270102	tc	0.18096,0.17973	aaaaabbbbaaa|b0;a0		Residential Schedule 1
 Schedule 1G Off-Peak Plan	20270101	20270102	c	0.32316,0.28132,0.15903,0.15403,0.15266,0.13554	aaaabbbbbaaa|e0c300b360c540b1020c1200/e0c300;f0d300a900d1080/f0d300	NY ME IN LA TH CH	Residential Off-Peak Plan|Residential Schedule 1G (Experimental Service)
 1S Residential Service (Demand Time-of-Use)	20260101	20260219	d	0.14353,0.11502	aaaaabbbbaaa|b0a420b660a1020b1260/b0;b0a660b1320/b0
 1W Residential Service (Time Controlled Storage Water Heating)	20260101	20260219		0.11779
 Residential Energy TOU Schedule 1T	20260701	20260701		0.24614,0.13149	aaaaabbbbaaa|b0a420b660a1020b1260/b0;b0a660b1320/b0	NY ME IN LA TH CH
-=2628
+=2627
 Basic Residential Rate Schedule 1	20250201	20250828		0.11575,0.09934	aaaaabbbbaaa|b0;a0
 Energy TOU Residential Service Schedule 1T	20250201	20250908		0.27319,0.22728,0.06645,0.06086	aaaaabbbbaaa|d0b360d720b1020d1260/d0;c0a780c1260/c0
 TOU Residential Service Schedule 1P	20250201	20250908	d	0.08127,0.0574	aaaaabbbbaaa|b0a360b720a1020b1260/b0;b0a780b1260/b0
-=2629
+=2628
 Residential	20130801	20150326		0.102
-=2630
+=2629
 Residential Rate, Schedule RS	20270101	20270102	c	0.1173,0.11542,0.11441	aaabbccccbba|b0;c0;a0		Residential	20270201
-=2631
+=2630
 Rate-Residential Service(RS)	20120101	20150326	t	0.1145
-=2632
+=2631
 Residential Service	20140701	20150702	t	0
-=2633
+=2632
 Residential Service R	20270101	20270102	c	0.145			Residential Service Single-Phase
 Residential Service with Electric Vehicle R-EV	20270101	20270102	c	0.12,0.08	aaaaaaaaaaaa|b0a360b1320		Residential Service with Electric Vehicle- Single Phase
 Residential Time-of-Use R-TOU	20270101	20270102	c	0.24,0.08	aaabbbbbbbaa|b0a360b480;b0a960b1080		Residential Time Of Use- Single Phase
@@ -11104,38 +11096,38 @@ Residential Service -Three Phase	20140701	20150326		0.10944
 Residential Service with Electric Vehicle- Three Phase	20140701	20150326		0.10944,0.08944	aaaaaaaaaaaa|b0a360b1320
 Residential Time of Use- Three Phase	20140701	20150326		0.2716,0.0776	aaaabbbbbbaa|b0a360b600/b0;b0a840b1140/b0
 RESIDENTIAL TIME-OF-USE SERVICE Three-Phase	20130701	20150326		0.2815,0.0804	aaaabbbbbcaa|b0a360b600/b0;b0a840b1140/b0;b0a360b600a840b1140/b0
-=2634
+=2633
 Residential Rate	20140210	20150326	t	0.095
-=2635
+=2634
 Residential Service A-15	20180201	20180621	t	0.08,0.078	aaaaabbbbbaa|b0;a0
 Residential Service A-15 (Low-income Senior Citizen)	20180201	20180621	t	0.08,0.078	aaaaabbbbbaa|b0;a0
 Residential Time-of-Use Schedule TU	20111101	20150326		0.15,0.046	aaaaabbbbaaa|b0;b0a900b1260/b0
-=2636
+=2635
 Residential and Farm Service Off-Peak Energy Rider	20140101	20150326		0.07647
 Residential Electric Service Rate Schedule	20140101	20150326		0.1102
 Residential Time of Use Electric Service Rate Schedule	20140101	20150326		0.22016,0.08271	aaaaaaaaaaaa|b0a960b1200/b0
-=2637
+=2636
 Electric Thermal Storage - Time Of Day (Schedule E)	20131231	20150326	t	0.104,0.0548	aaaaaaaaaaaa|b0a480b1320/b0
 Home and Farm Service (Schedule A)	20131231	20150326		0.104
 Seasonal	20140531	20151113		0.13
-=2638
+=2637
 Residential	20270101	20270102	c	0.10884,0.10526,0.103	aaabbccccbba|b0;c0;a0			20270201
-=2639
+=2638
 Rate 10- Residential	20140528	20150326		0.0815
 Rate 11- Farm	20140528	20150326		0.0815
 Rate 12- Low Use Accounts	20140528	20150326		0.0907
-=2640
+=2639
 Rate-01 (RS) Residential Service	20100601	20150326	t	0.097
-=2641
+=2640
 Farm & Residential Revenue Classes 1 and 2	20250101	20251210	t	0.09841
 Seasonal Residential Revenue Class 4	20120101	20150326	t	0.09433
-=2642
+=2641
 Residential Service	20100101	20150326	t	0.0483
-=2643
+=2642
 Schedule EH- Electric Heat	20140101	20150326		0.11
-=2644
+=2643
 Farm and House	20140601	20180801	t	0.08761
-=2645
+=2644
 Residential Single Phase	20150213	20150730		0.105
 Residential Three Phase	20150213	20150730		0.105
 Residential TOU Single Phase (7am to 7pm)	20150213	20150730		0.166,0.066	aaaaaaaaaaaa|b0a420b1140/b0
@@ -11144,78 +11136,78 @@ Residential TOU Single Phase (9am to 9pm)	20150213	20150730		0.166,0.066	aaaaaaa
 Residential TOU Three Phase (7am to 7pm)	20150213	20150730		0.166,0.066	aaaaaaaaaaaa|b0a420b1140/b0
 Residential TOU Three Phase (8am to 8pm)	20150213	20150730		0.166,0.066	aaaaaaaaaaaa|b0a480b1200/b0
 Residential TOU Three Phase (9am to 9pm)	20150213	20150730		0.1585,0.0585	aaaaaaaaaaaa|b0a540b1260/b0
-=2646
+=2645
 Residential Service Rate	20150101	20150915		0.08,0.068	aaaaaabbbaaa|b0;a0
-=2647
+=2646
 Rg-1 Residential Single Phase Service	20120309	20150730		0.1095
 Rg-1 Residential Three Phase Service	20120309	20150730		0.1095
 Rg-2 Residential Optional Time-of-Day Single Phase Service	20120309	20150730		0.1903,0.0553	aaaaaaaaaaaa|b0a480b1200/b0
 Rg-2 Residential Optional Time-of-Day Three Phase Service	20120309	20150730		0.1903,0.0553	aaaaaaaaaaaa|b0a480b1200/b0
-=2648
+=2647
 Electric Heat Rate for Residential Service	20140625	20150326	t	0.1037
 Residential Service	20140625	20150326	t	0.1025
 Rural Residential Service	20140625	20150326	t	0.1025
-=2649
+=2648
 Residential Electric Heat Rate 2		20160521		0.1196,0.10424	aaaabbbbbbaa|b0;a0
 Residential Rate 1		20160521		0.1196
-=2650
+=2649
 Residential	20120630	20150326	t	0.089
-=2651
+=2650
 Residential service	20140930	20150326		0.0432
-=2652
+=2651
 Residential Rate		20150326		0.06851
-=2653
+=2652
 Residential Service	20130911	20150326		0.07294
-=2654
+=2653
 Residential Service (0001/0003)	20130911	20150326		0.07294
-=2655
+=2654
 Residential Service	20140701	20150326		0.12826
 Residential Service - All Electric (RSAE)	20140701	20150326		0.12173
-=2656
+=2655
 Residential Service	20120101	20150326	t	0.06647
-=2657
+=2656
 Residential Service	20120401	20150623	t	0.0951
-=2658
+=2657
 Town and Rural Residential Rate	20120401	20150326	t	0.156
-=2659
+=2658
 Residential RS	20261201	20270102	c	0.12092			Residential	20270101
-=2660
+=2659
 Residential	20131001	20150326	t	0.1385
-=2661
+=2660
 Residential Service RS with Time-Of-Use Default Service, West Penn	20270101	20270102	c	0.27227,0.17186,0.14407	aaaaaaaaaaaa|c0b360a840b1260c1380/c0b360c1380			20270401
 Residential Service RS, West Penn	20270101	20270102	c	0.18992				20270401
-=2662
+=2661
 Rural Resident and Farm All-Electric	20100701	20150326		0.111
 Rural Resident and Farm Rate	20100701	20150326		0.1156
 Urban All-Electric Residential Rate	20100701	20150326		0.111
 Urban Residential Rate	20100701	20150326		0.1156
-=2663
+=2662
 Electric Heat - Residential Direct Wired	20111018	20150326		0.106,0.052	aaaabbbbbaaa|b0;a0
 Electric Heat - Residential Submetered	20111018	20150326		0.052
 Rural and Urban Residential	20111018	20150326	t	0.12
-=2664
+=2663
 Residential Demand Service, RD	20270101	20270102	dc	0.16555,0.09136	aaaaabbbbaaa|b0;a0		RD (Residential Demand Service)	20270201
 Residential Standard Service, RS	20270101	20270102	tc	0.14248			RS (Residential Standard Service)|Residential	20270201
 Residential Time of Use Two-Period, RTOU-2	20270101	20270102	c	0.31747,0.14327,0.11784,0.09725	aaaaabbbbaaa|d0b360;c0a960c1200/c0	NY ME IN LA TH CH	RTOU-2 (Residential Time of Use Two-Period)	20270201
 Residential Time of Use, TOU	20270101	20270102	c	0.31318,0.28413,0.12606,0.11776,0.08865,0.0845	aabbbccccbaa|f0d360b960d1200/f0d360;d0f60d420b1020d1260/d0f60d420;c0e60c420a1020c1260/c0e60c420	NY ME IN LA TH CH	TOU (Time of Use)|Time of Use - Pilot	20270201
 Residential - Standard Distributed Generation	20190808	20200422	d	0.08624
-=2665
+=2664
 MKEC - Residential Electric Heating Service East Division	20150101	20151113	t	0.11293,0.10493	aaaaabbbbaaa|b0;a0
 MKEC - Residential Service East Division	20150101	20151113		0.11317,0.10517	aaaaabbbbaaa|b0;a0
-=2666
+=2665
 R-3 Residential Space Electric Heating	20140701	20150326	t	0.16242
 R1 - Residential Electric	20140701	20150326	t	0.1688
-=2667
+=2666
 Residential Rate #E11/12	20150603	20150603	p	0.06886
-=2668
+=2667
 Residential	20130522	20150326	t	0.10076,0.08616	aabbbbbbbbaa|b0;a0
-=2669
+=2668
 GENERAL PURPOSE - SMALL	20121231	20150326	t	0.1268,0.1168	aaaaabbbaaaa|b0;a0
-=2670
+=2669
 MKEC - Residential Service 11-RS	20110701	20150529		0.1098,0.0998	aaaaaabbbbaa|b0;a0
 Wheatland Native - Domestic Cooling & Heating/Water Heating 09-DCH	20091001	20150326		0.1108,0.0533	aaaaaabbbaaa|b0;a0
 Wheatland Native - Residential 09-D	20091001	20150326		0.1108
-=2671
+=2670
 Domestic Cooling and Heating/Water Heating (09-DCH)	20091001	20150326		0.533,0.1108	aaaaaabbbaaa|a0;b0
 Domestic Cooling and Heating/Water Heating (09-DCH) Load Management Rate	20091001	20150326		0.0633,0.0533	aaaaaabbbaaa|b0;a0
 General Service Base Monthly Charge (09-GSBMC)	20091001	20150326	td	0.078
@@ -11223,48 +11215,48 @@ General Service-Cooling, Heating, and Water Heating (09-GSCH)	20091001	20150326	
 General Service-Cooling, Heating, and Water Heating Load Management Rate (09-GSCH)	20091001	20150326	d	0.1108,0.0533	aaaaaabbbaaa|a0;b0
 Residential Service (11-RS)	20110701	20150326		0.1098,0.0998	aaaaaabbbbaa|b0;a0
 Residential Service - Space Heating (11-RS)	20110701	20150326	t	0.1098,0.0998	aaaaaabbbbaa|b0;a0
-=2672
+=2671
 Electric Home Heating	20140101	20150326	t	0.12
 Residential Service	20140101	20150326		0.12
 Seasonal	20140101	20150326		0.12
-=2673
+=2672
 Residential Demand-Metered Electric Service, Code 019	20261201	20270102	dc	0.17915,0.10173	aaaaabbbbaaa|b0a420b660/b0;b0a960b1260/b0	NY ME IN LA TH CH +
 Residential Service Time-of-Day, Schedule R.S.-T.O.D.	20261201	20270102	c	0.23975,0.10173	aaaaaaaaaaaa|b0a420b1260/b0	NY ME IN LA TH CH +
 Residential Service, Schedule R.S.	20261201	20270102	tc	0.19366
-=2674
+=2673
 EnviroWatts (power generated from renewable source) Seasonal Service	20140101	20150326	t	0.12203
 EnviroWatts-General Service(power generated from renewable source)	20140101	20150326	t	0.12203
 Farm & Home Service	20140101	20150326	t	0.11303
-=2675
+=2674
 Schedule R- General Service	20170101	20170621		0.10256
-=2676
+=2675
 Residential, single phase		20270102	c	0.12491			Residential
-=2677
+=2676
 Residential Single-Phase Service	20100215	20150326		0.1109
 Residential Three-Phase Service	20100215	20150326		0.1109
 Residential Time-of-Day Single-Phase Service	20100215	20150326		0.186,0.061	aaaaaaaaaaaa|b0a420b1140/b0
 Residential Time-of-Day Three-Phase Service	20100215	20150326		0.186,0.061	aaaaaaaaaaaa|b0a420b1140/b0
-=2678
+=2677
 Schedule RES - Farm and Residential Service (Multi Phase)	20100101	20150326		0.10887,0.09382,0.08556	aabbbcccbbba|b0;c0;a0
 Schedule RES - Farm and Residential Service (Single Phase)	20110101	20150326		0.10887,0.09382,0.08556	aabbbcccbbba|b0;c0;a0
 Schedule RES TOU - Farm and Residential Time-of-Use	20110101	20150326		0.22271,0.20025,0.07327	aabbbcccbbba|c0a420c600a1080c1260/c0;c0;c0b720c1320/c0
-=2679
+=2678
 Farm and Home Service	20120318	20150326	t	0.109
 Village and Residential Service	20120318	20150326	t	0.109
-=2680
+=2679
 Off Peak service rates (RTOU)	20151001	20151023		0.0566
-=2681
+=2680
 Residential	20091006	20150326		0.07
-=2682
+=2681
 Mutiple Dwelling Rate	20140101	20150326		0.097
 Residential Rate	20140101	20150326		0.097
-=2683
+=2682
 Ancillary 1	20100105	20150326		0.1097
 Residential 1	20100105	20150326		0.1097
-=2684
+=2683
 Residential Service- Single Phase	20150301	20150730		0.0925
 Residential Service- Three Phase	20150301	20150730		0.0925
-=2685
+=2684
 Residential Electric Vehicle EV-R with Rg1	20270101	20270102	c	0.20535,0.16535	aaaaaaaaaaaa|b0a420
 Residential Electric Vehicle EV-R with Time-of-Use Rg2, peak 10 a.m. to 10 p.m.	20270101	20270102	c	0.32083,0.10729,0.09729	aaaaaaaaaaaa|c0b420a600b1320/c0b420	NY ME IN LA TH CH
 Residential Electric Vehicle EV-R with Time-of-Use Rg2, peak 7 a.m. to 7 p.m.	20270101	20270102	c	0.32083,0.10729,0.09729	aaaaaaaaaaaa|c0a420b1140/c0b420	NY ME IN LA TH CH
@@ -11276,7 +11268,7 @@ Residential Time-of-Use Rg2, peak 7 a.m. to 7 p.m.	20270101	20270102	c	0.32083,0
 Residential Time-of-Use Rg2, peak 8 a.m. to 8 p.m.	20270101	20270102	c	0.32083,0.10729	aaaaaaaaaaaa|b0a480b1200/b0	NY ME IN LA TH CH	Residential Time-of-Use (Single-Phase, Option B) Rg 2|Residential Time-of-Use (Three-Phase, Option B) Rg 2
 Residential Time-of-Use Rg2, peak 9 a.m. to 9 p.m.	20270101	20270102	c	0.32083,0.10729	aaaaaaaaaaaa|b0a540b1260/b0	NY ME IN LA TH CH	Residential Time-of-Use (Single-Phase, Option C) Rg 2|Residential Time-of-Use (Three-Phase, Option C) Rg 2
 Farm (Single-Phase) Fg 1	20250601	20250623		0.1838
-=2686
+=2685
 Residential Service Demand Rd-1 (Single Phase)	20250101	20250902	d	0.25497,0.17497,0.08697	aabbbcccbbba|c0b360a1020b1260c1380/c0;c0b360c1380/c0;c0b360a660b1140c1380/c0
 Residential Service Demand Rd-1 (Three Phase)	20250101	20250902	d	0.25497,0.17497,0.08697	aabbbcccbbba|c0b360a1020b1260c1380/c0;c0b360c1380/c0;c0b360a660b1140c1380/c0
 Residential Service Rg-1 (Single Phase)	20250101	20250902		0.16427
@@ -11286,42 +11278,42 @@ Residential Time-of-Use Rg-5 (Three Phase)	20250101	20250902		0.27257,0.20057,0.
 Controlled Water Heating (17-Hour Charging Period) Rw-1 [CLOSED Rate]	20150101	20160715		0.1117,0.10553	aaaaabbbbaaa|b0;a0
 General Time-of-Day with Controlled Water Heating 12 Hour Peak Gw-1 [CLOSED Rate]	20150101	20160715		0.19836,0.18698,0.0557	aaaaabbbbaaa|c0b540c1260/c0;c0a540c1260/c0
 General Time-of-Day with Controlled Water Heating 14 Hour Peak Gw-1 [CLOSED Rate]	20150101	20160715		0.18907,0.17823,0.0557	aaaaabbbbaaa|c0b480c1320/c0;c0a480c1320/c0
-=2687
+=2686
 Residential Service Rg-1	20270101	20270102	c	0.14838			Residential Rg-1|Residential Seasonal Rg-1
 Residential Service Rg-1 with the EV charging credit EV-R	20270101	20270102	c	0.14838,0.10838	aaaaaaaaaaaa|b0a420
 Residential Three-tier Time-of-Use Rg5-OTOU	20270101	20270102	c	0.34041,0.14838,0.08372	aaaabbbbbaaa|c0b420a960b1200c1320/c0;c0b420a780b1140c1320/c0	NY ME IN LA TH AT CH	Residential Seasonal Three-tier Time-of-Use Rg5-OTOU
 Residential Three-tier Time-of-Use Rg5-OTOU with the EV charging credit EV-R	20270101	20270102	c	0.34041,0.14838,0.08372,0.07872	aaaabbbbbaaa|d0b420a960b1200c1320/d0c420;d0b420a780b1140c1320/d0c420	NY ME IN LA TH AT CH
-=2688
+=2687
 Residential	20090101	20150326		0.0938
 Residential TOU	20090101	20150326		0.135,0.055	aaaaaaaaaaaa|b0a420b1140/b0
-=2689
+=2688
 Residential Service - Single Phase (Rate 514)		20150326	t	0.113
 Residential Service - Three Phase (Rate 514)		20150326	t	0.113
-=2690
+=2689
 Residential Service	20100101	20150326		0.04912
-=2691
+=2690
 Off Peak Water Heating	20100622	20150326		0.0691
 Residential Single Phase	20100622	20150326		0.0925
 Residential Three Phase	20100622	20150326		0.0925
-=2692
+=2691
 Residential	20110801	20150326		0.06667
-=2693
+=2692
 Electric Vehicle Time-of-Use Rider	20260501	20270102	c	0.3177,0.1447,0.0775	aaaaaaaaaaaa|c0b300a1020c1320
 General Service	20110501	20150326		0.081
-=2694
+=2693
 RESIDENTIAL RATE	20121001	20150326		0.13975
-=2695
+=2694
 General Seasonal Service (Three-Phase) Residential GS-3	20140101	20150326		0.1285
 General Service (Single-Phase) Residential GS-1	20140101	20150326		0.1172
 General Service (Three-Phase) Residential GS-3	20140101	20150326		0.1172
-=2696
+=2695
 Rural Residential	20140101	20170621	t	0.12627,0.12104	aaaaabbbbaaa|b0;a0
 Town Residential	20140101	20170621	t	0.10723,0.10179	aaaaabbbbaaa|b0;a0
-=2697
+=2696
 Residential	20050914	20150326	t	0.2803
-=2698
+=2697
 RESIDENTIAL SERVICE	20150801	20170621		0.08215
-=2699
+=2698
 Residential Service	20150801	20170621		0.08215
-=2700
+=2699
 Residential		20150326	t	0.1123

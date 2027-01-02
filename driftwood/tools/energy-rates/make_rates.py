@@ -3,7 +3,7 @@
 
     python3 -I make_rates.py <wattalog>
 
-The plans come from Wattalog, an open database of electricity companies: https://github.com/cariacou/wattalog (release v2027.1.4). <wattalog> is a copy of that
+The plans come from Wattalog, an open database of electricity companies: https://github.com/cariacou/wattalog (release v2027.1.5). <wattalog> is a copy of that
 repository; used are data/us/plans.json, companies.json and plans-left-out.csv. Wattalog has them from the Utility Rate Database of
 OpenEI, National Laboratory of the Rockies, by D. Zimny-Schmitt and J. Huggins (https://openei.org/wiki/Utility_Rate_Database, CC0 1.0, its catalogue
 page CC BY 4.0); from Ratebook, those checked there (https://github.com/cbetz/ratebook, data CC0 1.0); and read by itself in the companies' own tariffs: only these
