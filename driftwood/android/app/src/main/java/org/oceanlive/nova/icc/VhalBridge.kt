@@ -635,6 +635,8 @@ object VhalBridge {
      */
     fun interface Transport {
         fun exchange(line: String): String?
+        /** The same, but [ok] is asked once more when the line could go out (connected and signed in); no: [NotWanted]. */
+        fun exchange(line: String, ok: () -> Boolean): String? { if (!ok()) throw NotWanted(); return exchange(line) }
         fun exchangeAll(lines: List<String>): List<String?> = lines.map { exchange(it) }
         /**
          * One command whose reply may be several lines (the bridge's "OK exit=<n>" then the output), read until the
@@ -716,6 +718,14 @@ object VhalBridge {
             reply(reading { r.readLine() })
         }
 
+        override fun exchange(line: String, ok: () -> Boolean): String? = Socket().use { s ->
+            val (r, out) = openBridge(s)
+            if (!ok()) throw NotWanted()
+            out.write((line + "\n").toByteArray(Charsets.US_ASCII))
+            out.flush()
+            reply(reading { r.readLine() })
+        }
+
         override fun exchangeAll(lines: List<String>): List<String?> = Socket().use { s ->
             val (r, out) = openBridge(s)
             val sb = StringBuilder(lines.size * 16)
@@ -748,6 +758,9 @@ object VhalBridge {
             Unit
         }
     }
+
+    /** It wasn't sent: no longer wanted by the time it could have been. */
+    class NotWanted : java.io.IOException("not wanted any more")
 
     /**
      * The command was sent but no reply line came in time ([TIMEOUT_MS]; the SH line: [REPLY_TIMEOUT_MS]): it may have
@@ -1198,7 +1211,7 @@ object VhalBridge {
      * the car may still get it, even after the next command; or it wasn't sent, no longer wanted.
      */
     enum class Steer { SENT, FAILED, UNANSWERED, CANCELLED }
-    /** The steering column's own lock: its 0 must never wait for another write that a slow car holds up. */
+    /** The steering column's own lock, for directions only: the 0 waits for no write that a slow car holds up, not even for a direction's answer. */
     private val steerLock = Any()
 
     /**
@@ -1207,24 +1220,31 @@ object VhalBridge {
      * connection is refused at once, and the caller tries again). A direction has [writeProp]'s checks, and right before
      * sending it must still be [wanted]: a button let go while the bridge was slow moves nothing.
      */
-    fun steer(code: Int, wanted: () -> Boolean = { true }): Steer = synchronized(steerLock) {
+    fun steer(code: Int, wanted: () -> Boolean = { true }): Steer {
+        if (code != 0) return synchronized(steerLock) { steerTo(code, wanted) }
+        val p = VhalProps.byName[WriteRules.STEER_ADJUST] ?: return Steer.FAILED
+        if (onMainThread()) { logOnce("main-write", "write refused on the main thread (${p.name})"); return Steer.FAILED }
+        val r = sendNow(WriteRules.propCommand(p, "0"))
+        log("write ${p.name}=0 -> ${r.text()}")
+        return if (r.isOk) Steer.SENT else Steer.FAILED
+    }
+
+    private fun steerTo(code: Int, wanted: () -> Boolean): Steer {
         val p = VhalProps.byName[WriteRules.STEER_ADJUST] ?: return Steer.FAILED
         val raw = code.toString()
-        if (code == 0) {
-            if (onMainThread()) { logOnce("main-write", "write refused on the main thread (${p.name})"); return Steer.FAILED }
-        } else {
-            fun refused(why: String): Steer { logOnce("steer:$why", "write refused: ${p.name}=$raw: $why"); return Steer.FAILED }
-            if (demo()) return refused("not in Demo")
-            whyNot(p, raw, gear())?.let { return refused(it) }
-            notNow(p.name)?.let { return Steer.FAILED }
-            pace()
-            // all that may have taken seconds: the gear, and whether it is still wanted, as they are now
-            whyNot(p, raw, gear())?.let { return refused(it) }
-            if (!wanted()) return Steer.CANCELLED
-        }
-        val r = sendNow(WriteRules.propCommand(p, raw))
+        fun refused(why: String): Steer { logOnce("steer:$why", "write refused: ${p.name}=$raw: $why"); return Steer.FAILED }
+        if (demo()) return refused("not in Demo")
+        whyNot(p, raw, gear())?.let { return refused(it) }
+        notNow(p.name)?.let { return Steer.FAILED }
+        pace()
+        // all that may have taken seconds: the gear, and whether it is still wanted, as they are now
+        whyNot(p, raw, gear())?.let { return refused(it) }
+        if (!wanted()) return Steer.CANCELLED
+        // ... and once more when the bridge can have it: connecting and signing in take their time too
+        val r = try { parse(transport.exchange(WriteRules.propCommand(p, raw)) { whyNot(p, raw, gear()) == null && wanted() }).also { replied() } }
+            catch (e: NotWanted) { return Steer.CANCELLED } catch (e: Exception) { failed(e) }
         log("write ${p.name}=$raw -> ${r.text()}")
-        if (r.isOk) Steer.SENT else if (code != 0 && unanswered((r as Result.Err).message)) Steer.UNANSWERED else Steer.FAILED
+        return if (r.isOk) Steer.SENT else if (unanswered((r as Result.Err).message)) Steer.UNANSWERED else Steer.FAILED
     }
 
     /** [writeProp]'s check in gear [g] (null: may be sent), the same one before the bridge is asked and right before sending. */

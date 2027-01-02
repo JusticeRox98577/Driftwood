@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -232,7 +233,7 @@ internal fun climateWordsShown(c: CarProfileModel.Climate, fahrenheit: Boolean):
 /** The climate as it is now becomes the driver's own; the words for it. */
 internal suspend fun saveMyClimate(context: Context, fahrenheit: Boolean): String = withContext(Dispatchers.IO) {
     val s = Profiles.state.value
-    val me = s.current ?: return@withContext "Choose a driver first"
+    val me = s.driver ?: return@withContext "Choose a driver first"
     val got = CarProfiles.capture()
     if (got.climate.isEmpty) return@withContext "The climate can't be read right now"
     val p = CarProfileModel.mine(CarProfiles.load(context), me.climate, othersClimates(me), me.name, CarProfiles.newId(), got)
@@ -240,6 +241,38 @@ internal suspend fun saveMyClimate(context: Context, fahrenheit: Boolean): Strin
     Profiles.setClimate(me.id, p.id)
     "Saved for ${me.name}: ${climateWordsShown(p.climate, fahrenheit)}"
 }
+
+/** The climate pages' key that makes the climate as it is now the driver's own ([saveMyClimate]); a second tap waits for the first. What came of it is said as a toast. */
+@Composable
+internal fun rememberSaveMyClimate(): () -> Unit {
+    val context = LocalContext.current
+    val toast by rememberUpdatedState(LocalToast.current)
+    val fahrenheit by rememberUpdatedState(cabinFahrenheit())
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    return { if (!busy) { busy = true; scope.launch { try { toast(saveMyClimate(context, fahrenheit)) } finally { busy = false } } } }
+}
+
+/** Where the steering wheel stands ([now], read from the car) becomes [id]'s own, as long as they drive; the words for it. */
+internal suspend fun saveMyWheel(context: Context, id: String, now: org.oceanlive.nova.icc.PositionValues? = null): String = withContext(Dispatchers.IO) {
+    val me = Profiles.state.value.driver?.takeIf { it.id == id } ?: return@withContext "Choose a driver first"
+    val p = CarProfileModel.of(CarProfiles.load(context), me.climate, othersClimates(me), me.name) ?: CarProfileModel.Profile(CarProfiles.newId(), CarProfileModel.cleanName(me.name))
+    val kept = org.oceanlive.nova.icc.DriverPositions.update(p, setOf(org.oceanlive.nova.icc.PositionGroup.WHEEL), now ?: org.oceanlive.nova.icc.DriverPositions.read())
+        ?: return@withContext "The steering wheel position can't be read right now"
+    if (Profiles.state.value.driver?.id != id) return@withContext "Choose a driver first"        // changed while the wheel was read
+    CarProfiles.save(context, kept)?.let { return@withContext it }
+    Profiles.setClimate(me.id, kept.id)
+    "Steering wheel position saved for ${me.name}"
+}
+
+/** Where the wheel stands for [id], as saved; empty: not yet. */
+internal fun myWheel(context: Context, id: String): org.oceanlive.nova.icc.PositionValues {
+    val me = Profiles.state.value.driver?.takeIf { it.id == id } ?: return emptyMap()
+    return CarProfileModel.of(CarProfiles.load(context), me.climate, othersClimates(me), me.name)?.let { org.oceanlive.nova.icc.DriverPositions.saved(it) }.orEmpty()
+}
+
+/** What that key is called, for who can't see its sign. */
+internal const val SAVE_MY_CLIMATE = "Save my climate"
 
 /** "My climate": saves it as it is now, sets it, and leads to everyone's ([onAll]). [buttons] gets the line about it and its buttons. */
 @Composable
@@ -253,12 +286,33 @@ internal fun MyClimate(onAll: () -> Unit, buttons: @Composable (line: String, co
     val s by Profiles.state.collectAsState()
     val list by CarProfiles.profiles.collectAsState()
     // one saved under their name before the drivers had their own is shown as theirs, and is with the first tap on it
-    val mine = s.current?.let { me -> CarProfileModel.of(list, me.climate, othersClimates(me), me.name) }?.takeIf { !it.climate.isEmpty }
+    val own = s.current?.let { me -> CarProfileModel.of(list, me.climate, othersClimates(me), me.name) }
+    val mine = own?.takeIf { !it.climate.isEmpty }
     var busy by remember { mutableStateOf(false) }
     fun run(job: suspend () -> String) { if (!busy) { busy = true; scope.launch { toast(job()); busy = false } } }
     buttons(mine?.let { climateWordsShown(it.climate, fahrenheit).replaceFirstChar { c -> c.uppercaseChar() } } ?: "Set the air the way you like it, then save it") {
         Button(enabled = !busy, onClick = { run { saveMyClimate(context, fahrenheit) } }) { Text("Save now") }
         if (mine != null) OutlinedButton(enabled = !busy, onClick = { run { s.current?.let { Profiles.setClimate(it.id, mine.id) }; stockReport(withContext(Dispatchers.IO) { CarProfiles.apply(mine) }) } }) { Text("Use mine") }
         OutlinedButton(onClick = onAll) { Text("All") }
+    }
+    val driver = s.driver
+    if (driver != null && !preview && LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current) {
+        var show by remember(driver.id) { mutableStateOf(false) }
+        OutlinedButton(enabled = !busy, onClick = { show = true }) { Text("Seat, mirrors & steering wheel") }
+        if (show) {
+            val starting = remember(driver.id) { own ?: CarProfileModel.Profile(CarProfiles.newId(), driver.name) }
+            DriverPositionGuide(starting, { show = false }) { updated ->
+                withContext(Dispatchers.IO) {
+                    val current = Profiles.state.value.current
+                    val latest = CarProfileModel.of(CarProfiles.load(context), driver.climate, othersClimates(driver), driver.name)
+                    if (current?.id != driver.id || current.climate != driver.climate || latest != own ||
+                        (latest != null && latest != starting)) "Driver changed. Reopen positions."
+                    else CarProfiles.save(context, updated) ?: kotlin.run {
+                        Profiles.setClimate(driver.id, updated.id)
+                        null
+                    }
+                }
+            }
+        }
     }
 }

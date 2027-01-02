@@ -573,6 +573,26 @@ class VhalBridgeTest {
         assertTrue(sent.isEmpty())
     }
 
+    /** The 0 waits for no answer: a direction the car took, whose reply hangs, is stopped all the same. And one is asked about once more on the way out. */
+    @Test fun theSteeringStopPassesAHangingMove() {
+        VhalBridge.gear = { Gear.P }
+        val out = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val moves = java.util.concurrent.CountDownLatch(1); val answer = java.util.concurrent.CountDownLatch(1)
+        VhalBridge.transport = VhalBridge.Transport { l -> if (l.startsWith("SETI")) out += l
+            if (l.startsWith("SETI") && l.endsWith(" 1")) { moves.countDown(); answer.await(5, java.util.concurrent.TimeUnit.SECONDS) }; "OK" }
+        var how: VhalBridge.Steer? = null
+        val t = Thread { how = VhalBridge.steer(1) }.apply { start() }
+        try {
+            assertTrue(moves.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val stop = java.util.concurrent.FutureTask { VhalBridge.steer(0) }; Thread(stop).start()
+            assertEquals(VhalBridge.Steer.SENT, stop.get(2, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(listOf("1", "0"), out.map { it.substringAfterLast(' ') })
+        } finally { answer.countDown(); t.join(5_000) }
+        assertEquals(VhalBridge.Steer.SENT, how)
+        out.clear(); var asked = 0
+        assertEquals("let go while it connected", VhalBridge.Steer.CANCELLED, VhalBridge.steer(2) { ++asked < 2 }); assertEquals(2, asked); assertTrue(out.isEmpty())
+    }
+
     /** The steering column's 0 must reach the car whatever else is going on; a direction only while all is well. */
     @Test fun theColumnsStopIsNeverHeldBackAndAMoveIsAskedForTwice() {
         val stop = "SETI 557843749 0"; val up = "SETI 557843749 1"

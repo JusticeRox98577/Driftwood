@@ -267,6 +267,7 @@ object DriveOverlay {
 
     fun show(service: android.accessibilityservice.AccessibilityService, raise: () -> Unit) {
         if (view != null || !enabled(service)) return
+        SteeringAdjustRunner.cancelRecall()                       // the screen with its Stop is covered now
         leaving?.invoke()
         val wm = service.getSystemService(WindowManager::class.java) ?: return
         // what the last one had on screen, if it was hidden only a few minutes ago (the open tab comes from OpenTab)
@@ -352,6 +353,8 @@ object DriveOverlay {
     fun hide(context: Context, until: (() -> Boolean)? = null) {
         leaving?.invoke()
         val v = view ?: return
+        org.oceanlive.nova.profile.Profiles.flushOnExit()
+        SteeringAdjustRunner.cancelRecall()                       // the window hears no touch from here on: no Stop either
         val root: View = frame ?: v
         val wm = context.getSystemService(WindowManager::class.java)
         val still = until != null && (root.layoutParams as? WindowManager.LayoutParams)?.let { lp ->

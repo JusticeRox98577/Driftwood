@@ -292,6 +292,8 @@ internal fun stockHeadPress(key: Head, r: StockClimate.Readings, note: (String) 
 private fun Pills(r: StockClimate.Readings, rhd: Boolean, note: (String) -> Unit) {
     // the wheel's key is on the driver's side
     StockWheelKey(r.wheel, Modifier.stockAt(if (rhd) 834f else 176f, 40f, 141f, 70f)) { stockPress(Control.WHEEL_HEAT, 1, "Wheel heat", note) }
+    // beside it, at the page's edge: this climate is the driver's own from now on
+    StockSaveKey(Modifier.stockAt(if (rhd) 995f else 15f, 40f, 141f, 70f), rememberSaveMyClimate())
     val defrost = r.frontDefrost == true
     StockAirPill(StockClimateLogic.pill(r.airflow, r.frontDefrost), defrost, defrost || r.airflow != null, Modifier.stockAt(if (rhd) 174f else 357f, 40f, 620f, 70f)) { i ->
         // the defrost ends first, as on the stock page; on its own tab that is all

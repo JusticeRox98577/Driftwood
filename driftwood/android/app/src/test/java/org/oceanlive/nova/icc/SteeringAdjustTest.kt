@@ -197,7 +197,7 @@ class SteeringAdjustTest {
     @Test fun parseAndDescribe() {
         val c = SteeringAdjust.column(listOf(VhalBridge.Result.Ok("12"), VhalBridge.Result.Ok("30.0"), VhalBridge.Result.Err("x"), VhalBridge.Result.Ok(null)))
         assertEquals(Column(12, 30, null, null), c)
-        assertEquals("reach 12 (status not read), tilt 30 (status not read)", SteeringAdjust.describe(c))
+        assertEquals("reach 30 (status not read), tilt 12 (status not read)", SteeringAdjust.describe(c))
         assertEquals("Done", SteeringAdjust.outcomeText(Outcome.Ended(End.DONE, 2, true)))
         for (e in End.entries) {
             assertFalse("$e", "isn't moving" in SteeringAdjust.outcomeText(Outcome.Ended(e, 1, true)))
@@ -380,6 +380,32 @@ class SteeringAdjustTest {
         assertTrue("the 0 went out at least twice", sends.get() >= 2)
         assertEquals(listOf(true, false), kept)
     }
+
+    @Test fun aFailedLateStopStaysOwedUntilBothWritesSucceed() {
+        val o = OwedStop({ sends.incrementAndGet() != 2 }, { false }, { kept += it }, { stops.incrementAndGet() }, { 5L }, lateMs = 10L)
+        o.note(true); o.markLate(); o.sendNow()
+        eventually("late stop retried") { !o.owed && stops.get() == 1 }
+        assertEquals(4, sends.get())
+        assertEquals(listOf(true, false), kept)
+    }
+
+    /** A move nobody answered: its late stops go at their times however slow the car is, each until it is taken, and are kept until the last. */
+    @Test fun lateStopsKeepTheirTimesAndTheirNote() {
+        var clock = 0L; val sent = mutableListOf<Long>(); val saved = mutableListOf<Boolean>(); var fails = 0
+        lateinit var l: LateStops
+        l = LateStops({ sent += clock; clock += 1_500; (fails-- <= 0).also { assertTrue("none starts meanwhile", l.pending) } }, { saved += it }, { clock }, { clock += it }, { it.run() })
+        l.begin()
+        assertEquals(LateStops.AT_MS, sent); assertEquals(listOf(true, false), saved); assertFalse(l.pending)
+        // the car doesn't take the first ones: tried on, and the last is still one of its own
+        clock = 0; sent.clear(); saved.clear(); fails = 2; l.begin()
+        assertEquals(listOf(5_000L, 7_000L, 9_000L, 10_500L, 20_000L), sent); assertEquals(listOf(true, false), saved)
+        // another unanswered move while they wait: they begin anew
+        clock = 0; sent.clear(); var again = true
+        val m = LateStops({ sent += clock; if (again && clock >= 10_000) { again = false; later!!.begin() }; true }, {}, { clock }, { clock += it }, { it.run() }).also { later = it }
+        m.begin()
+        assertEquals(listOf(5_000L, 10_000L, 15_000L, 20_000L, 30_000L), sent); assertFalse(m.pending)
+    }
+    private var later: LateStops? = null
 
     @Test fun aStopSentBeforeANewerMoveDoesNotSettleIt() {
         val sending = CountDownLatch(1); val go = CountDownLatch(1); val session = AtomicBoolean(false)

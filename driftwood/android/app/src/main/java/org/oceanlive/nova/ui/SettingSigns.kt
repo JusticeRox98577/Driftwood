@@ -63,7 +63,7 @@ internal fun signOf(title: String): Sign? = SETTING_SIGNS[title]
 internal val SETTING_SIGNS: Map<String, Sign> = buildMap {
     fun NovaIcon.on(vararg names: String) { for (n in names) check(put(n, Sign.Line(this)) == null) { n } }
     // ---- the screen and its looks
-    NovaIcon.WHEEL.on("Driving side", "Car buttons", "Use the car's buttons", "Phone button on the wheel", "Also heat the steering wheel")
+    NovaIcon.WHEEL.on("Driving side", "Steering wheel", "Car buttons", "Use the car's buttons", "Phone button on the wheel", "Also heat the steering wheel")
     NovaIcon.TUNE.on("Quick settings", "Equalizer")
     NovaIcon.RULER.on("Units")
     NovaIcon.APPS.on("Close background apps", "Pages")

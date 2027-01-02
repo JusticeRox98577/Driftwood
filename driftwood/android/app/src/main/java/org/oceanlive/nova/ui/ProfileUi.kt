@@ -91,7 +91,7 @@ fun ProfileBubble() {
 
 /**
  * "Who's driving?": full screen, big tiles, one tap each (fine while driving: nothing to type). Untouched, it carries
- * on with the last driver after 15 s. "Manage drivers" opens Settings to add or rename one.
+ * on with the last driver after 15 s. "Manage drivers" opens the drivers' own page in Settings, to add or rename one.
  */
 @Composable
 fun ProfilePickerHost() {
@@ -112,25 +112,26 @@ fun ProfilePickerHost() {
             val now = android.os.SystemClock.elapsedRealtime()
             left = PickerPolicy.secondsLeft(s.pickerSince, now)
             if (PickerPolicy.timedOut(s.pickerSince, now)) {
-                val id = PickerPolicy.autoChoice(Profiles.state.value.active ?: Profiles.state.value.last, Profiles.state.value.profiles.map { it.id })
+                val id = Profiles.state.value.carriesOn
                 if (id != null && id != Profiles.state.value.active) Profiles.carryOn(context, id) else Profiles.hidePicker()
                 break
             }
             kotlinx.coroutines.delay(250)
         }
     }
-    val carryOn = s.profiles.firstOrNull { it.id == (s.active ?: s.last) } ?: s.profiles.first()
+    val carryOn = s.profiles.firstOrNull { it.id == s.carriesOn } ?: s.profiles.first()
+    val tiles = s.profiles + (s.guest ?: Profile.guest(stock = true))
     Box(Modifier.fillMaxSize().overPanel().background(NovaColors.Deep.copy(alpha = 0.96f))
         // touches behind the tiles don't reach the screen underneath
         .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { }) {
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize().padding(32.dp)) {
             val landscape = maxWidth > maxHeight
-            val cols = when { s.profiles.size <= 2 -> s.profiles.size; landscape -> minOf(4, s.profiles.size); else -> 2 }
+            val cols = when { tiles.size <= 2 -> tiles.size; landscape -> minOf(4, tiles.size); else -> 2 }
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Text("Who's driving?", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 40.sp, color = NovaColors.Ink)
                 Spacer(Modifier.height(28.dp))
-                s.profiles.chunked(cols).forEach { row ->
+                tiles.chunked(cols).forEach { row ->
                     Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                         row.forEach { p -> PickerTile(p, p.id == s.active) { Profiles.choose(context, p.id) } }
                     }
@@ -138,8 +139,11 @@ fun ProfilePickerHost() {
                 Spacer(Modifier.height(24.dp))
                 Text(androidx.compose.ui.text.AnnotatedString("Carrying on as ${carryOn.name} in ") + liveNumbers("$left s"), fontSize = 20.sp, color = NovaColors.Muted)
                 Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedButton(onClick = { Profiles.closePicker() }, modifier = Modifier.height(56.dp)) { Text("Continue as ${carryOn.name}", fontSize = 18.sp) }
-                    OutlinedButton(onClick = { Profiles.closePicker(); openTab(Tab.SETTINGS) }, modifier = Modifier.height(56.dp)) {
+                    OutlinedButton(onClick = { if (s.active == carryOn.id) Profiles.closePicker() else Profiles.choose(context, carryOn.id) }, modifier = Modifier.height(56.dp)) { Text("Continue as ${carryOn.name}", fontSize = 18.sp) }
+                    OutlinedButton(onClick = {
+                        Profiles.closePicker()
+                        SettingsFocus.request("Profiles", option = StockFirst.DRIVER.name); openTab(Tab.SETTINGS)
+                    }, modifier = Modifier.height(56.dp)) {
                         Text("Manage drivers", fontSize = 18.sp)
                     }
                 }
@@ -158,7 +162,8 @@ private fun PickerTile(p: Profile, current: Boolean, onPick: () -> Unit) {
     ) {
         ProfileInitial(p, 104.dp)
         Spacer(Modifier.height(16.dp))
-        androidx.compose.material3.Text(p.name, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = NovaColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        androidx.compose.material3.Text(if (p.isGuest) Lang.t(p.name) else p.name, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = NovaColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (p.isGuest) Text("Default settings. Nothing is saved", fontSize = NovaType.Secondary, color = NovaColors.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         if (p.linked) Text("Ocean Live", fontSize = NovaType.Secondary, color = NovaColors.Muted)
     }
 }
@@ -176,7 +181,8 @@ fun ProfileSettings() {
             "source. Voice and copilot settings stay with the car. A profile linked to an Ocean Live account is saved there " +
             "and follows the driver to another Ocean with Driftwood; others stay on this car.", line = "Saved in this car, or in a linked Ocean Live account")
         // by driver, not by place in the list: an open row or an armed Delete never moves to the next driver
-        s.profiles.forEach { p -> androidx.compose.runtime.key(p.id) { ProfileRow(p, p.id == s.active, s.profiles.size > 1, s.problems[p.id]) } }
+        s.profiles.forEach { p -> androidx.compose.runtime.key(p.id) { ProfileRow(p, p.id == s.active, s.profiles.size > 1, s.problems[p.id], shut = s.active == Profile.GUEST) } }
+        GuestRow(s.active == Profile.GUEST)
         var adding by remember { mutableStateOf(false) }
         var name by remember { mutableStateOf("") }
         if (!adding) OutlinedButton(onClick = { adding = true }, modifier = Modifier.padding(top = 12.dp)) { RowTitle("Add a driver") }
@@ -187,7 +193,7 @@ fun ProfileSettings() {
         }
         OnFirst(StockFirst.ASK) { SettingSwitch("Ask who's driving at start", "Off: Driftwood carries on with the last driver when it starts or the car wakes. The driver button at the top still switches.",
             s.askAtStart, { Profiles.setAskAtStart(it) }, Modifier.padding(top = 14.dp), line = "Off carries on with the last driver", size = NovaType.Lead, end = 12.dp) }
-        KnowsYou(s.profiles)
+        if (s.active != Profile.GUEST) KnowsYou(s.profiles)
         // on Stock its first view has it
         if (!Stock.on && Tab.CLIMATE in LocalTabs.current) {
             val openTab = LocalOpenTab.current
@@ -201,25 +207,49 @@ fun ProfileSettings() {
     }
 }
 
+/** Under the drivers: somebody else for once. */
 @Composable
-internal fun ProfileRow(p: Profile, current: Boolean, canDelete: Boolean, problem: String?, opened: Boolean = false, changing: Boolean = false) {
+private fun GuestRow(current: Boolean) {
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp).glass(rounded(18.dp), CardFill).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        ProfileInitial(Profile.guest(stock = true), 40.dp)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            androidx.compose.material3.Text(Lang.t("Guest") + if (current) Lang.t("  (driving)") else "", color = NovaColors.Ink, fontSize = 18.sp)
+            Text("Default settings. Nothing is saved", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        }
+        if (!current) OutlinedButton(onClick = { Profiles.choose(context, Profile.GUEST) }) { Text("Drive") }
+    }
+}
+
+@Composable
+internal fun ProfileRow(p: Profile, current: Boolean, canDelete: Boolean, problem: String?, opened: Boolean = false, changing: Boolean = false, shut: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(opened) }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp).glass(rounded(18.dp), CardFill).padding(14.dp)) {
-        Row(Modifier.fillMaxWidth().press { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+        // (a guest can only hand the wheel back: nobody's account, address or Delete)
+        Row(Modifier.fillMaxWidth().then(if (shut) Modifier else Modifier.press { open = !open }), verticalAlignment = Alignment.CenterVertically) {
             ProfileInitial(p, 40.dp)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 androidx.compose.material3.Text(p.name + if (current) Lang.t("  (driving)") else "", color = NovaColors.Ink, fontSize = 18.sp)
-                Text(when {
+                if (!shut) Text(when {
                     p.needsSignIn -> "Linked to ${p.email}: sign in again"
-                    p.linked -> "Linked to ${p.email}" + if (p.dirty) " · saving…" else ""
+                    p.linked -> "Linked to ${p.email}"
                     else -> "On this car only"
                 }, color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
             if (!current) OnFirst(StockFirst.DRIVER) { OutlinedButton(onClick = { Profiles.choose(context, p.id) }) { Text("Drive") } }
         }
-        problem?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Label, modifier = Modifier.padding(top = 6.dp)) }
+        if (shut) return@Column
+        val sync by Profiles.state.collectAsState()
+        if (problem != null) Text(problem, color = NovaColors.Warn, fontSize = NovaType.Label, modifier = Modifier.padding(top = 6.dp))
+        else if (p.syncing) {
+            if (p.dirty || p.id in sync.saving) Text("Saving…", color = NovaColors.Muted)
+            else sync.savedAt[p.id]?.let { at ->
+                val time = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(at))
+                Text("Saved to your account · $time", color = NovaColors.Ink)
+            }
+        }
         if (!open) return@Column
         var name by remember(p.id) { mutableStateOf(p.name) }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -235,12 +265,12 @@ internal fun ProfileRow(p: Profile, current: Boolean, canDelete: Boolean, proble
             OutlinedButton(onClick = { picking = true }) { Text("Change") }
         }
         if (picking) ProfilePictureDialog(p) { picking = false }
+        if (current) OutlinedButton(onClick = { Profiles.syncNow(context, p.id) }, enabled = p.id !in sync.saving) { Text("Save now") }
         if (p.linked && !p.needsSignIn) {
             var sureRemove by remember(p.id) { mutableStateOf(false) }
             var busy by remember(p.id) { mutableStateOf(false) }
             var unlinkProblem by remember(p.id) { mutableStateOf<String?>(null) }
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (current) OutlinedButton(onClick = { Profiles.syncNow(context) }) { Text("Save now") }
                 OutlinedButton(enabled = !busy, onClick = {
                     busy = true; unlinkProblem = null
                     scope.launch { unlinkProblem = Profiles.unlink(context, p.id, removeFromAccount = false); busy = false }

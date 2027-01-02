@@ -78,7 +78,7 @@ class WhoDrivesTest {
     /** Looked for at the car's start and after a sleep, not when only Driftwood started again; a tap ends it. */
     @Test fun onlyWhenSomebodyGetsIn() {
         val code = java.io.File("src/main/java/org/oceanlive/nova/profile/Profiles.kt").readText()
-        assertTrue("if (org.oceanlive.nova.icc.CarStart.justNow(c)) whoGetsIn(c, org.oceanlive.nova.icc.CarProfiles.GetsIn.atStart(c)) else ask()" in code)
+        assertTrue("if (org.oceanlive.nova.icc.CarStart.justNow(c)) whoGetsIn(c, org.oceanlive.nova.icc.CarProfiles.GetsIn.atStart(c)) else if (_state.value.active != Profile.GUEST) ask()" in code)
         assertEquals(3, Regex("""whoGetsIn\(c""").findAll(code).count())
         for (f in listOf("fun choose(", "fun closePicker(")) assertTrue(f, "looking?.cancel()" in code.substringAfter(f).substringBefore("\n    /**"))
         assertTrue("Demo.on.value) { ask(); return }" in code)

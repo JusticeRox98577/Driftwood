@@ -85,6 +85,9 @@ fun CopilotSettings() {
             return@Column
         }
 
+        // whose account it is, and its end, are nothing for a guest
+        if (org.oceanlive.nova.profile.Profiles.state.collectAsState().value.active == org.oceanlive.nova.profile.Profile.GUEST) return@Column
+
         if (status.signedIn) {
             SettingStatus("Signed in as ${status.email ?: "your Ocean Live account"}.", Modifier.padding(top = 12.dp), NovaColors.Ink, NovaType.Body)
             if (!status.enabled) SettingStatus(CopilotText.OFF_SIGNED_IN, Modifier.padding(top = 4.dp))

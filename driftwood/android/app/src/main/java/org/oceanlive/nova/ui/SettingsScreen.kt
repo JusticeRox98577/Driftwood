@@ -353,6 +353,9 @@ fun SettingsScreen() {
             PhoneSettings()
         }
 
+        // the electric steering column (icc/SteeringAdjust.kt), as on the Car page
+        if (shows("Steering wheel")) Group("Steering wheel") { SteeringWheelControls() }
+
         if (shows("Driving side")) Group("Driving side") {
             OnFirst(StockFirst.SIDE) { DriveSidePicker() }
             if (icc) {

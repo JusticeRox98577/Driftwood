@@ -16,6 +16,54 @@ import org.oceanlive.nova.link.Gear
 import java.io.File
 
 class CarProfilesTest {
+    @Test fun isolatedWheelSignalsPreserveLegacySnapshots() {
+        val old = """[{"id":"A","name":"Alex","positions":{"REACH":35,"TILT":66}},
+            {"id":"B","name":"Sam","positions":{"TILT":82}}]"""
+        val profiles = CarProfileModel.decode(old)
+        assertEquals("STEERWHLZDIRPOSN", PositionAxis.REACH.signal)
+        assertEquals("STEERWHLYDIRPOSN", PositionAxis.TILT.signal)
+        assertEquals(mapOf(PositionAxis.TILT to 35, PositionAxis.REACH to 66), DriverPositions.saved(profiles[0]))
+        assertEquals(mapOf(PositionAxis.REACH to 82), DriverPositions.saved(profiles[1]))
+        val moved = DriverPositions.update(profiles[0], setOf(PositionGroup.WHEEL),
+            mapOf(PositionAxis.TILT to 24, PositionAxis.REACH to 62))!!
+        val json = CarProfileModel.toJson(moved).getJSONObject("positions")
+        assertEquals(24, json.getInt("REACH"))
+        assertEquals(62, json.getInt("TILT"))
+        assertEquals(moved, CarProfileModel.decode(CarProfileModel.encode(listOf(moved))).single())
+    }
+
+    @Test fun allPositionGroupsRoundTripWithoutChangingClimateOrKey() {
+        val original = Profile("A", "Alex", 3, true, Climate(fanLevel = 3))
+        val readings = DriverPositions.axes.zip(listOf(38, 100, 87, 68, 65, 66, 65, 47, 80)).toMap()
+        assertEquals(9, readings.size)
+        assertEquals(9, readings.keys.map { it.property }.distinct().size)
+        assertTrue(readings.keys.all { it.property in VhalProps.byName })
+        val changed = DriverPositions.update(original, PositionGroup.values().toSet(), readings)!!
+        val stored = CarProfileModel.decode(CarProfileModel.encode(listOf(changed))).single()
+        assertEquals(readings, DriverPositions.saved(stored))
+        assertEquals(original, stored.copy(seat = Seat(), mirrorAndWheel = emptyMap()))
+        assertEquals(stored, org.oceanlive.nova.ui.ProfileDraft.from(stored).toProfile())
+        assertEquals(stored.seat, CarProfileModel.mine(listOf(stored), "A", emptySet(), "Alex", "B",
+            CarProfiles.Captured(Climate(), Seat(9, 8, 7), 3)).seat)
+    }
+
+    @Test fun partialPositionSamplesCannotReplaceSavedGroup() {
+        val p = Profile("A", "Alex", seat = Seat(2, 5, 8))
+        val left = mapOf(PositionAxis.LEFT_X to 68, PositionAxis.LEFT_Y to 65)
+        assertNull(DriverPositions.update(p, setOf(PositionGroup.LEFT), left - PositionAxis.LEFT_X))
+        assertNull(DriverPositions.update(p, emptySet(), left))
+        assertNull(DriverPositions.update(p, setOf(PositionGroup.LEFT, PositionGroup.RIGHT), left))
+        for (bad in listOf(-1, 101, 255)) {
+            assertNull(DriverPositions.update(p, setOf(PositionGroup.LEFT), left + (PositionAxis.LEFT_X to bad)))
+            assertTrue(DriverPositions.saved(p.copy(mirrorAndWheel = mapOf(PositionAxis.RIGHT_Y to bad)))
+                .keys.none { it == PositionAxis.RIGHT_Y })
+        }
+        val updated = DriverPositions.update(p, setOf(PositionGroup.LEFT), left)!!
+        assertEquals(p.copy(mirrorAndWheel = left), updated)
+        assertEquals(mapOf(PositionAxis.TRACK to 2, PositionAxis.HEIGHT to 5, PositionAxis.BACK to 8), DriverPositions.saved(p))
+        assertEquals(SeatMatch.UNKNOWN, CarProfileModel.seatMatch(68, null))
+    }
+
     /** A fake car: each toggle's raw status, flipped between [a] and [b] by a press unless [stuck]. */
     private class FakeCar(
         val status: MutableMap<Control, Int?> = mutableMapOf(),
