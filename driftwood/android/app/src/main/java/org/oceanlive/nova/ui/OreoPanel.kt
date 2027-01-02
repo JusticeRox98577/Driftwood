@@ -206,6 +206,30 @@ internal object OreoPanel {
         } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     }
 
+    /** Pure: brings Driftwood, in front, over into the stack that CoastPlay's window stands in; null: it is there, or isn't found. */
+    internal fun besideCommand(list: String, homeId: Int): String? {
+        val home = task(list, HOME, taskId = homeId)?.takeIf { it.stack != 2 } ?: return null
+        return "am stack move-task ${home.id} 2 true && am task resize ${home.id} 0 0 1080 1920"
+    }
+
+    /**
+     * Driftwood ready beside CoastPlay before that comes: moved over while it is in front it stays awake (tried on Android 8.1, 2027-01-01). Moved
+     * behind a CoastPlay that is there already it sleeps, and the floating Driftwood came up over the two. In Park. False: it wasn't moved.
+     */
+    suspend fun standBeside(homeId: Int): Boolean = withContext(Dispatchers.IO) {
+        fun may() = parked() && mayFocus()
+        if (homeId <= 0 || !may()) return@withContext false
+        try {
+            val command = besideCommand(LocalAdb.exec("am stack list", timeoutMs = 3500, limit = 32768, waitMs = 500, retry = false), homeId) ?: return@withContext false
+            ensureActive()
+            LocalAdb.exec(command, timeoutMs = 3500, waitMs = 500, retry = false, before = { ensureActive(); check(may()) })
+            true
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            android.util.Log.w("DWPanel", "Not ready beside CoastPlay: ${e.javaClass.simpleName}")
+            false
+        }
+    }
+
     suspend fun recoverDefault(homeId: Int) = withContext(Dispatchers.IO) {
         if (homeId <= 0 || !parked()) return@withContext
         try {

@@ -57,7 +57,22 @@ internal class PanelWindow(val activity: Activity, val homeId: Int = activity.ta
     var wasVisible = false
     /** Whether Home's window has the focus. */
     @Volatile var focused = true
-    var slot by mutableStateOf<Rect?>(null)
+    private var place by mutableStateOf<Rect?>(null)
+    /** Where CoastPlay stands. Held from the moment it is asked for: Android can put this screen to sleep before it is drawn once more. */
+    var slot: Rect?
+        get() = place
+        set(v) { place = v; if (v == null) HeldPanel.release(this) else if (HomeProjection.localPanel() && !HomeProjection.full) { HeldPanel.take(this); org.oceanlive.nova.icc.BackButtonService.panelTaken() } }
+    /** This screen sleeps behind CoastPlay: nothing in it is drawn, or answers, before it is in front again. */
+    private fun asleep() = (activity as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) == false
+    /**
+     * CoastPlay has its place ([target]) beside a page that sleeps: after a start Driftwood stands in Android's full screen stack, and moving
+     * over to CoastPlay's lets it sleep (in a car, 2027-01-01: the floating Driftwood then came up over CoastPlay). In front it wakes, with its opening.
+     */
+    fun wake(target: Rect) {
+        val sleeps = asleep()
+        android.util.Log.i("DWPanel", "Page ${if (sleeps) "asleep" else "awake"} beside CoastPlay")
+        if (sleeps && slot == target && !dismissed && OreoPanel.mayFocus()) comeForward()
+    }
     var sheetVisible by mutableStateOf(false)
     val exposedSlot get() = slot.takeUnless { sheetVisible }
     /** The opening as it is drawn while it gets wider or narrower ([slide]); null: [slot]. */
@@ -103,6 +118,8 @@ internal val LocalPanelWindow = staticCompositionLocalOf<PanelWindow?> { null }
 
 private const val HANDOFF_MS = 3_000L
 private const val HANDOFF_LOOK_MS = 70L
+private const val READY_MS = 4_000L
+private const val READY_TRIES = 30
 
 @Composable
 internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
@@ -114,6 +131,14 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
         DisposableEffect(panel) {
             HomeProjection.home = panel
             onDispose { if (HomeProjection.home === panel) HomeProjection.home = null }
+        }
+        // ready for CoastPlay's first window after every start, a moment after the driver has the page
+        LaunchedEffect(panel) {
+            repeat(READY_TRIES) {
+                kotlinx.coroutines.delay(READY_MS)
+                if (activity.isInMultiWindowMode || activity.isFinishing) return@LaunchedEffect
+                if (activity.hasWindowFocus() && panel.slot == null && HomeProjection.placing?.isActive != true && !org.oceanlive.nova.SafeStart.paused) OreoPanel.standBeside(panel.homeId)
+            }
         }
         val width = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
         if (width < 900 && activity.isInMultiWindowMode) {

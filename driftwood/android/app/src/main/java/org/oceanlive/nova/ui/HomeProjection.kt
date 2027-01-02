@@ -85,6 +85,22 @@ internal object HomeProjection {
     /** It didn't get there: the page takes its place back. */
     var strayed by mutableStateOf(false)
     private val returns = kotlinx.coroutines.MainScope()
+    private var readying: kotlinx.coroutines.Job? = null
+    private var readiedAt = Long.MIN_VALUE / 2
+
+    /**
+     * Brings [host]'s screen over to where CoastPlay's window stands, and asks for that window anew once it is there: the page can be made
+     * again on the way, and what it was about to do with it. False: that was tried just now, so it is opened as it is (main thread).
+     */
+    fun readyFirst(host: PanelWindow): Boolean {
+        if (readying?.isActive == true) return true
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - readiedAt < READY_AGAIN_MS) return false
+        readiedAt = now
+        readying = returns.launch { kotlinx.coroutines.withTimeoutOrNull(2_500) { OreoPanel.standBeside(host.homeId) }; hostComes(); byTap = true }
+        return true
+    }
+    private const val READY_AGAIN_MS = 15_000L
 
     /** From the tall view to [target] on [host]'s page (main thread). It outlives the tall view, which is gone at once. */
     fun arrive(host: PanelWindow, target: Rect, toast: (String) -> Unit) {
@@ -192,12 +208,12 @@ internal fun rememberHomeProjection(
         // Entering freeform changes the decor insets on the ICC. Use the new
         // on-screen coordinates once both tasks have joined the same stack.
         val result = if (expanded && turnedNow(context)) OreoPanel.wide(host.homeId) { Rect(bounds) } else OreoPanel.fit(host.homeId, windowed = !expanded, attempted = launch,
-            placed = { if (host.slot == target) host.requestPageFocus() }) { Rect(bounds) }
+            placed = { if (host.slot == target) { host.requestPageFocus(); host.wake(target) } }) { Rect(bounds) }
         val placed = result.bounds
         if (placed != null) HomeProjection.unfinished = null
         if (placed != null && host.slot == target) {
             host.slot = placed
-            if (!expanded) host.requestPageFocus()
+            if (!expanded) { host.requestPageFocus(); host.wake(placed) }
         }
         if (placed == null && host.slot == target) {
             host.slot = null
@@ -226,7 +242,7 @@ internal fun rememberHomeProjection(
         HomeProjection.unfinished = launch.takeUnless { expanded }
         place(host, target, launch)
     }
-    val open: () -> Unit = open@{
+    fun openNow() = run open@{
         if (!active || bounds.isEmpty) return@open
         if (HomeProjection.localPanel() && !carShowsNothing()) {
             // nothing came into the full screen: the page is back, not an empty frame
@@ -254,6 +270,11 @@ internal fun rememberHomeProjection(
         }
         onRestoreChange(opened)
         if (!opened) toast("Could not open CoastPlay")
+    }
+    val open: () -> Unit = open@{
+        // the first time after a start, before Driftwood got ready for it by itself (PanelHost): that first, or this page sleeps behind it
+        if (!active || host == null || expanded || !HomeProjection.localPanel() || host.activity.isInMultiWindowMode || !OreoPanel.parked() || !OreoPanel.mayFocus() ||
+            !HomeProjection.readyFirst(host)) openNow()
     }
     // Keep the cutout through supported page changes. Clear it when the frame exits.
     // Capture the outgoing theme's slot before Compose disposes its layout.
