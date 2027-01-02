@@ -146,11 +146,13 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
     /** The app in front; Android's chooser and its like are left out of [BackButtonService.frontApp], so the window in use is asked as well, now and then. */
     @Volatile private var used: String? = null
     private var usedAt: Long? = null
+    /** When that was last answered. */
+    @Volatile private var answeredAt: Long? = null
     private val asking = java.util.concurrent.atomic.AtomicBoolean(false)
     private fun front(now: Long): String? {
         if (usedAt.let { it == null || now - it >= FRONT_MS } && asking.compareAndSet(false, true)) {
             usedAt = now
-            runCatching { LOOKS.execute { try { used = BackButtonService.usedPackage() } finally { asking.set(false) } } }.onFailure { asking.set(false) }
+            runCatching { LOOKS.execute { try { used = BackButtonService.usedPackage(); answeredAt = RoadData.now() } finally { asking.set(false) } } }.onFailure { asking.set(false) }
         }
         return used?.takeIf { MiniRadarPlace.ofAndroid(it) } ?: BackButtonService.frontApp.value
     }
@@ -236,9 +238,10 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
         if (hide != hiddenNow) {
             hiddenNow = hide
             visibility = if (hide) INVISIBLE else VISIBLE
-            MiniRadarOverlay.setTouchable(!hide)
             if (hide) { handle?.close(); handle = null; healthNote = null } else if (handle == null) handle = RoadData.subscribe()
         }
+        // (no tap while nobody answers what is in front: it may be meant for Android's chooser)
+        MiniRadarOverlay.setTouchable(MiniRadarPlace.takesTaps(hide, answeredAt, now))
         if (!hide && now - lastCheck >= CHECK_MS) {
             lastCheck = now
             val s = RoadData.scene.value
