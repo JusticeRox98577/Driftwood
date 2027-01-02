@@ -349,4 +349,52 @@ class SideCameraTest {
             assertEquals(StripGate.RUN, StripRules.gate(id, parked = false))
         }
     }
+
+    /** Seen in the car: its picture stays up after the 0. The driver's own Close goes on to what the picture's X does, three times at most. */
+    @Test fun closedByHandEndsAPictureThatStays() = withCar { car ->
+        val left = mutableListOf<SideCamera.Left?>(); SideCamera.onLeft = { left += it }
+        val x = listOf("$cancel 1", "$cancel 0", "$view 0")
+        car.drive(P, 0.0); tap(Side.RIGHT); car.sends(3); SideCamera.look(); car.sent.clear()
+        SideCamera.byHand(); SideCamera.close(By.PAGE, "t"); assertEquals(listOf("$view 0"), car.sets); car.sent.clear()
+        SideCamera.look(); assertTrue("it gets a moment", car.sets.isEmpty())
+        repeat(SideCamera.HAND_TRIES) { n -> car.clock += if (n == 0) SideCamera.AGAIN_MS else SideCamera.HAND_MS; SideCamera.look(); assertEquals("$n", x, car.sets); car.sent.clear(); SideCamera.look(); assertTrue(car.sets.isEmpty()); assertTrue("nothing said yet", left.isEmpty()) }
+        repeat(20) { car.clock += 500; SideCamera.look() }; assertTrue("and no more", car.sets.isEmpty()); assertEquals(listOf<SideCamera.Left?>(SideCamera.Left.STILL), left)
+        car.sends(0); SideCamera.look(); assertFalse(SideCamera.going)
+    }
+
+    /** Close: the page stays round the picture, closing, and goes with it; at once where the car shows nothing. */
+    @Test fun thePageGoesWithThePicture() = withCar { car ->
+        val page = LiveCamera.page; val later = mutableListOf<() -> Unit>()
+        LiveCamera.page = LivePage({ _, then -> later += then }) { LiveCamera.leave() }
+        try {
+            SideCamera.onGone = LiveCamera::gone; SideCamera.onLeft = LiveCamera::left
+            LiveCamera.opens(LiveCamera.View.RIGHT); LiveCamera.end(); assertFalse("nothing was asked for yet", LiveCamera.open.value)
+            car.drive(P, 0.0); tap(Side.RIGHT); car.sends(3); LiveCamera.opens(LiveCamera.View.RIGHT); SideCamera.look()
+            LiveCamera.end(); SideCamera.close(By.PAGE, "t")
+            fun closing() = LiveCamera.open.value && LiveCamera.state.value.let { it.phase == LiveCamera.Phase.CLOSING && it.view == LiveCamera.View.RIGHT && it.note == null }
+            assertTrue(closing()); assertEquals("Closing right…", org.oceanlive.nova.ui.cameraTitle(LiveCamera.state.value)); assertFalse("a tap opens it again", LiveCamera.shows(LiveCamera.View.RIGHT))
+            car.clock += 1_500; SideCamera.look(); assertTrue(closing())
+            car.sends(0); car.clock += 500; SideCamera.look(); assertFalse(LiveCamera.open.value)
+            // one that stays up says so in the same place, and the page is never left there for good
+            tap(Side.RIGHT); car.sends(3); LiveCamera.opens(LiveCamera.View.RIGHT); SideCamera.look(); later.clear(); LiveCamera.end(); SideCamera.close(By.PAGE, "t")
+            later.forEach { it() }; assertFalse(LiveCamera.open.value)
+        } finally { LiveCamera.leave(); LiveCamera.page = page }
+    }
+
+    /** Between the look and the cancel the car put up a view of its own: that one stays. */
+    @Test fun anotherViewIsNotCancelled() = withCar { car ->
+        car.drive(P, 0.0); car.sends(7)
+        assertTrue("another view" in GatedWrites.cameraDismiss("t", only = 3).text()); assertTrue(car.sets.isEmpty())
+        car.sends(3); assertTrue(GatedWrites.cameraDismiss("t", only = 3).isOk); assertTrue("$cancel 1" in car.sets)
+    }
+
+    /** Without a tap the cancel never goes out, and in reverse not with one either. */
+    @Test fun onlyByHandAndNeverInReverse() {
+        for ((hand, gear) in listOf(false to P, true to R)) withCar { car ->
+            car.drive(P, 0.0); tap(Side.RIGHT); car.sends(3); SideCamera.look()
+            if (hand) SideCamera.byHand(); SideCamera.close(By.PAGE, "t"); car.sent.clear(); car.drive(gear, 0.0)
+            repeat(20) { car.clock += 500; SideCamera.look() }
+            assertTrue("$hand $gear ${car.sets}", car.sets.none { it.startsWith(cancel) })
+        }
+    }
 }

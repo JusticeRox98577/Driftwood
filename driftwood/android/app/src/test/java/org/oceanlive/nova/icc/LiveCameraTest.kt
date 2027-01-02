@@ -327,6 +327,16 @@ class LiveCameraTest {
         try { body(timers) } finally { LiveCamera.leave(); LiveCamera.page = was }
     }
 
+    @Test fun delayedCloseCannotBringAFrameBackOverAWarning() = withPage {
+        val say = LiveCamera::class.java.getDeclaredMethod("say", State::class.java).apply { isAccessible = true }
+        for (reason in listOf(State(warned = true), State(reverse = true))) {
+            LiveCamera.opens(View.LEFT)
+            say.invoke(LiveCamera, reason)
+            LiveCamera.left(SideCamera.Left.STILL)
+            assertFalse(LiveCamera.open.value)
+        }
+    }
+
     /** A view that is over and still up: the page comes back for it, and goes with it. Closed by hand it stays away. */
     @Test fun thePageComesBackForAPictureThatStays() = withPage { timers ->
         LiveCamera.left(null); assertFalse(LiveCamera.open.value)

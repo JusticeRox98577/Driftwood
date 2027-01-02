@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -56,8 +55,7 @@ import org.oceanlive.nova.icc.LiveCamera.View
 import org.oceanlive.nova.icc.LiveSession
 
 /**
- * The Cameras page: a dark page with a black place exactly where the car draws its own camera picture, over all of
- * Driftwood while it is open, in the app and in its floating window while driving (icc/LiveCamera.kt has the rules and
+ * One frame around the car's picture in both hosts. The live session (icc/LiveCamera.kt)
  * does the work). A camera for manoeuvring: any gear but reverse, at parking speed; on the owner's car while driving too, if
  * the driver turned that on in Park (icc/DrivingCameras.kt). In reverse it closes itself, without a
  * word on the screen, for the car's own rear camera. Another tab, Home and Back close it too.
@@ -67,7 +65,6 @@ fun LiveCameraHost() {
     if (LocalInspectionMode.current) return
     val open by LiveCamera.open.collectAsState()
     if (!open) return
-    val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val me = Any()
@@ -86,9 +83,9 @@ fun LiveCameraHost() {
     val tab by OpenTab.flow.collectAsState()
     val openedOn = remember { tab }
     LaunchedEffect(tab) { if (tab != openedOn) LiveCamera.leave() }
-    if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler { LiveCamera.leave() }
+    if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler { LiveCamera.end() }
     val st by LiveCamera.state.collectAsState()
-    LiveCameraHere(st)
+    if (!reversing && !st.goes) LiveCameraHere(st)
 }
 
 /** The page with what it takes from the car's own settings: the driving side, and how far up the owner lifted the dock. */
@@ -99,7 +96,6 @@ internal fun LiveCameraHere(st: LiveCamera.State) {
     val lift by DockLift.flow(context).collectAsState()
     val driving by DrivingCameras.on.collectAsState()
     LiveCameraScreen(st, rhd == true, lift,
-        compact = LocalPanelWindow.current != null && !st.signal && !st.leftOver && !driving,
         onView = { LiveCamera.show(context, it) }, onClose = { LiveCamera.close() }, driving = driving)
 }
 
@@ -119,7 +115,6 @@ private object CamColors {
 /** Bigger than elsewhere, and the same in every look: this page is read at a glance. */
 private object CamType {
     val Name = 40.sp
-    val Key = 42.sp
     val Words = 32.sp
     val Small = 26.sp
 }
@@ -137,6 +132,7 @@ internal fun cameraWords(st: LiveCamera.State): String? = when (st.phase) {
 internal fun cameraTitle(st: LiveCamera.State): String = when {
     st.view == null || st.doubt -> "Cameras"
     st.phase == Phase.OPENING || st.phase == Phase.ASKED -> "Opening ${st.view.label.lowercase()}…"
+    st.phase == Phase.CLOSING -> "Closing ${st.view.label.lowercase()}…"
     st.phase == Phase.SHOWN || st.phase == Phase.MISSING -> "${st.view.label} camera"
     else -> "Cameras"
 }
@@ -147,27 +143,22 @@ internal fun cameraTitle(st: LiveCamera.State): String = when {
  * mirrors come first in its words.
  */
 @Composable
-fun LiveCameraScreen(st: LiveCamera.State, rhd: Boolean, lift: Int = DockLift.DEFAULT, corner: IntOffset? = null, onView: (View) -> Unit, onClose: () -> Unit, driving: Boolean = false, compact: Boolean = false) {
+fun LiveCameraScreen(st: LiveCamera.State, rhd: Boolean, lift: Int = DockLift.DEFAULT, corner: IntOffset? = null, onView: (View) -> Unit, onClose: () -> Unit, driving: Boolean = false) {
     var found by remember { mutableStateOf(IntOffset.Zero) }
-    val rail = compact && !driving && !st.signal && !st.leftOver
     Layout(content = {
-        if (compact) {
-            Box(Modifier.fillMaxWidth().background(CamColors.Back, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .padding(horizontal = 22.dp, vertical = 12.dp)) { CamTop(st, onClose) }
-        } else CamTop(st, onClose)
+        Box(Modifier.fillMaxWidth().background(CamColors.Back, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+            .padding(horizontal = 22.dp, vertical = 12.dp)) { CamTop(st, onClose) }
         Box(Modifier.background(CamColors.Place), contentAlignment = Alignment.Center) { CamPlace(st, onView) }
-        if (compact) {
-            Box(Modifier.fillMaxWidth().background(CamColors.Back, RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
-                .padding(18.dp)) { CamBelow(st, driving, onView, compact = true, sideKeys = rail) }
-        } else CamBelow(st, driving, onView)
+        Box(Modifier.fillMaxWidth().background(CamColors.Back, RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+            .padding(18.dp)) { CamBelow(st, driving) }
         CamTurned(onClose)
-        if (rail) Column(Modifier.fillMaxSize().background(CamColors.Back).padding(8.dp),
+        Column(Modifier.fillMaxSize().background(CamColors.Back).padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             for (v in View.entries) CamButton(v.label, "${v.label} camera",
-                lit = st.view == v && st.phase != Phase.OFF,
+                lit = st.view == v && st.phase != Phase.OFF && st.phase != Phase.CLOSING,
                 modifier = Modifier.fillMaxWidth().weight(1f), side = true) { onView(v) }
         }
-    }, Modifier.fillMaxSize().background(if (compact) Color.Black.copy(alpha = .34f) else CamColors.Back)
+    }, Modifier.fillMaxSize().overPanel().background(Color.Black.copy(alpha = .34f))
         .pointerInput(Unit) { }                                 // takes the touches: nothing under it is tapped
         .onGloballyPositioned { if (corner == null) found = it.positionOnScreen().round() }) { parts, c ->
         val w = c.maxWidth; val h = c.maxHeight
@@ -177,23 +168,21 @@ fun LiveCameraScreen(st: LiveCamera.State, rhd: Boolean, lift: Int = DockLift.DE
         }
         fun spot(at: IntOffset) = CameraPlace.from(at.x, at.y, rhd)
         val spot = spot(corner ?: found)
-        val gap = if (compact) 0 else 20.dp.roundToPx()
         // The ICC draws the video itself. Extend only our backing and controls to the edges.
-        val panelWidth = if (compact) w else CameraPlace.WIDTH
+        val panelWidth = w
         fun room(height: Int) = Constraints(panelWidth, panelWidth, 0, height.coerceAtLeast(0))
-        val top = parts[0].measure(room(spot.top - gap))
-        val place = parts[1].measure(Constraints.fixed(if (rail) CameraPlace.WIDTH else panelWidth, CameraPlace.HEIGHT))
-        val side = if (rail) parts[4].measure(Constraints.fixed(
-            (if (rhd) w - spot.right else spot.left).coerceAtLeast(0), CameraPlace.HEIGHT)) else null
-        val below = parts[2].measure(room(h - spot.bottom - gap - (lift + 12).dp.roundToPx()))
+        val top = parts[0].measure(room(spot.top))
+        val place = parts[1].measure(Constraints.fixed(CameraPlace.WIDTH, CameraPlace.HEIGHT))
+        val side = parts[4].measure(Constraints.fixed(
+            (if (rhd) w - spot.right else spot.left).coerceAtLeast(0), CameraPlace.HEIGHT))
+        val below = parts[2].measure(room(h - spot.bottom - (lift + 12).dp.roundToPx()))
         layout(w, h) {
             // asked again here: right in the very first frame too
             val exact = spot(corner ?: coordinates?.positionOnScreen()?.round() ?: found)
-            val left = if (compact) 0 else exact.left
-            top.place(left, exact.top - gap - top.height)
-            place.place(if (rail) exact.left else left, exact.top)
-            side?.place(if (rhd) exact.right else 0, exact.top)
-            below.place(left, exact.bottom + gap)
+            top.place(0, exact.top - top.height)
+            place.place(exact.left, exact.top)
+            side.place(if (rhd) exact.right else 0, exact.top)
+            below.place(0, exact.bottom)
         }
     }
 }
@@ -224,12 +213,9 @@ internal const val MIRRORS_FIRST = "Mirrors and a look over your shoulder first.
 internal fun parkingAid(guess: Boolean = org.oceanlive.nova.OwnerPreview.tellsGuess(LiveCamera.CONFIRMED)): String =
     "A parking aid, not a blind-spot camera. Look around the car yourself too." + if (guess) "\nNot confirmed in a car yet. Try it in Park first." else ""
 
-/** Left and Right, big, and what there is to know about the picture. */
+/** The note stays outside the video and never displaces the side keys. */
 @Composable
-private fun CamBelow(st: LiveCamera.State, driving: Boolean, onView: (View) -> Unit, compact: Boolean = false, sideKeys: Boolean = false) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-    if (!sideKeys) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        for (v in View.entries) CamButton(v.label, "${v.label} camera", lit = st.view == v && st.phase != Phase.OFF, Modifier.weight(1f), tall = !compact) { onView(v) }
-    }
+private fun CamBelow(st: LiveCamera.State, driving: Boolean) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
     val warning = st.note.takeIf { st.phase == Phase.SHOWN || st.phase == Phase.CLOSING }
     if (warning != null) Text(warning, Modifier.fillMaxWidth(), fontFamily = Body, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold,
         fontSize = CamType.Words, lineHeight = CamType.Name, color = CamColors.Warn)
@@ -239,16 +225,16 @@ private fun CamBelow(st: LiveCamera.State, driving: Boolean, onView: (View) -> U
 
 /** The screen is turned: nobody has seen where the picture is then, so there are no cameras. */
 @Composable
-private fun CamTurned(onClose: () -> Unit) = Column(Modifier.padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(30.dp)) {
+private fun CamTurned(onClose: () -> Unit) = Column(Modifier.background(CamColors.Back, rounded(24.dp)).padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(30.dp)) {
     Text(LiveSession.TURNED, fontFamily = Body, fontSize = CamType.Words, lineHeight = CamType.Name, color = CamColors.Ink, textAlign = TextAlign.Center)
     CamButton("Close", "Close the cameras", lit = false, Modifier.widthIn(min = 260.dp), onClick = onClose)
 }
 
 @Composable
-private fun CamButton(text: String, spoken: String, lit: Boolean, modifier: Modifier, tall: Boolean = false, side: Boolean = false, onClick: () -> Unit) {
-    Box(modifier.press(onClick = onClick).then(if (tall) Modifier.height(190.dp) else Modifier.heightIn(min = 88.dp)).background(if (lit) CamColors.On else CamColors.Tile, rounded(24.dp))
+private fun CamButton(text: String, spoken: String, lit: Boolean, modifier: Modifier, side: Boolean = false, onClick: () -> Unit) {
+    Box(modifier.press(onClick = onClick).heightIn(min = 88.dp).background(if (lit) CamColors.On else CamColors.Tile, rounded(24.dp))
         .semantics { contentDescription = spoken; selected = lit }.padding(horizontal = if (side) 4.dp else 24.dp), contentAlignment = Alignment.Center) {
-        Text(text, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = if (tall) CamType.Key else CamType.Words,
+        Text(text, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = CamType.Words,
             color = if (lit) CamColors.OnInk else CamColors.Ink, maxLines = 1)
     }
 }

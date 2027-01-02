@@ -128,4 +128,16 @@ class ReconnectPolicyTest {
         val asleep = ReconnectPolicy.next(5, ReconnectPolicy.carAwake(true, false, false, null), true, true, false, false)
         assertTrue(asleep is ReconnectPolicy.Next.Wait)
     }
+
+    /** An adapter Android hasn't heard is paged in vain, however awake it is: after such a try it is listened for first. */
+    @Test fun listensBeforeTheNextTry() {
+        assertTrue(ReconnectPolicy.listensFirst(unreached = true, canScan = true, inCall = false))
+        assertFalse("the first try pages at once", ReconnectPolicy.listensFirst(unreached = false, canScan = true, inCall = false))
+        assertFalse("a search needs its permission", ReconnectPolicy.listensFirst(unreached = true, canScan = false, inCall = false))
+        assertFalse("never into a call", ReconnectPolicy.listensFirst(unreached = true, canScan = true, inCall = true))
+        // the session asks it before it pages, and goes by how the last try ended
+        val run = java.io.File("src/main/java/org/oceanlive/nova/obd/Obd.kt").readText().substringAfter("private suspend fun runSession(").substringBefore("private suspend fun retryOrStop(")
+        assertTrue(run.indexOf("ReconnectPolicy.listensFirst(unreached") in 0 until run.indexOf("transport.connect(address"))
+        assertTrue("unreached = failure == ConnectFailure.Unreachable" in run)
+    }
 }

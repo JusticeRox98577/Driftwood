@@ -87,7 +87,7 @@ enum class StockPic(
 ) {
     /** Only drawn for the open page's key. */
     MENU_KEY(l("menu_item_background"), l("menu_item_background_light")),
-    HOME(emptyList()), NAV("menu_item_nav"), MUSIC("menu_item_music"), PHONE(emptyList()), CAR("menu_item_car"), APPS("menu_item_apps"),
+    HOME(emptyList()), NAV("menu_item_nav"), MUSIC("menu_item_music"), PHONE(emptyList()), CAR_FRONT(emptyList()), CAR("menu_item_car"), APPS("menu_item_apps"),
     COASTPLAY(l("frs_car_play_dark"), l("frs_car_play_light"), dayOn = l("frs_car_play_dark")),
     CLIMATE("menu_item_climate"), SETTINGS("menu_item_settings"),
 
@@ -204,6 +204,7 @@ internal fun stockPlace(pic: StockPic): StockPlace {
         StockPic.NAV -> key(40f, 59f)
         StockPic.MUSIC -> key(45f, 42f)
         StockPic.PHONE -> key(45f, 45f)
+        StockPic.CAR_FRONT -> key(48f, 36f)
         StockPic.CAR -> key(55f, 30f)
         StockPic.APPS -> key(45f, 45f)
         StockPic.COASTPLAY -> key(65f, 45f)
@@ -857,7 +858,7 @@ internal enum class StockLit { AS_IS, /** Its ground is that purple: drawn here,
 /** Pure. */
 internal fun stockLit(pic: StockPic, on: Boolean, c: StockColours): StockLit = if (!on || c.key == Stock.colours(c.day).key) StockLit.AS_IS else when (pic) {
     StockPic.MENU_KEY, StockPic.POWER -> StockLit.OURS
-    StockPic.HOME, StockPic.NAV, StockPic.MUSIC, StockPic.PHONE, StockPic.CAR, StockPic.APPS, StockPic.COASTPLAY, StockPic.CLIMATE, StockPic.SETTINGS,
+    StockPic.HOME, StockPic.NAV, StockPic.MUSIC, StockPic.PHONE, StockPic.CAR_FRONT, StockPic.CAR, StockPic.APPS, StockPic.COASTPLAY, StockPic.CLIMATE, StockPic.SETTINGS,
     StockPic.AIR_FACE, StockPic.AIR_FACE_FLOOR, StockPic.AIR_FLOOR, StockPic.AIR_FLOOR_WINDOW, StockPic.AIR_WINDOW, StockPic.DEFROST, StockPic.REAR_LOCK -> StockLit.WORD
     else -> StockLit.AS_IS
 }

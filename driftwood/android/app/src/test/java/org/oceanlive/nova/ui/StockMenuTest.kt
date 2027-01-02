@@ -29,11 +29,11 @@ class StockMenuTest {
     }
 
     @Test fun theStockKeysInTheStockOrder() {
-        assertEquals(listOfNotNull("Home", "Map", "Media", "Phone".takeIf { org.oceanlive.nova.phone.Calls.OFFERED }, "Energy and car", "Apps", "CoastPlay", "Climate", "Settings"), StockMenu.keys(icc, coastPlay = true).map { it.label })
+        assertEquals(listOfNotNull("Home", "Map", "Media", "Phone".takeIf { org.oceanlive.nova.phone.Calls.OFFERED }, "Car", "Energy", "Apps", "CoastPlay", "Climate", "Settings"), StockMenu.keys(icc, coastPlay = true).map { it.label })
         // CoastPlay's key only where CoastPlay is
         assertEquals(StockMenu.keys(icc, true) - StockKey.COASTPLAY, StockMenu.keys(icc, false))
         // no phone key where there is no Phone page
-        assertEquals(listOf("Home", "Map", "Media", "Energy and car", "Apps", "CoastPlay", "Climate", "Settings"), StockMenu.keys(DockTabs.platformTabs(false, Platform.ICC, phone = false), coastPlay = true).map { it.label })
+        assertEquals(listOf("Home", "Map", "Media", "Car", "Energy", "Apps", "CoastPlay", "Climate", "Settings"), StockMenu.keys(DockTabs.platformTabs(false, Platform.ICC, phone = false), coastPlay = true).map { it.label })
     }
 
     /** Installed or removed while Driftwood is open: the key comes and goes, and Settings' button with it. */
@@ -74,11 +74,13 @@ class StockMenuTest {
     }
 
     @Test fun aKeyOpensItsPlainPage() {
-        for ((key, tab) in mapOf(StockKey.HOME to Tab.HOME, StockKey.NAV to Tab.NAVIGATE, StockKey.MUSIC to Tab.MEDIA, StockKey.PHONE to Tab.PHONE, StockKey.CAR to Tab.BATTERY,
+        for ((key, tab) in mapOf(StockKey.HOME to Tab.HOME, StockKey.NAV to Tab.NAVIGATE, StockKey.MUSIC to Tab.MEDIA, StockKey.PHONE to Tab.PHONE, StockKey.CAR to Tab.CAR, StockKey.ENERGY to Tab.BATTERY,
                 StockKey.APPS to Tab.APPS, StockKey.CLIMATE to Tab.CLIMATE, StockKey.SETTINGS to Tab.SETTINGS)) assertEquals(tab, StockMenu.entry(key, all))
         assertNull(StockMenu.entry(StockKey.COASTPLAY, all))
         // the owner hid it: the key's next page, and no key once all are hidden
-        assertEquals(Tab.CAR, StockMenu.entry(StockKey.CAR, all - Tab.BATTERY))
+        assertEquals(Tab.CHARGE, StockMenu.entry(StockKey.ENERGY, all - Tab.BATTERY)); assertEquals(Tab.STATUS, StockMenu.entry(StockKey.CAR, all - Tab.CAR))
+        // the car has a key of its own: Energy is never lit for its pages
+        for (t in listOf(Tab.CAR, Tab.STATUS, Tab.ROAD)) assertEquals(StockKey.CAR, StockMenu.of(t))
         assertEquals(Tab.ROUTE, StockMenu.entry(StockKey.NAV, all - Tab.NAVIGATE))
         assertFalse(StockKey.NAV in StockMenu.keys(all - Tab.NAVIGATE - Tab.ROUTE, false))
     }
@@ -86,8 +88,7 @@ class StockMenuTest {
     @Test fun homesMoreIsItsOwnExtrasOnTheCar() {
         assertEquals(StockMore.of(Tab.HOME, icc), StockMenu.homeExtras(icc, carPicture = true))
         assertEquals(listOf("Trips", "Chargers", "Trip planner", "Road view", "Cameras", "Files from your phone", "Help"), StockMenu.homeExtras(icc, carPicture = true).map { it.title })
-        // no picture of the car to tap on a small screen: Car is behind Home's "More" there
-        assertEquals(Tab.CAR, StockMenu.homeExtras(icc, carPicture = false).last().tab)
+        assertEquals("Car has its own key, with its picture or without", StockMenu.homeExtras(icc, carPicture = true), StockMenu.homeExtras(icc, carPicture = false))
     }
 
     /** Whatever the owner hides, on every kind of device: each page offered is one or two taps away. */

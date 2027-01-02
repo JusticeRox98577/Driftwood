@@ -79,18 +79,12 @@ private val PX = 1.25.dp
 /** The room the car takes with all its arcs. */
 private val ROOM_H = 430.dp
 private val ROOM_W = 250.dp
-/** How far in front of the car its farthest arc is, in the page's pixels. */
-private const val ARCS = 38f
-
 /** The arcs, on their own: a new reading (two or three a second, only while manoeuvring) redraws them and nothing else. */
 @Composable
 private fun SensorArcs(px: Dp, top: Dp) {
     val zones = rememberParkSensors()
     if (zones.isEmpty()) return
     val lit = remember(zones) { StockSensors.lit(zones) }
-    // over the farthest arc, where there is room for a line
-    if (org.oceanlive.nova.OwnerPreview.tellsGuess(org.oceanlive.nova.icc.ParkSensors.CONFIRMED) && top >= px * ARCS + 30.dp)
-        Box(Modifier.fillMaxWidth().absoluteOffset(y = top - px * ARCS - 28.dp), contentAlignment = Alignment.Center) { StockWord("Unconfirmed. Go by the car's own chimes", Stock.colours.quiet, StockType.Small) }
     Spacer(Modifier.fillMaxSize().drawBehind { with(StockSensors) { drawSensors(lit, Offset(size.width / 2, top.toPx()), px.toPx()) } })
 }
 

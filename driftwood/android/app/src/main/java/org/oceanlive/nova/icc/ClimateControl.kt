@@ -112,7 +112,7 @@ object ClimateControl {
     const val REAR_LOCK_CONFIRMED = false
     /** Only read: whether the front seats' level was seen to follow a press (docs/vhal-confirmed.md, test 3). Until then the level last sent counts first. */
     const val FRONT_SEAT_READING_CONFIRMED = true
-    /** Only read: whether the passenger airbag mark was compared with the car's own; until then it says that it is unconfirmed. */
+    /** Only read: whether the passenger airbag mark was compared with the car's own. It stands in the status bar without a word about that. */
     const val AIRBAG_CONFIRMED = false
 
     /**

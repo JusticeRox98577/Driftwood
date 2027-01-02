@@ -447,7 +447,7 @@ internal object StripActions {
             // (from the climate display's strip Driftwood comes to the front first, on the tab it was on)
             ShortcutId.LEFT_CAMERA, ShortcutId.RIGHT_CAMERA, ShortcutId.CAMERAS -> {
                 val view = when (s.id) { ShortcutId.LEFT_CAMERA -> LiveCamera.View.LEFT; ShortcutId.RIGHT_CAMERA -> LiveCamera.View.RIGHT; else -> null }
-                if (view != null && LiveCamera.shows(view)) LiveCamera.leave()
+                if (view != null && LiveCamera.shows(view)) LiveCamera.end()
                 else { h.go(OpenTab.flow.value ?: Tab.HOME, null); LiveCamera.open(context, view) }
             }
             ShortcutId.DASHCAM -> return now.copy(dashcam = toggleDashcam(context, now.dashcam, toast) { h.go(Tab.SETTINGS, "Dashcam (test)") })
