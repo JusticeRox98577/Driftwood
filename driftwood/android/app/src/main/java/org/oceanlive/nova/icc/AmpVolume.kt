@@ -23,6 +23,12 @@ object AmpVolume {
     fun phoneLevel(): Int? = reading((VhalBridge.read(VhalBridge.WriteRules.CALL_STATUS) as? VhalBridge.Result.Ok)?.value)
         ?.takeIf { it in RANGE }
 
+    private class Heard(val level: Int, val at: Long)
+    @Volatile private var heard: Heard? = null
+    /** The call's level to show: as read now, else as read a moment ago, so that one failed reading doesn't empty the strip or take the slider away. */
+    fun phoneShown(now: Long = android.os.SystemClock.elapsedRealtime()): Int? =
+        phoneLevel()?.also { heard = Heard(it, now) } ?: heard?.takeIf { now - it.at in 0..VhalBridge.LATELY_MS }?.level
+
     val SET: String get() = VhalBridge.WriteRules.VOLUME_SET
     val STATUS: String get() = VhalBridge.WriteRules.VOLUME_STATUS
     val RANGE: IntRange get() = VhalBridge.WriteRules.VOLUME_RANGE

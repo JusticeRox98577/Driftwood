@@ -62,13 +62,10 @@ object QuickControls {
     // nothing heard in the Ocean), else Android's.
     private fun audio(c: Context) = c.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     @Volatile private var lastAmp: Float? = null
-    /** The call's level as last read: one reading that fails doesn't take the slider away. */
-    @Volatile private var lastCall: Float? = null
     /** 0..1, or null without an audio service. Off the main thread. */
-    fun volume(c: Context): Float? {
-        if (org.oceanlive.nova.icc.AmpVolume.inCall(c)) return org.oceanlive.nova.icc.AmpVolume.phoneLevel()
-            ?.let { QsTiles.level(it, org.oceanlive.nova.icc.AmpVolume.MAX) }?.also { lastCall = it } ?: lastCall
-        lastCall = null
+    fun volume(c: Context, call: Boolean = org.oceanlive.nova.icc.AmpVolume.inCall(c)): Float? {
+        if (call) return org.oceanlive.nova.icc.AmpVolume.phoneShown()
+            ?.let { QsTiles.level(it, org.oceanlive.nova.icc.AmpVolume.MAX) }
         if (org.oceanlive.nova.icc.VhalBridge.availableCached() == true) {
             // the level stays while the speakers are off: at its end, so that a drag doesn't turn them on at the old level
             if (org.oceanlive.nova.icc.CarButtonsRunner.speakersOff(c)) return 0f
@@ -81,7 +78,7 @@ object QuickControls {
         }
     }
     /** How many steps [volume] has: the amplifier's, or Android's without the bridge. */
-    fun volumeMax(c: Context): Int = if (org.oceanlive.nova.icc.VhalBridge.availableCached() == true) org.oceanlive.nova.icc.AmpVolume.MAX
+    fun volumeMax(c: Context, call: Boolean = false): Int = if (call || org.oceanlive.nova.icc.VhalBridge.availableCached() == true) org.oceanlive.nova.icc.AmpVolume.MAX
         else runCatching { audio(c)?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrNull()?.takeIf { it > 0 } ?: org.oceanlive.nova.icc.AmpVolume.MAX
     /** What the slider was let go at, and whose volume it said it was then ([ofCall]). */
     private class Slid(val to: Float, val ofCall: Boolean)
@@ -92,7 +89,7 @@ object QuickControls {
             org.oceanlive.nova.icc.CarButtonsRunner.slideTo(c, QsTiles.toLevel(f, org.oceanlive.nova.icc.AmpVolume.MAX), slid.ofCall)
             return
         }
-        if (slid.ofCall) return
+        if (slid.ofCall || org.oceanlive.nova.icc.AmpVolume.inCall(c)) return
         val a = audio(c) ?: return
         runCatching { a.setStreamVolume(AudioManager.STREAM_MUSIC, QsTiles.toLevel(f, a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0) }
     }

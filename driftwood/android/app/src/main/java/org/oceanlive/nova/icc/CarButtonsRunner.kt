@@ -723,12 +723,12 @@ object CarButtonsRunner {
      */
     fun slideTo(c: Context, level: Int, call: Boolean = AmpVolume.inCall(c)): Boolean {
         return runCatching { loud.worker.submit(java.util.concurrent.Callable {
-            call == AmpVolume.inCall(c) && slide(c, level)
+            call == AmpVolume.inCall(c) && slide(c, level, call)
         }).get() }.getOrDefault(false)
     }
 
-    private fun slide(c: Context, level: Int): Boolean {
-        if (AmpVolume.inCall(c)) {
+    private fun slide(c: Context, level: Int, call: Boolean): Boolean {
+        if (call) {
             return phoneTo(c, level).also { if (it) ClimateOverlay.volumeShown(level, AmpVolume.MAX) }
         }
         if (VhalBridge.writeVolume(level) is VhalBridge.Result.Err) { levelLost(); return false }
@@ -756,6 +756,8 @@ object CarButtonsRunner {
         val now = SystemClock.elapsedRealtime()
         val up = VhalBridge.atHand()
         // no bridge: nothing sent, nothing flashed (Android's media volume isn't what is heard on this car)
+        // a tap that waited until a call ran: the music isn't what it was meant for any more
+        if (off == null && AmpVolume.inCall(c)) { done(false, null, null); return@task }
         if (!up) { keyLog("speakers on/off: bridge not answering, nothing sent"); done(false, null, null); return@task }
         val (range, current) = levelNow(c, up, now)
         val s = muteNow(c, current)

@@ -442,7 +442,7 @@ object ClimateOverlay {
                         val notKept = CarButtonsRunner.observeVolume(c, amp, asked)
                         r = r.copy(muted = CarButtonsRunner.mutedShown(c, amp))
                         val call = AmpVolume.inCall(c)
-                        if (call) r = r.copy(volume = AmpVolume.phoneLevel(), volumeMax = AmpVolume.MAX, muted = false)
+                        if (call) r = r.copy(volume = AmpVolume.phoneShown(), volumeMax = AmpVolume.MAX, muted = false)
                         if (CarButtonsRunner.fanOffByStrip && r.toggles[ClimateControl.Control.AC] == true) CarButtonsRunner.fanOffByStrip = false
                         r = r.copy(fanOff = fanOffShown(CarButtonsRunner.fanOffByStrip, r.toggles[ClimateControl.Control.AC]))
                         main.post {

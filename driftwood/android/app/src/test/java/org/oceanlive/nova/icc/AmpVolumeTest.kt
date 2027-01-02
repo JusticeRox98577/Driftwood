@@ -275,8 +275,8 @@ class AmpVolumeTest {
     @Test fun theCallsSliderNeverSetsTheMusic() {
         fun src(f: String) = java.io.File("src/main/java/org/oceanlive/nova/$f").readText()
         val quick = src("ui/QuickControls.kt").substringAfter("private fun setVolume(").substringBefore("audio(c)")
-        assertTrue("MAX), slid.ofCall)" in quick && "if (slid.ofCall) return" in quick)
-        assertTrue("call == AmpVolume.inCall(c) && slide(c, level)" in src("icc/CarButtonsRunner.kt"))
+        assertTrue("MAX), slid.ofCall)" in quick && "if (slid.ofCall || " in quick)
+        assertTrue("call == AmpVolume.inCall(c) && slide(c, level, call)" in src("icc/CarButtonsRunner.kt"))
         assertTrue("if (AmpVolume.inCall(app)) return false" in src("icc/ClimateOverlay.kt").substringAfter("private fun toggleMute()").substringBefore("CarButtonsRunner.toggleMute(app)"))
     }
 }
